@@ -63,6 +63,51 @@ namespace FireflyLite.Tests.Vision
         }
 
         /// <summary>
+        /// 移动节点只改变位置，不改变节点 ID、参数、执行关系和数据绑定。
+        /// </summary>
+        [TestMethod]
+        public void MoveNode_PreservesWorkflowRelations()
+        {
+            // 1、构造包含执行线与数据引用的独立流程。
+            OperatorRegistry registry = CreateRegistry();
+            WorkflowEditor editor = new WorkflowEditor(registry);
+            VisionWorkflow workflow = new VisionWorkflow();
+            VisionOperatorNode source = editor.AddNode(workflow, "mock.source", 0, 0);
+            VisionOperatorNode target = editor.AddNode(workflow, "mock.sum", 20, 30);
+            editor.Connect(workflow, source.Id, target.Id);
+            editor.Bind(workflow, source.Id, "value", target.Id, "a");
+
+            // 2、移动源节点并确认只改变布局。
+            Guid originalId = source.Id;
+            editor.MoveNode(workflow, source.Id, 100, 200);
+            Assert.AreEqual(100.0, source.X);
+            Assert.AreEqual(200.0, source.Y);
+            Assert.AreEqual(originalId, source.Id);
+            Assert.AreEqual("2", source.Parameters["value"]);
+            Assert.AreEqual(originalId, workflow.ExecutionConnections.Single().SourceNodeId);
+            Assert.AreEqual(originalId, workflow.DataBindings.Single().Source.NodeId);
+        }
+
+        /// <summary>
+        /// 拒绝非法坐标和不存在的节点，原坐标不应被部分修改。
+        /// </summary>
+        [TestMethod]
+        public void MoveNode_InvalidRequestPreservesPosition()
+        {
+            // 1、建立一个位置已知的节点。
+            OperatorRegistry registry = CreateRegistry();
+            WorkflowEditor editor = new WorkflowEditor(registry);
+            VisionWorkflow workflow = new VisionWorkflow();
+            VisionOperatorNode node = editor.AddNode(workflow, "mock.source", 5, 10);
+
+            // 2、非法坐标或未知 ID 必须抛出异常，保留之前的位置。
+            Assert.ThrowsException<ArgumentException>(() => editor.MoveNode(workflow, node.Id, 20, double.NaN));
+            Assert.ThrowsException<ArgumentException>(() => editor.MoveNode(workflow, Guid.Empty, 20, 30));
+            Assert.AreEqual(5.0, node.X);
+            Assert.AreEqual(10.0, node.Y);
+        }
+
+        /// <summary>
         /// 禁止循环，失败时回滚连线。
         /// </summary>
         [TestMethod]

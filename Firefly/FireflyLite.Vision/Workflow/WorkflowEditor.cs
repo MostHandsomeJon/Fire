@@ -53,6 +53,37 @@ namespace FireflyLite.Vision.Workflow
         }
 
         /// <summary>
+        /// 提交节点的逻辑画布坐标；只改变布局，不改变执行线、参数或数据绑定。
+        /// 拖动期间界面应显示临时位置，鼠标释放后才调用此方法。
+        /// </summary>
+        /// <param name="workflow">当前编辑流程。</param>
+        /// <param name="nodeId">目标节点 ID。</param>
+        /// <param name="x">新的逻辑横坐标。</param>
+        /// <param name="y">新的逻辑纵坐标。</param>
+        /// <exception cref="ArgumentException">坐标非有限数值或节点不存在。</exception>
+        /// <exception cref="InvalidOperationException">现有编辑流程不合法。</exception>
+        public void MoveNode(VisionWorkflow workflow, Guid nodeId, double x, double y)
+        {
+            // 1、先校验编辑文档与新坐标，任何非法操作都不得改变原位置。
+            EnsureDraft(workflow);
+            if (double.IsNaN(x) || double.IsInfinity(x) || double.IsNaN(y) || double.IsInfinity(y))
+            {
+                throw new ArgumentException("画布坐标必须为有限数值。");
+            }
+
+            // 2、按稳定 ID 定位节点，不能依赖节点名称或画布中的显示顺序。
+            VisionOperatorNode node = workflow.Nodes.FirstOrDefault(n => n.Id == nodeId);
+            if (node == null)
+            {
+                throw new ArgumentException("待移动节点不存在。", nameof(nodeId));
+            }
+
+            // 3、只提交布局信息，原有执行关系及数据引用保持不变。
+            node.X = x;
+            node.Y = y;
+        }
+
+        /// <summary>
         /// 添加执行连线，非法操作不改变原有文档。
         /// </summary>
         /// <param name="workflow">目标流程。</param>
