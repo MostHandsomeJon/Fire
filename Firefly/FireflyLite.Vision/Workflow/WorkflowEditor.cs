@@ -5,42 +5,86 @@ using FireflyLite.Vision.Operators;
 
 namespace FireflyLite.Vision.Workflow
 {
-    /// <summary>画布无关的流程编辑服务；供后续 Presenter 或 WPF 控件调用。</summary>
+    /// <summary>
+    /// 画布无关的流程编辑服务；供后续 Presenter 或 WPF 控件调用。
+    /// </summary>
     public sealed class WorkflowEditor
     {
+        #region 字段与属性
+
+        /// <summary>
+        /// 根据算子类型创建节点并复制默认参数。
+        /// </summary>
         private readonly OperatorRegistry registry;
+        /// <summary>
+        /// 统一的草稿校验器，保障编辑操作不会破坏现有连接结构。
+        /// </summary>
         private readonly WorkflowValidator validator;
 
-        /// <summary>创建编辑服务。调用方在单一 UI 线程管理编辑文档。</summary>
+        #endregion
+
+        /// <summary>
+        /// 创建编辑服务。调用方在单一 UI 线程管理编辑文档。
+        /// </summary>
+        /// <param name="registry">本编辑会话使用的算子注册器。</param>
+        /// <exception cref="ArgumentNullException">注册器为空。</exception>
         public WorkflowEditor(OperatorRegistry registry)
         {
             this.registry = registry ?? throw new ArgumentNullException(nameof(registry));
             validator = new WorkflowValidator(registry);
         }
 
-        /// <summary>从工具箱添加节点并初始化默认参数；不自动连接其他节点。</summary>
+        /// <summary>
+        /// 从工具箱添加节点并初始化默认参数；不自动连接其他节点。
+        /// </summary>
+        /// <param name="workflow">目标流程文档。</param>
+        /// <param name="typeId">算子类型键。</param>
+        /// <param name="x">逻辑画布横坐标。</param>
+        /// <param name="y">逻辑画布纵坐标。</param>
+        /// <returns>已加入流程的新节点。</returns>
         public VisionOperatorNode AddNode(VisionWorkflow workflow, string typeId, double x, double y)
         {
+            // 1、先检查现有编辑文档，避免在错误结构上继续修改。
             EnsureDraft(workflow);
+            // 2、由注册器创建节点并复制默认参数，成功后才写入文档。
             var node = registry.CreateNode(typeId, x, y);
             workflow.Nodes.Add(node);
             return node;
         }
 
-        /// <summary>添加执行连线，非法操作不改变原有文档。</summary>
+        /// <summary>
+        /// 添加执行连线，非法操作不改变原有文档。
+        /// </summary>
+        /// <param name="workflow">目标流程。</param>
+        /// <param name="source">前置节点 ID。</param>
+        /// <param name="target">后置节点 ID。</param>
+        /// <exception cref="InvalidOperationException">原流程无效或新增关系非法。</exception>
         public void Connect(VisionWorkflow workflow, Guid source, Guid target)
         {
+            // 1、先检查现有编辑文档，避免在错误结构上继续修改。
             EnsureDraft(workflow);
+            // 2、先暂存执行线，再进行完整的编辑态校验。
             var edge = new VisionExecutionConnection { SourceNodeId = source, TargetNodeId = target };
             workflow.ExecutionConnections.Add(edge);
             try { EnsureDraft(workflow); }
+            // 3、若新连线非法则回滚，保留原有流程。
             catch { workflow.ExecutionConnections.Remove(edge); throw; }
         }
 
-        /// <summary>绑定指定输入端口；重复输入、类型错误或非上游来源均拒绝。</summary>
+        /// <summary>
+        /// 绑定指定输入端口；重复输入、类型错误或非上游来源均拒绝。
+        /// </summary>
+        /// <param name="workflow">目标流程。</param>
+        /// <param name="source">提供数据的节点 ID。</param>
+        /// <param name="outputKey">来源输出端口键。</param>
+        /// <param name="target">消费数据的节点 ID。</param>
+        /// <param name="inputKey">目标输入端口键。</param>
+        /// <exception cref="InvalidOperationException">原流程无效或新绑定非法。</exception>
         public void Bind(VisionWorkflow workflow, Guid source, string outputKey, Guid target, string inputKey)
         {
+            // 1、先检查现有编辑文档，避免在错误结构上继续修改。
             EnsureDraft(workflow);
+            // 2、构造明确的来源输出与目标输入引用，端口以稳定键标识。
             var binding = new VisionDataBinding
             {
                 Source = new VisionPortReference { NodeId = source, PortKey = outputKey },
@@ -48,32 +92,56 @@ namespace FireflyLite.Vision.Workflow
             };
             workflow.DataBindings.Add(binding);
             try { EnsureDraft(workflow); }
+            // 3、绑定失败时删除候选绑定，避免错误污染工程。
             catch { workflow.DataBindings.Remove(binding); throw; }
         }
 
-        /// <summary>解除指定输入的数据引用。未绑定的必需输入在正式运行前由校验器检查。</summary>
+        /// <summary>
+        /// 解除指定输入的数据引用。未绑定的必需输入在正式运行前由校验器检查。
+        /// </summary>
+        /// <param name="workflow">目标流程。</param>
+        /// <param name="target">目标节点 ID。</param>
+        /// <param name="inputKey">待解除的输入端口键。</param>
         public void Unbind(VisionWorkflow workflow, Guid target, string inputKey)
         {
+            // 1、先检查现有编辑文档，避免在错误结构上继续修改。
             EnsureDraft(workflow);
+            // 2、只解除目标输入绑定，不修改执行线；待后续重新绑定。
             workflow.DataBindings.RemoveAll(b => b.Target.NodeId == target && b.Target.PortKey == inputKey);
         }
 
-        /// <summary>删除执行连线；若仍有数据依赖该路径，则拒绝删除，先显式解除相关绑定。</summary>
+        /// <summary>
+        /// 删除执行连线；若仍有数据依赖该路径，则拒绝删除，先显式解除相关绑定。
+        /// </summary>
+        /// <param name="workflow">目标流程。</param>
+        /// <param name="source">前置节点 ID。</param>
+        /// <param name="target">后置节点 ID。</param>
+        /// <exception cref="InvalidOperationException">删除会破坏现有数据依赖。</exception>
         public void Disconnect(VisionWorkflow workflow, Guid source, Guid target)
         {
+            // 1、先检查现有编辑文档，避免在错误结构上继续修改。
             EnsureDraft(workflow);
+            // 2、定位待删除的执行线；不存在时保持原样。
             var edge = workflow.ExecutionConnections.FirstOrDefault(e => e.SourceNodeId == source && e.TargetNodeId == target);
             if (edge == null) return;
+            // 3、记录原始位置并尝试删除，失败时按原顺序恢复。
             var index = workflow.ExecutionConnections.IndexOf(edge);
             workflow.ExecutionConnections.RemoveAt(index);
             try { EnsureDraft(workflow); }
             catch { workflow.ExecutionConnections.Insert(index, edge); throw; }
         }
 
-        /// <summary>删除节点及直接关联的连线、绑定和输出；间接依赖冲突时完整回滚。</summary>
+        /// <summary>
+        /// 删除节点及直接关联的连线、绑定和输出；间接依赖冲突时完整回滚。
+        /// </summary>
+        /// <param name="workflow">目标流程。</param>
+        /// <param name="nodeId">待删除节点 ID；不存在则不修改。</param>
+        /// <exception cref="InvalidOperationException">剩余流程无法通过草稿校验。</exception>
         public void RemoveNode(VisionWorkflow workflow, Guid nodeId)
         {
+            // 1、先检查现有编辑文档，避免在错误结构上继续修改。
             EnsureDraft(workflow);
+            // 2、查找节点；不存在时不修改文档。
             var node = workflow.Nodes.FirstOrDefault(n => n.Id == nodeId);
             if (node == null) return;
             // 只修改候选文档的集合；所有剩余结构校验通过后才提交。
@@ -85,6 +153,7 @@ namespace FireflyLite.Vision.Workflow
                 DataBindings = workflow.DataBindings.Where(b => b.Source.NodeId != nodeId && b.Target.NodeId != nodeId).ToList(),
                 Outputs = workflow.Outputs.Where(p => p.Value.NodeId != nodeId).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal)
             };
+            // 3、检查剩余节点之间的间接依赖。候选文档有效时才替换原集合。
             EnsureDraft(candidate);
             workflow.Nodes = candidate.Nodes;
             workflow.ExecutionConnections = candidate.ExecutionConnections;
@@ -92,19 +161,35 @@ namespace FireflyLite.Vision.Workflow
             workflow.Outputs = candidate.Outputs;
         }
 
-        /// <summary>复制节点配置但不复制其连线与运行结果，赋予独立 ID。</summary>
+        /// <summary>
+        /// 复制节点配置但不复制其连线与运行结果，赋予独立 ID。
+        /// </summary>
+        /// <param name="workflow">目标流程。</param>
+        /// <param name="nodeId">被复制节点 ID。</param>
+        /// <param name="x">新节点逻辑横坐标。</param>
+        /// <param name="y">新节点逻辑纵坐标。</param>
+        /// <returns>已加入流程的独立节点副本。</returns>
+        /// <exception cref="InvalidOperationException">原流程无效或源节点不存在。</exception>
         public VisionOperatorNode CopyNode(VisionWorkflow workflow, Guid nodeId, double x, double y)
         {
+            // 1、先检查现有编辑文档，避免在错误结构上继续修改。
             EnsureDraft(workflow);
+            // 2、根据原类型创建新实例，保留自定义名称和启用状态。
             var source = workflow.Nodes.Single(n => n.Id == nodeId);
             var copy = registry.CreateNode(source.OperatorTypeId, x, y);
             copy.Name = source.Name + " 副本";
             copy.IsEnabled = source.IsEnabled;
+            // 3、复制参数值，不共享参数字典，也不复制连接或输出。
             foreach (var p in source.Parameters) copy.Parameters[p.Key] = p.Value;
             workflow.Nodes.Add(copy);
             return copy;
         }
 
+        /// <summary>
+        /// 统一校验编辑态文档；允许暂未绑定的必需输入，但不允许结构或参数错误。
+        /// </summary>
+        /// <param name="workflow">待校验文档。</param>
+        /// <exception cref="InvalidOperationException">存在校验问题，异常消息包含全部问题。</exception>
         private void EnsureDraft(VisionWorkflow workflow)
         {
             var errors = validator.Validate(workflow, false);
