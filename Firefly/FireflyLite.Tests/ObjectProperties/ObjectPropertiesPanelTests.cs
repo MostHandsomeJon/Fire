@@ -1,0 +1,387 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Reflection;
+using System.Windows.Forms;
+using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Application.UI.Controls;
+using FireflyLite.Application.UI.Controls.Hatch;
+using FireflyLite.Application.UI.Controls.ProjectionWrap;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace FireflyLite.Tests.ObjectProperties
+{
+    /// <summary>
+    /// 对象属性栏：按对象能力组装面板，位置与尺寸面板对「没有尺寸」的对象（点）的适配。
+    /// </summary>
+    [TestClass]
+    public class ObjectPropertiesPanelTests
+    {
+        private static T Field<T>(object owner, string name)
+        {
+            FieldInfo field = owner.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.IsNotNull(field, name);
+            return (T)field.GetValue(owner);
+        }
+
+        /// <summary>
+        /// 加载一个有尺寸的对象（宽 100、高 50、厚 10）。
+        /// </summary>
+        private static void LoadRectangle(PositionAndDimensionsControl panel)
+        {
+            panel.LoadValues(1, 2, 3, 100, 50, 10, AnchorPoint.BottomLeft, false, false, true, true);
+        }
+
+        private static Form ShowOffscreen(Control content, int width, int height)
+        {
+            Form form = new Form();
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = new Point(-5000, 0);
+            form.ClientSize = new Size(width, height);
+            content.Dock = DockStyle.Fill;
+            form.Controls.Add(content);
+            form.Show();
+            return form;
+        }
+
+        private static void Collect<T>(Control root, List<T> found) where T : Control
+        {
+            foreach (Control child in root.Controls)
+            {
+                T match = child as T;
+                if (match != null)
+                {
+                    found.Add(match);
+                }
+
+                Collect(child, found);
+            }
+        }
+
+        // ---------- 位置与尺寸面板：没有尺寸的对象 ----------
+
+        [TestMethod]
+        public void HasSizeFalse_ShowsZeroAndLocksSize()
+        {
+            PositionAndDimensionsControl panel = new PositionAndDimensionsControl();
+            panel.HasSize = false;
+
+            // 外面给的是非零尺寸，面板也要按 0 显示。
+            LoadRectangle(panel);
+
+            Assert.AreEqual(0, panel.SizeX);
+            Assert.AreEqual(0, panel.SizeY);
+            Assert.AreEqual(0, panel.SizeZ);
+            Assert.AreEqual(1, panel.X);
+            Assert.AreEqual(3, panel.Z);
+
+            foreach (string name in new[] { "_width", "_height", "_depth" })
+            {
+                DarkNumericUpDown box = Field<DarkNumericUpDown>(panel, name);
+                Assert.IsTrue(box.ReadOnly, name + " 应只读");
+                Assert.IsFalse(box.Blank, name + " 应显示 0.000，不是破折号");
+                Assert.AreEqual(0m, box.Value, name);
+            }
+        }
+
+        [TestMethod]
+        public void HasSizeFalse_HidesKeepRatioControls()
+        {
+            PositionAndDimensionsControl panel = new PositionAndDimensionsControl();
+            panel.HasSize = false;
+            LoadRectangle(panel);
+
+            Assert.IsFalse(Field<Control>(panel, "_keepRatio").Visible);
+            Assert.IsFalse(Field<Control>(panel, "_ratioLabel").Visible);
+            Assert.IsFalse(Field<Control>(panel, "_resetButton").Visible);
+            Assert.IsFalse(panel.KeepAspectRatio);
+
+            // 强制等宽高、用户勾选都不应让它出现。
+            panel.LoadValues(0, 0, 0, 0, 0, 0, AnchorPoint.BottomLeft, true, true, true, true);
+            Assert.IsFalse(panel.KeepAspectRatio);
+            Assert.IsFalse(Field<Control>(panel, "_keepRatio").Visible);
+        }
+
+        [TestMethod]
+        public void HasSizeFalse_PositionStillEditableAndSizeNeverDirty()
+        {
+            PositionAndDimensionsControl panel = new PositionAndDimensionsControl();
+            panel.HasSize = false;
+            LoadRectangle(panel);
+            Assert.IsFalse(panel.HasPending, "刚载入不应有待提交修改");
+
+            // 位置照常可以编辑（Z 可编辑时也不只读）。
+            Assert.IsFalse(Field<DarkNumericUpDown>(panel, "_x").ReadOnly);
+            Assert.IsFalse(Field<DarkNumericUpDown>(panel, "_y").ReadOnly);
+            Assert.IsFalse(Field<DarkNumericUpDown>(panel, "_z").ReadOnly);
+
+            // 之后再给位置赋值，尺寸仍是 0。
+            panel.X = 7;
+            Assert.AreEqual(7, panel.X);
+            Assert.AreEqual(0, panel.SizeX);
+        }
+
+        [TestMethod]
+        public void HasSizeDefaultsToTrue_KeepsOriginalBehavior()
+        {
+            PositionAndDimensionsControl panel = new PositionAndDimensionsControl();
+            Assert.IsTrue(panel.HasSize);
+
+            LoadRectangle(panel);
+
+            Assert.AreEqual(100, panel.SizeX);
+            Assert.AreEqual(50, panel.SizeY);
+            Assert.AreEqual(10, panel.SizeZ);
+            Assert.IsTrue(Field<Control>(panel, "_keepRatio").Visible);
+            Assert.IsTrue(Field<Control>(panel, "_resetButton").Visible);
+            Assert.IsFalse(Field<DarkNumericUpDown>(panel, "_width").ReadOnly);
+        }
+
+        [TestMethod]
+        public void SwitchingToNoSize_ClearsSizeWithoutMarkingPending()
+        {
+            PositionAndDimensionsControl panel = new PositionAndDimensionsControl();
+            LoadRectangle(panel);
+            Assert.AreEqual(100, panel.SizeX);
+
+            panel.HasSize = false;
+
+            Assert.AreEqual(0, panel.SizeX);
+            Assert.AreEqual(0, panel.SizeY);
+            Assert.AreEqual(0, panel.SizeZ);
+            Assert.IsFalse(panel.HasPending, "切换对象能力不应点亮应用");
+            Assert.IsFalse(Field<Control>(panel, "_keepRatio").Visible);
+
+            // 再换回有尺寸的对象，重新载入后恢复编辑。
+            panel.HasSize = true;
+            LoadRectangle(panel);
+            Assert.AreEqual(100, panel.SizeX);
+            Assert.IsTrue(Field<Control>(panel, "_keepRatio").Visible);
+            Assert.IsFalse(Field<DarkNumericUpDown>(panel, "_width").ReadOnly);
+            Assert.IsFalse(panel.HasPending);
+        }
+
+        [TestMethod]
+        public void HasSizeFalse_WithoutSelection_StillShowsDashes()
+        {
+            PositionAndDimensionsControl panel = new PositionAndDimensionsControl();
+            panel.HasSize = false;
+
+            Assert.IsFalse(panel.HasSelection);
+            Assert.IsTrue(Field<DarkNumericUpDown>(panel, "_width").Blank);
+            Assert.IsTrue(Field<DarkNumericUpDown>(panel, "_x").Blank);
+        }
+
+        // ---------- 能力描述 ----------
+
+        [TestMethod]
+        public void PointProfile_HasAllFiveSectionsButNoSize()
+        {
+            ObjectPropertyProfile point = ObjectPropertyProfiles.Point;
+
+            Assert.IsTrue(point.Has(ObjectPropertySections.Basic));
+            Assert.IsTrue(point.Has(ObjectPropertySections.PositionAndSize));
+            Assert.IsTrue(point.Has(ObjectPropertySections.Hatch));
+            Assert.IsTrue(point.Has(ObjectPropertySections.Projection));
+            Assert.IsTrue(point.Has(ObjectPropertySections.Laser));
+            Assert.IsFalse(point.HasSize);
+            Assert.AreEqual("点", point.TypeCaption);
+        }
+
+        [TestMethod]
+        public void RectangleProfile_HasSize()
+        {
+            ObjectPropertyProfile rectangle = ObjectPropertyProfiles.Rectangle;
+
+            Assert.IsTrue(rectangle.Has(ObjectPropertySections.PositionAndSize));
+            Assert.IsTrue(rectangle.HasSize);
+            Assert.AreEqual("矩形", rectangle.TypeCaption);
+            Assert.IsFalse(rectangle.Has(ObjectPropertySections.None));
+        }
+
+        // ---------- 属性栏组装 ----------
+
+        private static readonly ObjectPropertySections[] AllSections =
+        {
+            ObjectPropertySections.Basic,
+            ObjectPropertySections.PositionAndSize,
+            ObjectPropertySections.Hatch,
+            ObjectPropertySections.Projection,
+            ObjectPropertySections.Laser,
+        };
+
+        [TestMethod]
+        public void NullProfile_ShowsNoTabs()
+        {
+            ObjectPropertiesPanel panel = new ObjectPropertiesPanel();
+            using (Form form = ShowOffscreen(panel, 460, 600))
+            {
+                foreach (ObjectPropertySections section in AllSections)
+                {
+                    Assert.IsFalse(panel.IsShown(section), section.ToString());
+                }
+
+                Assert.AreEqual(ObjectPropertySections.None, panel.SelectedSection);
+                Assert.IsFalse(Field<Control>(panel, "_typeBadge").Visible);
+            }
+        }
+
+        [TestMethod]
+        public void PointProfile_ShowsFiveTabsInOrder()
+        {
+            ObjectPropertiesPanel panel = new ObjectPropertiesPanel();
+            using (Form form = ShowOffscreen(panel, 460, 600))
+            {
+                panel.Profile = ObjectPropertyProfiles.Point;
+
+                foreach (ObjectPropertySections section in AllSections)
+                {
+                    Assert.IsTrue(panel.IsShown(section), section.ToString());
+                }
+
+                TabControl tabs = Field<TabControl>(panel, "_tabControl");
+                string[] titles = new string[tabs.TabPages.Count];
+                for (int i = 0; i < titles.Length; i++)
+                {
+                    titles[i] = tabs.TabPages[i].Text;
+                }
+
+                CollectionAssert.AreEqual(new[] { "属性", "变换", "对象处理", "曲面贴合", "激光参数" }, titles);
+                Assert.AreEqual(ObjectPropertySections.Basic, panel.SelectedSection);
+                Assert.IsFalse(panel.PositionPanel.HasSize);
+                Assert.AreEqual("点", Field<Label>(panel, "_typeBadge").Text);
+                Assert.IsTrue(Field<Control>(panel, "_typeBadge").Visible);
+            }
+        }
+
+        [TestMethod]
+        public void RectangleProfile_PositionHasSize()
+        {
+            ObjectPropertiesPanel panel = new ObjectPropertiesPanel();
+            using (Form form = ShowOffscreen(panel, 460, 600))
+            {
+                panel.Profile = ObjectPropertyProfiles.Rectangle;
+
+                Assert.IsTrue(panel.PositionPanel.HasSize);
+                Assert.AreEqual("矩形", Field<Label>(panel, "_typeBadge").Text);
+            }
+        }
+
+        [TestMethod]
+        public void CustomProfile_ShowsOnlyChosenTabs()
+        {
+            ObjectPropertiesPanel panel = new ObjectPropertiesPanel();
+            using (Form form = ShowOffscreen(panel, 460, 600))
+            {
+                panel.Profile = new ObjectPropertyProfile(
+                    "测试",
+                    ObjectPropertySections.Basic | ObjectPropertySections.Projection,
+                    true);
+
+                Assert.IsTrue(panel.IsShown(ObjectPropertySections.Basic));
+                Assert.IsTrue(panel.IsShown(ObjectPropertySections.Projection));
+                Assert.IsFalse(panel.IsShown(ObjectPropertySections.PositionAndSize));
+                Assert.IsFalse(panel.IsShown(ObjectPropertySections.Hatch));
+                Assert.IsFalse(panel.IsShown(ObjectPropertySections.Laser));
+                Assert.IsFalse(panel.SelectSection(ObjectPropertySections.Hatch));
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.Projection));
+                Assert.AreEqual(ObjectPropertySections.Projection, panel.SelectedSection);
+            }
+        }
+
+        [TestMethod]
+        public void SwitchingProfiles_KeepsSelectedTabWhenStillThere()
+        {
+            ObjectPropertiesPanel panel = new ObjectPropertiesPanel();
+            using (Form form = ShowOffscreen(panel, 460, 600))
+            {
+                panel.Profile = ObjectPropertyProfiles.Rectangle;
+                LoadRectangle(panel.PositionPanel);
+                Assert.AreEqual(100, panel.PositionPanel.SizeX);
+                panel.SelectSection(ObjectPropertySections.Hatch);
+
+                panel.Profile = ObjectPropertyProfiles.Point;
+                Assert.IsFalse(panel.PositionPanel.HasSize);
+                Assert.AreEqual(0, panel.PositionPanel.SizeX);
+                Assert.AreEqual(ObjectPropertySections.Hatch, panel.SelectedSection, "同样有这个页签时应保持选中");
+
+                panel.Profile = null;
+                Assert.IsFalse(panel.IsShown(ObjectPropertySections.Hatch));
+                Assert.AreEqual(ObjectPropertySections.None, panel.SelectedSection);
+
+                panel.Profile = ObjectPropertyProfiles.Rectangle;
+                Assert.AreEqual(ObjectPropertySections.Basic, panel.SelectedSection, "之前的页签没了又回来时从第一个开始");
+                Assert.IsTrue(panel.PositionPanel.HasSize);
+            }
+        }
+
+        [TestMethod]
+        public void ProfileChanged_RaisedOnlyWhenProfileChanges()
+        {
+            ObjectPropertiesPanel panel = new ObjectPropertiesPanel();
+            int raised = 0;
+            panel.ProfileChanged += (s, e) => raised++;
+
+            panel.Profile = ObjectPropertyProfiles.Point;
+            panel.Profile = ObjectPropertyProfiles.Point;
+            panel.Profile = ObjectPropertyProfiles.Rectangle;
+
+            Assert.AreEqual(2, raised);
+        }
+
+        [TestMethod]
+        public void PanelsAreTheExistingControls_NotCopies()
+        {
+            ObjectPropertiesPanel panel = new ObjectPropertiesPanel();
+
+            Assert.IsInstanceOfType(panel.PositionPanel, typeof(PositionAndDimensionsControl));
+            Assert.IsInstanceOfType(panel.HatchPanel, typeof(HatchControl));
+            Assert.IsInstanceOfType(panel.ProjectionPanel, typeof(ProjectionWrapControl));
+        }
+
+        // ---------- 属性页：基本信息 ----------
+
+        [TestMethod]
+        public void BasicInfo_ReadsAndWritesWithoutRaisingEvent()
+        {
+            ObjectPropertiesPanel panel = new ObjectPropertiesPanel();
+            int raised = 0;
+            panel.BasicInfoChanged += (s, e) => raised++;
+
+            panel.ObjectName = "点_7";
+            panel.ShowObject = false;
+            panel.ParticipateInSimulation = false;
+
+            Assert.AreEqual("点_7", panel.ObjectName);
+            Assert.AreEqual("点_7", Field<Control>(panel, "_title").Text, "顶部名称跟着变");
+            Assert.IsFalse(panel.ShowObject);
+            Assert.IsFalse(panel.ParticipateInSimulation);
+            Assert.AreEqual(0, raised, "代码赋值不应触发事件");
+        }
+
+        [TestMethod]
+        public void BasicInfo_DefaultsToShownAndSimulated()
+        {
+            ObjectPropertiesPanel panel = new ObjectPropertiesPanel();
+
+            Assert.IsTrue(panel.ShowObject);
+            Assert.IsTrue(panel.ParticipateInSimulation);
+        }
+
+        [TestMethod]
+        public void BasicInfo_UserEditRaisesEventAndUpdatesTitle()
+        {
+            ObjectPropertiesPanel panel = new ObjectPropertiesPanel();
+            int raised = 0;
+            panel.BasicInfoChanged += (s, e) => raised++;
+
+            Field<TextBox>(panel, "_nameBox").Text = "我的点";
+            Field<FlatCheckBox>(panel, "_showBox").Checked = false;
+            Field<FlatCheckBox>(panel, "_simulateBox").Checked = false;
+
+            Assert.AreEqual(3, raised);
+            Assert.AreEqual("我的点", Field<Control>(panel, "_title").Text);
+            Assert.AreEqual("我的点", panel.ObjectName);
+        }
+    }
+}

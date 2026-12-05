@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">x64</Platform>
+    <ProjectGuid>{C3D4E5F6-A7B8-9012-CDEF-123456789012}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <RootNamespace>FireflyLite.Model</RootNamespace>
+    <AssemblyName>FireflyLite.Model</AssemblyName>
+    <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <Deterministic>true</Deterministic>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>7.3</LangVersion>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|x64' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\x64\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|x64' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\x64\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Xml.Linq" />
+    <Reference Include="System.Data.DataSetExtensions" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Xml" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Devices\CameraCalibrationConfig.cs" />
+    <Compile Include="Devices\CameraCaptureConfig.cs" />
+    <Compile Include="Devices\CameraDeviceFile.cs" />
+    <Compile Include="Devices\DeviceAssembly.cs" />
+    <Compile Include="Devices\DeviceConfig.cs" />
+    <Compile Include="Devices\GalvoDeviceFile.cs" />
+    <Compile Include="Hatch\HatchUiCapabilities.cs" />
+    <Compile Include="Hatch\HatchContourSettings.cs" />
+    <Compile Include="Hatch\HatchGeometrySettings.cs" />
+    <Compile Include="Hatch\HatchIssue.cs" />
+    <Compile Include="Hatch\HatchIssueCode.cs" />
+    <Compile Include="Hatch\HatchParameter.cs" />
+    <Compile Include="Hatch\HatchParameterState.cs" />
+    <Compile Include="Hatch\HatchBounds.cs" />
+    <Compile Include="Hatch\HatchBackgroundSource.cs" />
+    <Compile Include="Hatch\HatchBoundsRelation.cs" />
+    <Compile Include="Hatch\HatchBackgroundPlacement.cs" />
+    <Compile Include="Hatch\HatchProcessSettings.cs" />
+    <Compile Include="Hatch\HatchSettings.cs" />
+    <Compile Include="Hatch\HatchType.cs" />
+    <Compile Include="Hatch\HatchValidator.cs" />
+    <Compile Include="Objects\PointObject.cs" />
+    <Compile Include="Projection\ProjectionIssue.cs" />
+    <Compile Include="Projection\ProjectionIssueCode.cs" />
+    <Compile Include="Projection\ProjectionParameter.cs" />
+    <Compile Include="Projection\ProjectionReduceSettings.cs" />
+    <Compile Include="Projection\ProjectionRotationSettings.cs" />
+    <Compile Include="Projection\ProjectionSettings.cs" />
+    <Compile Include="Projection\ProjectionType.cs" />
+    <Compile Include="Projection\ProjectionUiCapabilities.cs" />
+    <Compile Include="Projection\ProjectionValidator.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="packages.config" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Entities\" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <Import Project="$(SolutionDir)\.nuget\NuGet.targets" Condition="Exists('$(SolutionDir)\.nuget\NuGet.targets')" />
+</Project>

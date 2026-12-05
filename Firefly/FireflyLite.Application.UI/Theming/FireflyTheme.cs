@@ -1,0 +1,351 @@
+﻿using System.Drawing;
+using System.Windows.Forms;
+
+namespace FireflyLite.Application.UI.Theming
+{
+    /// <summary>
+    /// 界面共用的字体和颜色。
+    /// 标题栏、内容区和忙碌遮罩都从这里取色，避免各窗体各写一套。
+    /// </summary>
+    public static class FireflyTheme
+    {
+        #region 字体
+
+        // 启动时创建一次。微软雅黑不可用时回退到系统无衬线字体。
+        private static readonly Font SharedFont = CreateFont();
+
+        #endregion
+
+        #region 窗口与标题栏
+
+        /// <summary>
+        /// 窗体客户区底色。与标题栏一致：RGB(42,44,70)。
+        /// </summary>
+        public static Color WindowBack
+        {
+            get
+            {
+                return Color.FromArgb(42, 44, 70);
+            }
+        }
+
+        /// <summary>
+        /// 自绘标题栏底色。与火星人主窗 panelHeader 一致：RGB(42,44,70)。
+        /// </summary>
+        public static Color TitleBack
+        {
+            get
+            {
+                return Color.FromArgb(42, 44, 70);
+            }
+        }
+
+        /// <summary>
+        /// 标题文字和标题栏按钮上的文字颜色。
+        /// </summary>
+        public static Color TitleText
+        {
+            get
+            {
+                return Color.White;
+            }
+        }
+
+        /// <summary>
+        /// 标题栏按钮的常态底色。与标题栏同色，看起来像嵌入标题栏。
+        /// </summary>
+        public static Color TitleButton
+        {
+            get
+            {
+                return Color.FromArgb(42, 44, 70);
+            }
+        }
+
+        /// <summary>
+        /// 标题栏普通按钮悬停时的底色。比标题栏略亮。
+        /// </summary>
+        public static Color TitleButtonHover
+        {
+            get
+            {
+                return Color.FromArgb(54, 68, 92);
+            }
+        }
+
+        /// <summary>
+        /// 关闭按钮悬停时的底色。红色，提醒这是关闭。
+        /// </summary>
+        public static Color CloseHover
+        {
+            get
+            {
+                return Color.FromArgb(192, 57, 43);
+            }
+        }
+
+        #endregion
+
+        #region 内容区
+
+        /// <summary>
+        /// 内容区底色。与标题栏一致：RGB(42,44,70)。
+        /// </summary>
+        public static Color ContentBack
+        {
+            get
+            {
+                return Color.FromArgb(42, 44, 70);
+            }
+        }
+
+        /// <summary>
+        /// 正文颜色。深色底上用浅色字。
+        /// </summary>
+        public static Color Text
+        {
+            get
+            {
+                return Color.FromArgb(238, 238, 238);
+            }
+        }
+
+        /// <summary>
+        /// 次要说明文字颜色。比正文略暗。
+        /// </summary>
+        public static Color MutedText
+        {
+            get
+            {
+                return Color.FromArgb(160, 165, 180);
+            }
+        }
+
+        /// <summary>
+        /// 忙碌遮罩底色。浅灰蓝，盖住内容但不刺眼。
+        /// </summary>
+        public static Color BusyBack
+        {
+            get
+            {
+                return Color.FromArgb(236, 239, 244);
+            }
+        }
+
+        /// <summary>
+        /// 内容区主按钮底色。与标题栏同系的深蓝灰。
+        /// </summary>
+        public static Color PrimaryButton
+        {
+            get
+            {
+                return Color.FromArgb(32, 43, 62);
+            }
+        }
+
+        /// <summary>
+        /// 内容区主按钮悬停底色。
+        /// </summary>
+        public static Color PrimaryButtonHover
+        {
+            get
+            {
+                return Color.FromArgb(54, 68, 92);
+            }
+        }
+
+        /// <summary>
+        /// 内容区次要按钮边框色。
+        /// </summary>
+        public static Color ButtonBorder
+        {
+            get
+            {
+                return Color.FromArgb(200, 205, 214);
+            }
+        }
+
+        /// <summary>
+        /// 内容区次要按钮悬停底色。
+        /// </summary>
+        public static Color ButtonHover
+        {
+            get
+            {
+                return Color.FromArgb(236, 239, 244);
+            }
+        }
+
+        /// <summary>
+        /// 通用边框色。深色底上的分隔线、外框用。
+        /// </summary>
+        public static Color Border
+        {
+            get
+            {
+                return Color.FromArgb(70, 74, 100);
+            }
+        }
+
+        /// <summary>
+        /// 区域分界线颜色。标题栏底边、左右分割条、底栏顶边共用这一色。
+        /// </summary>
+        public static Color Divider
+        {
+            get
+            {
+                return Color.FromArgb(70, 74, 100);
+            }
+        }
+
+        /// <summary>
+        /// 列表、下拉、表格里选中行的底色。
+        /// </summary>
+        public static Color SelectionBack
+        {
+            get
+            {
+                return Color.FromArgb(64, 120, 192);
+            }
+        }
+
+        /// <summary>
+        /// 选中行上的文字颜色。
+        /// </summary>
+        public static Color SelectionText
+        {
+            get
+            {
+                return Color.White;
+            }
+        }
+
+        /// <summary>
+        /// 表格网格线颜色。
+        /// </summary>
+        public static Color GridLine
+        {
+            get
+            {
+                return Color.FromArgb(70, 74, 100);
+            }
+        }
+
+        /// <summary>
+        /// 表格列头底色。
+        /// </summary>
+        public static Color GridHeaderBack
+        {
+            get
+            {
+                return Color.FromArgb(54, 58, 90);
+            }
+        }
+
+        /// <summary>
+        /// 表格列头文字颜色。
+        /// </summary>
+        public static Color GridHeaderText
+        {
+            get
+            {
+                return Color.FromArgb(220, 227, 241);
+            }
+        }
+
+        /// <summary>
+        /// 表格隔行底色。
+        /// </summary>
+        public static Color GridRowAlt
+        {
+            get
+            {
+                return Color.FromArgb(48, 50, 78);
+            }
+        }
+
+        /// <summary>
+        /// 进度条已完成部分的颜色。
+        /// </summary>
+        public static Color ProgressFill
+        {
+            get
+            {
+                return Color.FromArgb(64, 120, 192);
+            }
+        }
+
+        /// <summary>
+        /// 进度条轨道底色。
+        /// </summary>
+        public static Color ProgressTrack
+        {
+            get
+            {
+                return Color.FromArgb(236, 239, 244);
+            }
+        }
+
+        /// <summary>
+        /// 禁用控件底色。
+        /// </summary>
+        public static Color DisabledBack
+        {
+            get
+            {
+                return Color.FromArgb(240, 241, 243);
+            }
+        }
+
+        #endregion
+
+        #region 字体与套用
+
+        /// <summary>
+        /// 界面共用字体。优先微软雅黑 UI 9 磅。
+        /// </summary>
+        public static Font UiFont
+        {
+            get
+            {
+                return SharedFont;
+            }
+        }
+
+        /// <summary>
+        /// 给控件套上共用字体和正文颜色。控件为 null 时直接返回。
+        /// </summary>
+        /// <param name="control">要套用主题的控件。</param>
+        public static void Apply(Control control)
+        {
+            // 1、没有控件就不用处理。
+            if (control == null)
+            {
+                return;
+            }
+
+            // 2、字体和正文颜色统一成主题值。
+            control.Font = SharedFont;
+            control.ForeColor = Text;
+        }
+
+        /// <summary>
+        /// 创建界面字体。微软雅黑不可用时回退到系统无衬线字体。
+        /// </summary>
+        private static Font CreateFont()
+        {
+            try
+            {
+                // 1、优先使用微软雅黑 UI，中英文显示都比较整齐。
+                return new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+            }
+            catch
+            {
+                // 2、机器上没有这套字体时，用系统默认无衬线字体，避免启动失败。
+                return new Font(FontFamily.GenericSansSerif, 9F, FontStyle.Regular, GraphicsUnit.Point);
+            }
+        }
+
+        #endregion
+    }
+}

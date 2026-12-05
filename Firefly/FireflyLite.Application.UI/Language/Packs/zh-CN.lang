@@ -1,0 +1,43 @@
+# 简体中文。文件名就是语言代码。
+# @name 是标题栏按钮上的名字。@default=true 表示启动时使用这一份，只能有一份。
+# 下面的键与 TextKey 一致。新增界面文字时，每种语言都补上同一个键。
+# 文件使用 UTF-8。
+@name=中文
+@default=true
+
+App.Title=萤火智能3D贴面打标机
+Shell.RunStatus.Idle=待机就绪
+Shell.RunStatus.Running=运行中
+Shell.RunStatus.Error=故障
+Main.Page=主界面
+Main.Preview3D=3D 预览
+Main.Preview2D=2D 对象
+Main.CanvasPlaceholder=画布占位
+
+Galvo.Page=振镜
+Galvo.Mark=标刻
+Galvo.Stop=停止
+Galvo.Template=模板
+Galvo.LoadTemplate=加载模板
+Galvo.Status=状态:
+Galvo.Ready=准备就绪
+Galvo.Connected=已连接
+Galvo.Disconnected=未连接
+Galvo.ConnectionState=连接状态: {0}
+Galvo.TemplatePath=模板路径: {0}
+Galvo.Marking=标刻中...
+Galvo.MarkStarted=开始标刻
+Galvo.MarkFailed=标刻失败: {0}
+Galvo.Stopped=已停止
+Galvo.StopFailed=停止失败: {0}
+Galvo.EnterTemplatePath=请输入模板路径
+Galvo.LoadingTemplate=加载模板中...
+Galvo.TemplateLoaded=模板加载成功
+Galvo.TemplateLoadFailed=加载模板失败: {0}
+Shell.CannotCloseWhileMarking=正在标刻，不能关闭软件。
+Dialog.Ok=确定
+Dialog.Cancel=取消
+Dialog.Info=提示
+Dialog.Warning=警告
+Dialog.Error=错误
+Dialog.Confirm=确认

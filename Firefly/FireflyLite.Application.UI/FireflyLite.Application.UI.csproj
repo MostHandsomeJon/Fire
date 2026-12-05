@@ -1,0 +1,465 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">x64</Platform>
+    <ProjectGuid>{F0E1F2A3-B4C5-4D6E-7F8A-9B0C1D2E3F4A}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <RootNamespace>FireflyLite.Application.UI</RootNamespace>
+    <AssemblyName>FireflyLite.Application.UI</AssemblyName>
+    <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <Deterministic>true</Deterministic>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>7.3</LangVersion>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|x64' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\x64\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|x64' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\x64\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Design" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xml" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="ControlStyle\Button\Icon\IconButton.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\Button\Icon\IconButton.Icon.cs" />
+    <Compile Include="ControlStyle\CheckBox\FlatCheckBox.Designer.cs">
+      <DependentUpon>FlatCheckBox.cs</DependentUpon>
+    </Compile>
+    <Compile Include="ControlStyle\CheckBox\FlatCheckSurface.cs" />
+    <Compile Include="ControlStyle\Icon\FileIconPainter.cs" />
+    <Compile Include="ControlStyle\Icon\PatternIconPainter.cs" />
+    <Compile Include="ControlStyle\Icon\SettingsIconPainter.cs" />
+    <Compile Include="ControlStyle\ComboBox\DarkComboBox.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\Icon\FileIcon.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\Icon\SettingsIcon.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\Icon\SectionIconKind.cs" />
+    <Compile Include="ControlStyle\NumericUpDown\DarkNumericUpDown.Designer.cs">
+      <DependentUpon>DarkNumericUpDown.cs</DependentUpon>
+    </Compile>
+    <Compile Include="ControlStyle\Panel\AdaptivePairPanel.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\Panel\SectionPanel.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\Panel\SectionPanelDesigner.cs" />
+    <Compile Include="ControlStyle\Panel\SectionPanel.Designer.cs">
+      <DependentUpon>SectionPanel.cs</DependentUpon>
+    </Compile>
+    <Compile Include="ControlStyle\Panel\StatusLinePanel.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\Panel\StatusLinePanel.Designer.cs">
+      <DependentUpon>StatusLinePanel.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\Drawing\Common\DrawingCoordinateControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Drawing\Common\DrawingCoordinateControl.Designer.cs">
+      <DependentUpon>DrawingCoordinateControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\Drawing\Curve\CurveDrawingControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Drawing\Curve\CurveDrawingControl.Designer.cs">
+      <DependentUpon>CurveDrawingControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\Drawing\Line\LineDrawingControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Drawing\Line\LineDrawingControl.Designer.cs">
+      <DependentUpon>LineDrawingControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\Drawing\Point\PointDrawingControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Drawing\Point\PointDrawingControl.Designer.cs">
+      <DependentUpon>PointDrawingControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\Drawing\Rectangle\RectangleCornersControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Drawing\Rectangle\RectangleCornersControl.Designer.cs">
+      <DependentUpon>RectangleCornersControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\Drawing\Rectangle\RectangleCornersPreview.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="Controls\GeometricTransform\GeometricTransformControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\GeometricTransform\GeometricTransformControl.Designer.cs">
+      <DependentUpon>GeometricTransformControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\GeometricTransform\ITransformParameters.cs" />
+    <Compile Include="Controls\GeometricTransform\MirrorControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\GeometricTransform\MirrorControl.Designer.cs">
+      <DependentUpon>MirrorControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\GeometricTransform\MoveControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\GeometricTransform\MoveControl.Designer.cs">
+      <DependentUpon>MoveControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\GeometricTransform\RotateControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\GeometricTransform\RotateControl.Designer.cs">
+      <DependentUpon>RotateControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\GeometricTransform\ScaleControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\GeometricTransform\ScaleControl.Designer.cs">
+      <DependentUpon>ScaleControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\GeometricTransform\SkewControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\GeometricTransform\SkewControl.Designer.cs">
+      <DependentUpon>SkewControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\GeometricTransform\TransformPageBase.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\GeometricTransform\TransformApplyEventArgs.cs" />
+    <Compile Include="Controls\GeometricTransform\TransformApplyTarget.cs" />
+    <Compile Include="Controls\GeometricTransform\TransformKind.cs" />
+    <Compile Include="Controls\Hatch\HatchBackgroundEditorForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Controls\Hatch\HatchBackgroundEditorForm.Designer.cs">
+      <DependentUpon>HatchBackgroundEditorForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\Hatch\HatchBackgroundEditState.cs" />
+    <Compile Include="Controls\Hatch\HatchBackgroundSourceItem.cs" />
+    <Compile Include="Controls\Hatch\HatchBoundsPreview.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Hatch\HatchBoundsPreview.Designer.cs">
+      <DependentUpon>HatchBoundsPreview.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\Hatch\HatchViewModel.cs" />
+    <Compile Include="Controls\Hatch\HatchControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Hatch\HatchControl.Designer.cs">
+      <DependentUpon>HatchControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\Hatch\HatchModeSelector.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Hatch\HatchModeSelector.Designer.cs">
+      <DependentUpon>HatchModeSelector.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\Hatch\IHatchBackgroundGeometryProvider.cs" />
+    <Compile Include="Controls\ObjectProperties\ObjectPropertiesPanel.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\ObjectProperties\ObjectPropertiesPanel.Designer.cs">
+      <DependentUpon>ObjectPropertiesPanel.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\ObjectProperties\ObjectPropertyProfile.cs" />
+    <Compile Include="Controls\ObjectProperties\ObjectPropertySections.cs" />
+    <Compile Include="Controls\ObjectProperties\PointPropertiesBinder.cs" />
+    <Compile Include="Controls\Position\PositionAndDimensionsControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Position\PositionAndDimensionsControl.Designer.cs">
+      <DependentUpon>PositionAndDimensionsControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\ProjectionWrap\ProjectionModeSelector.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\ProjectionWrap\ProjectionModeSelector.Designer.cs">
+      <DependentUpon>ProjectionModeSelector.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\ProjectionWrap\ProjectionWrapControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\ProjectionWrap\ProjectionWrapControl.Designer.cs">
+      <DependentUpon>ProjectionWrapControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="UiServices.cs" />
+    <Compile Include="Theming\FireflyTheme.cs" />
+    <Compile Include="ControlStyle\Button\SecondaryButton.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\Button\PrimaryButton.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\Button\TitleBarButton.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\Label\BodyLabel.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\Label\MutedLabel.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\TextBox\RoundedTextBox.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\TextBox\RoundedTextBox.Designer.cs">
+      <DependentUpon>RoundedTextBox.cs</DependentUpon>
+    </Compile>
+    <Compile Include="ControlStyle\TextBox\InputTextBox.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\CheckBox\CircleCheckBox.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\CheckBox\CircleCheckBox.Designer.cs">
+      <DependentUpon>CircleCheckBox.cs</DependentUpon>
+    </Compile>
+    <Compile Include="ControlStyle\CheckBox\CircleCheckSymbol.cs" />
+    <Compile Include="ControlStyle\CheckBox\CircleCheckGlyph.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\CheckBox\CircleCheckGlyph.Designer.cs">
+      <DependentUpon>CircleCheckGlyph.cs</DependentUpon>
+    </Compile>
+    <Compile Include="ControlStyle\CheckBox\FlatCheckBox.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\RadioButton\FlatRadioButton.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\ListBox\ItemListBox.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\ListView\DetailListView.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\Matrix\MatrixGrid.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\DataGridView\DataTableGrid.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\TreeView\OutlineTreeView.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\ProgressBar\TaskProgressBar.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\ScrollBar\ScrollBarSurface.cs" />
+    <Compile Include="ControlStyle\ScrollBar\FlatScrollHost.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\ScrollBar\FlatScrollBar.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\ScrollBar\FlatScrollBar.Designer.cs">
+      <DependentUpon>FlatScrollBar.cs</DependentUpon>
+    </Compile>
+    <Compile Include="ControlStyle\ScrollBar\HorizontalScrollBar.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\ScrollBar\HorizontalScrollBar.Designer.cs">
+      <DependentUpon>HorizontalScrollBar.cs</DependentUpon>
+    </Compile>
+    <Compile Include="ControlStyle\ScrollBar\VerticalScrollBar.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\ScrollBar\VerticalScrollBar.Designer.cs">
+      <DependentUpon>VerticalScrollBar.cs</DependentUpon>
+    </Compile>
+    <Compile Include="ControlStyle\Panel\ContentPanel.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\Panel\ScrollablePanel.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\GroupBox\SectionGroupBox.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\TabControl\PageTabControl.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\NumericUpDown\NumberInput.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="ControlStyle\NumericUpDown\DarkNumericUpDown.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Anchor\AnchorPoint.cs" />
+    <Compile Include="Controls\Anchor\AnchorSelector.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Anchor\AnchorSelector.Designer.cs">
+      <DependentUpon>AnchorSelector.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\Ratio\RatioLockButton.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Ratio\RatioLockButton.Designer.cs">
+      <DependentUpon>RatioLockButton.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\Array\ArrayTraversal.cs" />
+    <Compile Include="Controls\Array\SegmentChoice.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Array\SegmentChoice.Designer.cs">
+      <DependentUpon>SegmentChoice.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\Array\ArrayPrioritySelector.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Array\ArrayPrioritySelector.Designer.cs">
+      <DependentUpon>ArrayPrioritySelector.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\Array\ArrayDirectionSelector.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Array\ArrayDirectionSelector.Designer.cs">
+      <DependentUpon>ArrayDirectionSelector.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Logging\IAppLog.cs" />
+    <Compile Include="Logging\NLogAppLog.cs" />
+    <Compile Include="Language\TextKey.cs" />
+    <Compile Include="Language\ILanguageService.cs" />
+    <Compile Include="Language\LanguageService.cs" />
+    <None Include="Language\Packs\languages.txt" />
+    <None Include="Language\Packs\zh-CN.lang" />
+    <None Include="Language\Packs\en-US.lang" />
+    <None Include="Language\Packs\vi-VN.lang" />
+    <Compile Include="Forms\FireflyForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\FireflyForm.Designer.cs">
+      <DependentUpon>FireflyForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Resources\UiIcons.cs" />
+    <EmbeddedResource Include="ControlStyle\NumericUpDown\DarkNumericUpDown.resx">
+      <DependentUpon>DarkNumericUpDown.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="ControlStyle\ScrollBar\VerticalScrollBar.resx">
+      <DependentUpon>VerticalScrollBar.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\Anchor\AnchorSelector.resx">
+      <DependentUpon>AnchorSelector.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\GeometricTransform\GeometricTransformControl.resx">
+      <DependentUpon>GeometricTransformControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\GeometricTransform\RotateControl.resx">
+      <DependentUpon>RotateControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\Hatch\HatchControl.resx">
+      <DependentUpon>HatchControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\ObjectProperties\ObjectPropertiesPanel.resx">
+      <DependentUpon>ObjectPropertiesPanel.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\Position\PositionAndDimensionsControl.resx">
+      <DependentUpon>PositionAndDimensionsControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\ProjectionWrap\ProjectionWrapControl.resx">
+      <DependentUpon>ProjectionWrapControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\Ratio\RatioLockButton.resx">
+      <DependentUpon>RatioLockButton.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\Array\SegmentChoice.resx">
+      <DependentUpon>SegmentChoice.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\Array\ArrayPrioritySelector.resx">
+      <DependentUpon>ArrayPrioritySelector.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\Array\ArrayDirectionSelector.resx">
+      <DependentUpon>ArrayDirectionSelector.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Icons\Png\*.png" />
+    <None Include="Resources\Icons\Svg\*.svg" />
+    <EmbeddedResource Include="ControlStyle\Panel\SectionPanel.resx">
+      <DependentUpon>SectionPanel.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="ControlStyle\Panel\StatusLinePanel.resx">
+      <DependentUpon>StatusLinePanel.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Forms\FireflyForm.resx">
+      <DependentUpon>FireflyForm.cs</DependentUpon>
+    </EmbeddedResource>
+    <Compile Include="Forms\FireflyPage.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Forms\FireflyMessageForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Mvp\IView.cs" />
+    <Compile Include="Mvp\UiThread.cs" />
+    <Compile Include="Mvp\Presenter.cs" />
+    <Compile Include="Mvp\PageLink.cs" />
+    <Compile Include="Mvp\IAppPage.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FireflyLite.Logger\FireflyLite.Logger.csproj">
+      <Project>{E0F1A2B3-C4D5-4E6F-7A8B-9C0D1E2F3A4B}</Project>
+      <Name>FireflyLite.Logger</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Model\FireflyLite.Model.csproj">
+      <Project>{C3D4E5F6-A7B8-9012-CDEF-123456789012}</Project>
+      <Name>FireflyLite.Model</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="packages.config" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Resources\Icons\Png\pattern-arbitrary.png" />
+    <Content Include="Resources\Icons\Svg\pattern-arbitrary.svg" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Controls\Drawing\Barcode\" />
+    <Folder Include="Controls\Drawing\Circle\" />
+    <Folder Include="Controls\Drawing\Ellipse\" />
+    <Folder Include="Controls\Drawing\Picture\" />
+    <Folder Include="Controls\Drawing\Polygon\" />
+    <Folder Include="Controls\Drawing\QRCode\" />
+    <Folder Include="Controls\Drawing\Spiral\" />
+    <Folder Include="Controls\Drawing\Text\" />
+    <Folder Include="Controls\Drawing\Vector\" />
+    <Folder Include="DeviceControl\Camera\" />
+    <Folder Include="DeviceControl\Galvo\" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <Import Project="$(SolutionDir)\.nuget\NuGet.targets" Condition="Exists('$(SolutionDir)\.nuget\NuGet.targets')" />
+</Project>

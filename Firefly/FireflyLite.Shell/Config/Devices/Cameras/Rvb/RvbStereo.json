@@ -1,0 +1,12 @@
+{
+  // 如本双目相机的连接配置。外参用这一台相机的基坐标，不按左右相机分开。采集参数、内参、外参用哪份，写在 DeviceConfig.json。
+  "Key": "RVB_CAMERA_002",
+  "Name": "如本双目相机",
+  "Brand": "RVBUST",
+  "CameraType": "Stereo",
+  "IpAddress": "192.168.0.14",
+  "Port": null,
+  "ConnectTimeoutMs": 3000,
+  "ReceiveTimeoutMs": 5000,
+  "Enabled": false
+}

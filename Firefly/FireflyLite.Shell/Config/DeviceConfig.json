@@ -1,0 +1,100 @@
+{
+  // 设备装配。设备文件只写设备本身；采集参数、内参、外参、振镜校正都在这里装配。
+  // ConfigPath 和各项的 Path 都相对于 Config 目录，用 / 分隔。
+  // 这里的 Key 必须等于目标文件里的 Key，对不上就算配置错误。COR 校正文件是二进制，没有 Key，只写路径。
+  // 采集参数、内参、外参都是资源：同一份可以被多台设备共用，哪台用哪份，全由这里的指向决定。
+
+  // 点云（PLY）文件的输出目录。
+  "PlyPath": "Output\\Ply",
+  // 网格（STL）文件的输出目录。
+  "StlPath": "Output\\Stl",
+
+  // 相机列表。每台相机一项。
+  "Camera": [
+    {
+      // 设备 Key。整个程序里一台设备只用这一个标识，不能重复；相机和振镜共用同一套 Key。
+      "Key": "KWM_CAMERA_001",
+      // 设备文件：只写这台相机本身的连接信息（品牌、类型、IP、超时、是否启用）。
+      "ConfigPath": "Devices/Cameras/Kwm/Kwm.json",
+      // 采集参数。品牌必须与设备文件里的 Brand 一致，不同牌子的采集参数不能混用。
+      "Capture":
+      {
+        "Key": "KWM_CAPTURE_001",
+        "Path": "Devices/CameraCapture/Kwm/KwmCapture.json"
+      },
+      // 内参标定（矩阵和畸变）。文件里的 CameraType 必须与设备文件一致：单目 1 套，双目左右各 1 套。
+      "Intrinsic":
+      {
+        "Key": "KWM_MONO_001",
+        "Path": "Calibration/CameraIntrinsicParameterCalibration/Kwm/KwmMono.json"
+      },
+      // 外参标定。所有外参文件格式相同，不绑定品牌或单双目，任何相机都可以指向任何一份。
+      // Key 是外参资源自己的标识，必须等于外参文件里的 Key。
+      "Extrinsic":
+      {
+        "Key": "EXTRINSIC_001",
+        "Path": "Calibration/CameraExtrinsicParameterCalibration/CameraGalvoCalibration/Kwm.json"
+      }
+    },
+    {
+      // 如本单目。采集参数和如本双目共用一份。
+      "Key": "RVB_CAMERA_001",
+      // 如本单目的设备文件。
+      "ConfigPath": "Devices/Cameras/Rvb/RvbMono.json",
+      // 如本采集参数，单目和双目共用。
+      "Capture":
+      {
+        "Key": "RVB_CAPTURE_001",
+        "Path": "Devices/CameraCapture/Rvb/RvbCapture.json"
+      },
+      // 如本单目内参。
+      "Intrinsic":
+      {
+        "Key": "RVB_MONO_001",
+        "Path": "Calibration/CameraIntrinsicParameterCalibration/RVB/RVBMono.json"
+      },
+      // 外参。当前指向 EXTRINSIC_001，和 Kwm 单目用的是同一份资源。
+      "Extrinsic":
+      {
+        "Key": "EXTRINSIC_001",
+        "Path": "Calibration/CameraExtrinsicParameterCalibration/CameraGalvoCalibration/Kwm.json"
+      }
+    },
+    {
+      // 如本双目。外参用这一台相机的基坐标，不按左右相机分开。
+      "Key": "RVB_CAMERA_002",
+      // 如本双目的设备文件。
+      "ConfigPath": "Devices/Cameras/Rvb/RvbStereo.json",
+      // 如本采集参数，和如本单目共用同一份。
+      "Capture":
+      {
+        "Key": "RVB_CAPTURE_001",
+        "Path": "Devices/CameraCapture/Rvb/RvbCapture.json"
+      },
+      // 如本双目内参，左右相机各一套矩阵和畸变。
+      "Intrinsic":
+      {
+        "Key": "RVB_STEREO_001",
+        "Path": "Calibration/CameraIntrinsicParameterCalibration/RVB/RVBStereo.json"
+      },
+      // 外参。当前指向 EXTRINSIC_002。
+      "Extrinsic":
+      {
+        "Key": "EXTRINSIC_002",
+        "Path": "Calibration/CameraExtrinsicParameterCalibration/CameraGalvoCalibration/RVB.json"
+      }
+    }
+  ],
+
+  // 振镜列表。每台振镜一项。
+  "Galvo": [
+    {
+      // 设备 Key，与相机的 Key 不能重复。
+      "Key": "Galvo1",
+      // 振镜设备文件：IP、网口配置、是否启用。校正文件不写在设备文件里。
+      "ConfigPath": "Devices/Glavos/Galvo1.json",
+      // 振镜校正文件。路径相对于 Config，对应磁盘上的 Cor3D-1.cor。
+      "CorrectionPath": "Calibration/GalvoParameterCalibration/Ezcad3Calibation/Cor3D-1.cor"
+    }
+  ]
+}

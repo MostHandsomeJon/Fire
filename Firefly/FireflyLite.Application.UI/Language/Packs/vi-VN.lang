@@ -1,0 +1,42 @@
+# Tiếng Việt. Tên tệp chính là mã ngôn ngữ.
+# @name hiện trên nút chuyển ngôn ngữ ở thanh tiêu đề.
+# Các khóa trùng với TextKey. Thêm khóa mới thì bổ sung vào mọi gói ngôn ngữ.
+# Lưu tệp bằng UTF-8.
+@name=VI
+
+App.Title=Máy khắc veneer 3D thông minh Firefly
+Shell.RunStatus.Idle=Sẵn sàng
+Shell.RunStatus.Running=Đang chạy
+Shell.RunStatus.Error=Lỗi
+Main.Page=Giao diện chính
+Main.Preview3D=Xem trước 3D
+Main.Preview2D=Đối tượng 2D
+Main.CanvasPlaceholder=Vùng vẽ
+
+Galvo.Page=Galvo
+Galvo.Mark=Khắc
+Galvo.Stop=Dừng
+Galvo.Template=Mẫu
+Galvo.LoadTemplate=Tải mẫu
+Galvo.Status=Trạng thái:
+Galvo.Ready=Sẵn sàng
+Galvo.Connected=Đã kết nối
+Galvo.Disconnected=Chưa kết nối
+Galvo.ConnectionState=Kết nối: {0}
+Galvo.TemplatePath=Đường dẫn mẫu: {0}
+Galvo.Marking=Đang khắc...
+Galvo.MarkStarted=Bắt đầu khắc
+Galvo.MarkFailed=Khắc thất bại: {0}
+Galvo.Stopped=Đã dừng
+Galvo.StopFailed=Dừng thất bại: {0}
+Galvo.EnterTemplatePath=Vui lòng nhập đường dẫn mẫu
+Galvo.LoadingTemplate=Đang tải mẫu...
+Galvo.TemplateLoaded=Tải mẫu thành công
+Galvo.TemplateLoadFailed=Tải mẫu thất bại: {0}
+Shell.CannotCloseWhileMarking=Đang khắc, không thể đóng phần mềm.
+Dialog.Ok=OK
+Dialog.Cancel=Hủy
+Dialog.Info=Thông báo
+Dialog.Warning=Cảnh báo
+Dialog.Error=Lỗi
+Dialog.Confirm=Xác nhận

@@ -1,0 +1,54 @@
+{
+  // 如本相机的采集参数。单目和双目共用这一份。数值来自参数页截图，不是设备验收参数。
+  // 采集参数 Key。连接配置里的 CaptureKey 对这个值。
+  "Key": "RVB_CAPTURE_001",
+  // 相机牌子。必须和连接配置的 Brand 一致。不同牌子的采集参数不能混用。
+  "Brand": "RVBUST",
+  // 拍摄参数。投影颜色只支持蓝色。
+  "CaptureParameters": {
+    // 拍摄模式。Current 必须是 Options 里的英文 Key。界面显示右边的中文。
+    "CaptureMode": {
+      "Current": "HighPrecision",
+      "Options": {
+        "HighPrecision": "高精度模式",
+        "AntiMultiReflection": "抗多次反射模式",
+        "SwingLineScan": "摆动线扫",
+        "FixedLineScan": "固定线扫"
+      }
+    },
+    // 投影颜色。只支持蓝色。
+    "ProjectionColor": "Blue",
+    // 2D 曝光时间，单位毫秒。
+    "Exposure2dMs": 10,
+    // 2D 相机增益。
+    "Gain2d": 1.0,
+    // 2D 相机 Gamma。
+    "Gamma2d": 1.0,
+    // 2D 相机是否使用光机。界面是「是 / 否」。
+    "UseProjectorFor2d": true,
+    // 3D 采集中是否拍摄 2D 图。界面是「是 / 否」。
+    "Capture2dDuring3d": true,
+    // 3D 曝光时间，单位毫秒。
+    "Exposure3dMs": 11,
+    // 3D 相机增益。
+    "Gain3d": 1.0,
+    // 扫描次数。
+    "ScanCount": 1,
+    // 光强对比度阈值。
+    "ContrastThreshold": 2,
+    // 投影亮度。
+    "ProjectionBrightness": 240,
+    // 带宽，单位百分比。
+    "BandwidthPercent": 100
+  },
+  // HDR。ExtraExposureCount 是额外曝光次数，截图里是 0。
+  // Items 固定三组，对应界面上的 [1]、[2]、[3]。每一组是曝光时间、增益、扫描次数、投影亮度。
+  "Hdr": {
+    "ExtraExposureCount": 0,
+    "Items": [
+      { "ExposureTimeMs": 15, "Gain": 0.0, "ScanCount": 1, "ProjectionBrightness": 240 },
+      { "ExposureTimeMs": 10, "Gain": 0.0, "ScanCount": 1, "ProjectionBrightness": 240 },
+      { "ExposureTimeMs": 29, "Gain": 0.0, "ScanCount": 1, "ProjectionBrightness": 240 }
+    ]
+  }
+}

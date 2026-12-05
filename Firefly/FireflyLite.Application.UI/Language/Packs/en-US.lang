@@ -1,0 +1,42 @@
+# English. The file name is the language code.
+# @name is the label on the title-bar button. @default=true selects the startup language.
+# Keys match TextKey. Add the same key to every language pack when the UI gains new text.
+# Save this file as UTF-8.
+@name=EN
+
+App.Title=Firefly Intelligent 3D Veneer Marking Machine
+Shell.RunStatus.Idle=Ready
+Shell.RunStatus.Running=Running
+Shell.RunStatus.Error=Fault
+Main.Page=Main
+Main.Preview3D=3D Preview
+Main.Preview2D=2D Object
+Main.CanvasPlaceholder=Canvas
+
+Galvo.Page=Galvo
+Galvo.Mark=Mark
+Galvo.Stop=Stop
+Galvo.Template=Template
+Galvo.LoadTemplate=Load
+Galvo.Status=Status:
+Galvo.Ready=Ready
+Galvo.Connected=Connected
+Galvo.Disconnected=Disconnected
+Galvo.ConnectionState=Connection: {0}
+Galvo.TemplatePath=Template: {0}
+Galvo.Marking=Marking...
+Galvo.MarkStarted=Mark started
+Galvo.MarkFailed=Mark failed: {0}
+Galvo.Stopped=Stopped
+Galvo.StopFailed=Stop failed: {0}
+Galvo.EnterTemplatePath=Enter a template path
+Galvo.LoadingTemplate=Loading template...
+Galvo.TemplateLoaded=Template loaded
+Galvo.TemplateLoadFailed=Failed to load template: {0}
+Shell.CannotCloseWhileMarking=Marking is in progress. The application cannot close.
+Dialog.Ok=OK
+Dialog.Cancel=Cancel
+Dialog.Info=Information
+Dialog.Warning=Warning
+Dialog.Error=Error
+Dialog.Confirm=Confirm

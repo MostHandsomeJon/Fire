@@ -1,0 +1,12 @@
+{
+  // Kwm 单目相机的连接配置。超时是默认值，单位毫秒。采集参数、内参、外参用哪份，写在 DeviceConfig.json。
+  "Key": "KWM_CAMERA_001",
+  "Name": "Kwm单目相机",
+  "Brand": "KWM",
+  "CameraType": "Mono",
+  "IpAddress": "192.168.0.12",
+  "Port": null,
+  "ConnectTimeoutMs": 3000,
+  "ReceiveTimeoutMs": 5000,
+  "Enabled": false
+}

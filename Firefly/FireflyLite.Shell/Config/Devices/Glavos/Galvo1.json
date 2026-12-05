@@ -1,0 +1,30 @@
+{
+  // 1号振镜的设备配置。校正文件在 DeviceConfig.json 里装配。
+  "Key": "Galvo1",
+  "Name": "1号振镜",
+  "IpAddress": "192.168.0.66",
+  "Port": 0,
+  "SN": 0,
+  "EtherNetConfigFilePath": "PARAM\\EtherNetcfg.ini",
+  "LaserType": {
+    "Current": "UV",
+    "Options": {
+      "Fiber": "光纤",
+      "CO2": "CO2",
+      "YAG": "YAG",
+      "SPI": "SPI",
+      "UV": "紫外",
+      "Green": "绿光"
+    }
+  },
+  "GalvoProtocol": {
+    "Current": "XY2_100_16",
+    "Options": {
+      "XY2_100_16": "XY2-100 / 16bit",
+      "XY2_100_18": "XY2-100 / 18bit",
+      "SL2_100_20": "SL2-100-20",
+      "JCZ_100_24": "JCZ-100-24"
+    }
+  },
+  "Enabled": true
+}

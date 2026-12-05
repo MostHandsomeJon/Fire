@@ -1,0 +1,180 @@
+﻿using System;
+using System.Windows.Forms;
+using FireflyLite.Application.UI.Forms;
+using FireflyLite.Application.UI.Language;
+
+namespace FireflyLite.Application.Main.Views
+{
+    /// <summary>
+    /// 主界面视图。左侧 3D/2D 预览，右侧设备与操作区，实现 <see cref="IMainView"/> 供 Presenter 驱动。
+    /// </summary>
+    public partial class MainView : FireflyPage, IMainView
+    {
+        /// <summary>
+        /// 右侧控制栏目标宽度。设计器里 SplitterDistance 是绝对像素，
+        /// 嵌进 Shell 后需按此宽度重算，避免右侧被挤窄。
+        /// </summary>
+        private const int SidePanelWidth = 420;
+
+
+        /// <summary>
+        /// 创建主界面：初始化控件、挂语言 Name，并在尺寸变化时保持右侧栏宽度。
+        /// </summary>
+        public MainView()
+        {
+            InitializeComponent();
+
+            // 加载与缩放后重算分割条，保证右侧约 SidePanelWidth。
+            Load += delegate { ApplySideSplit(); };
+            SizeChanged += delegate { ApplySideSplit(); };
+            // 按钮只转成「意图事件」，不在视图里做任何业务判断。
+            newProjectButton.Click += (s, e) => NewProjectRequested?.Invoke(this, e);
+            saveProjectButton.Click += (s, e) => SaveProjectRequested?.Invoke(this, e);
+            iconButton1.Click += (s, e) => OpenProjectRequested?.Invoke(this, e);
+            _editProjectButton.Click += (s, e) => EditProjectRequested?.Invoke(this, e);
+            _settingsButton.Click += (s, e) => SettingsRequested?.Invoke(this, e);
+            foreach (var tab in CameraTabs)
+                tab.Click += OnCameraTabClicked;
+            _expand.Click += OnExpandCameraImage;
+            Disposed += OnCameraPreviewDisposed;
+            SetProject(null, "—", "—", "—", 0);
+        }
+
+        /// <summary>
+        /// 工程文件对话框的类型过滤。
+        /// </summary>
+        private const string ProjectFileFilter = "萤火工程 (*.firefly)|*.firefly";
+
+        /// <summary>
+        /// 弹出保存框选新工程路径。取消返回 null。
+        /// </summary>
+        public string ChooseNewProjectPath()
+        {
+            using (var dialog = new SaveFileDialog())
+            {
+                return ChooseProjectPath(dialog);
+            }
+        }
+
+        /// <summary>
+        /// 弹出打开框选已有工程。取消返回 null。
+        /// </summary>
+        public string ChooseOpenProjectPath()
+        {
+            using (var dialog = new OpenFileDialog())
+            {
+                return ChooseProjectPath(dialog);
+            }
+        }
+
+        /// <summary>
+        /// 两种对话框共用：统一过滤器和默认扩展名，以本页面为宿主。
+        /// </summary>
+        private string ChooseProjectPath(FileDialog dialog)
+        {
+            dialog.Filter = ProjectFileFilter;
+            dialog.DefaultExt = "firefly";
+            return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
+        }
+
+        /// <summary>
+        /// 刷新工程摘要。name 为 null 时回到空状态，并禁用编辑和保存。
+        /// </summary>
+        public void SetProject(string name, string material, string color, string size, int count)
+        {
+            darkComboBox1.Items.Clear();
+            if (name != null)
+            {
+                darkComboBox1.Items.Add(name);
+                darkComboBox1.SelectedItem = name;
+            }
+            currentProjectValue.Text = material;
+            modelSourceValue.Text = color;
+            workpieceSizeValue.Text = size;
+            objectCountValue.Text = count + " 个";
+            _editProjectButton.Enabled = saveProjectButton.Enabled = name != null;
+        }
+
+        /// <summary>
+        /// 按当前宽度把分割条调到「右侧约 SidePanelWidth」，并夹在 Panel1/Panel2 的 MinSize 之间。
+        /// </summary>
+        private void ApplySideSplit()
+        {
+            if (_split == null || _split.Width <= 0)
+               {
+                 return;
+               }
+
+            // 左侧宽度 = 总宽 - 右侧目标宽 - 分隔条宽。
+            int distance = _split.Width - SidePanelWidth - _split.SplitterWidth;
+            int min = _split.Panel1MinSize;
+            int max = _split.Width - _split.Panel2MinSize - _split.SplitterWidth;
+            if (distance < min)
+                {
+                    distance = min;
+                }
+            if (distance > max)
+               {
+                 distance = max;
+               }
+            if (distance > 0 && _split.SplitterDistance != distance)
+               {
+                 _split.SplitterDistance = distance;
+               }
+        }
+
+        /// <summary>
+        /// 右上连接状态。写入状态栏主状态文字；动态内容，对应控件不要设语言 Name。
+        /// </summary>
+        public string ConnectionStatus
+        {
+            set 
+            { 
+                _statusLine.PrimaryStatus = value ?? string.Empty; 
+                }
+        }
+
+        /// <summary>
+        /// 当前工件说明。工程区材料标签尚未接回，先占位。
+        /// </summary>
+        public string WorkpieceInfo { set { } }
+
+        /// <summary>
+        /// 底栏日志。接口占位，界面尚未接控件。
+        /// </summary>
+        public string LogText { set { runLog.Text = "日志：" + value; } }
+
+        /// <summary>
+        /// 用户要新建工程。
+        /// </summary>
+        public event EventHandler NewProjectRequested;
+
+        /// <summary>
+        /// 用户要打开已有工程。
+        /// </summary>
+        public event EventHandler OpenProjectRequested;
+
+        /// <summary>
+        /// 用户要保存当前工程。
+        /// </summary>
+        public event EventHandler SaveProjectRequested;
+
+        /// <summary>
+        /// 用户要编辑当前工程。
+        /// </summary>
+        public event EventHandler EditProjectRequested;
+
+        /// <summary>
+        /// 用户要打开系统设置。
+        /// </summary>
+        public event EventHandler SettingsRequested;
+
+        // 以下事件对应的按钮还没接线，先保留契约；接线时在构造函数里补 Click 即可。
+        public event EventHandler ObjectSettingsRequested;
+        public event EventHandler ConnectRequested;
+        public event EventHandler TeachRequested;
+        public event EventHandler StartMarkRequested;
+        public event EventHandler StopMarkRequested;
+        public event EventHandler CancelSelectionRequested;
+    }
+}

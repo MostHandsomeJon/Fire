@@ -1,0 +1,175 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">x64</Platform>
+    <ProjectGuid>{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}</ProjectGuid>
+    <OutputType>WinExe</OutputType>
+    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <RootNamespace>FireflyLite.Shell</RootNamespace>
+    <AssemblyName>FireflyLite.Shell</AssemblyName>
+    <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <Deterministic>true</Deterministic>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>7.3</LangVersion>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|x64' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\x64\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|x64' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\x64\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="DryIoc, Version=4.7.7.0, Culture=neutral, PublicKeyToken=dfbf2bd50fcf7768, processorArchitecture=MSIL">
+      <HintPath>..\packages\DryIoc.dll.4.7.7\lib\net45\DryIoc.dll</HintPath>
+    </Reference>
+    <Reference Include="NLog, Version=5.0.0.0, Culture=neutral, PublicKeyToken=5120e14c03d0593c, processorArchitecture=MSIL">
+      <HintPath>..\packages\NLog.5.3.4\lib\net46\NLog.dll</HintPath>
+    </Reference>
+    <Reference Include="System" />
+    <Reference Include="System.Configuration" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xml.Linq" />
+    <Reference Include="System.Data.DataSetExtensions" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Xml" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="Program.cs" />
+    <Compile Include="CompositionRoot.cs" />
+    <Compile Include="Services\WindowService.cs" />
+    <Compile Include="Presenters\ShellPresenter.cs" />
+    <Compile Include="Views\IShellView.cs" />
+    <Compile Include="Views\ShellForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Views\ShellForm.Designer.cs">
+      <DependentUpon>ShellForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Views\TestForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Views\TestForm.Designer.cs">
+      <DependentUpon>TestForm.cs</DependentUpon>
+    </Compile>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FireflyLite.Application.Settings\FireflyLite.Application.Settings.csproj">
+      <Project>{2E977205-6C7E-4C95-891C-D26A6B230B64}</Project>
+      <Name>FireflyLite.Application.Settings</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Core\FireflyLite.Core.csproj">
+      <Project>{B2C3D4E5-F6A7-8901-BCDE-F12345678901}</Project>
+      <Name>FireflyLite.Core</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Application.ProjectEditor\FireflyLite.Application.ProjectEditor.csproj">
+      <Project>{8D7F9C8E-ED86-41F2-BC42-275AF320B3F4}</Project>
+      <Name>FireflyLite.Application.ProjectEditor</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Application.Main\FireflyLite.Application.Main.csproj">
+      <Project>{ee405669-7e07-45ae-b790-875f1ee56c67}</Project>
+      <Name>FireflyLite.Application.Main</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Business\FireflyLite.Business.csproj">
+      <Project>{D1E2F3A4-B5C6-4D7E-8F9A-0B1C2D3E4F5A}</Project>
+      <Name>FireflyLite.Business</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Hardware\FireflyLite.Hardware.csproj">
+      <Project>{E5F6A7B8-C9D0-1234-EF01-345678901234}</Project>
+      <Name>FireflyLite.Hardware</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Hardware.Galvo.Base\FireflyLite.Hardware.Galvo.Base.csproj">
+      <Project>{E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B}</Project>
+      <Name>FireflyLite.Hardware.Galvo.Base</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Logger\FireflyLite.Logger.csproj">
+      <Project>{E0F1A2B3-C4D5-4E6F-7A8B-9C0D1E2F3A4B}</Project>
+      <Name>FireflyLite.Logger</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Application.UI\FireflyLite.Application.UI.csproj">
+      <Project>{F0E1F2A3-B4C5-4D6E-7F8A-9B0C1D2E3F4A}</Project>
+      <Name>FireflyLite.Application.UI</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Application.Share\FireflyLite.Application.Share.csproj">
+      <Project>{A1B2C3D4-E5F6-7890-ABCD-EF123456789A}</Project>
+      <Name>FireflyLite.Application.Share</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Config\Calibration\CameraIntrinsicParameterCalibration\Kwm\KwmMono.json" />
+    <None Include="Config\Calibration\CameraIntrinsicParameterCalibration\RVB\RVBMono.json" />
+    <None Include="Config\Calibration\CameraIntrinsicParameterCalibration\RVB\RVBStereo.json" />
+    <None Include="Config\Calibration\CameraExtrinsicParameterCalibration\CameraGalvoCalibration\Kwm.json" />
+    <None Include="Config\Calibration\CameraExtrinsicParameterCalibration\CameraGalvoCalibration\RVB.json" />
+    <None Include="Config\Calibration\GalvoParameterCalibration\Ezcad3Calibation\Cor3D-1.cor">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
+    <None Include="Config\DeviceConfig.json" />
+    <None Include="Config\Devices\Cameras\Kwm\Kwm.json" />
+    <None Include="Config\Devices\Cameras\Rvb\RvbMono.json" />
+    <None Include="Config\Devices\Cameras\Rvb\RvbStereo.json" />
+    <None Include="Config\Devices\CameraCapture\Kwm\KwmCapture.json" />
+    <None Include="Config\Devices\CameraCapture\Rvb\RvbCapture.json" />
+    <None Include="Config\Devices\Glavos\Galvo1.json" />
+    <None Include="NLog.config">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="packages.config" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Views\ShellForm.resx">
+      <DependentUpon>ShellForm.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Views\TestForm.resx">
+      <DependentUpon>TestForm.cs</DependentUpon>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Config\Calibration\CameraIntrinsicParameterCalibration\ACS\" />
+    <Folder Include="Config\Calibration\CameraIntrinsicParameterCalibration\HIK\" />
+    <Folder Include="Config\Devices\" />
+    <Folder Include="Config\System\" />
+    <Folder Include="Config\User\" />
+    <Folder Include="Projects\" />
+    <Folder Include="ViewModels\" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <Import Project="$(SolutionDir)\.nuget\NuGet.targets" Condition="Exists('$(SolutionDir)\.nuget\NuGet.targets')" />
+  <!-- 语言包只维护在 Application.UI\Language\Packs。生成时拷到输出，不在 Shell 解决方案树里显示，避免误以为要维护两份。 -->
+  <Target Name="CopyLanguagePacks" AfterTargets="Build">
+    <ItemGroup>
+      <_FireflyLangPack Include="..\FireflyLite.Application.UI\Language\Packs\*.lang" />
+      <_FireflyLangPack Include="..\FireflyLite.Application.UI\Language\Packs\languages.txt" />
+    </ItemGroup>
+    <MakeDir Directories="$(OutputPath)Languages" />
+    <Copy SourceFiles="@(_FireflyLangPack)" DestinationFolder="$(OutputPath)Languages" SkipUnchangedFiles="true" />
+  </Target>
+  <!-- 配置目录：源码里的 Config 复制到输出目录。源文件比输出新时才覆盖，输出里单独改过且更新的文件会保留。 -->
+  <Target Name="CopyConfigFiles" AfterTargets="Build">
+    <ItemGroup>
+      <_ConfigSource Include="Config\**\*" />
+    </ItemGroup>
+    <MakeDir Directories="$(OutDir)Config\Calibration\CameraIntrinsicParameterCalibration\ACS;$(OutDir)Config\Calibration\CameraIntrinsicParameterCalibration\HIK;$(OutDir)Config\Calibration\CameraExtrinsicParameterCalibration\CameraGalvoCalibration;$(OutDir)Config\Calibration\GalvoParameterCalibration;$(OutDir)Config\Devices;$(OutDir)Config\System;$(OutDir)Config\User" />
+    <Copy SourceFiles="%(_ConfigSource.FullPath)" DestinationFiles="$(OutDir)Config\%(_ConfigSource.RecursiveDir)%(_ConfigSource.Filename)%(_ConfigSource.Extension)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

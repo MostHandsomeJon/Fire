@@ -1,0 +1,55 @@
+{
+  // Kwm 相机采集参数。数值是调试起始值，不是设备验收参数。
+  // 采集参数 Key。连接配置里的 CaptureKey 对这个值。
+  "Key": "KWM_CAPTURE_001",
+  // 相机牌子。必须和连接配置的 Brand 一致。不同牌子的采集参数不能混用。
+  "Brand": "KWM",
+  // 是否在拍照前把下面的参数写进相机。false 表示沿用相机当前设置。
+  "ApplyParametersBeforeCapture": true,
+  // 引擎模式。Current 必须是 Options 里的英文 Key。界面显示右边的中文，下发时用这个 Key 映射 SDK。
+  "EngineMode": {
+    "Current": "Normal",
+    "Options": {
+      "Normal": "常规",
+      "Reflect": "高反",
+      "Black": "黑色"
+    }
+  },
+  // 显示深度下限，单位毫米。
+  "DepthMinMm": 300,
+  // 显示深度上限，单位毫米。
+  "DepthMaxMm": 3000,
+  // 相机增益。
+  "Gain": 0,
+  // 曝光时间，单位微秒。单曝光时使用。
+  "ExposureTimeUs": 5000,
+  // 投影亮度。界面上的投影亮度，下发时作为 LED 电流控制值，合法范围以设备为准。
+  "LedCurrent": 1023,
+  // 是否显示过曝区域。
+  "ShowOverexposure": false,
+  // 有效数据置信度阈值。这张参数页上没有此控件，范围以 SDK 为准。
+  "Confidence": 2,
+  // 平滑等级。这张参数页上没有此控件，范围以 SDK 为准。
+  "SmoothLevel": 0,
+  // 曝光模式。字段名用英文。Current 必须是 Options 里的英文 Key，界面显示右边的中文。
+  // Repeat.Count 是重复曝光次数，范围 0 到 10，只有 Current 为 Repeat 时使用。
+  // Hdr.Count 是高动态有效组数，只用 Items 的前 Count 组。只有 Current 为 Hdr 时使用。
+  "ExposureMode": {
+    "Current": "Single",
+    "Options": {
+      "Single": "单曝光",
+      "Hdr": "高动态",
+      "Repeat": "重复曝光"
+    },
+    "Repeat": {
+      "Count": 2
+    },
+    "Hdr": {
+      "Count": 2,
+      "Items": [
+        { "ExposureTimeUs": 5000, "LedCurrent": 1023 },
+        { "ExposureTimeUs": 5000, "LedCurrent": 1023 }
+      ]
+    }
+  }
+}

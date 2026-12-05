@@ -1,0 +1,339 @@
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Windows.Forms;
+using FireflyLite.Application.UI.Controls.Hatch;
+using FireflyLite.Application.UI.Controls.ProjectionWrap;
+
+namespace FireflyLite.Application.UI.Controls
+{
+    /// <summary>
+    /// 对象属性栏。顶部是对象名称和类型标签，下面是页签：
+    /// 属性（基本信息）、变换（位置与尺寸）、对象处理（填充）、曲面贴合（投影）、激光参数。
+    /// 显示哪些页签由 <see cref="Profile"/>（对象能力）决定，页签里的内容复用已有的属性面板。
+    /// 只负责组装和显示，不认识具体对象，也不转发各面板的数据和事件：
+    /// 选中对象的代码拿到 <see cref="PositionPanel"/>、<see cref="HatchPanel"/>、<see cref="ProjectionPanel"/>，
+    /// 各自装入数据、各自订阅事件即可。设计页面里五个页签都保留，方便排版。
+    /// </summary>
+    [ToolboxItem(true)]
+    public partial class ObjectPropertiesPanel : UserControl
+    {
+        /// <summary>
+        /// 页签和它对应的属性分组，按显示顺序排列。
+        /// </summary>
+        private readonly List<KeyValuePair<ObjectPropertySections, TabPage>> _sectionTabs =
+            new List<KeyValuePair<ObjectPropertySections, TabPage>>();
+
+        private ObjectPropertyProfile _profile;
+
+        /// <summary>
+        /// 正在由代码写入基本信息。这段时间不当成用户编辑。
+        /// </summary>
+        private bool _updating;
+
+        public ObjectPropertiesPanel()
+        {
+            InitializeComponent();
+
+            _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Basic, _basicTab));
+            _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.PositionAndSize, _transformTab));
+            _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Hatch, _hatchTab));
+            _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Projection, _projectionTab));
+            _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Laser, _laserTab));
+
+            _nameBox.TextChanged += OnBasicInfoEdited;
+            _showBox.CheckedChanged += OnBasicInfoEdited;
+            _simulateBox.CheckedChanged += OnBasicInfoEdited;
+        }
+
+        /// <summary>
+        /// 当前对象的属性能力。为 null 表示没有选中对象，不显示任何页签。
+        /// </summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public ObjectPropertyProfile Profile
+        {
+            get
+            {
+                return _profile;
+            }
+            set
+            {
+                // 1、能力描述没有换就不用重排。
+                if (ReferenceEquals(_profile, value))
+                {
+                    return;
+                }
+
+                // 2、记下新能力，按它重排页签。
+                _profile = value;
+                ApplyProfile();
+
+                // 3、通知外面，方便它按新能力装入各面板的数据。
+                if (ProfileChanged != null)
+                {
+                    ProfileChanged(this, EventArgs.Empty);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 对象名称，同时显示在顶部和「属性」页签的输入框里。代码赋值不触发 <see cref="BasicInfoChanged"/>。
+        /// </summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public string ObjectName
+        {
+            get
+            {
+                return _nameBox.Text;
+            }
+            set
+            {
+                _updating = true;
+                try
+                {
+                    _nameBox.Text = value ?? string.Empty;
+                    _title.Text = _nameBox.Text;
+                }
+                finally
+                {
+                    _updating = false;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 对象是否显示。代码赋值不触发 <see cref="BasicInfoChanged"/>。
+        /// </summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public bool ShowObject
+        {
+            get
+            {
+                return _showBox.Checked;
+            }
+            set
+            {
+                _updating = true;
+                try
+                {
+                    _showBox.Checked = value;
+                }
+                finally
+                {
+                    _updating = false;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 对象是否参与模拟演示。代码赋值不触发 <see cref="BasicInfoChanged"/>。
+        /// </summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public bool ParticipateInSimulation
+        {
+            get
+            {
+                return _simulateBox.Checked;
+            }
+            set
+            {
+                _updating = true;
+                try
+                {
+                    _simulateBox.Checked = value;
+                }
+                finally
+                {
+                    _updating = false;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 位置与尺寸面板（「变换」页签）。数据和事件直接用它自己的。
+        /// </summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public PositionAndDimensionsControl PositionPanel
+        {
+            get { return _position; }
+        }
+
+        /// <summary>
+        /// 填充面板（「对象处理」页签）。
+        /// </summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public HatchControl HatchPanel
+        {
+            get { return _hatch; }
+        }
+
+        /// <summary>
+        /// 曲面投影面板（「曲面贴合」页签）。
+        /// </summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public ProjectionWrapControl ProjectionPanel
+        {
+            get { return _projection; }
+        }
+
+        /// <summary>
+        /// 对象能力换了，页签已经重新组装。
+        /// </summary>
+        [Category("行为")]
+        public event EventHandler ProfileChanged;
+
+        /// <summary>
+        /// 用户改了对象名称、显示或参与模拟演示。代码赋值不触发。
+        /// </summary>
+        [Category("行为")]
+        public event EventHandler BasicInfoChanged;
+
+        /// <summary>
+        /// 某个页签当前是否显示。
+        /// </summary>
+        public bool IsShown(ObjectPropertySections section)
+        {
+            TabPage page = PageOf(section);
+            return page != null && _tabControl.TabPages.Contains(page);
+        }
+
+        /// <summary>
+        /// 切到某个页签。该页签没有显示时什么都不做，返回 false。
+        /// </summary>
+        public bool SelectSection(ObjectPropertySections section)
+        {
+            if (!IsShown(section))
+            {
+                return false;
+            }
+
+            _tabControl.SelectedTab = PageOf(section);
+            return true;
+        }
+
+        /// <summary>
+        /// 当前选中的页签。没有页签时为 None。
+        /// </summary>
+        [Browsable(false)]
+        public ObjectPropertySections SelectedSection
+        {
+            get
+            {
+                foreach (KeyValuePair<ObjectPropertySections, TabPage> pair in _sectionTabs)
+                {
+                    if (ReferenceEquals(pair.Value, _tabControl.SelectedTab))
+                    {
+                        return pair.Key;
+                    }
+                }
+
+                return ObjectPropertySections.None;
+            }
+        }
+
+        private TabPage PageOf(ObjectPropertySections section)
+        {
+            foreach (KeyValuePair<ObjectPropertySections, TabPage> pair in _sectionTabs)
+            {
+                if (pair.Key == section)
+                {
+                    return pair.Value;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// 运行时按当前能力组装页签。
+        /// </summary>
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            if (!DesignMode)
+            {
+                ApplyProfile();
+            }
+        }
+
+        /// <summary>
+        /// 按能力重排页签、更新类型标签，并把「有无尺寸」交给位置与尺寸面板。
+        /// </summary>
+        private void ApplyProfile()
+        {
+            // 设计页面里五个页签都留着，只在运行时按能力取舍。
+            if (DesignMode)
+            {
+                return;
+            }
+
+            ObjectPropertyProfile profile = _profile;
+            TabPage previous = _tabControl.SelectedTab;
+
+            // 1、页签：先全部拿掉，再按固定顺序放回有的。
+            _tabControl.SuspendLayout();
+            try
+            {
+                _tabControl.TabPages.Clear();
+                if (profile != null)
+                {
+                    foreach (KeyValuePair<ObjectPropertySections, TabPage> pair in _sectionTabs)
+                    {
+                        if (profile.Has(pair.Key))
+                        {
+                            _tabControl.TabPages.Add(pair.Value);
+                        }
+                    }
+                }
+
+                // 2、原来选中的页签还在就保持，否则回到第一个。
+                if (previous != null && _tabControl.TabPages.Contains(previous))
+                {
+                    _tabControl.SelectedTab = previous;
+                }
+                else if (_tabControl.TabPages.Count > 0)
+                {
+                    _tabControl.SelectedIndex = 0;
+                }
+            }
+            finally
+            {
+                _tabControl.ResumeLayout(true);
+            }
+
+            // 3、类型标签。没有对象或没有类型文字时不显示。
+            string caption = profile == null ? string.Empty : profile.TypeCaption;
+            _typeBadge.Text = caption;
+            _typeBadge.Visible = caption.Length > 0;
+
+            // 4、位置与尺寸面板知道对象有没有尺寸。
+            if (profile != null)
+            {
+                _position.HasSize = profile.HasSize;
+            }
+        }
+
+        private void OnBasicInfoEdited(object sender, EventArgs e)
+        {
+            if (_updating)
+            {
+                return;
+            }
+
+            // 名称改了，顶部的名称跟着变。
+            _title.Text = _nameBox.Text;
+
+            if (BasicInfoChanged != null)
+            {
+                BasicInfoChanged(this, EventArgs.Empty);
+            }
+        }
+    }
+}

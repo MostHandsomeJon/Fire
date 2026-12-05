@@ -1,0 +1,12 @@
+{
+  // 如本单目相机的连接配置。采集参数、内参、外参用哪份，写在 DeviceConfig.json。
+  "Key": "RVB_CAMERA_001",
+  "Name": "如本单目相机",
+  "Brand": "RVBUST",
+  "CameraType": "Mono",
+  "IpAddress": "192.168.0.13",
+  "Port": null,
+  "ConnectTimeoutMs": 3000,
+  "ReceiveTimeoutMs": 5000,
+  "Enabled": false
+}

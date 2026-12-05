@@ -1,0 +1,106 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <Import Project="..\packages\MSTest.TestAdapter.2.2.10\build\net45\MSTest.TestAdapter.props" Condition="Exists('..\packages\MSTest.TestAdapter.2.2.10\build\net45\MSTest.TestAdapter.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">x64</Platform>
+    <ProjectGuid>{9118EDFA-D22C-4D07-AE6A-3124AB1FC347}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <RootNamespace>FireflyLite.Tests</RootNamespace>
+    <AssemblyName>FireflyLite.Tests</AssemblyName>
+    <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <Deterministic>true</Deterministic>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>7.3</LangVersion>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|x64' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\x64\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|x64' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\x64\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xml.Linq" />
+    <Reference Include="System.Data.DataSetExtensions" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Xml" />
+    <Reference Include="Newtonsoft.Json, Version=13.0.0.0, Culture=neutral, PublicKeyToken=30ad4fe6b2a6aeed, processorArchitecture=MSIL">
+      <HintPath>..\packages\Newtonsoft.Json.13.0.3\lib\net45\Newtonsoft.Json.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.VisualStudio.TestPlatform.TestFramework">
+      <HintPath>..\packages\MSTest.TestFramework.2.2.10\lib\net45\Microsoft.VisualStudio.TestPlatform.TestFramework.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.VisualStudio.TestPlatform.TestFramework.Extensions">
+      <HintPath>..\packages\MSTest.TestFramework.2.2.10\lib\net45\Microsoft.VisualStudio.TestPlatform.TestFramework.Extensions.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Devices\DeviceAssemblyIssueTests.cs" />
+    <Compile Include="DeviceSettings\DeviceSettingsPresenterTests.cs" />
+    <Compile Include="DeviceSettings\DeviceEditSessionTests.cs" />
+    <Compile Include="Devices\DeviceConfigFixture.cs" />
+    <Compile Include="ControlStyle\ScrollBarTests.cs" />
+    <Compile Include="ObjectProperties\ObjectPropertiesPanelTests.cs" />
+    <Compile Include="ObjectProperties\PointPropertiesTests.cs" />
+    <Compile Include="Hatch\HatchSettingsTests.cs" />
+    <Compile Include="Hatch\HatchTestData.cs" />
+    <Compile Include="Hatch\HatchUiCapabilitiesTests.cs" />
+    <Compile Include="Projection\ProjectionUiCapabilitiesTests.cs" />
+    <Compile Include="Hatch\HatchBackgroundPlacementTests.cs" />
+    <Compile Include="Hatch\HatchBackgroundEditStateTests.cs" />
+    <Compile Include="Hatch\HatchValidatorTests.cs" />
+    <Compile Include="Hatch\HatchViewModelTests.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="packages.config" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FireflyLite.Business\FireflyLite.Business.csproj">
+      <Project>{D1E2F3A4-B5C6-4D7E-8F9A-0B1C2D3E4F5A}</Project>
+      <Name>FireflyLite.Business</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Core\FireflyLite.Core.csproj">
+      <Project>{B2C3D4E5-F6A7-8901-BCDE-F12345678901}</Project>
+      <Name>FireflyLite.Core</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Model\FireflyLite.Model.csproj">
+      <Project>{C3D4E5F6-A7B8-9012-CDEF-123456789012}</Project>
+      <Name>FireflyLite.Model</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Application.Settings\FireflyLite.Application.Settings.csproj">
+      <Project>{2E977205-6C7E-4C95-891C-D26A6B230B64}</Project>
+      <Name>FireflyLite.Application.Settings</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Application.UI\FireflyLite.Application.UI.csproj">
+      <Project>{F0E1F2A3-B4C5-4D6E-7F8A-9B0C1D2E3F4A}</Project>
+      <Name>FireflyLite.Application.UI</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Configuration\" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <Import Project="..\packages\MSTest.TestAdapter.2.2.10\build\net45\MSTest.TestAdapter.targets" Condition="Exists('..\packages\MSTest.TestAdapter.2.2.10\build\net45\MSTest.TestAdapter.targets')" />
+</Project>

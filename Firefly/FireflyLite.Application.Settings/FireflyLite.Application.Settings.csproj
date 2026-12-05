@@ -1,0 +1,230 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{2E977205-6C7E-4C95-891C-D26A6B230B64}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <RootNamespace>FireflyLite.Application.Settings</RootNamespace>
+    <AssemblyName>FireflyLite.Application.Settings</AssemblyName>
+    <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|x64' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\x64\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>7.3</LangVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|x64' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\x64\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>7.3</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Xml.Linq" />
+    <Reference Include="System.Data.DataSetExtensions" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xml" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="DeviceSettings\Controls\Calibration\CameraExtrinsicControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Calibration\CameraExtrinsicControl.Designer.cs">
+      <DependentUpon>CameraExtrinsicControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Camera\CameraDeviceControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Camera\CameraDeviceControl.Designer.cs">
+      <DependentUpon>CameraDeviceControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Galvo\GalvoDeviceControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Galvo\GalvoDeviceControl.Designer.cs">
+      <DependentUpon>GalvoDeviceControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Galvo\GalvoCorrectionControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Galvo\GalvoCorrectionControl.Designer.cs">
+      <DependentUpon>GalvoCorrectionControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Calibration\DistortionControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Calibration\DistortionControl.Designer.cs">
+      <DependentUpon>DistortionControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Calibration\CameraIntrinsicUnitControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Calibration\CameraIntrinsicUnitControl.Designer.cs">
+      <DependentUpon>CameraIntrinsicUnitControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Calibration\MonoIntrinsicControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Calibration\MonoIntrinsicControl.Designer.cs">
+      <DependentUpon>MonoIntrinsicControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Calibration\StereoIntrinsicControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Calibration\StereoIntrinsicControl.Designer.cs">
+      <DependentUpon>StereoIntrinsicControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Capture\KwmCaptureControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Capture\KwmCaptureControl.Designer.cs">
+      <DependentUpon>KwmCaptureControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Capture\RvbCaptureControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Capture\RvbCaptureControl.Designer.cs">
+      <DependentUpon>RvbCaptureControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Capture\KwmHdrControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Capture\KwmHdrControl.Designer.cs">
+      <DependentUpon>KwmHdrControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Capture\RvbHdrControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Capture\RvbHdrControl.Designer.cs">
+      <DependentUpon>RvbHdrControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Common\EditFieldHelper.cs" />
+    <Compile Include="DeviceSettings\Controls\Common\ResourceHeaderControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Common\ResourceHeaderControl.Designer.cs">
+      <DependentUpon>ResourceHeaderControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Assembly\DeviceAssemblyControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Controls\Assembly\DeviceAssemblyControl.Designer.cs">
+      <DependentUpon>DeviceAssemblyControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="DeviceSettings\Services\DeviceEditSession.cs" />
+    <Compile Include="DeviceSettings\Views\DeviceEditDialog.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Views\DeviceEditDialog.Designer.cs">
+      <DependentUpon>DeviceEditDialog.cs</DependentUpon>
+    </Compile>
+    <Compile Include="DeviceSettings\Views\DeviceEditView.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Views\DeviceEditView.Designer.cs">
+      <DependentUpon>DeviceEditView.cs</DependentUpon>
+    </Compile>
+    <EmbeddedResource Include="DeviceSettings\Controls\Galvo\GalvoCorrectionControl.resx">
+      <DependentUpon>GalvoCorrectionControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="DeviceSettings\Views\DeviceEditDialog.resx">
+      <DependentUpon>DeviceEditDialog.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="DeviceSettings\Views\DeviceEditView.resx">
+      <DependentUpon>DeviceEditView.cs</DependentUpon>
+    </EmbeddedResource>
+    <Compile Include="DeviceSettings\Views\DeviceSettingsPage.Commands.cs">
+      <DependentUpon>DeviceSettingsPage.cs</DependentUpon>
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Views\DeviceSettingsPage.Edit.cs">
+      <DependentUpon>DeviceSettingsPage.cs</DependentUpon>
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>..\packages\Newtonsoft.Json.13.0.3\lib\net45\Newtonsoft.Json.dll</HintPath>
+    </Reference>
+    <Compile Include="DeviceSettings\Views\DeviceSettingsPage.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="DeviceSettings\Views\DeviceSettingsPage.Designer.cs">
+      <DependentUpon>DeviceSettingsPage.cs</DependentUpon>
+    </Compile>
+    <Compile Include="DeviceSettings\Presenters\DeviceSettingsPresenter.cs" />
+    <Compile Include="DeviceSettings\ViewModels\DeviceSettingsViewModelBuilder.cs" />
+    <Compile Include="DeviceSettings\ViewModels\DeviceSettingsViewModels.cs" />
+    <Compile Include="DeviceSettings\Views\IDeviceSettingsView.cs" />
+    <Compile Include="SettingsForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="SettingsForm.Designer.cs">
+      <DependentUpon>SettingsForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Properties\AssemblyInfo.cs" />
+    <Service Include="{94E38DFF-614B-4cbd-B67C-F211BB35CE8B}" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="DeviceSettings\Views\DeviceSettingsPage.resx">
+      <DependentUpon>DeviceSettingsPage.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="SettingsForm.resx">
+      <DependentUpon>SettingsForm.cs</DependentUpon>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FireflyLite.Business\FireflyLite.Business.csproj">
+      <Project>{D1E2F3A4-B5C6-4D7E-8F9A-0B1C2D3E4F5A}</Project>
+      <Name>FireflyLite.Business</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Core\FireflyLite.Core.csproj">
+      <Project>{B2C3D4E5-F6A7-8901-BCDE-F12345678901}</Project>
+      <Name>FireflyLite.Core</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Model\FireflyLite.Model.csproj">
+      <Project>{C3D4E5F6-A7B8-9012-CDEF-123456789012}</Project>
+      <Name>FireflyLite.Model</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Application.UI\FireflyLite.Application.UI.csproj">
+      <Project>{F0E1F2A3-B4C5-4D6E-7F8A-9B0C1D2E3F4A}</Project>
+      <Name>FireflyLite.Application.UI</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>
