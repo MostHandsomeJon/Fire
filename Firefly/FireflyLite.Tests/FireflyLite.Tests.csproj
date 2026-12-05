@@ -57,6 +57,7 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Vision\VisionWorkflowTests.cs" />
     <Compile Include="Devices\DeviceAssemblyIssueTests.cs" />
     <Compile Include="DeviceSettings\DeviceSettingsPresenterTests.cs" />
     <Compile Include="DeviceSettings\DeviceEditSessionTests.cs" />
@@ -77,6 +78,10 @@
     <None Include="packages.config" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\FireflyLite.Vision\FireflyLite.Vision.csproj">
+      <Project>{6C9B61F5-332B-4EAB-A680-8F5E71F4A3C2}</Project>
+      <Name>FireflyLite.Vision</Name>
+    </ProjectReference>
     <ProjectReference Include="..\FireflyLite.Business\FireflyLite.Business.csproj">
       <Project>{D1E2F3A4-B5C6-4D7E-8F9A-0B1C2D3E4F5A}</Project>
       <Name>FireflyLite.Business</Name>
