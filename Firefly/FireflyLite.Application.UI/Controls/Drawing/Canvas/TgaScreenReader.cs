@@ -9,6 +9,10 @@ namespace FireflyLite.Application.UI.Controls
     /// <summary>受限 TGA 静态像素解码；支持无色表真彩色及灰度，含 RLE。</summary>
     internal static class TgaScreenReader
     {
+        /// <summary>解码受限静态 TGA 图片。</summary>
+        /// <param name="source">调用方拥有的可读源流或待排序集合。</param>
+        /// <param name="status">图片处理状态。</param>
+        /// <returns>解码后的图像，由调用方释放；失败时为空。</returns>
         internal static Bitmap Read(Stream source, out ImagePreviewStatus status)
         {
             status = ImagePreviewStatus.InvalidContent;
@@ -17,6 +21,7 @@ namespace FireflyLite.Application.UI.Controls
             {
                 using (var r = new BinaryReader(source,System.Text.Encoding.ASCII,true))
                 {
+                    // 读取头部并验证静态图片类型、尺寸和编码支持范围。
                     int id = r.ReadByte(), map = r.ReadByte(), type = r.ReadByte();
                     var mapInfo = r.ReadBytes(5);
                     if (mapInfo.Length != 5) return null;
@@ -70,6 +75,7 @@ namespace FireflyLite.Application.UI.Controls
                             index++;
                         }
                     }
+                    // 全部像素有效后建立位图，失败释放临时对象。
                     bitmap=new Bitmap(w,h,PixelFormat.Format32bppArgb);
                     var data=bitmap.LockBits(new Rectangle(0,0,w,h),ImageLockMode.WriteOnly,PixelFormat.Format32bppArgb);
                     try

@@ -15,7 +15,9 @@ namespace FireflyLite.Application.UI.Controls
         public OfflineDocument Current=>_session.Current;
         public string FilePath=>_session.FilePath;
         public bool HasDocument=>_session.HasDocument;
+        /// <summary>尚未提交的名称。</summary>
         public string DraftTitle { get; private set; }=string.Empty;
+        /// <summary>尚未提交的说明。</summary>
         public string DraftNotes { get; private set; }=string.Empty;
         public IReadOnlyList<OfflineImageResource> DraftImages=>
             _draftImages.Session.Current?.Resources??Array.Empty<OfflineImageResource>();
@@ -28,6 +30,9 @@ namespace FireflyLite.Application.UI.Controls
         public bool IsDirty=>_session.IsDirty||HasDraft;
 
         /// <summary>创建空白普通文档；未保存内容必须明确允许放弃。</summary>
+        /// <param name="title">文档显示名称。</param>
+        /// <param name="discardUnsaved">是否明确允许放弃未保存内容。</param>
+        /// <returns>操作结果，非成功时保留相关会话状态。</returns>
         public OfflineImageDocumentResult TryNew(string title,bool discardUnsaved=false)
         {
             if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
@@ -44,6 +49,9 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>读取并校验指定文件，成功后才重置草稿。</summary>
+        /// <param name="path">指定的文件路径。</param>
+        /// <param name="discardUnsaved">是否明确允许放弃未保存内容。</param>
+        /// <returns>操作结果，非成功时保留相关会话状态。</returns>
         public OfflineImageDocumentResult TryOpen(string path,bool discardUnsaved=false)
         {
             if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
@@ -51,6 +59,9 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>导入旧资源包，原文件不被覆盖。</summary>
+        /// <param name="path">指定的文件路径。</param>
+        /// <param name="discardUnsaved">是否明确允许放弃未保存内容。</param>
+        /// <returns>操作结果，非成功时保留相关会话状态。</returns>
         public OfflineImageDocumentResult TryImportImagePackage(string path,bool discardUnsaved=false)
         {
             if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
@@ -58,6 +69,9 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>记录名称和说明草稿；正式校验延迟到应用或保存。</summary>
+        /// <param name="title">文档显示名称。</param>
+        /// <param name="notes">文档文字说明。</param>
+        /// <returns>操作结果，非成功时保留相关会话状态。</returns>
         public OfflineImageDocumentResult TryEditText(string title,string notes)
         {
             if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
@@ -68,6 +82,9 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>将已验证的普通静态图片加入草稿，不改变正式文档。</summary>
+        /// <param name="path">指定的文件路径。</param>
+        /// <param name="asset">资源引用；输出参数在成功时返回有效引用。</param>
+        /// <returns>图片处理状态。</returns>
         public ImagePreviewStatus ImportImage(string path,out ImageAssetReference asset)
         {
             asset=null;
@@ -76,10 +93,14 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>按资源身份和版本从草稿移除图片，不删除外部文件。</summary>
+        /// <param name="resourceId">资源的稳定身份。</param>
+        /// <param name="contentVersion">资源的内容版本。</param>
+        /// <returns>实际移除图片时返回 true。</returns>
         public bool RemoveImage(Guid resourceId,Guid contentVersion)=>
             HasDocument&&_draftImages.Remove(resourceId,contentVersion);
 
         /// <summary>验证并应用草稿到正式内存快照，不保存到磁盘。</summary>
+        /// <returns>操作结果，非成功时保留相关会话状态。</returns>
         public OfflineImageDocumentResult TryApplyDraft()
         {
             if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
@@ -89,6 +110,7 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>以正式内存快照恢复草稿，不改变已保存状态。</summary>
+        /// <returns>操作结果，非成功时保留相关会话状态。</returns>
         public OfflineImageDocumentResult TryDiscardDraft()
         {
             if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
@@ -97,6 +119,10 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>验证候选快照，保存成功才发布并重置草稿。</summary>
+        /// <param name="path">指定的文件路径。</param>
+        /// <param name="overwrite">是否允许覆盖已有目标文件。</param>
+        /// <param name="allowExternalChange">是否明确允许忽略外部文件变化检查。</param>
+        /// <returns>操作结果，非成功时保留相关会话状态。</returns>
         public OfflineImageDocumentResult TrySaveAs(string path,bool overwrite=false,bool allowExternalChange=false)
         {
             if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
@@ -106,6 +132,9 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>使用当前路径保存；无路径时要求另存为。</summary>
+        /// <param name="overwrite">是否允许覆盖已有目标文件。</param>
+        /// <param name="allowExternalChange">是否明确允许忽略外部文件变化检查。</param>
+        /// <returns>操作结果，非成功时保留相关会话状态。</returns>
         public OfflineImageDocumentResult TrySave(bool overwrite=false,bool allowExternalChange=false)
         {
             if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
@@ -114,6 +143,8 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>显式重新读取磁盘当前文件。</summary>
+        /// <param name="discardUnsaved">是否明确允许放弃未保存内容。</param>
+        /// <returns>操作结果，非成功时保留相关会话状态。</returns>
         public OfflineImageDocumentResult TryReload(bool discardUnsaved=false)
         {
             if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
@@ -121,6 +152,8 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>恢复最后一次成功保存或打开的内存快照。</summary>
+        /// <param name="discardUnsaved">是否明确允许放弃未保存内容。</param>
+        /// <returns>操作结果，非成功时保留相关会话状态。</returns>
         public OfflineImageDocumentResult TryRevert(bool discardUnsaved=false)
         {
             if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
@@ -128,6 +161,8 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>关闭文档及草稿；未保存内容需要确认。</summary>
+        /// <param name="discardUnsaved">是否明确允许放弃未保存内容。</param>
+        /// <returns>操作结果，非成功时保留相关会话状态。</returns>
         public OfflineImageDocumentResult TryClose(bool discardUnsaved=false)
         {
             if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
@@ -135,9 +170,12 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>检查磁盘是否发生外部变化，不修改草稿。</summary>
+        /// <returns>操作结果，非成功时保留相关会话状态。</returns>
         public OfflineImageDocumentResult CheckExternalChange()=>_session.CheckExternalChange();
 
         /// <summary>构造经校验的候选文档；失败时不发布任何状态。</summary>
+        /// <param name="candidate">成功时返回经校验的候选文档。</param>
+        /// <returns>候选有效时返回 true，否则不发布。</returns>
         private bool TryBuildCandidate(out OfflineDocument candidate)
         {
             // 1、先校验严格 UTF-8 名称及文档身份，不访问磁盘。
@@ -155,6 +193,8 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>只在会话操作成功时重新建立草稿。</summary>
+        /// <param name="result">文件或会话操作结果。</param>
+        /// <returns>操作结果，非成功时保留相关会话状态。</returns>
         private OfflineImageDocumentResult ResetOnSuccess(OfflineImageDocumentResult result)
         {
             // 失败必须保留草稿，包括文件冲突、路径错误和校验失败。

@@ -15,6 +15,9 @@ namespace FireflyLite.Application.UI.Controls
         public string Title { get; }
         public int SchemaVersion => CurrentSchema;
 
+        /// <summary>验证并构造文档元数据。</summary>
+        /// <param name="documentId">非空文档稳定身份。</param>
+        /// <param name="title">文档显示名称。</param>
         public OfflineImageDocumentInfo(Guid documentId, string title)
         {
             if(documentId==Guid.Empty)throw new ArgumentException("文档身份不能为空。",nameof(documentId));
@@ -30,24 +33,34 @@ namespace FireflyLite.Application.UI.Controls
     /// <summary>不可变图片资源描述；文件名仅显示，资源路径由两个 ID 生成。</summary>
     public sealed class OfflineImageResource
     {
+        /// <summary>不可变原始资源字节。</summary>
         private readonly byte[] _bytes;
+        /// <summary>稳定资源身份及版本。</summary>
         public ImageAssetReference Reference { get; }
         public int ByteLength => _bytes.Length;
         public string Sha256 { get; }
         public string EntryName => "images/"+Reference.ResourceId.ToString("N")+"/"+
             Reference.ContentVersion.ToString("N")+".bin";
 
+        /// <summary>复制资源字节并计算摘要。</summary>
+        /// <param name="reference">资源引用。</param>
+        /// <param name="bytes">原始资源字节。</param>
         internal OfflineImageResource(ImageAssetReference reference,byte[] bytes)
         {
             Reference=reference??throw new ArgumentNullException(nameof(reference));
             if(bytes==null||bytes.Length==0||bytes.Length>ImageAssetStore.MaxAssetBytes)
                 throw new ArgumentException("资源字节长度无效。",nameof(bytes));
+            // 克隆输入字节，避免调用方改变不可变快照。
             _bytes=(byte[])bytes.Clone();
             using(var sha=SHA256.Create())
                 Sha256=BitConverter.ToString(sha.ComputeHash(_bytes)).Replace("-","").ToLowerInvariant();
         }
 
+        /// <summary>创建独立只读流。</summary>
+        /// <returns>独立只读流，由调用方释放。</returns>
         public Stream OpenRead()=>new MemoryStream(_bytes,0,_bytes.Length,false,false);
+        /// <summary>复制资源字节。</summary>
+        /// <returns>独立原始字节副本。</returns>
         internal byte[] CopyBytes()=>(byte[])_bytes.Clone();
     }
 
@@ -56,9 +69,14 @@ namespace FireflyLite.Application.UI.Controls
     public sealed class OfflineImageResourceSet
     {
         public OfflineImageDocumentInfo Info { get; }
+        /// <summary>稳定排序的只读资源清单。</summary>
         public IReadOnlyList<OfflineImageResource> Resources { get; }
         public long TotalBytes { get; }
 
+        /// <summary>构造稳定排序的不可变资源集合。</summary>
+        /// <param name="info">文档身份及显示元数据。</param>
+        /// <param name="resources">待构造的资源集合。</param>
+        /// <param name="total">资源累计字节数。</param>
         internal OfflineImageResourceSet(OfflineImageDocumentInfo info,
             List<OfflineImageResource> resources,long total)
         {
@@ -66,6 +84,7 @@ namespace FireflyLite.Application.UI.Controls
             if(resources==null)throw new ArgumentNullException(nameof(resources));
             if(resources.Count>ImageAssetStore.MaxVersions)
                 throw new InvalidDataException("资源数量超限。");
+            // 复制资源清单，重新核对唯一身份及累计字节。
             var copy=new List<OfflineImageResource>(resources);
             var keys=new HashSet<Tuple<Guid,Guid>>();
             long measured=0;
@@ -84,6 +103,11 @@ namespace FireflyLite.Application.UI.Controls
             TotalBytes=measured;
         }
 
+        /// <summary>捕获明确引用的资源。</summary>
+        /// <param name="info">文档身份及显示元数据。</param>
+        /// <param name="references">调用方明确提供的资源引用集合。</param>
+        /// <param name="resolver">提供原始字节的资源解析器。</param>
+        /// <returns>校验后的完整快照。</returns>
         public static OfflineImageResourceSet Capture(OfflineImageDocumentInfo info,
             IEnumerable<ImageAssetReference> references,IImageAssetResolver resolver)
         {
@@ -97,6 +121,7 @@ namespace FireflyLite.Application.UI.Controls
             {
                 if(reference==null)continue;
                 var key=Tuple.Create(reference.ResourceId,reference.ContentVersion);
+                // 重复身份与版本只捕获一次，元数据冲突拒绝整个快照。
                 if(seen.TryGetValue(key,out var existing))
                 {
                     if(!SameReference(existing,reference))throw new InvalidDataException("同一资源版本的元数据冲突。");
@@ -104,6 +129,7 @@ namespace FireflyLite.Application.UI.Controls
                 }
                 if(list.Count>=ImageAssetStore.MaxVersions)
                     throw new InvalidDataException("资源数量超限。");
+                // 先验证独立流和长度，再分配并读取资源。
                 var status=resolver.TryOpen(reference,out var stream);
                 using(stream)
                 {
@@ -128,11 +154,14 @@ namespace FireflyLite.Application.UI.Controls
                     total+=length;
                 }
             }
+            // 按稳定逻辑名称排序，确保序列化不依赖输入顺序。
             list.Sort((a,b)=>StringComparer.Ordinal.Compare(a.EntryName,b.EntryName));
             return new OfflineImageResourceSet(info,list,total);
         }
 
         /// <summary>比较持久化内容，而非快照实例；按稳定顺序比较资源元数据及摘要。</summary>
+        /// <param name="other">用于比较的另一份快照，可为空。</param>
+        /// <returns>持久化内容完全一致时返回 true。</returns>
         public bool HasSameContent(OfflineImageResourceSet other)
         {
             if(ReferenceEquals(this,other))return true;
@@ -148,12 +177,17 @@ namespace FireflyLite.Application.UI.Controls
             return true;
         }
 
+        /// <summary>比较全部持久化资源元数据。</summary>
+        /// <param name="a">第一个比较对象。</param>
+        /// <param name="b">第二个比较对象。</param>
+        /// <returns>全部持久化元数据一致时返回 true。</returns>
         private static bool SameReference(ImageAssetReference a,ImageAssetReference b)=>
             a.ResourceId==b.ResourceId&&a.ContentVersion==b.ContentVersion&&
             a.Format==b.Format&&StringComparer.Ordinal.Equals(a.FileName,b.FileName)&&
             a.NativeAspectRatio==b.NativeAspectRatio;
 
         /// <summary>创建独立内存仓库；不覆盖或修改调用方已有仓库。</summary>
+        /// <returns>独立资源仓库，由调用方释放。</returns>
         public ImageAssetStore CreateStore()
         {
             var result=new ImageAssetStore();

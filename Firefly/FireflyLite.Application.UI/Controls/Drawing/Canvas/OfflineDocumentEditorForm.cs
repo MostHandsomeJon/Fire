@@ -21,14 +21,20 @@ namespace FireflyLite.Application.UI.Controls
         private readonly Label _state=new BodyLabel{Dock=DockStyle.Fill,AutoSize=true};
         private readonly Button _save=new PrimaryButton(),_saveAs=new SecondaryButton(),_apply=new PrimaryButton(),_discard=new SecondaryButton(),
             _import=new SecondaryButton(),_remove=new SecondaryButton(),_reload=new SecondaryButton(),_revert=new SecondaryButton();
+        /// <summary>程序化刷新时屏蔽事件回写。</summary>
         private bool _refreshing;
+        /// <summary>当前缩略图对应的资源。</summary>
         private OfflineImageResource _previewed;
         private const string DocumentFilter="普通离线文档 (*.odoc)|*.odoc";
 
         private sealed class ResourceItem
         {
             public OfflineImageResource Resource { get; }
+            /// <summary>建立资源列表显示项。</summary>
+            /// <param name="resource">当前不可变图片资源。</param>
             public ResourceItem(OfflineImageResource resource){Resource=resource;}
+            /// <summary>返回资源显示文字。</summary>
+            /// <returns>资源显示名称及格式。</returns>
             public override string ToString()=>Resource.Reference.FileName+"  ["+Resource.Reference.Format+"]";
         }
 
@@ -90,6 +96,10 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>创建操作按钮并绑定指定回调，尺寸随中文文字长度调整。</summary>
+        /// <param name="host">承载按钮的布局容器。</param>
+        /// <param name="button">需要配置的公共按钮。</param>
+        /// <param name="text">按钮显示文字。</param>
+        /// <param name="action">按钮点击回调。</param>
         private static void AddButton(FlowLayoutPanel host,Button button,string text,Action action)
         {
             // 统一按钮类型负责绘制禁用/悬停状态；根据公共字体测量文本，避免中文按钮被截断。
@@ -130,6 +140,7 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>将编辑服务当前草稿同步到窗口，并尽量恢复原资源选择。</summary>
+        /// <param name="message">状态栏反馈文字。</param>
         private void RefreshView(string message)
         {
             // 1、记录旧选择并临时屏蔽控件事件，防止重建列表时重复预览和回写。
@@ -181,6 +192,8 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>显示文件操作结果；成功刷新，失败保留用户输入。</summary>
+        /// <param name="result">文件或会话操作结果。</param>
+        /// <returns>操作成功时返回 true。</returns>
         private bool ShowResult(OfflineImageDocumentResult result)
         {
             // 成功才刷新编辑内容；失败只刷新反馈和可用状态，保留所有输入。
@@ -193,6 +206,7 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>处理未保存提示；取消或保存失败时阻止离开。</summary>
+        /// <returns>允许离开当前文档时返回 true。</returns>
         private bool CanLeave()
         {
             // 无修改直接离开；存在修改时将决定交给操作人。
@@ -227,9 +241,14 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>将候选草稿保存到指定路径并反馈结果。</summary>
+        /// <param name="path">指定的文件路径。</param>
+        /// <param name="overwrite">是否允许覆盖已有目标文件。</param>
+        /// <returns>保存成功时返回 true。</returns>
         private bool SaveToPath(string path,bool overwrite)=>ShowResult(_editor.TrySaveAs(path,overwrite));
 
         /// <summary>区分直接保存与另存为，目标文件存在时要求覆盖确认。</summary>
+        /// <param name="saveAs">是否强制选择另存为路径。</param>
+        /// <returns>实际保存成功时返回 true。</returns>
         private bool SaveDocument(bool saveAs)
         {
             if(!_editor.HasDocument)return false;
@@ -247,6 +266,7 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>区分磁盘重新加载与内存已保存快照恢复。</summary>
+        /// <param name="reload">是否读取磁盘而非恢复内存基线。</param>
         private void RestoreDocument(bool reload)
         {
             // 先确认放弃，再由会话执行恢复；文件读取失败不会清除草稿。
@@ -265,6 +285,8 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>导入一张普通静态图片到当前草稿，返回图片状态。</summary>
+        /// <param name="path">指定的文件路径。</param>
+        /// <returns>图片处理状态。</returns>
         private ImagePreviewStatus ImportPath(string path)
         {
             // 导入服务验证原始字节后才更新草稿；失败时只提示，不刷新输入。
@@ -294,6 +316,7 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>在窗口关闭前确认未保存内容。</summary>
+        /// <param name="e">对应事件参数。</param>
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             base.OnFormClosing(e);
@@ -301,6 +324,7 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>释放窗口拥有的缩略图及基础控件资源。</summary>
+        /// <param name="disposing">是否释放托管资源。</param>
         protected override void Dispose(bool disposing)
         {
             if(disposing)ReleasePreview();

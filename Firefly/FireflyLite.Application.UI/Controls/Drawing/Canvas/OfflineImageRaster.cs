@@ -13,6 +13,10 @@ namespace FireflyLite.Application.UI.Controls
         private const int MaxDimension=4096;
         private const long MaxPixels=16L*1024*1024;
 
+        /// <summary>识别受支持的静态图片扩展名。</summary>
+        /// <param name="path">指定的文件路径。</param>
+        /// <param name="format">声明的静态图片格式。</param>
+        /// <returns>扩展名受支持时返回 true。</returns>
         internal static bool TryFormat(string path,out ImageAssetFormat format)
         {
             format=default(ImageAssetFormat);
@@ -32,6 +36,11 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        /// <summary>读取验证并登记原始字节。</summary>
+        /// <param name="path">指定的文件路径。</param>
+        /// <param name="store">登记原始字节的资源仓库。</param>
+        /// <param name="asset">资源引用；输出参数在成功时返回有效引用。</param>
+        /// <returns>图片处理状态。</returns>
         internal static ImagePreviewStatus ImportFile(string path,ImageAssetStore store,out ImageAssetReference asset)
         {
             asset=null;
@@ -40,6 +49,7 @@ namespace FireflyLite.Application.UI.Controls
             {
                 using(var source=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read))
                 {
+                    // 读取前限制文件长度，避免无界内存分配。
                     long length=source.Length;
                     if(length<=0)return ImagePreviewStatus.InvalidContent;
                     if(length>ImageAssetStore.MaxAssetBytes)return ImagePreviewStatus.ResourceLimitExceeded;
@@ -52,11 +62,13 @@ namespace FireflyLite.Application.UI.Controls
                         offset+=n;
                     }
                     if(source.ReadByte()!=-1)return ImagePreviewStatus.InvalidContent;
+                    // 校验实际图片格式与像素限制，成功后才登记字节。
                     using(var buffer=new MemoryStream(bytes,false))
                     using(var image=Open(buffer,format,out var status))
                     {
                         if(image==null)return status;
                     }
+                    // 生成独立身份，仅保留显示名称，不存储外部路径。
                     var candidate=new ImageAssetReference(Guid.NewGuid(),Guid.NewGuid(),Path.GetFileName(path),format);
                     var result=store.Register(candidate,bytes);
                     if(result==ImagePreviewStatus.Ready)asset=candidate;
@@ -71,6 +83,11 @@ namespace FireflyLite.Application.UI.Controls
             catch(OutOfMemoryException){return ImagePreviewStatus.ResourceLimitExceeded;}
         }
 
+        /// <summary>解码受限的普通静态图片。</summary>
+        /// <param name="source">调用方拥有的可读源流或待排序集合。</param>
+        /// <param name="format">声明的静态图片格式。</param>
+        /// <param name="status">图片处理状态。</param>
+        /// <returns>解码后的图像，由调用方释放；失败时为空。</returns>
         internal static Image Open(Stream source, ImageAssetFormat format, out ImagePreviewStatus status)
         {
             status = ImagePreviewStatus.AdapterUnavailable;
@@ -86,6 +103,7 @@ namespace FireflyLite.Application.UI.Controls
             Image image = null;
             try
             {
+                // 检查实际格式与尺寸，不仅依赖扩展名。
                 image = Image.FromStream(source, true, true);
                 if (image.RawFormat.Guid != expected.Guid)
                     status = ImagePreviewStatus.FormatMismatch;
@@ -120,6 +138,9 @@ namespace FireflyLite.Application.UI.Controls
             return null;
         }
 
+        /// <summary>映射 GDI+ 格式。</summary>
+        /// <param name="format">声明的静态图片格式。</param>
+        /// <returns>对应的 GDI+ 格式，不支持时为空。</returns>
         private static ImageFormat Format(ImageAssetFormat format)
         {
             switch (format)
@@ -133,6 +154,9 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        /// <summary>转换图片状态为中文提示。</summary>
+        /// <param name="status">图片处理状态。</param>
+        /// <returns>对应的中文状态提示。</returns>
         public static string Describe(ImagePreviewStatus status)
         {
             switch (status)

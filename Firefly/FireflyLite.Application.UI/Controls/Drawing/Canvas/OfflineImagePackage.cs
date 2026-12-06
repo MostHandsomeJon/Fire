@@ -15,6 +15,9 @@ namespace FireflyLite.Application.UI.Controls
         private static readonly Encoding Utf8=new UTF8Encoding(false,true);
         private const int MaxTextBytes=1020;
 
+        /// <summary>写入版本化图片资源包。</summary>
+        /// <param name="destination">调用方拥有的可写目标流。</param>
+        /// <param name="document">待处理的不可变文档快照。</param>
         public static void Write(Stream destination,OfflineImageResourceSet document)
         {
             if(destination==null)throw new ArgumentNullException(nameof(destination));
@@ -22,11 +25,13 @@ namespace FireflyLite.Application.UI.Controls
             if(!destination.CanWrite)throw new ArgumentException("目标流不可写。",nameof(destination));
             using(var writer=new BinaryWriter(destination,Utf8,true))
             {
+                // 按既定格式写入标识、版本及文档元数据。
                 writer.Write(Magic);
                 writer.Write(document.Info.SchemaVersion);
                 writer.Write(document.Info.DocumentId.ToByteArray());
                 WriteText(writer,document.Info.Title);
                 writer.Write(document.Resources.Count);
+                // 稳定顺序写入资源身份、长度、摘要及原始字节。
                 foreach(var resource in document.Resources)
                 {
                     var r=resource.Reference;
@@ -44,6 +49,9 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        /// <summary>校验并读取资源包。</summary>
+        /// <param name="source">调用方拥有的可读源流或待排序集合。</param>
+        /// <returns>校验后的完整快照。</returns>
         public static OfflineImageResourceSet Read(Stream source)
         {
             if(source==null)throw new ArgumentNullException(nameof(source));
@@ -52,6 +60,7 @@ namespace FireflyLite.Application.UI.Controls
             {
                 using(var reader=new BinaryReader(source,Utf8,true))
                 {
+                    // 先检查头部和版本，未知格式不继续解析。
                     var magic=ReadExact(reader,Magic.Length);
                     for(int i=0;i<Magic.Length;i++)
                         if(magic[i]!=Magic[i])throw new InvalidDataException("未知图片资源包。");
@@ -76,6 +85,7 @@ namespace FireflyLite.Application.UI.Controls
                         var reference=new ImageAssetReference(id,version,name,format,ratio);
                         if(!seen.Add(Tuple.Create(id,version)))
                             throw new InvalidDataException("重复资源版本。");
+                        // 先检查单项及累计容量，再读取原始字节。
                         int length=reader.ReadInt32();
                         if(length<=0||length>ImageAssetStore.MaxAssetBytes||
                             length>ImageAssetStore.MaxTotalBytes-total)
@@ -88,6 +98,7 @@ namespace FireflyLite.Application.UI.Controls
                         list.Add(asset);
                         total+=length;
                     }
+                    // 拒绝额外尾部字节，全部记录有效才发布快照。
                     if(source.ReadByte()!=-1)throw new InvalidDataException("资源包包含未声明尾部数据。");
                     list.Sort((a,b)=>StringComparer.Ordinal.Compare(a.EntryName,b.EntryName));
                     return new OfflineImageResourceSet(info,list,total);
@@ -96,6 +107,9 @@ namespace FireflyLite.Application.UI.Controls
             catch(ArgumentException ex){throw new InvalidDataException("资源包元数据无效。",ex);}
         }
 
+        /// <summary>写入有界 UTF-8 文本。</summary>
+        /// <param name="writer">当前二进制写入器。</param>
+        /// <param name="value">待写入或匹配的文本。</param>
         private static void WriteText(BinaryWriter writer,string value)
         {
             var bytes=Utf8.GetBytes(value);
@@ -105,6 +119,9 @@ namespace FireflyLite.Application.UI.Controls
             writer.Write(bytes);
         }
 
+        /// <summary>读取有界 UTF-8 文本。</summary>
+        /// <param name="reader">当前二进制读取器。</param>
+        /// <returns>严格 UTF-8 解码后的文本。</returns>
         private static string ReadText(BinaryReader reader)
         {
             int length=reader.ReadInt32();
@@ -112,6 +129,9 @@ namespace FireflyLite.Application.UI.Controls
             return Utf8.GetString(ReadExact(reader,length));
         }
 
+        /// <summary>验证摘要格式。</summary>
+        /// <param name="hash">待校验摘要。</param>
+        /// <returns>摘要格式合法时返回 true。</returns>
         private static bool IsCanonicalHash(string hash)
         {
             if(hash.Length!=64)return false;
@@ -120,6 +140,10 @@ namespace FireflyLite.Application.UI.Controls
             return true;
         }
 
+        /// <summary>精确读取指定长度。</summary>
+        /// <param name="reader">当前二进制读取器。</param>
+        /// <param name="length">需要读取的字节数。</param>
+        /// <returns>指定长度的完整字节数组。</returns>
         private static byte[] ReadExact(BinaryReader reader,int length)
         {
             var source=reader.BaseStream;
