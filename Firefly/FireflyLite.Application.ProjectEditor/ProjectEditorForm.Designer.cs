@@ -104,7 +104,7 @@ namespace FireflyLite.Application.ProjectEditor
             this.notice.Dock = DockStyle.Fill;
             this.notice.Padding = new Padding(6, 4, 6, 0);
             this.notice.ForeColor = Color.FromArgb(215, 190, 144);
-            this.notice.Text = "临时离线工程｜对象原稿仅在本窗口保留；中央视图为参考显示，尚未接入工程文件。";
+            this.notice.Text = "临时离线工程｜对象原稿仅在本窗口保留；中央视图为离线屏幕预览，尚未接入工程文件。";
 
             this.editorLayout.Dock = DockStyle.Fill;
             this.editorLayout.ColumnCount = 3;

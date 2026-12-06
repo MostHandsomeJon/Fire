@@ -15,12 +15,15 @@ namespace FireflyLite.Application.UI.Controls
         public GeometryObjectType Type { get; }
         public bool Visible { get; }
         public PlacementSnapshot Placement { get; }
+        /// <summary>私有基础图形屏幕预览参数；不对业务层公开。</summary>
+        internal BasicShapePreview BasicPreview { get; }
 
         /// <summary>读取正式对象的公共参考边界。</summary>
         internal CanvasReference(IGeometryObject item, ObjectVersionStamp version)
         {
             Version = version; Name = item.Name; Type = item.ObjectType; Visible = item.Visible;
             Placement = ObjectPlacementAdapter.Read(item);
+            BasicPreview = BasicShapePreview.Capture(item);
         }
 
         /// <summary>获取屏幕参考框；未知边界及零尺寸对象使用原稿参考点。</summary>

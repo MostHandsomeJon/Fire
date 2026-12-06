@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 namespace FireflyLite.Application.UI.Controls
 {
-    /// <summary>独立离线二维编辑视图基础；仅绘制公共参考框及定位点，不改变对象原稿。</summary>
+    /// <summary>独立离线二维编辑视图基础；绘制基础屏幕图形及其他对象参考标记，不改变对象原稿。</summary>
     [ToolboxItem(true)]
     public partial class DrawingCanvasControl : UserControl
     {
@@ -35,7 +35,7 @@ namespace FireflyLite.Application.UI.Controls
         #region 构造函数
 
         /// <summary>连接视图事件及视图工具栏。</summary>
-        public DrawingCanvasControl() : this(new CanvasSceneRenderer())
+        public DrawingCanvasControl() : this(CanvasSceneRenderer.CreateScreenPreview())
         {
         }
 

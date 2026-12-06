@@ -204,6 +204,8 @@
     <Compile Include="Controls\Drawing\Canvas\CanvasRenderFrame.cs" />
     <Compile Include="Controls\Drawing\Canvas\ICanvasItemRenderer.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasReferenceRenderer.cs" />
+    <Compile Include="Controls\Drawing\Canvas\BasicShapePreview.cs" />
+    <Compile Include="Controls\Drawing\Canvas\BasicShapeRenderer.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasSceneRenderer.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasScene.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasSelectionCoordinator.cs" />

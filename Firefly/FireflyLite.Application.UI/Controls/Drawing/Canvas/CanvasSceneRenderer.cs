@@ -43,6 +43,21 @@ namespace FireflyLite.Application.UI.Controls
 
         #region 公共方法
 
+        /// <summary>创建当前工程窗使用的离线屏幕预览分发器。</summary>
+        /// <returns>五类基础图形及其他类别参考显示的分发器。</returns>
+        public static CanvasSceneRenderer CreateScreenPreview()
+        {
+            var basic = new BasicShapeRenderer();
+            return new CanvasSceneRenderer(new[]
+            {
+                new KeyValuePair<GeometryObjectType, ICanvasItemRenderer>(GeometryObjectType.Point, basic),
+                new KeyValuePair<GeometryObjectType, ICanvasItemRenderer>(GeometryObjectType.Line, basic),
+                new KeyValuePair<GeometryObjectType, ICanvasItemRenderer>(GeometryObjectType.Rectangle, basic),
+                new KeyValuePair<GeometryObjectType, ICanvasItemRenderer>(GeometryObjectType.Circle, basic),
+                new KeyValuePair<GeometryObjectType, ICanvasItemRenderer>(GeometryObjectType.Ellipse, basic)
+            });
+        }
+
         /// <summary>按正式顺序分发可见对象，隔离各实现的绘图状态。</summary>
         /// <param name="graphics">由调用方管理的绘图上下文。</param>
         /// <param name="frame">当前不可变显示帧。</param>

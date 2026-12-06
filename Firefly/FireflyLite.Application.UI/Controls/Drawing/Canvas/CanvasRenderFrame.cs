@@ -58,6 +58,9 @@ namespace FireflyLite.Application.UI.Controls
             return item.ScreenFrame(_viewport, Size);
         }
 
+        /// <summary>内部屏幕坐标映射，仅供屏幕渲染实现。</summary>
+        internal PointF ToScreen(double x, double y) => _viewport.ToScreen(x, y, Size);
+
         /// <summary>判断对象是否为本帧选中身份。</summary>
         /// <param name="item">正式参考对象。</param>
         /// <returns>选中时为 true。</returns>
