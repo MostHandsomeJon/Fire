@@ -66,6 +66,7 @@ namespace FireflyLite.Application.UI.Controls
             _panel.ArcPanel.ApplyRequested += OnArcApply;
             _panel.PrimitiveDetailsPanel.ApplyRequested += OnPrimitiveApply;
             _panel.TextPanel.ApplyRequested += OnTextApply;
+            _panel.BarcodePanel.ApplyRequested += OnBarcodeApply;
             _panel.SpecificCancelRequested += OnSpecificCancel;
             Bind(null);
         }
@@ -134,6 +135,7 @@ namespace FireflyLite.Application.UI.Controls
             _panel.ArcPanel.ApplyRequested -= OnArcApply;
             _panel.PrimitiveDetailsPanel.ApplyRequested -= OnPrimitiveApply;
             _panel.TextPanel.ApplyRequested -= OnTextApply;
+            _panel.BarcodePanel.ApplyRequested -= OnBarcodeApply;
             _panel.SpecificCancelRequested -= OnSpecificCancel;
             Bind(null);
             _panel.ConfigureOfflineBasicEditing(false);
@@ -151,10 +153,13 @@ namespace FireflyLite.Application.UI.Controls
         {
             var item = _session?.Draft;
             _panel.ConfigureSpecificEditing(item is RectangleObject,
-                item is CircleObject || item is EllipseObject, PrimitiveDetailData.Supports(item), item is TextObject);
+                item is CircleObject || item is EllipseObject, PrimitiveDetailData.Supports(item), item is TextObject, item is BarcodeObject);
             if (PrimitiveDetailData.Supports(item)) _panel.PrimitiveDetailsPanel.LoadObject(item);
             switch (item)
             {
+                case BarcodeObject barcode:
+                    _panel.BarcodePanel.LoadObject(barcode);
+                    break;
                 case TextObject text:
                     _panel.TextPanel.LoadObject(text);
                     break;
@@ -336,6 +341,26 @@ namespace FireflyLite.Application.UI.Controls
                 return;
             }
             if (TextPropertyData.Equivalent(text, candidate))
+            {
+                LoadSpecific();
+                LastError = null;
+                return;
+            }
+            if (!Commit(candidate)) return;
+            LoadSpecific();
+            ObjectChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>提交条码专属配置，保持其他页面的未提交草稿。</summary>
+        private void OnBarcodeApply(object sender, EventArgs e)
+        {
+            if (!CanEdit() || !(_session.Draft is BarcodeObject barcode)) return;
+            if (!_panel.BarcodePanel.TryBuild(barcode, out var candidate, out var error))
+            {
+                Reject(error);
+                return;
+            }
+            if (BarcodePropertyData.Equivalent(barcode, candidate))
             {
                 LoadSpecific();
                 LastError = null;

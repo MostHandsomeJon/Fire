@@ -15,6 +15,7 @@
         private ArcPropertiesControl _arcProperties;
         private PrimitiveDetailsControl _primitiveDetails;
         private TextPropertiesControl _textProperties;
+        private BarcodePropertiesControl _barcodeProperties;
         private System.Windows.Forms.TabPage _hatchTab;
         private System.Windows.Forms.TabPage _projectionTab;
         private System.Windows.Forms.TabPage _laserTab;
@@ -57,6 +58,7 @@
             this._arcProperties = new ArcPropertiesControl();
             this._primitiveDetails = new PrimitiveDetailsControl();
             this._textProperties = new TextPropertiesControl();
+            this._barcodeProperties = new BarcodePropertiesControl();
             this._hatchTab = new System.Windows.Forms.TabPage();
             this._projectionTab = new System.Windows.Forms.TabPage();
             this._laserTab = new System.Windows.Forms.TabPage();
@@ -163,6 +165,7 @@
             this._specificTab.Padding = new System.Windows.Forms.Padding(8);
             this._specificTab.Name = "_specificTab";
             this._specificTab.Text = "专属属性";
+            this._specificTab.Controls.Add(this._barcodeProperties);
             this._specificTab.Controls.Add(this._textProperties);
             this._specificTab.Controls.Add(this._primitiveDetails);
             this._specificTab.Controls.Add(this._arcProperties);
@@ -191,6 +194,10 @@
             this._textProperties.Height = 440;
             this._textProperties.Name = "_textProperties";
             this._textProperties.Visible = false;
+            this._barcodeProperties.Dock = System.Windows.Forms.DockStyle.Top;
+            this._barcodeProperties.Height = 460;
+            this._barcodeProperties.Name = "_barcodeProperties";
+            this._barcodeProperties.Visible = false;
             //
             // _hatchTab
             // 

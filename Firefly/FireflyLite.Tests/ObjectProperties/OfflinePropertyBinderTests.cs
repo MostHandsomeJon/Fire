@@ -24,7 +24,7 @@ namespace FireflyLite.Tests.ObjectProperties
                 var expected = ObjectPropertySections.Basic | ObjectPropertySections.PositionAndSize;
                 if (type == GeometryObjectType.Rectangle || type == GeometryObjectType.Circle ||
                     type == GeometryObjectType.Ellipse || type == GeometryObjectType.Line ||
-                    type == GeometryObjectType.Curve || type == GeometryObjectType.Polygon || type == GeometryObjectType.Spiral || type == GeometryObjectType.Text)
+                    type == GeometryObjectType.Curve || type == GeometryObjectType.Polygon || type == GeometryObjectType.Spiral || type == GeometryObjectType.Text || type == GeometryObjectType.Barcode)
                 {
                     expected |= ObjectPropertySections.Specific;
                 }

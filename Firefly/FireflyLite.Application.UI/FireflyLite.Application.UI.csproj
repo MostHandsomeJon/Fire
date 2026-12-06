@@ -199,6 +199,13 @@
     <Compile Include="Controls\ObjectProperties\ObjectPropertySections.cs" />
     <Compile Include="Controls\ObjectProperties\PointPropertiesBinder.cs" />
     <Compile Include="Controls\ObjectProperties\ObjectPropertyBinder.cs" />
+    <Compile Include="Controls\ObjectProperties\BarcodePropertyData.cs" />
+    <Compile Include="Controls\ObjectProperties\BarcodePropertiesControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\ObjectProperties\BarcodePropertiesControl.Designer.cs">
+      <DependentUpon>BarcodePropertiesControl.cs</DependentUpon>
+    </Compile>
     <Compile Include="Controls\ObjectProperties\TextPropertyData.cs" />
     <Compile Include="Controls\ObjectProperties\TextPropertiesControl.cs">
       <SubType>UserControl</SubType>
@@ -461,6 +468,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Controls\Hatch\HatchControl.resx">
       <DependentUpon>HatchControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\ObjectProperties\BarcodePropertiesControl.resx">
+      <DependentUpon>BarcodePropertiesControl.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Controls\ObjectProperties\TextPropertiesControl.resx">
       <DependentUpon>TextPropertiesControl.cs</DependentUpon>
