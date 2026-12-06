@@ -41,6 +41,45 @@ namespace FireflyLite.Tests.ObjectProperties
         }
 
         [TestMethod]
+        public void DisplayFrame_DiagonalLineRejectsEmptyCorner()
+        {
+            var items=new ObjectCollection();
+            var line=new LineObject(new PlanarPoint(0,0),new PlanarPoint(10,10),0);
+            items.Add(line);
+            var view=new CanvasViewport();
+            var scene=CanvasScene.Capture(items);
+            using(var bitmap=new Bitmap(200,200))
+            using(var g=Graphics.FromImage(bitmap))
+            {
+                var frame=new CanvasRenderFrame(scene,view,bitmap.Size,null);
+                CanvasSceneRenderer.CreateScreenPreview().Draw(g,frame,SystemFonts.DefaultFont);
+                Assert.IsTrue(frame.TryGetDisplayBounds(line.Id,out var box));
+                Assert.AreEqual(50f,box.Width);
+                Assert.AreEqual(50f,box.Height);
+                Assert.AreEqual(line.Id,frame.HitTestDisplay(new PointF(125,75)).Value);
+                Assert.IsNull(frame.HitTestDisplay(new PointF(105,55)));
+            }
+        }
+
+        [TestMethod]
+        public void DisplayFrame_OverlappingObjectsUseReverseOrderAndIgnoreHidden()
+        {
+            var items=new ObjectCollection();
+            var a=new PointObject();
+            var b=new PointObject();
+            var hidden=new PointObject();hidden.SetVisible(false);
+            items.Add(a);items.Add(b);items.Add(hidden);
+            using(var bitmap=new Bitmap(200,200))
+            using(var g=Graphics.FromImage(bitmap))
+            {
+                var frame=new CanvasRenderFrame(CanvasScene.Capture(items),new CanvasViewport(),bitmap.Size,null);
+                CanvasSceneRenderer.CreateScreenPreview().Draw(g,frame,SystemFonts.DefaultFont);
+                Assert.IsFalse(frame.TryGetDisplayBounds(hidden.Id,out var ignored));
+                Assert.AreEqual(b.Id,frame.HitTestDisplay(new PointF(100,100)).Value);
+            }
+        }
+
+        [TestMethod]
         public void Frame_FreezesView()
         {
             var items = new ObjectCollection();

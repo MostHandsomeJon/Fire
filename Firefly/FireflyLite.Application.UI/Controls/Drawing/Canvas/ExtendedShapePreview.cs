@@ -93,7 +93,7 @@ namespace FireflyLite.Application.UI.Controls
                     path.AddBezier(Screen(frame,s.P0),Screen(frame,s.P1),
                         Screen(frame,s.P2),Screen(frame,s.P3));
                     g.DrawPath(pen,path);
-                    frame.RecordBounds(path.GetBounds());
+                    frame.RecordStrokePath(path);
                 }
                 return true;
             }

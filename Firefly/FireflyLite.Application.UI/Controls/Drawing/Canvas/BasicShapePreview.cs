@@ -98,7 +98,7 @@ namespace FireflyLite.Application.UI.Controls
                 var q = frame.ToScreen(_a, _b);
                 if (!Safe(q.X) || !Safe(q.Y)) return false;
                 g.DrawLine(pen, p, q);
-                frame.RecordBounds(RectangleF.FromLTRB(Math.Min(p.X,q.X),Math.Min(p.Y,q.Y),Math.Max(p.X,q.X),Math.Max(p.Y,q.Y)));
+                frame.RecordStroke(p,q);
                 return true;
             }
 
@@ -130,7 +130,10 @@ namespace FireflyLite.Application.UI.Controls
                     else path.AddArc(box,(float)-_start,(float)-_sweep);
                     g.DrawPath(pen,path);
                     using(var transform=g.Transform)
-                        frame.RecordBounds(path.GetBounds(transform));
+                    {
+                        if(_sweep==360)frame.RecordBounds(path.GetBounds(transform));
+                        else frame.RecordStrokePath(path,transform);
+                    }
                 }
             }
             finally { g.Restore(state); }

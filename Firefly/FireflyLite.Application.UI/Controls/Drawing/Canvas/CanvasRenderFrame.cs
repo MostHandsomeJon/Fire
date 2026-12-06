@@ -28,9 +28,25 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>当前显示缩放（像素/mm）。</summary>
         public double Scale => _viewport.Scale;
 
-        // 只保存本次屏幕绘制的矩形区域；不持有 Graphics 或路径对象。
+        // 本帧临时屏幕命中数据；不持有 Graphics 或路径对象。
         private readonly Dictionary<Guid,List<RectangleF>> _display =
             new Dictionary<Guid,List<RectangleF>>();
+        private struct ScreenStroke
+        {
+            public PointF A,B;
+            public RectangleF Bounds => RectangleF.FromLTRB(Math.Min(A.X,B.X),Math.Min(A.Y,B.Y),
+                Math.Max(A.X,B.X),Math.Max(A.Y,B.Y));
+            public bool Contains(PointF p)
+            {
+                double dx=B.X-A.X,dy=B.Y-A.Y;
+                double len=dx*dx+dy*dy;
+                double t=len==0?0:Math.Max(0,Math.Min(1,((p.X-A.X)*dx+(p.Y-A.Y)*dy)/len));
+                double x=p.X-(A.X+t*dx),y=p.Y-(A.Y+t*dy);
+                return x*x+y*y<=36;
+            }
+        }
+        private readonly Dictionary<Guid,List<ScreenStroke>> _strokes =
+            new Dictionary<Guid,List<ScreenStroke>>();
         private Guid? _active;
         private bool _complete;
 
@@ -73,6 +89,7 @@ namespace FireflyLite.Application.UI.Controls
         {
             _complete=false;
             _display.Clear();
+            _strokes.Clear();
             _active=null;
         }
 
@@ -80,7 +97,7 @@ namespace FireflyLite.Application.UI.Controls
 
         internal void EndItem(CanvasReference item)
         {
-            if(!_display.ContainsKey(item.Id)) RecordBounds(GetReferenceFrame(item));
+            if(!_display.ContainsKey(item.Id)&&!_strokes.ContainsKey(item.Id)) RecordBounds(GetReferenceFrame(item));
             _active=null;
         }
 
@@ -103,6 +120,39 @@ namespace FireflyLite.Application.UI.Controls
             boxes.Add(bounds);
         }
 
+        internal void RecordStroke(PointF a,PointF b)
+        {
+            if(!_active.HasValue||!Finite(a.X)||!Finite(a.Y)||!Finite(b.X)||!Finite(b.Y))return;
+            if(!_strokes.TryGetValue(_active.Value,out var strokes))
+            {
+                strokes=new List<ScreenStroke>();_strokes.Add(_active.Value,strokes);
+            }
+            var stroke=new ScreenStroke{A=a,B=b};
+            if(strokes.Count>=4096){RecordBounds(stroke.Bounds);return;}
+            strokes.Add(stroke);
+        }
+
+        // 从同一次原生屏幕图元绘制取得临时命中近似，非业务几何。
+        internal void RecordStrokePath(GraphicsPath source,Matrix transform=null)
+        {
+            if(!_active.HasValue||source.PointCount==0)return;
+            using(var path=(GraphicsPath)source.Clone())
+            {
+                path.Flatten(transform,0.5f);
+                if(path.PointCount>4096){RecordBounds(source.GetBounds(transform));return;}
+                var points=path.PathPoints;
+                var types=path.PathTypes;
+                PointF start=PointF.Empty,previous=PointF.Empty;
+                for(int i=0;i<points.Length;i++)
+                {
+                    if((types[i]&7)==0){start=previous=points[i];continue;}
+                    RecordStroke(previous,points[i]);
+                    previous=points[i];
+                    if((types[i]&128)!=0)RecordStroke(previous,start);
+                }
+            }
+        }
+
         internal void RecordTransformedBounds(Graphics g,RectangleF bounds)
         {
             var p=new[]{new PointF(bounds.Left,bounds.Top),new PointF(bounds.Right,bounds.Top),
@@ -116,10 +166,13 @@ namespace FireflyLite.Application.UI.Controls
         public bool TryGetDisplayBounds(Guid id,out RectangleF bounds)
         {
             bounds=RectangleF.Empty;
-            if(!_complete||!_display.TryGetValue(id,out var boxes)||boxes.Count==0)return false;
-            bounds=boxes[0];
-            foreach(var box in boxes)bounds=RectangleF.Union(bounds,box);
-            return true;
+            if(!_complete)return false;
+            bool found=false;
+            if(_display.TryGetValue(id,out var boxes))
+                foreach(var box in boxes){bounds=found?RectangleF.Union(bounds,box):box;found=true;}
+            if(_strokes.TryGetValue(id,out var strokes))
+                foreach(var stroke in strokes){bounds=found?RectangleF.Union(bounds,stroke.Bounds):stroke.Bounds;found=true;}
+            return found;
         }
 
         public Guid? HitTestDisplay(PointF point)
@@ -128,12 +181,16 @@ namespace FireflyLite.Application.UI.Controls
             for(int i=Scene.Items.Count-1;i>=0;i--)
             {
                 var item=Scene.Items[i];
-                if(!item.Visible||!_display.TryGetValue(item.Id,out var boxes))continue;
-                foreach(var raw in boxes)
-                {
-                    var box=raw;box.Inflate(6,6);
-                    if(box.Contains(point))return item.Id;
-                }
+                if(!item.Visible)continue;
+                if(_display.TryGetValue(item.Id,out var boxes))
+                    foreach(var raw in boxes)
+                    {
+                        var box=raw;box.Inflate(6,6);
+                        if(box.Contains(point))return item.Id;
+                    }
+                if(_strokes.TryGetValue(item.Id,out var strokes))
+                    foreach(var stroke in strokes)
+                        if(stroke.Contains(point))return item.Id;
             }
             return null;
         }
