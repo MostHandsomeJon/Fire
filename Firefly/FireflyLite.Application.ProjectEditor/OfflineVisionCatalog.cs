@@ -30,7 +30,12 @@ namespace FireflyLite.Application.ProjectEditor
                     new VisionParameterDefinition("label", "备注", VisionParameterType.Text, "离线示例"),
                     new VisionParameterDefinition("count", "示例数量", VisionParameterType.Integer, "3", "", 1, 10),
                     new VisionParameterDefinition("ratio", "示例比例", VisionParameterType.Number, "0.5", "", 0, 1),
-                    new VisionParameterDefinition("option", "示例选项", VisionParameterType.Boolean, "True")
+                    new VisionParameterDefinition("option", "示例选项", VisionParameterType.Boolean, "True"),
+                    new VisionParameterDefinition("mode", "示例模式", VisionParameterType.Choice, "basic", choices: new[]
+                    {
+                        new VisionParameterChoice("basic", "基础"),
+                        new VisionParameterChoice("extended", "扩展")
+                    })
                 }));
 
             // 2、三维示例只验证有序点云类型传递，不提供真实处理算法。

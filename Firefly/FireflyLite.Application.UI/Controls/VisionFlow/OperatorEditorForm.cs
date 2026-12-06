@@ -25,6 +25,9 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
         /// <summary>当前独立草稿。</summary>
         private OperatorEditDraft _draft;
 
+        /// <summary>当前参数编辑器契约；通用及专用控件共享同一草稿。</summary>
+        private IOperatorParameterEditor _activeEditor;
+
         /// <summary>本窗口是否曾成功提交参数；即使后来取消草稿也保留此状态。</summary>
         public bool HasAppliedChanges { get; private set; }
 
@@ -43,19 +46,20 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
             Font = FireflyTheme.UiFont;
 
             // 2、事件只处理草稿与应用状态，不创建固定布局控件。
-            parameterEditor.DraftChanged += delegate { RefreshState(); };
+            _activeEditor = parameterEditor;
+            _activeEditor.DraftChanged += OnDraftChanged;
             defaultButton.Click += delegate
             {
                 if (_draft == null) return;
                 _draft.RestoreDefaults();
-                parameterEditor.RefreshValues();
+                _activeEditor.RefreshValues();
                 RefreshState();
             };
             revertButton.Click += delegate
             {
                 if (_draft == null) return;
                 _draft.Revert();
-                parameterEditor.RefreshValues();
+                _activeEditor.RefreshValues();
                 RefreshState();
             };
             applyButton.Click += delegate { ApplyChanges(); };
@@ -67,7 +71,9 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
         /// <param name="workflow">当前工程流程。</param>
         /// <param name="service">当前参数应用服务。</param>
         /// <param name="nodeId">被编辑节点 ID。</param>
-        public OperatorEditorForm(VisionWorkflow workflow, ParameterApplyService service, Guid nodeId)
+        /// <param name="editors">编辑器注册器；为空时仅支持通用参数控件。</param>
+        public OperatorEditorForm(VisionWorkflow workflow, ParameterApplyService service, Guid nodeId,
+            OperatorEditorRegistry editors = null)
             : this()
         {
             // 1、由服务校验并创建草稿，窗体不直接复制或修改节点参数。
@@ -82,7 +88,29 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
             contractBox.Text = "分类：" + definition.Category + Environment.NewLine +
                 "输入：" + string.Join("；", definition.Inputs.Select(p => p.Name + " [" + p.DataType + "]")) +
                 Environment.NewLine + "输出：" + string.Join("；", definition.Outputs.Select(p => p.Name + " [" + p.DataType + "]"));
-            parameterEditor.BindDraft(_draft);
+            // 3、静态设计器保留通用参数控件；需要专用编辑器时才替换对应单元格。
+            if (definition.EditorKey != OperatorEditorRegistry.AutoKey)
+            {
+                Control custom = (editors ?? new OperatorEditorRegistry()).Create(definition);
+                _activeEditor.DraftChanged -= OnDraftChanged;
+                parameterEditor.Visible = false;
+                custom.Dock = DockStyle.Fill;
+                layout.Controls.Remove(parameterEditor);
+                try
+                {
+                    layout.Controls.Add(custom, 1, 2);
+                }
+                catch
+                {
+                    custom.Dispose();
+                    throw;
+                }
+                parameterEditor.Dispose();
+                _activeEditor = (IOperatorParameterEditor)custom;
+                _activeEditor.DraftChanged += OnDraftChanged;
+            }
+
+            _activeEditor.BindDraft(_draft);
             RefreshState();
         }
 
@@ -110,6 +138,14 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
         #endregion
 
         #region 私有方法
+
+        /// <summary>收到当前编辑器的草稿变更通知后刷新应用状态。</summary>
+        /// <param name="sender">参数编辑器。</param>
+        /// <param name="e">事件数据。</param>
+        private void OnDraftChanged(object sender, EventArgs e)
+        {
+            RefreshState();
+        }
 
         /// <summary>根据草稿合法性和变化状态更新按钮及提示。</summary>
         private void RefreshState()

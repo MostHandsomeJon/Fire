@@ -27,7 +27,9 @@ namespace FireflyLite.Vision.Operators
         /// <summary>
         /// 布尔参数。
         /// </summary>
-        Boolean
+        Boolean,
+        /// <summary>从定义声明的固定选项中选择，工程保存稳定值而非显示名称。</summary>
+        Choice
     }
 
     /// <summary>
@@ -76,6 +78,39 @@ namespace FireflyLite.Vision.Operators
 
     }
 
+    /// <summary>不可变选择项，显示名称与持久化值分离。</summary>
+    public sealed class VisionParameterChoice
+    {
+        #region 字段与属性
+
+        /// <summary>稳定选项值；不能随显示语言变化。</summary>
+        public string Value { get; }
+
+        /// <summary>用户看到的选项名称。</summary>
+        public string Name { get; }
+
+        #endregion
+
+        #region 构造函数
+
+        /// <summary>创建合法选项。</summary>
+        /// <param name="value">稳定值。</param>
+        /// <param name="name">显示名称。</param>
+        /// <exception cref="ArgumentException">稳定值或名称为空。</exception>
+        public VisionParameterChoice(string value, string name)
+        {
+            if (string.IsNullOrWhiteSpace(value) || string.IsNullOrWhiteSpace(name))
+            {
+                throw new ArgumentException("选择项的值与名称不能为空。");
+            }
+
+            Value = value;
+            Name = name;
+        }
+
+        #endregion
+    }
+
     /// <summary>
     /// 通用参数定义；单位和有效范围由视觉接口提供者确认。
     /// </summary>
@@ -110,6 +145,9 @@ namespace FireflyLite.Vision.Operators
         /// </summary>
         public double? Maximum { get; }
 
+        /// <summary>不可变选择项列表；非 Choice 参数为空列表。</summary>
+        public IReadOnlyList<VisionParameterChoice> Choices { get; }
+
         /// <summary>
         /// 创建定义并检查默认值，数值范围含边界。
         /// </summary>
@@ -120,9 +158,11 @@ namespace FireflyLite.Vision.Operators
         /// <param name="unit">显示单位，可为空。</param>
         /// <param name="minimum">可选下界，含边界。</param>
         /// <param name="maximum">可选上界，含边界。</param>
+        /// <param name="choices">Choice 参数的合法选项，其他类型不得提供。</param>
         /// <exception cref="ArgumentException">定义、范围或默认值不合法。</exception>
         public VisionParameterDefinition(string key, string name, VisionParameterType type, string defaultValue,
-            string unit = "", double? minimum = null, double? maximum = null)
+            string unit = "", double? minimum = null, double? maximum = null,
+            IEnumerable<VisionParameterChoice> choices = null)
         {
             // 1、验证参数身份、类型与数值范围，范围只适用于数值参数。
             if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("参数键不能为空。", nameof(key));
@@ -133,7 +173,17 @@ namespace FireflyLite.Vision.Operators
                 throw new ArgumentException("参数范围无效。");
             if ((minimum.HasValue || maximum.HasValue) && type != VisionParameterType.Integer && type != VisionParameterType.Number)
                 throw new ArgumentException("仅数值参数允许设置范围。");
-            // 2、固定参数元数据，再使用同一校验规则核对默认值。
+            // 2、复制选项并检查唯一稳定值；禁止空选择列表或向非选择参数附加选项。
+            var choiceList = (choices ?? Enumerable.Empty<VisionParameterChoice>()).ToList();
+            if (choiceList.Any(c => c == null) ||
+                choiceList.Select(c => c.Value).Distinct(StringComparer.Ordinal).Count() != choiceList.Count ||
+                (type == VisionParameterType.Choice ? choiceList.Count == 0 : choiceList.Count != 0))
+            {
+                throw new ArgumentException("参数选择项定义不合法。", nameof(choices));
+            }
+
+            Choices = choiceList.AsReadOnly();
+            // 3、固定参数元数据，再使用同一校验规则核对默认值。
             Key = key;
             Name = name;
             Type = type;
@@ -154,6 +204,7 @@ namespace FireflyLite.Vision.Operators
             // 1、先处理空值与非数值类型，文本允许空字符串。
             if (value == null) return false;
             if (Type == VisionParameterType.Text) return true;
+            if (Type == VisionParameterType.Choice) return Choices.Any(c => string.Equals(c.Value, value, StringComparison.Ordinal));
             if (Type == VisionParameterType.Boolean) { bool b; return bool.TryParse(value, out b); }
             // 2、数值采用固定区域语言解析，避免不同操作系统小数格式造成工程不一致。
             double number;

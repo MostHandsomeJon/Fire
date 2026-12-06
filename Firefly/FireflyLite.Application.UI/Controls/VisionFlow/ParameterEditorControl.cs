@@ -15,7 +15,7 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
     /// 只读写独立草稿，不修改工程，不执行算子。
     /// </summary>
     [ToolboxItem(true)]
-    public sealed partial class ParameterEditorControl : UserControl
+    public sealed partial class ParameterEditorControl : UserControl, IOperatorParameterEditor
     {
         #region 字段与属性
 
@@ -57,8 +57,10 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
             {
                 ClearRows();
                 _draft = draft;
-                emptyLabel.Visible = draft == null || draft.Definition.Parameters.Count == 0;
-                if (emptyLabel.Visible)
+                // Visible 会受父窗口尚未显示的影响，不能将它作为业务判断依据。
+                bool empty = draft == null || draft.Definition.Parameters.Count == 0;
+                emptyLabel.Visible = empty;
+                if (empty)
                 {
                     return;
                 }
@@ -123,6 +125,23 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
                 check.CheckedChanged += delegate { OnValueChanged(definition.Key); };
                 input = check;
             }
+            else if (definition.Type == VisionParameterType.Choice)
+            {
+                ComboBox combo = new ComboBox
+                {
+                    Dock = DockStyle.Fill,
+                    DropDownStyle = ComboBoxStyle.DropDownList,
+                    BackColor = FireflyTheme.PrimaryButton,
+                    ForeColor = FireflyTheme.Text,
+                    DisplayMember = nameof(VisionParameterChoice.Name)
+                };
+                foreach (VisionParameterChoice choice in definition.Choices)
+                {
+                    combo.Items.Add(choice);
+                }
+                combo.SelectedIndexChanged += delegate { OnValueChanged(definition.Key); };
+                input = combo;
+            }
             else
             {
                 TextBox text = new TextBox
@@ -173,6 +192,20 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
                     bool state;
                     check.Checked = bool.TryParse(value, out state) && state;
                 }
+                else if (pair.Value is ComboBox)
+                {
+                    // 通过稳定值定位选项，界面显示名称变化不影响工程参数。
+                    ComboBox combo = (ComboBox)pair.Value;
+                    combo.SelectedIndex = -1;
+                    for (int i = 0; i < combo.Items.Count; i++)
+                    {
+                        if (((VisionParameterChoice)combo.Items[i]).Value == value)
+                        {
+                            combo.SelectedIndex = i;
+                            break;
+                        }
+                    }
+                }
                 else
                 {
                     pair.Value.Text = value ?? string.Empty;
@@ -193,7 +226,10 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
             // 2、保留原始文本；数值采用不变区域语言，界面明确提示使用小数点。
             Control input = _editors[key];
             CheckBox check = input as CheckBox;
-            _draft.SetValue(key, check == null ? input.Text : check.Checked.ToString());
+            ComboBox combo = input as ComboBox;
+            string value = check != null ? check.Checked.ToString() :
+                combo != null ? (combo.SelectedItem as VisionParameterChoice)?.Value : input.Text;
+            _draft.SetValue(key, value);
             DraftChanged?.Invoke(this, EventArgs.Empty);
         }
 

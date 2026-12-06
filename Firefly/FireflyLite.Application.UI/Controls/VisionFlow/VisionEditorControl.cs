@@ -23,6 +23,9 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
         /// <summary>当前算子定义来源。</summary>
         private OperatorRegistry registry;
 
+        /// <summary>当前工作区的编辑器工厂注册器，由宿主在打开编辑窗口前登记专用控件。</summary>
+        private readonly OperatorEditorRegistry _editorRegistry = new OperatorEditorRegistry();
+
         /// <summary>外部订阅此事件更新工程未保存状态。</summary>
         public event EventHandler WorkflowChanged;
 
@@ -65,6 +68,14 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
         #endregion
 
         #region 公共方法
+
+        /// <summary>注册专用编辑器工厂，不改变算子定义或工程数据。</summary>
+        /// <param name="editorKey">算子定义中的编辑器键。</param>
+        /// <param name="factory">新建专用控件的工厂。</param>
+        public void RegisterParameterEditor(string editorKey, Func<Control> factory)
+        {
+            _editorRegistry.Register(editorKey, factory);
+        }
 
         /// <summary>绑定工程持有的流程和算子定义，复用同一文档而非另建一份节点列表。</summary>
         /// <param name="document">目标流程。</param>
@@ -132,7 +143,7 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
             // 2、模态参数窗口限定当前编辑会话；成功应用才通知工程变化。
             try
             {
-                using (OperatorEditorForm form = new OperatorEditorForm(workflow, new ParameterApplyService(registry), node.Id))
+                using (OperatorEditorForm form = new OperatorEditorForm(workflow, new ParameterApplyService(registry), node.Id, _editorRegistry))
                 {
                     form.ParametersApplied += delegate
                     {

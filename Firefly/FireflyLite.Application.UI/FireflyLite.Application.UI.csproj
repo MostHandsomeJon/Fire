@@ -240,6 +240,8 @@
     <Compile Include="Controls\VisionFlow\VisionInputBindingForm.Designer.cs">
       <DependentUpon>VisionInputBindingForm.cs</DependentUpon>
     </Compile>
+    <Compile Include="Controls\VisionFlow\IOperatorParameterEditor.cs" />
+    <Compile Include="Controls\VisionFlow\OperatorEditorRegistry.cs" />
     <Compile Include="Controls\VisionFlow\ParameterEditorControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
