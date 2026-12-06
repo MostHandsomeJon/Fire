@@ -74,7 +74,7 @@ namespace FireflyLite.Application.UI.Controls
             if(references==null)throw new ArgumentNullException(nameof(references));
             if(resolver==null)throw new ArgumentNullException(nameof(resolver));
             var list=new List<OfflineImageResource>();
-            var seen=new Dictionary<Tuple<Guid,Guid>,ImageAssetFormat>();
+            var seen=new Dictionary<Tuple<Guid,Guid>,ImageAssetReference>();
             long total=0;
             foreach(var reference in references)
             {
@@ -82,7 +82,7 @@ namespace FireflyLite.Application.UI.Controls
                 var key=Tuple.Create(reference.ResourceId,reference.ContentVersion);
                 if(seen.TryGetValue(key,out var existing))
                 {
-                    if(existing!=reference.Format)throw new InvalidDataException("同一资源版本的格式冲突。");
+                    if(!SameReference(existing,reference))throw new InvalidDataException("同一资源版本的元数据冲突。");
                     continue;
                 }
                 if(list.Count>=ImageAssetStore.MaxVersions)
@@ -107,13 +107,34 @@ namespace FireflyLite.Application.UI.Controls
                     }
                     if(stream.ReadByte()!=-1)throw new InvalidDataException("图片资源长度发生变化。");
                     list.Add(new OfflineImageResource(reference,bytes));
-                    seen.Add(key,reference.Format);
+                    seen.Add(key,reference);
                     total+=length;
                 }
             }
             list.Sort((a,b)=>StringComparer.Ordinal.Compare(a.EntryName,b.EntryName));
             return new OfflineImageResourceSet(info,list,total);
         }
+
+        /// <summary>比较持久化内容，而非快照实例；按稳定顺序比较资源元数据及摘要。</summary>
+        public bool HasSameContent(OfflineImageResourceSet other)
+        {
+            if(ReferenceEquals(this,other))return true;
+            if(other==null||Info.DocumentId!=other.Info.DocumentId||
+                Info.SchemaVersion!=other.Info.SchemaVersion||Info.Title!=other.Info.Title||
+                TotalBytes!=other.TotalBytes||Resources.Count!=other.Resources.Count)return false;
+            for(int i=0;i<Resources.Count;i++)
+            {
+                var a=Resources[i];var b=other.Resources[i];
+                if(!SameReference(a.Reference,b.Reference)||a.ByteLength!=b.ByteLength||
+                    !StringComparer.Ordinal.Equals(a.Sha256,b.Sha256))return false;
+            }
+            return true;
+        }
+
+        private static bool SameReference(ImageAssetReference a,ImageAssetReference b)=>
+            a.ResourceId==b.ResourceId&&a.ContentVersion==b.ContentVersion&&
+            a.Format==b.Format&&StringComparer.Ordinal.Equals(a.FileName,b.FileName)&&
+            a.NativeAspectRatio==b.NativeAspectRatio;
 
         /// <summary>创建独立内存仓库；不覆盖或修改调用方已有仓库。</summary>
         public ImageAssetStore CreateStore()

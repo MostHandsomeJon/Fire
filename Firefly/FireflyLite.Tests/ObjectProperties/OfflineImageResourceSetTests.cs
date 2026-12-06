@@ -75,6 +75,27 @@ namespace FireflyLite.Tests.ObjectProperties
         }
 
         [TestMethod]
+        public void SameContentUsesStableOrderAndAllPersistedMetadata()
+        {
+            var a=Asset();var b=Asset();var info=Info();
+            using(var store=new ImageAssetStore())
+            {
+                store.Register(a,new byte[]{1,2});
+                store.Register(b,new byte[]{3});
+                var original=OfflineImageResourceSet.Capture(info,new[]{a,b},store);
+                var reordered=OfflineImageResourceSet.Capture(info,new[]{b,a,a},store);
+                Assert.IsTrue(original.HasSameContent(reordered));
+                var renamed=new ImageAssetReference(a.ResourceId,a.ContentVersion,"renamed.png",a.Format);
+                Assert.IsFalse(original.HasSameContent(OfflineImageResourceSet.Capture(info,new[]{renamed,b},store)));
+                Assert.ThrowsException<InvalidDataException>(()=>
+                    OfflineImageResourceSet.Capture(info,new[]{a,renamed},store));
+                Assert.IsFalse(original.HasSameContent(OfflineImageResourceSet.Capture(
+                    new OfflineImageDocumentInfo(info.DocumentId,"changed"),new[]{a,b},store)));
+                Assert.IsFalse(original.HasSameContent(null));
+            }
+        }
+
+        [TestMethod]
         public void EmptyDocumentAndInvalidIdentity()
         {
             using(var store=new ImageAssetStore())

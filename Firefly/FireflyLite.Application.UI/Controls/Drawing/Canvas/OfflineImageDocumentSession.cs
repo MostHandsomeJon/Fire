@@ -10,7 +10,7 @@ namespace FireflyLite.Application.UI.Controls
         public OfflineImageResourceSet Current { get; private set; }
         public string FilePath { get; private set; }
         private OfflineImageResourceSet _saved;
-        public bool IsDirty => !ReferenceEquals(Current,_saved);
+        public bool IsDirty => Current==null ? _saved!=null : !Current.HasSameContent(_saved);
 
         public void New(OfflineImageResourceSet document,bool discardUnsaved=false)
         {

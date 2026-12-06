@@ -94,6 +94,28 @@ namespace FireflyLite.Tests.ObjectProperties
         }
 
         [TestMethod]
+        public void EquivalentSnapshotAndRevertedContentAreClean()
+        {
+            InDirectory(dir=>
+            {
+                var session=new OfflineImageDocumentSession();
+                var id=Guid.NewGuid();
+                session.New(Sample(id,"original"));
+                session.SaveAs(Path.Combine(dir,"original.fimg"));
+                var equivalent=Sample(id,"original");
+                session.ReplaceSnapshot(equivalent);
+                Assert.AreSame(equivalent,session.Current);
+                Assert.IsFalse(session.IsDirty);
+                session.ReplaceSnapshot(Sample(id,"modified"));
+                Assert.IsTrue(session.IsDirty);
+                session.ReplaceSnapshot(Sample(id,"original"));
+                Assert.IsFalse(session.IsDirty);
+                session.Close();
+                Assert.IsNull(session.Current);
+            });
+        }
+
+        [TestMethod]
         public void RejectsSnapshotFromAnotherDocument()
         {
             var session=new OfflineImageDocumentSession();

@@ -66,23 +66,8 @@ namespace FireflyLite.Application.UI.Controls
 
         private static void Verify(OfflineImageResourceSet expected,OfflineImageResourceSet actual)
         {
-            if(expected.Info.DocumentId!=actual.Info.DocumentId||
-                expected.Info.Title!=actual.Info.Title||
-                expected.TotalBytes!=actual.TotalBytes||
-                expected.Resources.Count!=actual.Resources.Count)
-                throw new InvalidDataException("暂存文档验证失败。");
-            for(int i=0;i<expected.Resources.Count;i++)
-            {
-                var a=expected.Resources[i];var b=actual.Resources[i];
-                if(a.Reference.ResourceId!=b.Reference.ResourceId||
-                    a.Reference.ContentVersion!=b.Reference.ContentVersion||
-                    a.Reference.Format!=b.Reference.Format||
-                    a.Reference.FileName!=b.Reference.FileName||
-                    a.Reference.NativeAspectRatio!=b.Reference.NativeAspectRatio||
-                    a.ByteLength!=b.ByteLength||
-                    !StringComparer.Ordinal.Equals(a.Sha256,b.Sha256))
-                    throw new InvalidDataException("暂存资源验证失败。");
-            }
+            if(!expected.HasSameContent(actual))
+                throw new InvalidDataException("暂存文档内容验证失败。");
         }
     }
 }
