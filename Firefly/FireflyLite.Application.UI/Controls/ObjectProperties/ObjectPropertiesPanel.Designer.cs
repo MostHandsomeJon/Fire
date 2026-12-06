@@ -13,6 +13,7 @@
         private System.Windows.Forms.Button _specificCancel;
         private RectangleCornersControl _rectangleCorners;
         private ArcPropertiesControl _arcProperties;
+        private PrimitiveDetailsControl _primitiveDetails;
         private System.Windows.Forms.TabPage _hatchTab;
         private System.Windows.Forms.TabPage _projectionTab;
         private System.Windows.Forms.TabPage _laserTab;
@@ -53,6 +54,7 @@
             this._specificCancel = new System.Windows.Forms.Button();
             this._rectangleCorners = new RectangleCornersControl();
             this._arcProperties = new ArcPropertiesControl();
+            this._primitiveDetails = new PrimitiveDetailsControl();
             this._hatchTab = new System.Windows.Forms.TabPage();
             this._projectionTab = new System.Windows.Forms.TabPage();
             this._laserTab = new System.Windows.Forms.TabPage();
@@ -159,6 +161,7 @@
             this._specificTab.Padding = new System.Windows.Forms.Padding(8);
             this._specificTab.Name = "_specificTab";
             this._specificTab.Text = "专属属性";
+            this._specificTab.Controls.Add(this._primitiveDetails);
             this._specificTab.Controls.Add(this._arcProperties);
             this._specificTab.Controls.Add(this._rectangleCorners);
             this._specificTab.Controls.Add(this._specificCancel);
@@ -177,6 +180,10 @@
             this._arcProperties.Height = 210;
             this._arcProperties.Name = "_arcProperties";
             this._arcProperties.Visible = false;
+            this._primitiveDetails.Dock = System.Windows.Forms.DockStyle.Top;
+            this._primitiveDetails.Height = 340;
+            this._primitiveDetails.Name = "_primitiveDetails";
+            this._primitiveDetails.Visible = false;
             //
             // _hatchTab
             // 

@@ -83,6 +83,7 @@
     <Compile Include="ObjectProperties\ObjectVersionTests.cs" />
     <Compile Include="ObjectProperties\OfflinePropertyBinderTests.cs" />
     <Compile Include="ObjectProperties\SpecificPropertyBinderTests.cs" />
+    <Compile Include="ObjectProperties\PrimitiveDetailTests.cs" />
     <Compile Include="Hatch\HatchSettingsTests.cs" />
     <Compile Include="Hatch\HatchTestData.cs" />
     <Compile Include="Hatch\HatchUiCapabilitiesTests.cs" />

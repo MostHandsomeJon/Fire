@@ -199,6 +199,13 @@
     <Compile Include="Controls\ObjectProperties\ObjectPropertySections.cs" />
     <Compile Include="Controls\ObjectProperties\PointPropertiesBinder.cs" />
     <Compile Include="Controls\ObjectProperties\ObjectPropertyBinder.cs" />
+    <Compile Include="Controls\ObjectProperties\PrimitiveDetailData.cs" />
+    <Compile Include="Controls\ObjectProperties\PrimitiveDetailsControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\ObjectProperties\PrimitiveDetailsControl.Designer.cs">
+      <DependentUpon>PrimitiveDetailsControl.cs</DependentUpon>
+    </Compile>
     <Compile Include="Controls\ObjectProperties\ArcPropertiesControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
@@ -447,6 +454,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Controls\Hatch\HatchControl.resx">
       <DependentUpon>HatchControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\ObjectProperties\PrimitiveDetailsControl.resx">
+      <DependentUpon>PrimitiveDetailsControl.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Controls\ObjectProperties\ArcPropertiesControl.resx">
       <DependentUpon>ArcPropertiesControl.cs</DependentUpon>

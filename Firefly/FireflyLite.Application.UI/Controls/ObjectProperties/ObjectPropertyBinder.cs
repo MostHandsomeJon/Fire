@@ -64,6 +64,7 @@ namespace FireflyLite.Application.UI.Controls
             _panel.PositionPanel.AnchorChanged += OnAnchorChanged;
             _panel.RectangleCornersPanel.ApplyRequested += OnCornersApply;
             _panel.ArcPanel.ApplyRequested += OnArcApply;
+            _panel.PrimitiveDetailsPanel.ApplyRequested += OnPrimitiveApply;
             _panel.SpecificCancelRequested += OnSpecificCancel;
             Bind(null);
         }
@@ -130,6 +131,7 @@ namespace FireflyLite.Application.UI.Controls
             _panel.PositionPanel.AnchorChanged -= OnAnchorChanged;
             _panel.RectangleCornersPanel.ApplyRequested -= OnCornersApply;
             _panel.ArcPanel.ApplyRequested -= OnArcApply;
+            _panel.PrimitiveDetailsPanel.ApplyRequested -= OnPrimitiveApply;
             _panel.SpecificCancelRequested -= OnSpecificCancel;
             Bind(null);
             _panel.ConfigureOfflineBasicEditing(false);
@@ -147,7 +149,8 @@ namespace FireflyLite.Application.UI.Controls
         {
             var item = _session?.Draft;
             _panel.ConfigureSpecificEditing(item is RectangleObject,
-                item is CircleObject || item is EllipseObject);
+                item is CircleObject || item is EllipseObject, PrimitiveDetailData.Supports(item));
+            if (PrimitiveDetailData.Supports(item)) _panel.PrimitiveDetailsPanel.LoadObject(item);
             switch (item)
             {
                 case RectangleObject r:
@@ -276,6 +279,45 @@ namespace FireflyLite.Application.UI.Controls
                 return;
             }
 
+            ObjectChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>提交图元专属原稿；与公共位置尺寸草稿互斥，避免旧绝对坐标覆盖新位置。</summary>
+        private void OnPrimitiveApply(object sender, EventArgs e)
+        {
+            if (!CanEdit() || !PrimitiveDetailData.Supports(_session.Draft)) return;
+            try
+            {
+                if (!_panel.PrimitiveDetailsPanel.TryRead(out var mode, out var rows))
+                {
+                    Reject("请完成当前表格输入。");
+                    return;
+                }
+                var candidate = PrimitiveDetailData.Build(_session.Draft, mode, rows);
+                if (PrimitiveDetailData.Equivalent(_session.Draft, candidate))
+                {
+                    LoadSpecific();
+                    LastError = null;
+                    return;
+                }
+                if (_panel.PositionPanel.HasPendingValues)
+                {
+                    Reject("请先取消位置尺寸草稿，再应用专属属性。");
+                    return;
+                }
+                var state = ObjectPlacementAdapter.Read(candidate);
+                var anchor = state.HasAnchors ? _anchor : AnchorPoint.BottomLeft;
+                ValidateDisplay(state, anchor);
+                if (!Commit(candidate)) return;
+                _anchor = anchor;
+                LoadPosition(false);
+                LoadSpecific();
+            }
+            catch (ArgumentException ex)
+            {
+                Reject(ex.Message);
+                return;
+            }
             ObjectChanged?.Invoke(this, EventArgs.Empty);
         }
 
@@ -431,6 +473,12 @@ namespace FireflyLite.Application.UI.Controls
                     return;
                 }
 
+                if (PrimitiveDetailData.Supports(_session.Draft) && _panel.PrimitiveDetailsPanel.HasPending)
+                {
+                    Reject("请先应用或取消专属属性表，再修改公共位置尺寸。");
+                    return;
+                }
+
                 // 1、仅使用用户实际改变的数值；未改变的轴保留原稿精度。
                 if (resized)
                 {
@@ -456,6 +504,7 @@ namespace FireflyLite.Application.UI.Controls
                 ValidateDisplay(ObjectPlacementAdapter.Read(candidate), _anchor);
                 if (!Commit(candidate)) return;
                 LoadPosition(true);
+                if (PrimitiveDetailData.Supports(_session.Draft)) LoadSpecific();
             }
             catch (ArgumentException ex)
             {
