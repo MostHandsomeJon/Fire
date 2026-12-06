@@ -26,6 +26,9 @@ namespace FireflyLite.Application.UI.Controls
 
         private ObjectPropertyProfile _profile;
 
+        /// <summary>当前独占属性栏的绑定器；不作为设计器序列化数据。</summary>
+        private object _bindingOwner;
+
         /// <summary>
         /// 正在由代码写入基本信息。这段时间不当成用户编辑。
         /// </summary>
@@ -37,6 +40,7 @@ namespace FireflyLite.Application.UI.Controls
 
             _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Basic, _basicTab));
             _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.PositionAndSize, _transformTab));
+            _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Specific, _specificTab));
             _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Hatch, _hatchTab));
             _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Projection, _projectionTab));
             _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Laser, _laserTab));
@@ -44,6 +48,10 @@ namespace FireflyLite.Application.UI.Controls
             _nameBox.TextChanged += OnBasicInfoEdited;
             _showBox.CheckedChanged += OnBasicInfoEdited;
             _simulateBox.CheckedChanged += OnBasicInfoEdited;
+            _basicApplyButton.Click += (sender, args) => BasicApplyRequested?.Invoke(this, EventArgs.Empty);
+            _basicCancelButton.Click += (sender, args) => BasicCancelRequested?.Invoke(this, EventArgs.Empty);
+            _specificCancel.Click += (sender, args) => SpecificCancelRequested?.Invoke(this, EventArgs.Empty);
+            ConfigureOfflineBasicEditing(false);
         }
 
         /// <summary>
@@ -236,6 +244,92 @@ namespace FireflyLite.Application.UI.Controls
 
                 return ObjectPropertySections.None;
             }
+        }
+
+        /// <summary>离线基本信息提交请求。</summary>
+        public event EventHandler BasicApplyRequested;
+
+        /// <summary>离线基本信息取消请求。</summary>
+        public event EventHandler BasicCancelRequested;
+
+        /// <summary>切换通用离线绑定模式，旧绑定保持原有布局。</summary>
+        /// <param name="enabled">是否启用显式基本信息编辑。</param>
+        public void ConfigureOfflineBasicEditing(bool enabled)
+        {
+            _basicApplyButton.Visible = enabled;
+            _basicCancelButton.Visible = enabled;
+            _simulateBox.Enabled = !enabled;
+            _basicBody.RowStyles[3].Height = enabled ? 36F : 0F;
+            _basicCard.Height = enabled ? 180 : 144;
+        }
+
+        /// <summary>复用现有矩形圆角控件。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public RectangleCornersControl RectangleCornersPanel => _rectangleCorners;
+
+        /// <summary>圆与椭圆的角度属性控件。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public ArcPropertiesControl ArcPanel => _arcProperties;
+
+        /// <summary>取消当前专属属性页的未提交输入。</summary>
+        public event EventHandler SpecificCancelRequested;
+
+        /// <summary>切换实际专属编辑控件，不根据继承 Visible 状态判断模型能力。</summary>
+        /// <param name="rectangle">是否显示矩形圆角。</param>
+        /// <param name="arc">是否显示角度属性。</param>
+        public void ConfigureSpecificEditing(bool rectangle, bool arc, bool primitive = false, bool text = false, bool barcode = false, bool image = false)
+        {
+            _rectangleCorners.Visible = rectangle;
+            _arcProperties.Visible = arc;
+            _primitiveDetails.Visible = primitive;
+            _textProperties.Visible = text;
+            _barcodeProperties.Visible = barcode;
+            _imageProperties.Visible = image;
+            _specificCancel.Enabled = rectangle || arc || primitive || text || barcode || image;
+        }
+
+        /// <summary>直线、曲线、多边形及螺旋线专属属性表。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public PrimitiveDetailsControl PrimitiveDetailsPanel => _primitiveDetails;
+
+        /// <summary>统一文字专属属性编辑器。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public TextPropertiesControl TextPanel => _textProperties;
+
+        /// <summary>统一条码专属属性编辑器。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public BarcodePropertiesControl BarcodePanel => _barcodeProperties;
+
+        /// <summary>统一图片专属属性编辑器。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public ImagePropertiesControl ImagePanel => _imageProperties;
+
+        /// <summary>确保旧绑定器与统一绑定器不会同时订阅一个属性栏。</summary>
+        internal void AcquireBinding(object owner)
+        {
+            if (IsDisposed) throw new ObjectDisposedException(nameof(ObjectPropertiesPanel));
+            if (_bindingOwner != null) throw new InvalidOperationException("属性栏已经存在绑定器。");
+            _bindingOwner = owner;
+        }
+
+        /// <summary>只允许所属绑定器释放独占资格。</summary>
+        internal void ReleaseBinding(object owner)
+        {
+            if (ReferenceEquals(_bindingOwner, owner)) _bindingOwner = null;
+        }
+
+        /// <summary>显示非阻塞离线编辑错误；空文本隐藏状态区。</summary>
+        internal void SetOfflineStatus(string message)
+        {
+            if (IsDisposed) return;
+            _offlineStatus.Text = message ?? string.Empty;
+            _offlineStatus.Visible = !string.IsNullOrEmpty(message);
         }
 
         private TabPage PageOf(ObjectPropertySections section)

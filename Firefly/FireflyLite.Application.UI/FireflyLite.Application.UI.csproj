@@ -41,6 +41,10 @@
     <Reference Include="System.Data" />
     <Reference Include="System.Design" />
     <Reference Include="System.Drawing" />
+    <Reference Include="zxing">
+      <HintPath>..\packages\ZXing.Net.0.16.11\lib\net48\zxing.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml" />
   </ItemGroup>
@@ -198,6 +202,95 @@
     <Compile Include="Controls\ObjectProperties\ObjectPropertyProfile.cs" />
     <Compile Include="Controls\ObjectProperties\ObjectPropertySections.cs" />
     <Compile Include="Controls\ObjectProperties\PointPropertiesBinder.cs" />
+    <Compile Include="Controls\ObjectProperties\ObjectPropertyBinder.cs" />
+    <Compile Include="Controls\ObjectProperties\ObjectPropertyEditState.cs" />
+    <Compile Include="Controls\Drawing\Canvas\CanvasViewport.cs" />
+    <Compile Include="Controls\Drawing\Canvas\CanvasRenderFrame.cs" />
+    <Compile Include="Controls\Drawing\Canvas\ICanvasItemRenderer.cs" />
+    <Compile Include="Controls\Drawing\Canvas\CanvasReferenceRenderer.cs" />
+    <Compile Include="Controls\Drawing\Canvas\BasicShapePreview.cs" />
+    <Compile Include="Controls\Drawing\Canvas\BasicShapeRenderer.cs" />
+    <Compile Include="Controls\Drawing\Canvas\ExtendedShapePreview.cs" />
+    <Compile Include="Controls\Drawing\Canvas\ExtendedShapeRenderer.cs" />
+    <Compile Include="Controls\Drawing\Canvas\TextScreenPreview.cs" />
+    <Compile Include="Controls\Drawing\Canvas\ExtendedTextScreenLayout.cs" />
+    <Compile Include="Controls\Drawing\Canvas\ArcTextScreenLayout.cs" />
+    <Compile Include="Controls\Drawing\Canvas\FontResourceManager.cs" />
+    <Compile Include="Controls\ObjectProperties\FontResourceField.cs" />
+    <Compile Include="Controls\Drawing\Canvas\TextScreenRenderer.cs" />
+    <Compile Include="Controls\Drawing\Canvas\BarcodePreviewService.cs" />
+    <Compile Include="Controls\Drawing\Canvas\BarcodeScreenAppearance.cs" />
+    <Compile Include="Controls\Drawing\Canvas\BarcodeScreenRenderer.cs" />
+    <Compile Include="Controls\Drawing\Canvas\LinearBarcodeScreenEncoder.cs" />
+    <Compile Include="Controls\Drawing\Canvas\QrBarcodeScreenEncoder.cs" />
+    <Compile Include="Controls\Drawing\Canvas\MatrixStackedBarcodeScreenEncoder.cs" />
+    <Compile Include="Controls\Drawing\Canvas\CanvasSceneRenderer.cs" />
+    <Compile Include="Controls\Drawing\Canvas\CanvasScene.cs" />
+    <Compile Include="Controls\Drawing\Canvas\ImageAssetStore.cs" />
+    <Compile Include="Controls\Drawing\Canvas\OfflineImageResourceSet.cs" />
+    <Compile Include="Controls\Drawing\Canvas\OfflineImagePackage.cs" />
+    <Compile Include="Controls\Drawing\Canvas\OfflineImagePackageFile.cs" />
+    <Compile Include="Controls\Drawing\Canvas\OfflineImageDocumentSession.cs" />
+    <Compile Include="Controls\Drawing\Canvas\ImageAssetImporter.cs" />
+    <Compile Include="Controls\Drawing\Canvas\ImagePreviewService.cs" />
+    <Compile Include="Controls\Drawing\Canvas\RasterImageScreenDecoder.cs" />
+    <Compile Include="Controls\Drawing\Canvas\RasterScreenAppearance.cs" />
+    <Compile Include="Controls\Drawing\Canvas\SvgImageScreenDecoder.cs" />
+    <Compile Include="Controls\Drawing\Canvas\DxfImageScreenDecoder.cs" />
+    <Compile Include="Controls\Drawing\Canvas\TgaScreenReader.cs" />
+    <Compile Include="Controls\Drawing\Canvas\PltImageScreenDecoder.cs" />
+    <Compile Include="Controls\Drawing\Canvas\ImageScreenRenderer.cs" />
+    <Compile Include="Controls\Drawing\Canvas\CanvasSelectionCoordinator.cs" />
+    <Compile Include="Controls\Drawing\Canvas\CanvasEditGesture.cs" />
+    <Compile Include="Controls\Drawing\Canvas\DrawingCanvasSurface.cs" />
+    <Compile Include="Controls\Drawing\Canvas\DrawingCanvasControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Drawing\Canvas\DrawingCanvasControl.Designer.cs">
+      <DependentUpon>DrawingCanvasControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\ObjectList\ObjectListContracts.cs" />
+    <Compile Include="Controls\ObjectList\ObjectListCoordinator.cs" />
+    <Compile Include="Controls\ObjectList\ObjectListControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\ObjectList\ObjectListControl.Designer.cs">
+      <DependentUpon>ObjectListControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\ObjectProperties\ImagePropertyData.cs" />
+    <Compile Include="Controls\ObjectProperties\ImagePropertiesControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\ObjectProperties\ImagePropertiesControl.Designer.cs">
+      <DependentUpon>ImagePropertiesControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\ObjectProperties\BarcodePropertyData.cs" />
+    <Compile Include="Controls\ObjectProperties\BarcodePropertiesControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\ObjectProperties\BarcodePropertiesControl.Designer.cs">
+      <DependentUpon>BarcodePropertiesControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\ObjectProperties\TextPropertyData.cs" />
+    <Compile Include="Controls\ObjectProperties\TextPropertiesControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\ObjectProperties\TextPropertiesControl.Designer.cs">
+      <DependentUpon>TextPropertiesControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\ObjectProperties\PrimitiveDetailData.cs" />
+    <Compile Include="Controls\ObjectProperties\PrimitiveDetailsControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\ObjectProperties\PrimitiveDetailsControl.Designer.cs">
+      <DependentUpon>PrimitiveDetailsControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\ObjectProperties\ArcPropertiesControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\ObjectProperties\ArcPropertiesControl.Designer.cs">
+      <DependentUpon>ArcPropertiesControl.cs</DependentUpon>
+    </Compile>
     <Compile Include="Controls\Position\PositionAndDimensionsControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
@@ -215,6 +308,62 @@
     </Compile>
     <Compile Include="Controls\ProjectionWrap\ProjectionWrapControl.Designer.cs">
       <DependentUpon>ProjectionWrapControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\OperatorToolboxControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\OperatorToolboxControl.Designer.cs">
+      <DependentUpon>OperatorToolboxControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\VisionFlowCanvas.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\VisionFlowCanvas.Designer.cs">
+      <DependentUpon>VisionFlowCanvas.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\VisionDisconnectForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\VisionDisconnectForm.Designer.cs">
+      <DependentUpon>VisionDisconnectForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\VisionInputBindingForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\VisionInputBindingForm.Designer.cs">
+      <DependentUpon>VisionInputBindingForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\IOperatorParameterEditor.cs" />
+    <Compile Include="Controls\VisionFlow\OperatorEditorRegistry.cs" />
+    <Compile Include="Controls\VisionFlow\ParameterEditorControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\ParameterEditorControl.Designer.cs">
+      <DependentUpon>ParameterEditorControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\OperatorOutputSelector.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\OperatorOutputSelector.Designer.cs">
+      <DependentUpon>OperatorOutputSelector.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\VisionExecutionForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\VisionExecutionForm.Designer.cs">
+      <DependentUpon>VisionExecutionForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\OperatorEditorForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\OperatorEditorForm.Designer.cs">
+      <DependentUpon>OperatorEditorForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\VisionEditorControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\VisionEditorControl.Designer.cs">
+      <DependentUpon>VisionEditorControl.cs</DependentUpon>
     </Compile>
     <Compile Include="UiServices.cs" />
     <Compile Include="Theming\FireflyTheme.cs" />
@@ -385,6 +534,27 @@
     <EmbeddedResource Include="Controls\Hatch\HatchControl.resx">
       <DependentUpon>HatchControl.cs</DependentUpon>
     </EmbeddedResource>
+    <EmbeddedResource Include="Controls\ObjectProperties\ImagePropertiesControl.resx">
+      <DependentUpon>ImagePropertiesControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\ObjectProperties\BarcodePropertiesControl.resx">
+      <DependentUpon>BarcodePropertiesControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\ObjectProperties\TextPropertiesControl.resx">
+      <DependentUpon>TextPropertiesControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\ObjectProperties\PrimitiveDetailsControl.resx">
+      <DependentUpon>PrimitiveDetailsControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\ObjectProperties\ArcPropertiesControl.resx">
+      <DependentUpon>ArcPropertiesControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\Drawing\Canvas\DrawingCanvasControl.resx">
+      <DependentUpon>DrawingCanvasControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\ObjectList\ObjectListControl.resx">
+      <DependentUpon>ObjectListControl.cs</DependentUpon>
+    </EmbeddedResource>
     <EmbeddedResource Include="Controls\ObjectProperties\ObjectPropertiesPanel.resx">
       <DependentUpon>ObjectPropertiesPanel.cs</DependentUpon>
     </EmbeddedResource>
@@ -435,6 +605,10 @@
       <Project>{E0F1A2B3-C4D5-4E6F-7A8B-9C0D1E2F3A4B}</Project>
       <Name>FireflyLite.Logger</Name>
     </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Vision\FireflyLite.Vision.csproj">
+      <Project>{6C9B61F5-332B-4EAB-A680-8F5E71F4A3C2}</Project>
+      <Name>FireflyLite.Vision</Name>
+    </ProjectReference>
     <ProjectReference Include="..\FireflyLite.Model\FireflyLite.Model.csproj">
       <Project>{C3D4E5F6-A7B8-9012-CDEF-123456789012}</Project>
       <Name>FireflyLite.Model</Name>
@@ -459,6 +633,43 @@
     <Folder Include="Controls\Drawing\Vector\" />
     <Folder Include="DeviceControl\Camera\" />
     <Folder Include="DeviceControl\Galvo\" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Controls\VisionFlow\OperatorToolboxControl.resx">
+      <DependentUpon>OperatorToolboxControl.cs</DependentUpon>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Controls\VisionFlow\VisionFlowCanvas.resx">
+      <DependentUpon>VisionFlowCanvas.cs</DependentUpon>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Controls\VisionFlow\ParameterEditorControl.resx">
+      <DependentUpon>ParameterEditorControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\VisionFlow\OperatorOutputSelector.resx">
+      <DependentUpon>OperatorOutputSelector.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\VisionFlow\VisionExecutionForm.resx">
+      <DependentUpon>VisionExecutionForm.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\VisionFlow\OperatorEditorForm.resx">
+      <DependentUpon>OperatorEditorForm.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\VisionFlow\VisionEditorControl.resx">
+      <DependentUpon>VisionEditorControl.cs</DependentUpon>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Controls\VisionFlow\VisionInputBindingForm.resx">
+      <DependentUpon>VisionInputBindingForm.cs</DependentUpon>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Controls\VisionFlow\VisionDisconnectForm.resx">
+      <DependentUpon>VisionDisconnectForm.cs</DependentUpon>
+    </EmbeddedResource>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <Import Project="$(SolutionDir)\.nuget\NuGet.targets" Condition="Exists('$(SolutionDir)\.nuget\NuGet.targets')" />

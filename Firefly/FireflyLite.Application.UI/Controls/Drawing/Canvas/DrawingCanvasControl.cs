@@ -1,0 +1,539 @@
+using System;
+using System.ComponentModel;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+using System.Linq;
+using FireflyLite.Model.Objects;
+
+namespace FireflyLite.Application.UI.Controls
+{
+    /// <summary>独立离线二维编辑视图基础；绘制基础屏幕图形及其他对象参考标记，不改变对象原稿。</summary>
+    [ToolboxItem(true)]
+    public partial class DrawingCanvasControl : UserControl
+    {
+        #region 字段与属性
+
+        private readonly CanvasViewport _view = new CanvasViewport();
+        /// <summary>独立屏幕对象渲染分发器。</summary>
+        private CanvasSceneRenderer _renderer;
+        private CanvasScene _scene;
+        private CanvasRenderFrame _lastDisplay;
+        private Guid? _selected;
+        private bool _panning;
+        private Point _lastMouse;
+        private object _owner;
+        private readonly CanvasEditGesture _gesture=new CanvasEditGesture();
+        private ComboBox _editTool;
+        private Button _applyGesture,_cancelGesture,_undoButton,_redoButton;
+        private bool _canUndo,_canRedo;
+        private CanvasReference _editReference;
+        private double _handleOffsetX,_handleOffsetY;
+        private CanvasEditTool _acceptedTool;
+        private bool _restoringTool;
+        public event EventHandler<CanvasEditRequest> EditRequested;
+        public event EventHandler EditDraftChanged;
+        public event EventHandler UndoRequested;
+        public event EventHandler RedoRequested;
+
+        internal void SetHistoryAvailability(bool undo,bool redo)
+        {
+            _canUndo=undo;_canRedo=redo;UpdateHistoryButtons();
+        }
+
+        private void UpdateHistoryButtons()
+        {
+            if(_undoButton==null||_redoButton==null)return;
+            _undoButton.Enabled=_canUndo&&!HasPendingCanvasEdit;
+            _redoButton.Enabled=_canRedo&&!HasPendingCanvasEdit;
+        }
+
+        private void RequestHistory(bool redo)
+        {
+            if(HasPendingCanvasEdit){_hint.Text="请先应用或取消画布草稿。";return;}
+            if(redo?_canRedo:_canUndo)
+            {
+                if(redo)RedoRequested?.Invoke(this,EventArgs.Empty);
+                else UndoRequested?.Invoke(this,EventArgs.Empty);
+            }
+        }
+        [Browsable(false)]
+        public bool HasPendingCanvasEdit => _gesture.Phase!=CanvasEditPhase.Idle;
+        public void DiscardCanvasEdit() => CancelGesture();
+
+        /// <summary>请求统一选择，不直接修改正式选择。</summary>
+        public event EventHandler<ObjectListSelectionEventArgs> SelectionRequested;
+        /// <summary>当前正式选中身份。</summary>
+        [Browsable(false)]
+        public Guid? SelectedId => _selected;
+        /// <summary>最近正式显示快照的集合修订号。</summary>
+        [Browsable(false)]
+        public long? SceneRevision => _scene?.Revision;
+
+        #endregion
+
+        #region 构造函数
+
+        /// <summary>连接视图事件及视图工具栏。</summary>
+        public DrawingCanvasControl() : this(CanvasSceneRenderer.CreateScreenPreview())
+        {
+        }
+
+        /// <summary>允许离线宿主提供类型渲染分发器，保留设计器默认构造入口。</summary>
+        /// <param name="renderer">屏幕显示分发器。</param>
+        public DrawingCanvasControl(CanvasSceneRenderer renderer)
+        {
+            _renderer = renderer ?? throw new ArgumentNullException(nameof(renderer));
+            InitializeComponent();
+            BuildEditTools();
+            _surface.Paint += PaintScene;
+            _surface.MouseDown += OnMouseDown;
+            _surface.MouseMove += OnMouseMove;
+            _surface.MouseUp += OnMouseUp;
+            _surface.MouseCaptureChanged += (sender, args) =>
+            {
+                if(!_surface.Capture){EndPan();if(_gesture.Phase==CanvasEditPhase.Dragging)CancelGesture();}
+            };
+            _surface.MouseWheel += (sender, args) => Zoom(Math.Pow(1.2, args.Delta / 120.0), args.Location);
+            _surface.KeyDown += (sender, args) =>
+            {
+                if(args.Control&&args.KeyCode==Keys.Z){RequestHistory(args.Shift);args.Handled=true;args.SuppressKeyPress=true;}
+                else if(args.Control&&args.KeyCode==Keys.Y){RequestHistory(true);args.Handled=true;args.SuppressKeyPress=true;}
+                else if(args.KeyCode==Keys.Escape){if(_gesture.Phase!=CanvasEditPhase.Idle)CancelGesture();else{EndPan();RequestSelection(null);}args.Handled=true;args.SuppressKeyPress=true;}
+                else if(args.KeyCode==Keys.Enter&&_gesture.Phase==CanvasEditPhase.AwaitingConfirmation){ApplyGesture();args.Handled=true;args.SuppressKeyPress=true;}
+            };
+            _surface.Resize += (sender, args) =>
+            {
+                // 已确认拖动结束的草稿保存在世界坐标中，尺寸变化只重新显示。
+                // 拖动期间客户区坐标基准发生变化，必须结束尚未完成的手势。
+                if(_gesture.Phase==CanvasEditPhase.Dragging)CancelGesture();
+                _lastDisplay=null;
+                _surface.Invalidate();
+            };
+            _zoomIn.Click += (sender, args) => Zoom(1.25, CenterPixel());
+            _zoomOut.Click += (sender, args) => Zoom(0.8, CenterPixel());
+            _fit.Click += (sender, args) => FitAll();
+            _reset.Click += (sender, args) => ResetView();
+            _grid.CheckedChanged += (sender, args) => _surface.Invalidate();
+            RefreshView();
+        }
+
+        #endregion
+
+        #region 公共方法
+
+        /// <summary>使用工程资源解析器创建内置渲染器；不拥有解析器。</summary>
+        public void UseImageAssets(IImageAssetResolver resolver)
+        {
+            if (resolver == null) throw new ArgumentNullException(nameof(resolver));
+            _renderer = CanvasSceneRenderer.CreateScreenPreview(resolver);
+            _lastDisplay=null;
+            _surface.Invalidate();
+        }
+
+        /// <summary>装入只读正式快照，不改变当前视图缩放或平移。</summary>
+        public void LoadScene(CanvasScene scene, Guid? selected)
+        {
+            CancelGesture();
+            _scene = scene ?? throw new ArgumentNullException(nameof(scene));
+            ConfirmSelection(selected);
+        }
+
+        /// <summary>由统一协调器确认正式选择，包括从列表选择的隐藏对象。</summary>
+        public void ConfirmSelection(Guid? id)
+        {
+            if(_selected!=id)CancelGesture();
+            _selected = id;
+            _lastDisplay=null;
+            _surface.Invalidate();
+        }
+
+        /// <summary>适配可见参考范围；无对象时保留视图。</summary>
+        public bool FitAll()
+        {
+            if(!AllowViewChange())return false;
+            if (_scene == null || !_scene.FitVisible(_view, _surface.ClientSize)) return false;
+            RefreshView();
+            return true;
+        }
+
+        internal void Acquire(object owner)
+        {
+            if (IsDisposed) throw new ObjectDisposedException(nameof(DrawingCanvasControl));
+            if (_owner != null) throw new InvalidOperationException("画布已有协调器。");
+            _owner = owner;
+        }
+
+        internal void Release(object owner)
+        {
+            if (ReferenceEquals(_owner, owner)) _owner = null;
+        }
+
+        #endregion
+
+        #region 私有方法
+
+        /// <summary>左键请求当前屏幕显示区域选择；中键仅平移视图。</summary>
+        private void OnMouseDown(object sender, MouseEventArgs e)
+        {
+            _surface.Focus();
+            if(e.Button==MouseButtons.Right){CancelGesture();return;}
+            if(_gesture.Phase!=CanvasEditPhase.Idle||_panning)return;
+            if (e.Button == MouseButtons.Middle)
+            {
+                _panning = true; _lastMouse = e.Location; _surface.Capture = true;
+                _surface.Cursor = Cursors.SizeAll;
+            }
+            else if (e.Button == MouseButtons.Left)
+            {
+                if(_scene==null)return;
+                if(CurrentTool!=CanvasEditTool.Select){BeginGesture(e.Location);return;}
+                if(_lastDisplay==null||!_lastDisplay.Matches(_scene,_view,_surface.ClientSize,_selected))
+                    _surface.Refresh();
+                if(_lastDisplay!=null&&_lastDisplay.Matches(_scene,_view,_surface.ClientSize,_selected))
+                    RequestSelection(_lastDisplay.HitTestDisplay(e.Location));
+            }
+        }
+
+        /// <summary>更新光标世界坐标及视图平移，不写入任何对象属性。</summary>
+        private void OnMouseMove(object sender, MouseEventArgs e)
+        {
+            if (_panning)
+            {
+                try { _view.Pan(e.X - _lastMouse.X, e.Y - _lastMouse.Y); }
+                catch (ArgumentOutOfRangeException) { EndPan(); }
+                _lastMouse = e.Location;
+                _surface.Invalidate();
+            }
+            if(_gesture.Phase==CanvasEditPhase.Dragging)
+            {
+                if(TryGestureWorld(e.Location,out var world)){_gesture.Update(world);_surface.Invalidate();}
+            }
+            _view.ToWorld(e.Location, _surface.ClientSize, out double x, out double y);
+            _position.Text = string.Format("X: {0:F3}   Y: {1:F3} mm", x, y);
+        }
+
+        private CanvasEditTool CurrentTool => (CanvasEditTool)_editTool.SelectedIndex;
+
+        private void BuildEditTools()
+        {
+            _editTool=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=100};
+            _editTool.Items.AddRange(new object[]{"选择","点","直线","矩形","圆","椭圆","移动选中","调整尺寸","直线起点","直线终点"});
+            _editTool.SelectedIndex=0;
+            _applyGesture=new Button{Text="应用编辑",AutoSize=true,Enabled=false};
+            _cancelGesture=new Button{Text="取消",AutoSize=true,Enabled=false};
+            _undoButton=new Button{Text="撤销",AutoSize=true,Enabled=false};
+            _redoButton=new Button{Text="重做",AutoSize=true,Enabled=false};
+            _undoButton.Click+=(s,e)=>RequestHistory(false);
+            _redoButton.Click+=(s,e)=>RequestHistory(true);
+            _tools.Controls.Add(_undoButton);_tools.Controls.Add(_redoButton);
+            _tools.Controls.Add(_editTool);_tools.Controls.Add(_applyGesture);_tools.Controls.Add(_cancelGesture);
+            _tools.Controls.SetChildIndex(_editTool,0);
+            _tools.Controls.SetChildIndex(_applyGesture,1);
+            _tools.Controls.SetChildIndex(_cancelGesture,2);
+            _tools.Controls.SetChildIndex(_undoButton,3);
+            _tools.Controls.SetChildIndex(_redoButton,4);
+            _acceptedTool=CurrentTool;
+            _editTool.SelectedIndexChanged+=(s,e)=>
+            {
+                if(_restoringTool)return;
+                if(HasPendingCanvasEdit)
+                {
+                    _restoringTool=true;
+                    try{_editTool.SelectedIndex=(int)_acceptedTool;}
+                    finally{_restoringTool=false;}
+                    _hint.Text="请先应用或取消画布草稿，再切换工具。";
+                    return;
+                }
+                _acceptedTool=CurrentTool;
+                _surface.Invalidate();
+            };
+            _applyGesture.Click+=(s,e)=>ApplyGesture();
+            _cancelGesture.Click+=(s,e)=>CancelGesture();
+            _hint.Text="选择｜绘制或移动：拖动后应用 / Enter，Esc 取消；中键平移";
+        }
+
+        private bool TryWorld(PointF screen,out PlanarPoint point)
+        {
+            point=default(PlanarPoint);
+            try
+            {
+                _view.ToWorld(screen,_surface.ClientSize,out double x,out double y);
+                point=new PlanarPoint(x,y);return true;
+            }
+            catch(ArgumentException){return false;}
+        }
+
+        private void BeginGesture(PointF screen)
+        {
+            if(!TryWorld(screen,out var world))return;
+            var tool=CurrentTool;
+            _editReference=null;
+            _handleOffsetX=_handleOffsetY=0;
+            if(tool==CanvasEditTool.Move||tool==CanvasEditTool.Resize||
+                tool==CanvasEditTool.LineStart||tool==CanvasEditTool.LineEnd)
+            {
+                _editReference=_scene.Items.FirstOrDefault(i=>i.Id==_selected&&i.Visible);
+                if(_editReference==null||(tool==CanvasEditTool.Resize&&!_editReference.Placement.CanResize)||
+                    ((tool==CanvasEditTool.LineStart||tool==CanvasEditTool.LineEnd)&&_editReference.Type!=GeometryObjectType.Line))
+                {_hint.Text="请先选择支持该操作的可见对象。";return;}
+                if(tool==CanvasEditTool.Move)
+                {
+                    if(_lastDisplay==null||!_lastDisplay.Matches(_scene,_view,_surface.ClientSize,_selected))
+                        _surface.Refresh();
+                    if(_lastDisplay==null||!_lastDisplay.Matches(_scene,_view,_surface.ClientSize,_selected)||
+                        _lastDisplay.HitTestDisplay(screen)!=_selected)
+                    {_hint.Text="请从选中对象显示区域开始移动。";return;}
+                }
+                else
+                {
+                    if(!TryEditHandle(_editReference,tool,out var handle)||!Near(screen,handle)||
+                        !TryWorld(handle,out var anchor))
+                    {_hint.Text="请从黄色编辑控制点开始拖动。";return;}
+                    // 点击容差内的任意位置均保持控制点与鼠标的初始偏移。
+                    _handleOffsetX=anchor.X-world.X;_handleOffsetY=anchor.Y-world.Y;
+                    world=anchor;
+                }
+            }
+            _gesture.Begin(tool,_scene.Revision,_editReference?.Version,world);
+            _surface.Capture=true;_surface.Cursor=Cursors.Cross;
+            _cancelGesture.Enabled=true;_surface.Invalidate();
+            UpdateHistoryButtons();
+            EditDraftChanged?.Invoke(this,EventArgs.Empty);
+        }
+
+        private bool TryGestureWorld(PointF screen,out PlanarPoint point)
+        {
+            if(!TryWorld(screen,out point))return false;
+            try{point=new PlanarPoint(point.X+_handleOffsetX,point.Y+_handleOffsetY);return true;}
+            catch(ArgumentException){return false;}
+        }
+
+        private void OnMouseUp(object sender,MouseEventArgs e)
+        {
+            if(e.Button==MouseButtons.Middle){if(_panning)EndPan();return;}
+            if(e.Button!=MouseButtons.Left||_gesture.Phase!=CanvasEditPhase.Dragging)return;
+            if(!TryGestureWorld(e.Location,out var point)||!_gesture.Finish(point)){CancelGesture();return;}
+            if(_surface.Capture)_surface.Capture=false;
+            _surface.Cursor=Cursors.Default;
+            _applyGesture.Enabled=true;
+            _hint.Text="草稿待确认：应用 / Enter，取消 / Esc。";
+            _surface.Invalidate();
+        }
+
+        private void ApplyGesture()
+        {
+            if(_gesture.Phase!=CanvasEditPhase.AwaitingConfirmation)return;
+            var request=_gesture.Pending;
+            EditRequested?.Invoke(this,request);
+            // 宿主成功提交会刷新场景；失败不修改正式集合。
+            if(request.Accepted)CancelGesture();
+            else _hint.Text="编辑未应用，请检查对象版本、尺寸和未应用属性。";
+        }
+
+        private void CancelGesture()
+        {
+            // Finish 可能已经将零位移草稿恢复为 Idle，仍需释放鼠标捕获并通知宿主。
+            bool active=_gesture.Phase!=CanvasEditPhase.Idle||(_cancelGesture!=null&&_cancelGesture.Enabled);
+            _gesture.Cancel();_editReference=null;_handleOffsetX=_handleOffsetY=0;
+            if(_applyGesture==null)return;
+            _applyGesture.Enabled=false;_cancelGesture.Enabled=false;
+            if(!_panning&&_surface.Capture)_surface.Capture=false;
+            UpdateHistoryButtons();
+            if(active)
+            {
+                if(!_panning)_surface.Cursor=Cursors.Default;
+                _hint.Text="草稿已结束；正式对象由应用操作更新。";
+                _surface.Invalidate();
+                EditDraftChanged?.Invoke(this,EventArgs.Empty);
+            }
+        }
+
+        private void DrawGesture(Graphics g)
+        {
+            if(_gesture.Phase==CanvasEditPhase.Idle)
+            {
+                var selected=_scene.Items.FirstOrDefault(i=>i.Id==_selected&&i.Visible);
+                if(selected!=null&&TryEditHandle(selected,CurrentTool,out var handle))
+                    using(var brush=new SolidBrush(Color.Gold))
+                        g.FillRectangle(brush,handle.X-4,handle.Y-4,8,8);
+                return;
+            }
+            var start=_gesture.Start;var end=_gesture.End;
+            var size=_surface.ClientSize;
+            var a=_view.ToScreen(start.X,start.Y,size);
+            var b=_view.ToScreen(end.X,end.Y,size);
+            var rect=RectangleF.FromLTRB(Math.Min(a.X,b.X),Math.Min(a.Y,b.Y),
+                Math.Max(a.X,b.X),Math.Max(a.Y,b.Y));
+            using(var pen=new Pen(Color.Gold,1){DashStyle=DashStyle.Dash})
+            {
+                switch(CurrentTool)
+                {
+                    case CanvasEditTool.Point:g.DrawEllipse(pen,b.X-3,b.Y-3,6,6);break;
+                    case CanvasEditTool.Line:g.DrawLine(pen,a,b);break;
+                    case CanvasEditTool.Rectangle:g.DrawRectangle(pen,rect.X,rect.Y,rect.Width,rect.Height);break;
+                    case CanvasEditTool.Circle:
+                        float d=Math.Max(rect.Width,rect.Height);
+                        if(d>0)g.DrawEllipse(pen,b.X>=a.X?a.X:a.X-d,b.Y>=a.Y?a.Y:a.Y-d,d,d);
+                        break;
+                    case CanvasEditTool.Ellipse:
+                        if(rect.Width>0&&rect.Height>0)g.DrawEllipse(pen,rect);break;
+                    case CanvasEditTool.Move:
+                        if(_editReference!=null&&_lastDisplay.TryGetDisplayBounds(_editReference.Id,out var moved))
+                        {
+                            moved.Offset(b.X-a.X,b.Y-a.Y);moved.Inflate(2,2);
+                            g.DrawRectangle(pen,moved.X,moved.Y,moved.Width,moved.Height);
+                        }
+                        break;
+                    case CanvasEditTool.LineStart:
+                    case CanvasEditTool.LineEnd:
+                        if(_editReference?.BasicPreview!=null&&
+                            _editReference.BasicPreview.TryGetLineEndpoints(out var ls,out var le))
+                        {
+                            var other=CurrentTool==CanvasEditTool.LineStart?le:ls;
+                            g.DrawLine(pen,b,_view.ToScreen(other.X,other.Y,size));
+                        }
+                        break;
+                    case CanvasEditTool.Resize:
+                        if(_editReference==null)break;
+                        try
+                        {
+                            var p=_editReference.Placement;
+                            CanvasEditCandidate.ResizeDimensions(p,end,
+                                _editReference.ImagePreview?.Display.LockAspectRatio==true,out double w,out double h);
+                            var left=_view.ToScreen(p.MinX,p.MinY,size);
+                            var right=_view.ToScreen(p.MinX+w,p.MinY+h,size);
+                            g.DrawRectangle(pen,left.X,right.Y,right.X-left.X,left.Y-right.Y);
+                        }
+                        catch(ArgumentException){/* 无效草稿不显示尺寸框。 */}
+                        break;
+                }
+            }
+        }
+
+        private bool TryEditHandle(CanvasReference item,CanvasEditTool tool,out PointF handle)
+        {
+            handle=PointF.Empty;
+            var p=item.Placement;
+            if(tool==CanvasEditTool.Resize&&p.CanResize)
+                handle=_view.ToScreen(p.MinX+p.Width.Value,p.MinY+p.Height.Value,_surface.ClientSize);
+            else if((tool==CanvasEditTool.LineStart||tool==CanvasEditTool.LineEnd)&&item.BasicPreview!=null&&
+                item.BasicPreview.TryGetLineEndpoints(out var a,out var b))
+            {
+                var q=tool==CanvasEditTool.LineStart?a:b;
+                handle=_view.ToScreen(q.X,q.Y,_surface.ClientSize);
+            }
+            else return false;
+            return true;
+        }
+
+        private static bool Near(PointF a,PointF b)=>Math.Abs(a.X-b.X)<=9&&Math.Abs(a.Y-b.Y)<=9;
+
+        private void EndPan()
+        {
+            if(!_panning)return;
+            _panning = false;
+            if (_surface.Capture) _surface.Capture = false;
+            _surface.Cursor = Cursors.Default;
+        }
+
+        private void RequestSelection(Guid? id) =>
+            SelectionRequested?.Invoke(this, new ObjectListSelectionEventArgs(id));
+
+        private PointF CenterPixel() => new PointF(_surface.ClientSize.Width / 2f, _surface.ClientSize.Height / 2f);
+
+        private bool AllowViewChange()
+        {
+            if(!HasPendingCanvasEdit)return true;
+            _hint.Text="请先应用或取消画布草稿，再调整视图。";
+            return false;
+        }
+
+        private void ResetView()
+        {
+            if(!AllowViewChange())return;
+            _view.Set(0,0,5);
+            RefreshView();
+        }
+
+        private void Zoom(double factor, PointF pivot)
+        {
+            if(!AllowViewChange())return;
+            try { _view.Zoom(factor, pivot, _surface.ClientSize); RefreshView(); }
+            catch (ArgumentOutOfRangeException) { /* 保留上一合法视图。 */ }
+        }
+
+        private void RefreshView()
+        {
+            _scale.Text = string.Format("{0:G4} px/mm", _view.Scale);
+            _position.Text = "X: —   Y: — mm";
+            _surface.Invalidate();
+        }
+
+        /// <summary>绘制参考框和定位点；虚线边界不等同于真实轮廓。</summary>
+        private void PaintScene(object sender, PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            var size = _surface.ClientSize;
+            if (size.Width <= 0 || size.Height <= 0) return;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            DrawGrid(g, size);
+            if (_scene == null) return;
+            _lastDisplay=null;
+            var frame=new CanvasRenderFrame(_scene,_view,size,_selected);
+            _renderer.Draw(g,frame,Font);
+            _lastDisplay=frame;
+            DrawGesture(g);
+        }
+
+        private static void DrawHorizontal(Graphics g, Pen pen, float left, float right, float y, Size size)
+        {
+            if (y < 0 || y > size.Height || right < 0 || left > size.Width) return;
+            g.DrawLine(pen, Math.Max(0, left), y, Math.Min(size.Width, right), y);
+        }
+
+        private static void DrawVertical(Graphics g, Pen pen, float top, float bottom, float x, Size size)
+        {
+            if (x < 0 || x > size.Width || bottom < 0 || top > size.Height) return;
+            g.DrawLine(pen, x, Math.Max(0, top), x, Math.Min(size.Height, bottom));
+        }
+
+        /// <summary>适应缩放的有界网格、坐标轴和数字刻度。</summary>
+        private void DrawGrid(Graphics g, Size size)
+        {
+            _view.ToWorld(new PointF(0, size.Height), size, out double left, out double bottom);
+            _view.ToWorld(new PointF(size.Width, 0), size, out double right, out double top);
+            double step = _view.GridStep();
+            using (var grid = new Pen(Color.FromArgb(53, 68, 87)))
+            using (var xAxis = new Pen(Color.FromArgb(190, 115, 115)))
+            using (var yAxis = new Pen(Color.FromArgb(109, 174, 142)))
+            using (var label = new SolidBrush(Color.FromArgb(146, 167, 188)))
+            {
+                if (_grid.Checked)
+                {
+                    double firstX = Math.Ceiling(left / step) * step;
+                    for (int i = 0; i < 2048 && firstX + i * step <= right; i++)
+                    {
+                        double x = firstX + i * step;
+                        float px = _view.ToScreen(x, 0, size).X;
+                        g.DrawLine(grid, px, 0, px, size.Height);
+                        g.DrawString(x.ToString("G12"), Font, label, px + 2, 2);
+                    }
+                    double firstY = Math.Ceiling(bottom / step) * step;
+                    for (int i = 0; i < 2048 && firstY + i * step <= top; i++)
+                    {
+                        double y = firstY + i * step;
+                        float py = _view.ToScreen(0, y, size).Y;
+                        g.DrawLine(grid, 0, py, size.Width, py);
+                        g.DrawString(y.ToString("G12"), Font, label, 2, py + 2);
+                    }
+                }
+                var origin = _view.ToScreen(0, 0, size);
+                DrawHorizontal(g, xAxis, 0, size.Width, origin.Y, size);
+                DrawVertical(g, yAxis, 0, size.Height, origin.X, size);
+            }
+        }
+
+        #endregion
+    }
+}

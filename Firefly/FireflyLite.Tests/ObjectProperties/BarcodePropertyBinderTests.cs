@@ -1,0 +1,212 @@
+using System;
+using System.Reflection;
+using System.Windows.Forms;
+using FireflyLite.Application.UI.Controls;
+using FireflyLite.Model.Objects;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace FireflyLite.Tests.ObjectProperties
+{
+    /// <summary>离线条码属性、码制切换与统一编辑会话回归测试。</summary>
+    [TestClass]
+    public sealed class BarcodePropertyBinderTests
+    {
+        #region 测试方法
+
+        /// <summary>全部已登记码制的配置均可往返，不改变原稿身份。</summary>
+        [TestMethod]
+        public void Control_AllSymbologiesRoundTrip()
+        {
+            using (var control = new BarcodePropertiesControl())
+            {
+                foreach (BarcodeSymbology kind in Enum.GetValues(typeof(BarcodeSymbology)))
+                {
+                    var item = new BarcodeObject();
+                    item.ChangeSymbology(kind);
+                    control.LoadObject(item);
+                    Assert.IsTrue(control.TryBuild(item, out var copy, out var error), error);
+                    Assert.AreEqual(item.Id, copy.Id);
+                    Assert.IsTrue(BarcodePropertyData.Equivalent(item, copy));
+                }
+            }
+        }
+
+        /// <summary>保留高精度请求、空串附属内容、变量片段及原始换行。</summary>
+        [TestMethod]
+        public void Control_FullConfigurationRoundTrip()
+        {
+            var item = new BarcodeObject();
+            item.SetBarcodeProperties(" A\nB ",
+                BarcodeEncodingSettings.ForQr(new QrBarcodeOptions(QrErrorCorrection.H, 5, 0, QrEncodingMode.Byte)),
+                new BarcodeAppearanceSettings(new BarcodeSizeSettings(0.123456789, 12, 30, 30),
+                    new BarcodeQuietZone(1, 2, 3, 4), true),
+                new HumanReadableTextSettings(false, new FontSettings(TextFontKind.Shx, "Test", true, true),
+                    new TextLayoutSettings(2, 1, 0, 12, TextSpacingMode.ExtraGap, 1, 2,
+                        TextAlignment.Right, TextArrangement.Vertical), 3, -4, 10, 2, ""),
+                new VariableTextSettings(true, new[] { new VariableTextPart(TextSourceKind.Date, "sample", "A"),
+                    new VariableTextPart(TextSourceKind.Literal, "", "B") }));
+            using (var control = new BarcodePropertiesControl())
+            {
+                control.LoadObject(item);
+                Assert.IsTrue(control.TryBuild(item, out var copy, out var error), error);
+                Assert.IsTrue(BarcodePropertyData.Equivalent(item, copy));
+                Assert.AreEqual("", copy.HumanReadableText.CustomText);
+                Assert.AreEqual("AB", copy.GetPreviewContent());
+            }
+        }
+
+        /// <summary>切换码制重建目标参数，保留其他输入及原对象。</summary>
+        [TestMethod]
+        public void Control_SwitchSymbologyIsolated()
+        {
+            var item = new BarcodeObject();
+            item.SetBarcodeProperties(item.Content,
+                BarcodeEncodingSettings.ForQr(new QrBarcodeOptions(QrErrorCorrection.H, 5, 4)),
+                item.Appearance, item.HumanReadableText, item.Variables);
+            using (var control = new BarcodePropertiesControl())
+            {
+                control.LoadObject(item);
+                Field<TextBox>(control, "_content").Text = "sample";
+                var combo = Field<ComboBox>(control, "_symbology");
+                combo.SelectedItem = BarcodeSymbology.Code39;
+                Field<CheckBox>(control, "_code39Check").Checked = true;
+                combo.SelectedItem = BarcodeSymbology.QrCode;
+                Assert.IsTrue(control.TryBuild(item, out var copy, out var error), error);
+                Assert.AreEqual(QrErrorCorrection.M, copy.Encoding.Qr.ErrorCorrection);
+                Assert.IsNull(copy.Encoding.Qr.Version);
+                Assert.IsNull(copy.Encoding.Linear);
+                Assert.AreEqual("sample", copy.Content);
+                Assert.AreEqual(QrErrorCorrection.H, item.Encoding.Qr.ErrorCorrection);
+            }
+        }
+
+        /// <summary>固定尺寸必须成对设置，非法整数请求不得提交。</summary>
+        [TestMethod]
+        public void Control_RejectsInvalidPairsAndInteger()
+        {
+            var item = new BarcodeObject();
+            item.ChangeSymbology(BarcodeSymbology.QrCode);
+            using (var control = new BarcodePropertiesControl())
+            {
+                control.LoadObject(item);
+                Field<TextBox>(control, "_fixedWidth").Text = "30";
+                Assert.IsFalse(control.TryBuild(item, out var invalid, out var error));
+                Assert.IsNull(invalid);
+                control.LoadObject(item);
+                Field<TextBox>(control, "_qrMask").Text = "8";
+                Assert.IsFalse(control.TryBuild(item, out invalid, out error));
+                control.LoadObject(item);
+                Field<TextBox>(control, "_qrVersion").Text = "1.5";
+                Assert.IsFalse(control.TryBuild(item, out invalid, out error));
+                Assert.IsNull(item.Encoding.Qr.Version);
+            }
+        }
+
+        /// <summary>默认静区不同于显式零留白，自定义空串不同于原始内容。</summary>
+        [TestMethod]
+        public void Control_OptionalSemantics()
+        {
+            var item = new BarcodeObject();
+            using (var control = new BarcodePropertiesControl())
+            {
+                control.LoadObject(item);
+                Assert.IsTrue(control.TryBuild(item, out var original, out var error), error);
+                Assert.IsNull(original.Appearance.QuietZone);
+                Assert.IsNull(original.HumanReadableText.CustomText);
+                Field<CheckBox>(control, "_quietEnabled").Checked = true;
+                Field<CheckBox>(control, "_customEnabled").Checked = true;
+                Assert.IsTrue(control.TryBuild(item, out var copy, out error), error);
+                Assert.AreEqual(0.0, copy.Appearance.QuietZone.Left);
+                Assert.AreEqual("", copy.HumanReadableText.CustomText);
+                Assert.IsFalse(BarcodePropertyData.Equivalent(item, copy));
+            }
+        }
+
+        /// <summary>未修改直接应用不更新版本，专属提交不覆盖其他页面草稿。</summary>
+        [TestMethod]
+        public void Binder_NoOpAndIndependentCommit()
+        {
+            var item = new BarcodeObject();
+            var items = new ObjectCollection();
+            items.Add(item);
+            using (var panel = new ObjectPropertiesPanel())
+            using (var binder = new ObjectPropertyBinder(panel, items))
+            {
+                binder.Bind(item.Id);
+                Invoke(binder, "OnBarcodeApply");
+                Assert.AreEqual(1L, items.Revision);
+                panel.ObjectName = "未提交名称";
+                Field<TextBox>(panel.BarcodePanel, "_content").Text = "new sample";
+                Invoke(binder, "OnBarcodeApply");
+                Assert.AreEqual(2L, items.Revision);
+                Assert.AreEqual("new sample", ((BarcodeObject)items.GetSnapshot()[0]).Content);
+                Assert.AreEqual(item.Name, items.GetSnapshot()[0].Name);
+                Assert.AreEqual("未提交名称", panel.ObjectName);
+            }
+        }
+
+        /// <summary>位置提交后仍可应用原有条码内容草稿，位置不会回退。</summary>
+        [TestMethod]
+        public void Binder_PositionPreservesBarcodeDraft()
+        {
+            var item = new BarcodeObject();
+            var items = new ObjectCollection();
+            items.Add(item);
+            using (var panel = new ObjectPropertiesPanel())
+            using (var binder = new ObjectPropertyBinder(panel, items))
+            {
+                binder.Bind(item.Id);
+                Field<TextBox>(panel.BarcodePanel, "_content").Text = "draft";
+                var x = Field<object>(panel.PositionPanel, "_x");
+                x.GetType().GetMethod("Assign", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(x, new object[] { 12m, true });
+                Invoke(binder, "OnPositionApply");
+                Assert.AreEqual(12.0, ((BarcodeObject)items.GetSnapshot()[0]).Position.X);
+                Invoke(binder, "OnBarcodeApply");
+                var saved = (BarcodeObject)items.GetSnapshot()[0];
+                Assert.AreEqual(12.0, saved.Position.X);
+                Assert.AreEqual("draft", saved.Content);
+            }
+        }
+
+        /// <summary>过期会话拒绝提交，取消恢复最新对象及码制。</summary>
+        [TestMethod]
+        public void Binder_RejectStaleAndCancel()
+        {
+            var item = new BarcodeObject();
+            var items = new ObjectCollection();
+            items.Add(item);
+            using (var panel = new ObjectPropertiesPanel())
+            using (var binder = new ObjectPropertyBinder(panel, items))
+            {
+                binder.Bind(item.Id);
+                Field<TextBox>(panel.BarcodePanel, "_content").Text = "stale";
+                var edit = items.BeginEdit(item.Id);
+                ((BarcodeObject)edit.Draft).ChangeSymbology(BarcodeSymbology.DataMatrix);
+                Assert.IsTrue(items.TryApply(edit));
+                Invoke(binder, "OnBarcodeApply");
+                Assert.IsNotNull(binder.LastError);
+                Assert.AreEqual(2L, items.Revision);
+                Invoke(binder, "OnSpecificCancel");
+                Assert.AreEqual(BarcodeSymbology.DataMatrix,
+                    Field<ComboBox>(panel.BarcodePanel, "_symbology").SelectedItem);
+                Assert.AreEqual(item.Content, Field<TextBox>(panel.BarcodePanel, "_content").Text);
+            }
+        }
+
+        #endregion
+
+        #region 私有方法
+
+        /// <summary>读取设计器字段以核对实际输入控件。</summary>
+        private static T Field<T>(object owner, string name) =>
+            (T)owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(owner);
+
+        /// <summary>直接调用绑定事件处理器，非完整窗体交互测试。</summary>
+        private static void Invoke(ObjectPropertyBinder binder, string method) =>
+            binder.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(binder, new object[] { null, EventArgs.Empty });
+
+        #endregion
+    }
+}

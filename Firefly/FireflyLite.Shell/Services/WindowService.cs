@@ -50,6 +50,17 @@ namespace FireflyLite.Shell.Services
         public void ShowProjectEditor(string projectName)
         {
             string title = "编辑工程 · " + projectName;
+            // 不把旧临时草稿直接换成其他工程名称。
+            if (_editor != null && !_editor.IsDisposed && _editor.Text != title)
+            {
+                CloseProjectEditor();
+                if (_editor != null && !_editor.IsDisposed)
+                {
+                    _editor.Activate();
+                    return;
+                }
+            }
+
             if (_editor == null || _editor.IsDisposed)
             {
                 _editor = new ProjectEditorForm { Text = title };
@@ -57,7 +68,8 @@ namespace FireflyLite.Shell.Services
             }
             else
             {
-                _editor.Text = title;
+                if (_editor.WindowState == FormWindowState.Minimized)
+                    _editor.WindowState = FormWindowState.Normal;
                 _editor.Activate();
             }
         }
@@ -69,8 +81,9 @@ namespace FireflyLite.Shell.Services
         {
             if (_editor != null)
             {
-                _editor.Dispose();
-                _editor = null;
+                // 普通关闭走 FormClosing；取消关闭时保留原窗口。
+                if (!_editor.IsDisposed) _editor.Close();
+                if (_editor.IsDisposed) _editor = null;
             }
         }
 
@@ -122,7 +135,12 @@ namespace FireflyLite.Shell.Services
         /// </summary>
         public void Dispose()
         {
-            CloseProjectEditor();
+            // 容器最终释放不能依赖交互确认；临时内容不会被持久化。
+            if (_editor != null)
+            {
+                _editor.Dispose();
+                _editor = null;
+            }
             CloseSettings();
         }
 
