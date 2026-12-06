@@ -44,6 +44,7 @@
     <Compile Include="Execution\OfflineWorkflowRunner.cs" />
     <Compile Include="Execution\OperatorExecutorRegistry.cs" />
     <Compile Include="Execution\VisionExecutionReport.cs" />
+    <Compile Include="Execution\OfflineScalarExamples.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\FireflyLite.Model\FireflyLite.Model.csproj">

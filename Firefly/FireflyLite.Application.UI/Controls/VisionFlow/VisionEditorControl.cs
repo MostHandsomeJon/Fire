@@ -51,6 +51,14 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
             resetButton.Click += delegate { canvas.ResetViewport(); };
             validateButton.Click += delegate { ValidateWorkflow(); };
             outputButton.Click += delegate { EditOutputs(); };
+            offlineButton.Click += delegate
+            {
+                // 调试窗口只运行独立标量示例，不读取当前工程。
+                using (var form = new VisionExecutionForm())
+                {
+                    form.ShowDialog(this);
+                }
+            };
 
             // 4、画布负责交互，宿主只刷新节点详情及未保存通知。
             canvas.SelectionChanged += delegate { RefreshDetails(); };
