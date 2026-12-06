@@ -7,7 +7,7 @@ using ZXing.Common;
 
 namespace FireflyLite.Application.UI.Controls
 {
-    /// <summary>一维码离线屏幕位图适配；固定像素预览，不提供实际毫米尺寸或几何输出。</summary>
+    /// <summary>一维码离线屏幕位图适配；按公共屏幕外观绘制，不提供加工几何输出。</summary>
     internal sealed class LinearBarcodeScreenEncoder : IBarcodeScreenEncoder
     {
         #region 字段与属性
@@ -39,25 +39,7 @@ namespace FireflyLite.Application.UI.Controls
             {
                 if (image == null) return status;
 
-                // 1、从当前显示快照查找原稿参考点，不将位图尺寸写回对象。
-                CanvasReference reference = null;
-                foreach (var item in frame.Scene.Items)
-                    if (item.Id == request.ObjectId && ReferenceEquals(item.BarcodePreview, request))
-                    {
-                        reference = item;
-                        break;
-                    }
-                if (reference == null || !reference.Visible) return BarcodePreviewStatus.Failed;
-                var box = frame.GetReferenceFrame(reference);
-                double x = Math.Round(box.X) + 8, y = Math.Round(box.Y) - image.Height - 8;
-
-                // 2、拒绝裁切显示，避免残缺码图被误解为完整预览。
-                if (double.IsNaN(x) || double.IsNaN(y) || x < 0 || y < 0 ||
-                    x + image.Width > frame.Size.Width || y + image.Height > frame.Size.Height)
-                    return BarcodePreviewStatus.ViewUnavailable;
-
-                graphics.DrawImageUnscaled(image, (int)x, (int)y);
-                return BarcodePreviewStatus.Drawn;
+                return BarcodeScreenAppearance.Draw(graphics, request, frame, image);
             }
         }
 
@@ -70,17 +52,18 @@ namespace FireflyLite.Application.UI.Controls
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
             status = Validate(request, out var format);
+            if (status == BarcodePreviewStatus.Ready) status = BarcodeScreenAppearance.Check(request);
             if (status != BarcodePreviewStatus.Ready) return null;
             try
             {
-                // 仅使用库默认留白和固定屏幕像素，不提取或导出条码结构。
+                // 请求最小屏幕位图，由公共外观层统一处理留白和整数像素缩放。
                 var writer = new BarcodeWriter
                 {
                     Format = format,
-                    Options = new EncodingOptions { Width = PreviewWidth, Height = PreviewHeight, PureBarcode = true }
+                    Options = new EncodingOptions { Width = 1, Height = 1, Margin = 0, PureBarcode = true }
                 };
                 var bitmap = writer.Write(request.Content);
-                if (bitmap == null || bitmap.Width > MaxBitmapWidth || bitmap.Height != PreviewHeight)
+                if (bitmap == null || bitmap.Width > MaxBitmapWidth || bitmap.Height != 1)
                 {
                     bitmap?.Dispose();
                     status = BarcodePreviewStatus.ViewUnavailable;
@@ -102,10 +85,8 @@ namespace FireflyLite.Application.UI.Controls
             if (request.Content.Length > MaxContentLength) return BarcodePreviewStatus.InputLimitExceeded;
             if (request.Encoding.Family != BarcodeFamily.Linear) return BarcodePreviewStatus.AdapterUnavailable;
 
-            // 1、非默认外观与附属文字留待独立显示阶段，不能静默忽略。
-            if (request.Appearance.Size.IsFixed || request.Appearance.QuietZone != null ||
-                request.Appearance.InvertPreviewColors || request.HumanReadableText.Enabled ||
-                request.Encoding.Linear.Code39CheckCharacter ||
+            // 1、未支持的专属编码选项不能静默忽略。
+            if (request.Encoding.Linear.Code39CheckCharacter ||
                 request.Encoding.Linear.Code39InterCharacterGap.HasValue)
                 return BarcodePreviewStatus.UnsupportedOptions;
 

@@ -73,7 +73,7 @@ namespace FireflyLite.Tests.ObjectProperties
         }
 
         [TestMethod]
-        public void Preview_UnsupportedAppearance()
+        public void Preview_InvertAppearanceAccepted()
         {
             foreach (var kind in Kinds)
             {
@@ -81,7 +81,7 @@ namespace FireflyLite.Tests.ObjectProperties
                 item.SetBarcodeProperties(item.Content, item.Encoding,
                     new BarcodeAppearanceSettings(new BarcodeSizeSettings(), invertPreviewColors:true),
                     item.HumanReadableText, item.Variables);
-                Assert.AreEqual(BarcodePreviewStatus.UnsupportedOptions, Check(item));
+                Assert.AreEqual(BarcodePreviewStatus.Ready, Check(item));
             }
         }
 

@@ -58,7 +58,7 @@ namespace FireflyLite.Tests.ObjectProperties
 
         /// <summary>强制编码模式及尚未支持的外观不静默降级。</summary>
         [TestMethod]
-        public void Preview_UnsupportedOptions()
+        public void Preview_UnsupportedModeAndInvertAppearance()
         {
             foreach (var mode in new[]{QrEncodingMode.Numeric,QrEncodingMode.Alphanumeric,QrEncodingMode.Byte,QrEncodingMode.Kanji})
                 Assert.AreEqual(BarcodePreviewStatus.UnsupportedOptions,
@@ -67,7 +67,7 @@ namespace FireflyLite.Tests.ObjectProperties
             item.SetBarcodeProperties(item.Content,item.Encoding,
                 new BarcodeAppearanceSettings(new BarcodeSizeSettings(),invertPreviewColors:true),
                 item.HumanReadableText,item.Variables);
-            Assert.AreEqual(BarcodePreviewStatus.UnsupportedOptions,Check(item));
+            Assert.AreEqual(BarcodePreviewStatus.Ready,Check(item));
         }
 
         /// <summary>限制 UTF-8 输入资源，拒绝无效代理项。</summary>
@@ -89,7 +89,7 @@ namespace FireflyLite.Tests.ObjectProperties
             var before = CanvasScene.Capture(items);
             var after = CanvasScene.Capture(items);
             var service = BarcodePreviewService.CreateScreenPreview();
-            using (var small = new Bitmap(200,200))
+            using (var small = new Bitmap(32,32))
             using (var g = Graphics.FromImage(small))
                 Assert.AreEqual(BarcodePreviewStatus.ViewUnavailable,service.Draw(g,Request(before),
                     new CanvasRenderFrame(before,new CanvasViewport(),small.Size,null)));

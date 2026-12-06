@@ -44,7 +44,7 @@ namespace FireflyLite.Tests.ObjectProperties
         }
 
         [TestMethod]
-        public void Preview_UnsupportedAppearance()
+        public void Preview_UnsupportedEncodingAndFixedAppearance()
         {
             var service=BarcodePreviewService.CreateScreenPreview();
             var item=Create(BarcodeSymbology.Code39,"ABC");
@@ -54,7 +54,7 @@ namespace FireflyLite.Tests.ObjectProperties
             item.SetBarcodeProperties(item.Content,BarcodeEncodingSettings.CreateDefault(item.Symbology),
                 new BarcodeAppearanceSettings(new BarcodeSizeSettings(fixedWidth:20,fixedHeight:10)),
                 item.HumanReadableText,item.Variables);
-            Assert.AreEqual(BarcodePreviewStatus.UnsupportedOptions,service.Check(new BarcodePreviewRequest(item)));
+            Assert.AreEqual(BarcodePreviewStatus.Ready,service.Check(new BarcodePreviewRequest(item)));
         }
 
         [TestMethod]
@@ -63,7 +63,7 @@ namespace FireflyLite.Tests.ObjectProperties
             var items=new ObjectCollection();
             items.Add(Create(BarcodeSymbology.Code128,"ABC"));
             var scene=CanvasScene.Capture(items);
-            using(var bitmap=new Bitmap(200,100))
+            using(var bitmap=new Bitmap(32,32))
             using(var g=Graphics.FromImage(bitmap))
                 Assert.AreEqual(BarcodePreviewStatus.ViewUnavailable,
                     BarcodePreviewService.CreateScreenPreview().Draw(g,Request(scene),

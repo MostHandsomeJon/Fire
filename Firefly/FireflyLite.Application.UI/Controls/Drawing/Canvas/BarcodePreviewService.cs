@@ -168,7 +168,7 @@ namespace FireflyLite.Application.UI.Controls
             switch (status)
             {
                 case BarcodePreviewStatus.Ready: return "预检通过，尚未绘制";
-                case BarcodePreviewStatus.Drawn: return "固定像素预览，非实际尺寸，未验证扫码";
+                case BarcodePreviewStatus.Drawn: return "按视图比例量化预览，未验证扫码";
                 case BarcodePreviewStatus.ViewUnavailable: return "当前视图无法完整显示条码";
                 case BarcodePreviewStatus.EmptyContent: return "条码预览内容为空";
                 case BarcodePreviewStatus.InputLimitExceeded: return "超出条码屏幕预览长度上限";

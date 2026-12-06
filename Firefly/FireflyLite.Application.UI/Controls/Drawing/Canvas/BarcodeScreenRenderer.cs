@@ -20,7 +20,7 @@ namespace FireflyLite.Application.UI.Controls
 
             var request = item.BarcodePreview;
             var status = request == null ? BarcodePreviewStatus.Failed : _service.Draw(graphics, request, frame);
-            // 参考点始终显示，命中规则不随固定像素位图改变。
+            // 参考点始终显示，真实显示边界和命中规则留待 G5.7。
             _reference.Draw(graphics, item, frame, font);
             var box = frame.GetReferenceFrame(item);
             if (box.X < 0 || box.X >= frame.Size.Width || box.Y < 0 || box.Y >= frame.Size.Height) return;

@@ -9,7 +9,7 @@ using ZXing.Common;
 namespace FireflyLite.Application.UI.Controls
 {
     /// <summary>
-    /// DataMatrix、PDF417 固定像素离线位图预览。仅调用第三方屏幕编码器，
+    /// DataMatrix、PDF417 离线位图预览。仅调用第三方屏幕编码器，
     /// 不输出编码矩阵、轮廓、实际尺寸或设备数据。
     /// </summary>
     internal sealed class MatrixStackedBarcodeScreenEncoder : IBarcodeScreenEncoder
@@ -50,25 +50,7 @@ namespace FireflyLite.Application.UI.Controls
             {
                 if (image == null) return status;
 
-                // 1、仅接受当前显示快照中的同一请求，不使用已过期请求。
-                CanvasReference reference = null;
-                foreach (var item in frame.Scene.Items)
-                    if (item.Id == request.ObjectId && ReferenceEquals(item.BarcodePreview, request))
-                    {
-                        reference = item;
-                        break;
-                    }
-                if (reference == null || !reference.Visible) return BarcodePreviewStatus.Failed;
-
-                // 2、固定像素显示在参考点右上方，禁止裁切和隐式缩放。
-                var box = frame.GetReferenceFrame(reference);
-                double x = Math.Round(box.X) + 8, y = Math.Round(box.Y) - image.Height - 8;
-                if (double.IsNaN(x) || double.IsNaN(y) || x < 0 || y < 0 ||
-                    x + image.Width > frame.Size.Width || y + image.Height > frame.Size.Height)
-                    return BarcodePreviewStatus.ViewUnavailable;
-
-                graphics.DrawImageUnscaled(image, (int)x, (int)y);
-                return BarcodePreviewStatus.Drawn;
+                return BarcodeScreenAppearance.Draw(graphics, request, frame, image);
             }
         }
 
@@ -76,7 +58,7 @@ namespace FireflyLite.Application.UI.Controls
 
         #region 私有方法
 
-        /// <summary>创建短生命周期屏幕位图，保留编码器默认静区和 ECI 行为。</summary>
+        /// <summary>创建短生命周期最小屏幕位图，保留编码行为；静区由公共显示层处理。</summary>
         /// <param name="request">冻结的预览请求。</param>
         /// <param name="status">成功或拒绝状态。</param>
         /// <returns>由调用方释放的位图，失败时为空。</returns>
@@ -84,17 +66,17 @@ namespace FireflyLite.Application.UI.Controls
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
             status = Validate(request);
+            if (status == BarcodePreviewStatus.Ready) status = BarcodeScreenAppearance.Check(request);
             if (status != BarcodePreviewStatus.Ready) return null;
             try
             {
                 // 1、仅接入自动编码及默认专属配置；不静默忽略指定参数。
                 bool matrix = request.Encoding.Symbology == BarcodeSymbology.DataMatrix;
-                int width = matrix ? PreviewSize : PdfWidth;
-                int height = matrix ? PreviewSize : PdfHeight;
                 var options = new EncodingOptions
                 {
-                    Width = width,
-                    Height = height,
+                    Width = 1,
+                    Height = 1,
+                    Margin = 0,
                     PureBarcode = true
                 };
 
@@ -106,7 +88,7 @@ namespace FireflyLite.Application.UI.Controls
                 };
                 var bitmap = writer.Write(request.Content);
                 if (bitmap == null || bitmap.Width <= 0 || bitmap.Height <= 0 ||
-                    bitmap.Width > width || bitmap.Height > height)
+                    bitmap.Width > 1600 || bitmap.Height > 1600)
                 {
                     bitmap?.Dispose();
                     status = BarcodePreviewStatus.ViewUnavailable;
@@ -146,9 +128,7 @@ namespace FireflyLite.Application.UI.Controls
             var pdf = request.Encoding.Pdf417;
             if ((dm != null && (dm.Rows.HasValue || dm.Columns.HasValue)) ||
                 (pdf != null && (pdf.Rows.HasValue || pdf.Columns.HasValue ||
-                    pdf.ErrorCorrection.HasValue || pdf.Compact)) ||
-                request.Appearance.Size.IsFixed || request.Appearance.QuietZone != null ||
-                request.Appearance.InvertPreviewColors || request.HumanReadableText.Enabled)
+                    pdf.ErrorCorrection.HasValue || pdf.Compact)) )
                 return BarcodePreviewStatus.UnsupportedOptions;
 
             return BarcodePreviewStatus.Ready;
