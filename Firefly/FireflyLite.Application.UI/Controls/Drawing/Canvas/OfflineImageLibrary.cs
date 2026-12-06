@@ -6,6 +6,9 @@ using FireflyLite.Model.Objects;
 
 namespace FireflyLite.Application.UI.Controls
 {
+    /// <summary>仅用于显示的排序方式，不影响资源包顺序。</summary>
+    public enum OfflineImageSort { Identity, Name, Format, ByteLength, ContentVersion }
+
     public sealed class OfflineImageImportResult
     {
         public string FileName { get; }
@@ -150,16 +153,41 @@ namespace FireflyLite.Application.UI.Controls
 
         /// <summary>仅查询当前快照；搜索不修改文档及保存状态。</summary>
         public IReadOnlyList<OfflineImageResource> Search(string query)
+            => Search(query,OfflineImageSort.Identity,false);
+
+        public IReadOnlyList<OfflineImageResource> Search(string query,OfflineImageSort sort,bool descending)
         {
+            if(!Enum.IsDefined(typeof(OfflineImageSort),sort))throw new ArgumentOutOfRangeException(nameof(sort));
             var current=Session.Current;
             if(current==null)return new List<OfflineImageResource>().AsReadOnly();
             string term=(query??string.Empty).Trim();
-            return current.Resources.Where(r=>term.Length==0||
+            var filtered=current.Resources.Where(r=>term.Length==0||
                 Contains(r.Reference.FileName,term)||Contains(r.Reference.Format.ToString(),term)||
                 Contains(r.Reference.ResourceId.ToString("N"),term)||
                 Contains(r.Reference.ContentVersion.ToString("N"),term)||
-                Contains(r.Sha256,term)).ToList().AsReadOnly();
+                Contains(r.Sha256,term));
+            IOrderedEnumerable<OfflineImageResource> ordered;
+            switch(sort)
+            {
+                case OfflineImageSort.Name:
+                    ordered=Order(filtered,r=>r.Reference.FileName,StringComparer.OrdinalIgnoreCase,descending);break;
+                case OfflineImageSort.Format:
+                    ordered=Order(filtered,r=>r.Reference.Format.ToString(),StringComparer.OrdinalIgnoreCase,descending);break;
+                case OfflineImageSort.ByteLength:
+                    ordered=Order(filtered,r=>r.ByteLength,Comparer<int>.Default,descending);break;
+                case OfflineImageSort.ContentVersion:
+                    ordered=Order(filtered,r=>r.Reference.ContentVersion.ToString("N"),StringComparer.Ordinal,descending);break;
+                default:
+                    ordered=Order(filtered,r=>r.EntryName,StringComparer.Ordinal,descending);break;
+            }
+            // 主排序键相同时以资源身份稳定排序，避免每次刷新时同名项跳动。
+            return ordered.ThenBy(r=>r.EntryName,StringComparer.Ordinal).ToList().AsReadOnly();
         }
+
+        private static IOrderedEnumerable<OfflineImageResource> Order<T>(
+            IEnumerable<OfflineImageResource> source,Func<OfflineImageResource,T> selector,
+            IComparer<T> comparer,bool descending)=>
+            descending?source.OrderByDescending(selector,comparer):source.OrderBy(selector,comparer);
 
         private static bool Contains(string value,string term)=>
             value.IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0;

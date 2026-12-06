@@ -4,6 +4,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using FireflyLite.Application.UI.Controls;
+using FireflyLite.Model.Objects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace FireflyLite.Tests.ObjectProperties
@@ -179,6 +180,41 @@ namespace FireflyLite.Tests.ObjectProperties
             Assert.IsFalse(cancelled.Step());
             Assert.AreEqual(0,cancelled.Processed);
             Assert.AreSame(snapshot,library.Session.Current);
+        }
+
+        [TestMethod]
+        public void SearchSortIsNumericStableAndDoesNotModifySavedSnapshot()
+        {
+            var dir=Path.Combine(Path.GetTempPath(),"image-sort-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var library=new OfflineImageLibrary();
+                using(var store=new ImageAssetStore())
+                {
+                    var a=new ImageAssetReference(Guid.NewGuid(),Guid.NewGuid(),"z.png",ImageAssetFormat.Png);
+                    var b=new ImageAssetReference(Guid.NewGuid(),Guid.NewGuid(),"A.png",ImageAssetFormat.Png);
+                    var c=new ImageAssetReference(Guid.NewGuid(),Guid.NewGuid(),"a.png",ImageAssetFormat.Png);
+                    store.Register(a,new byte[10]);store.Register(b,new byte[2]);store.Register(c,new byte[2]);
+                    var snapshot=OfflineImageResourceSet.Capture(new OfflineImageDocumentInfo(Guid.NewGuid(),"sort"),
+                        new[]{a,b,c},store);
+                    library.Session.New(snapshot);
+                    library.Session.SaveAs(Path.Combine(dir,"sorted.fimg"));
+                    var byName=library.Search("png",OfflineImageSort.Name,false);
+                    Assert.AreEqual("z.png",byName[2].Reference.FileName);
+                    CollectionAssert.AreEqual(snapshot.Resources.Where(r=>r.Reference.ResourceId!=a.ResourceId)
+                        .Select(r=>r.EntryName).ToArray(),byName.Take(2).Select(r=>r.EntryName).ToArray());
+                    CollectionAssert.AreEqual(new[]{2,2,10},library.Search("",OfflineImageSort.ByteLength,false)
+                        .Select(r=>r.ByteLength).ToArray());
+                    CollectionAssert.AreEqual(new[]{10,2,2},library.Search("",OfflineImageSort.ByteLength,true)
+                        .Select(r=>r.ByteLength).ToArray());
+                    Assert.AreEqual(1,library.Search("Z.PNG",OfflineImageSort.Format,true).Count);
+                    Assert.AreSame(snapshot,library.Session.Current);
+                    Assert.IsFalse(library.Session.IsDirty);
+                    Assert.ThrowsException<ArgumentOutOfRangeException>(()=>library.Search("",(OfflineImageSort)99,false));
+                }
+            }
+            finally{Directory.Delete(dir,true);}
         }
 
         [TestMethod]
