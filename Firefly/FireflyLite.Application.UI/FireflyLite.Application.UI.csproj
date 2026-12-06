@@ -232,6 +232,8 @@
     <Compile Include="Controls\Drawing\Canvas\RasterScreenAppearance.cs" />
     <Compile Include="Controls\Drawing\Canvas\SvgImageScreenDecoder.cs" />
     <Compile Include="Controls\Drawing\Canvas\DxfImageScreenDecoder.cs" />
+    <Compile Include="Controls\Drawing\Canvas\TgaScreenReader.cs" />
+    <Compile Include="Controls\Drawing\Canvas\PltImageScreenDecoder.cs" />
     <Compile Include="Controls\Drawing\Canvas\ImageScreenRenderer.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasSelectionCoordinator.cs" />
     <Compile Include="Controls\Drawing\Canvas\DrawingCanvasSurface.cs" />

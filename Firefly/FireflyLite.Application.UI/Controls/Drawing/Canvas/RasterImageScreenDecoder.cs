@@ -67,6 +67,8 @@ namespace FireflyLite.Application.UI.Controls
         {
             status = ImagePreviewStatus.UnsupportedOptions;
             if (request.SourceKind != ImageSourceKind.Raster || request.Raster == null) return null;
+            if (request.Asset.Format == ImageAssetFormat.Tga)
+                return TgaScreenReader.Read(source, out status);
             var expected = Format(request.Asset.Format);
             if (expected == null)
             {

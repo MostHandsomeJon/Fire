@@ -86,6 +86,7 @@
     <Compile Include="ObjectProperties\RasterImageScreenTests.cs" />
     <Compile Include="ObjectProperties\SvgImageScreenTests.cs" />
     <Compile Include="ObjectProperties\DxfImageScreenTests.cs" />
+    <Compile Include="ObjectProperties\AdditionalImageScreenTests.cs" />
     <Compile Include="ObjectProperties\ObjectPlacementTests.cs" />
     <Compile Include="ObjectProperties\DisplayTransformTests.cs" />
     <Compile Include="ObjectProperties\ObjectVersionTests.cs" />
