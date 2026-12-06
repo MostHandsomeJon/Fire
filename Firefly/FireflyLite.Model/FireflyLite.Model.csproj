@@ -90,6 +90,11 @@
     <Compile Include="Objects\Text\TextShapeSettings.cs" />
     <Compile Include="Objects\Text\VariableTextSettings.cs" />
     <Compile Include="Objects\Text\TextObject.cs" />
+    <Compile Include="Objects\Barcode\BarcodeSymbology.cs" />
+    <Compile Include="Objects\Barcode\BarcodeEncodingSettings.cs" />
+    <Compile Include="Objects\Barcode\BarcodeAppearanceSettings.cs" />
+    <Compile Include="Objects\Barcode\HumanReadableTextSettings.cs" />
+    <Compile Include="Objects\Barcode\BarcodeObject.cs" />
     <Compile Include="Projection\ProjectionIssue.cs" />
     <Compile Include="Projection\ProjectionIssueCode.cs" />
     <Compile Include="Projection\ProjectionParameter.cs" />

@@ -26,8 +26,8 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreNotEqual(item.Id, item.Duplicate().Id);
                 collection.Add(item);
             }
-            Assert.AreEqual(9, collection.Count);
-            Assert.AreEqual(9, collection.GetSnapshot().Select(x => x.Id).Distinct().Count());
+            Assert.AreEqual(10, collection.Count);
+            Assert.AreEqual(10, collection.GetSnapshot().Select(x => x.Id).Distinct().Count());
         }
 
         /// <summary>未知图元类型不能被工厂静默替代。</summary>
