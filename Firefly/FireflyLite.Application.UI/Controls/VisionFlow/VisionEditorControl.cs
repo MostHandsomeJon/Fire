@@ -71,6 +71,8 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
                 AutoScroll = true
             };
             toolbar.Controls.Add(CreateButton("连接节点", canvas.BeginConnection));
+            toolbar.Controls.Add(CreateButton("断开执行线", DisconnectSelected));
+            toolbar.Controls.Add(CreateButton("输入绑定", EditInputBinding));
             toolbar.Controls.Add(CreateButton("复制节点", canvas.CopySelected));
             toolbar.Controls.Add(CreateButton("删除节点", canvas.DeleteSelected));
             toolbar.Controls.Add(CreateButton("复位视口", canvas.ResetViewport));
@@ -178,12 +180,114 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
             lines.AddRange(definition.Inputs.Select(p =>
             {
                 VisionDataBinding binding = workflow.DataBindings.FirstOrDefault(b => b.Target.NodeId == node.Id && b.Target.PortKey == p.Key);
-                return p.Name + " [" + p.DataType + "] " + (binding == null ? "未绑定" : "已绑定");
+                return p.Name + " [" + p.DataType + "] " + (binding == null ? "未绑定" :
+                    "← " + workflow.Nodes.Single(n => n.Id == binding.Source.NodeId).Name + "." + binding.Source.PortKey);
             }));
             lines.Add("");
             lines.Add("输出端口");
             lines.AddRange(definition.Outputs.Select(p => p.Name + " [" + p.DataType + "]"));
             details.Lines = lines.ToArray();
+        }
+
+        /// <summary>
+        /// 对当前选中节点的输入端口建立或解除数据引用。
+        /// 执行顺序仍由执行线决定；数据绑定不隐式创建执行线。
+        /// </summary>
+        private void EditInputBinding()
+        {
+            // 1、定位当前选中节点及其算子定义，不以显示名称识别端口。
+            VisionOperatorNode target = workflow == null ? null : workflow.Nodes.FirstOrDefault(n => n.Id == canvas.SelectedNodeId);
+            OperatorDefinition definition;
+            if (target == null || registry == null || !registry.TryGet(target.OperatorTypeId, out definition))
+            {
+                ShowStatus("请先选择目标节点。", true);
+                return;
+            }
+
+            if (!target.IsEnabled || definition.Inputs.Count == 0)
+            {
+                ShowStatus("当前节点没有可编辑的输入端口。", true);
+                return;
+            }
+
+            // 2、弹出绑定选择窗，仅列出类型一致且可通过执行图到达目标的上游节点。
+            using (VisionInputBindingForm form = new VisionInputBindingForm(workflow, registry, target.Id))
+            {
+                if (form.ShowDialog(this) != DialogResult.OK)
+                {
+                    return;
+                }
+            }
+
+            // 3、选择窗通过编辑服务提交；只在确认成功之后通知工程状态变化。
+            RefreshDetails();
+            canvas.Invalidate();
+            WorkflowChanged?.Invoke(this, EventArgs.Empty);
+            ShowStatus("输入绑定已修改。", false);
+        }
+
+        /// <summary>
+        /// 列出当前选中节点的入站与出站执行线，选择后由画布调用统一校验服务删除。
+        /// </summary>
+        private void DisconnectSelected()
+        {
+            // 1、没有选中节点或相关执行线时不打开空白选择窗。
+            if (workflow == null || canvas.SelectedNodeId == Guid.Empty)
+            {
+                ShowStatus("请先选择执行线关联节点。", true);
+                return;
+            }
+
+            var edges = workflow.ExecutionConnections.Where(e => e.SourceNodeId == canvas.SelectedNodeId ||
+                e.TargetNodeId == canvas.SelectedNodeId).ToList();
+            if (edges.Count == 0)
+            {
+                ShowStatus("选中节点没有执行线。", true);
+                return;
+            }
+
+            // 2、显示可读名称及稳定 ID 后缀，以区分同类型、同名节点。
+            using (Form dialog = new Form())
+            {
+                dialog.Text = "选择待断开的执行线";
+                dialog.StartPosition = FormStartPosition.CenterParent;
+                dialog.Size = new Size(540, 290);
+                dialog.MinimizeBox = false;
+                dialog.MaximizeBox = false;
+                dialog.BackColor = FireflyTheme.ContentBack;
+                dialog.ForeColor = FireflyTheme.Text;
+                dialog.Font = FireflyTheme.UiFont;
+                ListBox list = new ListBox { Dock = DockStyle.Fill, BackColor = FireflyTheme.PrimaryButton, ForeColor = ForeColor };
+                foreach (VisionExecutionConnection edge in edges)
+                {
+                    VisionOperatorNode a = workflow.Nodes.Single(n => n.Id == edge.SourceNodeId);
+                    VisionOperatorNode b = workflow.Nodes.Single(n => n.Id == edge.TargetNodeId);
+                    list.Items.Add(a.Name + " [" + a.Id.ToString("N").Substring(0, 8) + "] → " +
+                        b.Name + " [" + b.Id.ToString("N").Substring(0, 8) + "]");
+                }
+
+                Button confirm = new Button { Text = "断开", Dock = DockStyle.Bottom, Height = 34, DialogResult = DialogResult.OK };
+                dialog.Controls.Add(list);
+                dialog.Controls.Add(confirm);
+                dialog.AcceptButton = confirm;
+                list.SelectedIndex = 0;
+
+                // 3、删除可能导致数据依赖失效；画布会报告错误并保留原连接。
+                if (dialog.ShowDialog(this) == DialogResult.OK && list.SelectedIndex >= 0)
+                {
+                    VisionExecutionConnection edge = edges[list.SelectedIndex];
+                    canvas.Disconnect(edge.SourceNodeId, edge.TargetNodeId);
+                }
+            }
+        }
+
+        /// <summary>更新编辑工作区状态栏，不弹出额外窗口。</summary>
+        /// <param name="message">状态说明。</param>
+        /// <param name="isError">是否为错误。</param>
+        private void ShowStatus(string message, bool isError)
+        {
+            status.Text = message;
+            status.ForeColor = isError ? Color.LightSalmon : FireflyTheme.Text;
         }
 
         /// <summary>检查流程完整性，只显示问题，不执行算子。</summary>
