@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using FireflyLite.Model.Objects;
 using System.Windows.Forms;
 
 namespace FireflyLite.Application.UI.Controls
@@ -12,6 +13,11 @@ namespace FireflyLite.Application.UI.Controls
         private readonly TextBox _title=new TextBox();
         private readonly Label _summary=new Label();
         private readonly Label _status=new Label();
+        private readonly PictureBox _preview=new PictureBox();
+        private readonly TextBox _details=new TextBox();
+        private bool _refreshing;
+        private Guid? _displayedDocument;
+        private OfflineImageResource _previewed;
         private readonly Button _save=new Button(),_saveAs=new Button(),_add=new Button(),
             _remove=new Button(),_rename=new Button();
         private const string Filter="图片资源包 (*.fimg)|*.fimg";
@@ -21,7 +27,7 @@ namespace FireflyLite.Application.UI.Controls
             Text="离线图片资源管理";
             StartPosition=FormStartPosition.CenterParent;
             MinimumSize=new Size(700,380);
-            ClientSize=new Size(850,500);
+            ClientSize=new Size(1050,560);
             var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(8)};
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -47,12 +53,31 @@ namespace FireflyLite.Application.UI.Controls
             _list.MultiSelect=false;_list.HideSelection=false;
             _list.Columns.Add("文件名称",230);_list.Columns.Add("格式",75);
             _list.Columns.Add("字节数",105);_list.Columns.Add("内容版本",260);
-            _list.SelectedIndexChanged+=(s,e)=>UpdateButtons();
+            _list.SelectedIndexChanged+=(s,e)=>
+            {
+                if(_refreshing)return;
+                UpdateButtons();
+                RefreshPreview();
+            };
             _status.Dock=DockStyle.Fill;_status.AutoSize=true;_status.Padding=new Padding(4);
             root.Controls.Add(tools,0,0);root.Controls.Add(metadata,0,1);
-            root.Controls.Add(_list,0,2);root.Controls.Add(_status,0,3);
+            var content=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1};
+            content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,65));
+            content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,35));
+            var detailsPanel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(8,0,0,0)};
+            detailsPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            detailsPanel.RowStyles.Add(new RowStyle(SizeType.Percent,60));
+            detailsPanel.RowStyles.Add(new RowStyle(SizeType.Percent,40));
+            detailsPanel.Controls.Add(new Label{Text="图片预览与资源详情",AutoSize=true},0,0);
+            _preview.Dock=DockStyle.Fill;_preview.SizeMode=PictureBoxSizeMode.Zoom;
+            _preview.BackColor=Color.WhiteSmoke;_preview.BorderStyle=BorderStyle.FixedSingle;
+            _details.Dock=DockStyle.Fill;_details.Multiline=true;_details.ReadOnly=true;
+            _details.ScrollBars=ScrollBars.Vertical;_details.WordWrap=true;
+            detailsPanel.Controls.Add(_preview,0,1);detailsPanel.Controls.Add(_details,0,2);
+            content.Controls.Add(_list,0,0);content.Controls.Add(detailsPanel,1,0);
+            root.Controls.Add(content,0,2);root.Controls.Add(_status,0,3);
             Controls.Add(root);
-            _title.TextChanged+=(s,e)=>UpdateButtons();
+            _title.TextChanged+=(s,e)=>{if(!_refreshing){UpdateButtons();UpdateSummary();}};
             RefreshView("请新建或打开图片资源包。");
         }
 
@@ -77,15 +102,17 @@ namespace FireflyLite.Application.UI.Controls
             _title.Enabled=active;_rename.Enabled=active&&HasTitleDraft;
         }
 
-        private void RefreshView(string message)
+        private void RefreshView(string message,bool preserveTitleDraft=false,ImageAssetReference preferred=null)
         {
             var current=_library.Session.Current;
-            Text=current==null?"离线图片资源管理":
-                current.Info.Title+(_library.Session.IsDirty?" *":"")+" - 离线图片资源管理";
-            _title.Text=current?.Info.Title??string.Empty;
+            bool sameDocument=current!=null&&_displayedDocument==current.Info.DocumentId;
+            var selected=preferred??(sameDocument?SelectedResource?.Reference:null);
+            bool keepTitle=preserveTitleDraft&&sameDocument&&HasTitleDraft;
+            _refreshing=true;
             _list.BeginUpdate();
             try
             {
+                if(!keepTitle)_title.Text=current?.Info.Title??string.Empty;
                 _list.Items.Clear();
                 if(current!=null)
                     foreach(var resource in current.Resources)
@@ -96,14 +123,65 @@ namespace FireflyLite.Application.UI.Controls
                         row.SubItems.Add(resource.ByteLength.ToString("N0"));
                         row.SubItems.Add(reference.ContentVersion.ToString("N"));
                         _list.Items.Add(row);
+                        if(selected!=null&&reference.ResourceId==selected.ResourceId&&
+                            reference.ContentVersion==selected.ContentVersion)
+                        {row.Selected=true;row.Focused=true;}
                     }
             }
-            finally{_list.EndUpdate();}
-            _summary.Text=current==null?"无文档":
-                string.Format("{0} 项 · {1:N0} 字节 · {2}",current.Resources.Count,current.TotalBytes,
-                    _library.Session.IsDirty?"未保存":"已保存");
+            finally{_list.EndUpdate();_refreshing=false;}
+            _displayedDocument=current?.Info.DocumentId;
             _status.Text=message;
             UpdateButtons();
+            UpdateSummary();
+            RefreshPreview();
+        }
+
+        private void UpdateSummary()
+        {
+            var current=_library.Session.Current;
+            bool dirty=_library.Session.IsDirty||HasTitleDraft;
+            Text=current==null?"离线图片资源管理":
+                current.Info.Title+(dirty?" *":"")+" - 离线图片资源管理";
+            _summary.Text=current==null?"无文档":
+                string.Format("{0} 项 · {1:N0} 字节 · {2}",current.Resources.Count,current.TotalBytes,
+                    dirty?"未保存":"已保存");
+        }
+
+        private void RefreshPreview()
+        {
+            var resource=SelectedResource;
+            if(ReferenceEquals(resource,_previewed)&&resource!=null)return;
+            ReleasePreview();
+            if(resource==null){_details.Text="请选择图片资源。";return;}
+            _previewed=resource;
+            var r=resource.Reference;
+            var status=OfflineImageThumbnail.Create(resource,OfflineImageThumbnail.MaxSide,
+                out var bitmap,out var size);
+            _preview.Image=bitmap;
+            _details.Text=string.Join(Environment.NewLine,new[]{
+                "名称："+r.FileName,
+                "格式："+r.Format,
+                "原始像素："+(size.IsEmpty?"未知":size.Width+" × "+size.Height),
+                "字节数："+resource.ByteLength.ToString("N0"),
+                "资源 ID："+r.ResourceId.ToString("N"),
+                "内容版本："+r.ContentVersion.ToString("N"),
+                "SHA-256："+resource.Sha256,
+                status==ImagePreviewStatus.Drawn?"静态图片预览":ImagePreviewService.Describe(status)
+            });
+        }
+
+        private void ReleasePreview()
+        {
+            var image=_preview.Image;
+            _preview.Image=null;
+            image?.Dispose();
+            _previewed=null;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if(disposing)ReleasePreview();
+            base.Dispose(disposing);
         }
 
         private void RenameDocument()
@@ -149,7 +227,6 @@ namespace FireflyLite.Application.UI.Controls
         private bool SaveDocument(bool saveAs)
         {
             if(_library.Session.Current==null)return false;
-            if(!ApplyTitle())return false;
             string path=_library.Session.FilePath;
             if(saveAs||path==null)
             {
@@ -160,39 +237,40 @@ namespace FireflyLite.Application.UI.Controls
                     path=dialog.FileName;
                 }
             }
-            var result=_library.Session.TrySaveAs(path);
-            if(result==OfflineImageDocumentResult.DestinationExists)
+            bool overwrite=false;
+            if(System.IO.File.Exists(path))
             {
                 if(MessageBox.Show(this,"目标文件已存在，是否覆盖？","确认覆盖",
                     MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)
-                {RefreshView("已取消覆盖。");return false;}
-                result=_library.Session.TrySaveAs(path,true);
+                {_status.Text="已取消覆盖。";return false;}
+                overwrite=true;
             }
+            if(!ApplyTitle())return false;
+            var result=_library.Session.TrySaveAs(path,overwrite);
             RefreshView(Describe(result));
             return result==OfflineImageDocumentResult.Success;
         }
 
         private void ImportImage()
         {
-            if(!ApplyTitle())return;
             using(var dialog=new OpenFileDialog{Filter="普通图片|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.tga",
                 CheckFileExists=true,Multiselect=false,RestoreDirectory=true})
             {
-                if(dialog.ShowDialog(this)!=DialogResult.OK){RefreshView("已取消导入。");return;}
+                if(dialog.ShowDialog(this)!=DialogResult.OK){_status.Text="已取消导入。";return;}
                 var status=_library.Import(dialog.FileName,out var asset);
-                RefreshView(status==ImagePreviewStatus.Ready?"图片已加入资源列表。":ImagePreviewService.Describe(status));
+                RefreshView(status==ImagePreviewStatus.Ready?"图片已加入资源列表。":ImagePreviewService.Describe(status),true,asset);
             }
         }
 
         private void RemoveImage()
         {
             var asset=SelectedResource?.Reference;
-            if(asset==null||!ApplyTitle())return;
+            if(asset==null)return;
             if(MessageBox.Show(this,"是否从当前图片文档移除此资源？","移除资源",
                 MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)
-            {RefreshView("已取消移除。");return;}
+            {_status.Text="已取消移除。";return;}
             _library.Remove(asset.ResourceId,asset.ContentVersion);
-            RefreshView("资源已移除。");
+            RefreshView("资源已移除。",true);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
