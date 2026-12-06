@@ -77,6 +77,7 @@
     <Compile Include="ObjectProperties\ObjectPropertiesPanelTests.cs" />
     <Compile Include="ObjectProperties\PointPropertiesTests.cs" />
     <Compile Include="ObjectProperties\ObjectCollectionTests.cs" />
+    <Compile Include="ObjectProperties\ObjectHistoryTests.cs" />
     <Compile Include="ObjectProperties\PrimitiveObjectTests.cs" />
     <Compile Include="ObjectProperties\PrimitiveAppearanceTests.cs" />
     <Compile Include="ObjectProperties\TextObjectTests.cs" />

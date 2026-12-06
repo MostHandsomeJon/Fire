@@ -31,6 +31,23 @@ namespace FireflyLite.Model.Objects
         /// <summary>最近一次成功操作；初始为空，失败或无操作不覆盖。</summary>
         public ObjectCollectionChange LastChange { get; private set; }
 
+        // 历史仅引用集合内部从不原地修改的对象副本；不持有编辑会话或显示数据。
+        private sealed class HistoryEntry
+        {
+            public ObjectChangeKind Kind;
+            public Guid Id;
+            public IGeometryObject Before,After;
+            public int OldIndex,NewIndex;
+        }
+
+        public const int HistoryCapacity = 100;
+        private readonly List<HistoryEntry> _undo = new List<HistoryEntry>();
+        private readonly List<HistoryEntry> _redo = new List<HistoryEntry>();
+        public bool CanUndo => _undo.Count != 0;
+        public bool CanRedo => _redo.Count != 0;
+        public int UndoCount => _undo.Count;
+        public int RedoCount => _redo.Count;
+
         #endregion
 
         #region 公共方法
@@ -80,6 +97,7 @@ namespace FireflyLite.Model.Objects
             var change = new ObjectCollectionChange(ObjectChangeKind.Added, copy.Id, next, structure);
             _items.Add(copy);
             _versions.Add(copy.Id, stamp);
+            Record(new HistoryEntry {Kind=ObjectChangeKind.Added,Id=copy.Id,After=copy,NewIndex=_items.Count-1});
             Publish(change);
         }
 
@@ -97,8 +115,10 @@ namespace FireflyLite.Model.Objects
             long next = checked(Revision + 1);
             long structure = checked(StructureRevision + 1);
             var change = new ObjectCollectionChange(ObjectChangeKind.Removed, id, next, structure);
+            var removed=_items[index];
             _items.RemoveAt(index);
             _versions.Remove(id);
+            Record(new HistoryEntry {Kind=ObjectChangeKind.Removed,Id=id,Before=removed,OldIndex=index});
             Publish(change);
             return true;
         }
@@ -123,6 +143,7 @@ namespace FireflyLite.Model.Objects
             var change = new ObjectCollectionChange(ObjectChangeKind.Duplicated, copy.Id, next, structure, id);
             _items.Insert(index + 1, copy);
             _versions.Add(copy.Id, stamp);
+            Record(new HistoryEntry {Kind=ObjectChangeKind.Duplicated,Id=copy.Id,After=copy,NewIndex=index+1});
             Publish(change);
             return copy.Id;
         }
@@ -150,6 +171,7 @@ namespace FireflyLite.Model.Objects
             IGeometryObject item = _items[oldIndex];
             _items.RemoveAt(oldIndex);
             _items.Insert(newIndex, item);
+            Record(new HistoryEntry {Kind=ObjectChangeKind.Reordered,Id=id,OldIndex=oldIndex,NewIndex=newIndex});
             Publish(change);
             return true;
         }
@@ -188,16 +210,105 @@ namespace FireflyLite.Model.Objects
             var previous = _versions[session.ObjectId];
             var stamp = new ObjectVersionStamp(copy.Id, previous.Generation, checked(previous.Version + 1));
             var change = new ObjectCollectionChange(ObjectChangeKind.Edited, copy.Id, next, StructureRevision);
+            var before=_items[index];
             _items[index] = copy;
             _versions[copy.Id] = stamp;
+            Record(new HistoryEntry {Kind=ObjectChangeKind.Edited,Id=copy.Id,Before=before,After=copy,OldIndex=index,NewIndex=index});
             session.Accept();
             Publish(change);
             return true;
         }
 
+        /// <summary>撤销最后一次正式操作；恢复内容而不恢复旧版本凭据。</summary>
+        public bool TryUndo() => Replay(false);
+
+        /// <summary>重做最后撤销的正式操作；新操作会清空重做分支。</summary>
+        public bool TryRedo() => Replay(true);
+
+        /// <summary>资源宿主可读取正式对象及全部可达历史所引用的图片资产。
+        /// 不包含尚未提交的属性草稿。</summary>
+        public IReadOnlyList<ImageAssetReference> GetReferencedImageAssets()
+        {
+            var result=new List<ImageAssetReference>();
+            foreach(var item in _items) AddAsset(result,item);
+            foreach(var entry in _undo.Concat(_redo))
+            {
+                AddAsset(result,entry.Before);
+                AddAsset(result,entry.After);
+            }
+            return result.AsReadOnly();
+        }
+
+        private static void AddAsset(List<ImageAssetReference> result,IGeometryObject item)
+        {
+            if(item is ImageObject image&&image.Asset!=null)result.Add(image.Asset);
+        }
+
         #endregion
 
         #region 私有方法
+
+        private void Record(HistoryEntry entry)
+        {
+            _redo.Clear();
+            _undo.Add(entry);
+            if(_undo.Count>HistoryCapacity)_undo.RemoveAt(0);
+        }
+
+        private bool Replay(bool redo)
+        {
+            var from=redo?_redo:_undo;
+            var to=redo?_undo:_redo;
+            if(from.Count==0)return false;
+            var e=from[from.Count-1];
+            long next=checked(Revision+1);
+            long structure=e.Kind==ObjectChangeKind.Edited?StructureRevision:checked(StructureRevision+1);
+            var change=new ObjectCollectionChange(redo?ObjectChangeKind.Redone:ObjectChangeKind.Undone,
+                e.Id,next,structure,null,e.Kind);
+            switch(e.Kind)
+            {
+                case ObjectChangeKind.Added:
+                case ObjectChangeKind.Duplicated:
+                    if(redo)RestoreAt(e.After,e.NewIndex,next);
+                    else RemoveForHistory(e.Id);
+                    break;
+                case ObjectChangeKind.Removed:
+                    if(redo)RemoveForHistory(e.Id);
+                    else RestoreAt(e.Before,e.OldIndex,next);
+                    break;
+                case ObjectChangeKind.Reordered:
+                    int index=RequireIndex(e.Id);
+                    var item=_items[index];
+                    _items.RemoveAt(index);
+                    _items.Insert(redo?e.NewIndex:e.OldIndex,item);
+                    break;
+                case ObjectChangeKind.Edited:
+                    var prior=_versions[e.Id];
+                    var stamp=new ObjectVersionStamp(e.Id,prior.Generation,checked(prior.Version+1));
+                    _items[RequireIndex(e.Id)]=redo?e.After:e.Before;
+                    _versions[e.Id]=stamp;
+                    break;
+                default:throw new InvalidOperationException("未知历史操作。");
+            }
+            from.RemoveAt(from.Count-1);
+            to.Add(e);
+            Publish(change);
+            return true;
+        }
+
+        private void RestoreAt(IGeometryObject item,int index,long generation)
+        {
+            if(FindIndex(item.Id)>=0)throw new InvalidOperationException("历史对象身份冲突。");
+            var stamp=new ObjectVersionStamp(item.Id,generation,1);
+            _items.Insert(index,item);
+            _versions.Add(item.Id,stamp);
+        }
+
+        private void RemoveForHistory(Guid id)
+        {
+            _items.RemoveAt(RequireIndex(id));
+            _versions.Remove(id);
+        }
 
         /// <summary>在正式数据和版本凭据更新后记录成功操作。</summary>
         /// <param name="change">已构造的变更记录。</param>

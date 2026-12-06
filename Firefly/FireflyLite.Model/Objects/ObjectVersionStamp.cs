@@ -49,7 +49,11 @@ namespace FireflyLite.Model.Objects
         /// <summary>列表排序变化。</summary>
         Reordered,
         /// <summary>对象编辑提交，尚未细分具体属性。</summary>
-        Edited
+        Edited,
+        /// <summary>撤销一次正式操作。</summary>
+        Undone,
+        /// <summary>重做一次正式操作。</summary>
+        Redone
     }
 
     /// <summary>最近一次成功变更的只读记录，不是事件队列或撤销历史。</summary>
@@ -59,6 +63,9 @@ namespace FireflyLite.Model.Objects
 
         /// <summary>变更类型。</summary>
         public ObjectChangeKind Kind { get; }
+
+        /// <summary>撤销或重做对应的原始操作类别；普通操作为空。</summary>
+        public ObjectChangeKind? OriginalKind { get; }
 
         /// <summary>受影响对象；复制时为新对象。</summary>
         public Guid ObjectId { get; }
@@ -83,9 +90,10 @@ namespace FireflyLite.Model.Objects
         /// <param name="structureRevision">结构修订号。</param>
         /// <param name="sourceId">可选复制来源。</param>
         internal ObjectCollectionChange(ObjectChangeKind kind, Guid id, long revision,
-            long structureRevision, Guid? sourceId = null)
+            long structureRevision, Guid? sourceId = null, ObjectChangeKind? originalKind = null)
         {
             Kind = kind;
+            OriginalKind = originalKind;
             ObjectId = id;
             Revision = revision;
             StructureRevision = structureRevision;
