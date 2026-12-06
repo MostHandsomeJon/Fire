@@ -93,6 +93,7 @@
     <Compile Include="ObjectProperties\ProjectEditorIntegrationTests.cs" />
     <Compile Include="ObjectProperties\CanvasRenderingTests.cs" />
     <Compile Include="ObjectProperties\BasicShapePreviewTests.cs" />
+    <Compile Include="ObjectProperties\ExtendedShapePreviewTests.cs" />
     <Compile Include="Hatch\HatchSettingsTests.cs" />
     <Compile Include="Hatch\HatchTestData.cs" />
     <Compile Include="Hatch\HatchUiCapabilitiesTests.cs" />

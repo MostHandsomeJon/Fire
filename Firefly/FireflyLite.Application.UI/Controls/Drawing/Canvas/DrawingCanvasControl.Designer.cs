@@ -94,7 +94,7 @@ namespace FireflyLite.Application.UI.Controls
             this._grid.Checked = true;
             this._grid.AutoSize = true;
             this._tools.Controls.Add(this._grid);
-            this._hint.Text = "基础图形屏幕预览｜参考范围选择，中键平移，滚轮缩放";
+            this._hint.Text = "离线图形预览（含螺旋示意）｜参考范围选择，中键平移，滚轮缩放";
             this._hint.Dock = DockStyle.Fill;
             this._hint.ForeColor = Color.FromArgb(215,190,144);
             this._surface.Name = "_surface";
