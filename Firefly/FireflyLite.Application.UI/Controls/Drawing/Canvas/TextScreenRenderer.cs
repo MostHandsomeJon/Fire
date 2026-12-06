@@ -40,8 +40,11 @@ namespace FireflyLite.Application.UI.Controls
                             graphics.DrawLine(pen, box.X - 4, box.Y, box.X + 4, box.Y);
                             graphics.DrawLine(pen, box.X, box.Y - 4, box.X, box.Y + 4);
                         }
-                        if (item.TextPreview.IsSample)
-                            graphics.DrawString("变量示例", font, ink, box.X + 6, box.Y - font.Height);
+                        string label = item.TextPreview.IsArc
+                            ? (item.TextPreview.IsSample ? "圆弧预览 · 变量示例" : "圆弧预览")
+                            : (item.TextPreview.IsSample ? "变量示例" : null);
+                        if (label != null)
+                            graphics.DrawString(label, font, ink, box.X + 6, box.Y - font.Height);
                     }
                     return;
                 }

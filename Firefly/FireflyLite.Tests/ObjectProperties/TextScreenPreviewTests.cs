@@ -78,7 +78,7 @@ namespace FireflyLite.Tests.ObjectProperties
             foreach(var item in new[]
             {
                 Create("ABC",font:new FontSettings(TextFontKind.SingleLine,"Example")),
-                Create("ABC",shape:TextShapeSettings.ForArc(new ArcTextSettings(20))),
+                Create("ABC",shape:TextShapeSettings.AlongCurve(new CurveTextSettings(Guid.NewGuid()))),
                 Create("ABC",new TextLayoutSettings(arrangement:TextArrangement.Vertical,characterWidth:2)),
                 Create("ABC",new TextLayoutSettings(slantAngle:10)),
                 Create("ABC",new TextLayoutSettings(fixedTextLength:20,spacingMode:TextSpacingMode.ExtraGap,characterSpacing:1))
@@ -246,6 +246,105 @@ namespace FireflyLite.Tests.ObjectProperties
             {
                 Assert.IsFalse(string.IsNullOrEmpty(reason));
                 Assert.AreEqual(0,CountInk(bitmap,0,0,320,240));
+            }
+        }
+
+        /// <summary>圆弧预览只显示字符，不在参考圆心填充文字。</summary>
+        [TestMethod]
+        public void Arc_Preview()
+        {
+            var scene = Scene(Create("ABC", new TextLayoutSettings(characterHeight:2,alignment:TextAlignment.Center),
+                shape:TextShapeSettings.ForArc(new ArcTextSettings(24,90))));
+            using (var bitmap = DrawDirect(scene,out var reason))
+            {
+                Assert.IsNull(reason);
+                Assert.IsTrue(CountInk(bitmap,80,15,240,100)>0);
+                Assert.AreEqual(0,CountInk(bitmap,145,105,175,135));
+            }
+            Assert.AreEqual(1L,scene.Revision);
+        }
+
+        /// <summary>角度限制不足时不截断原稿，也不局部绘制。</summary>
+        [TestMethod]
+        public void Arc_AngleLimit()
+        {
+            using (var bitmap=DrawDirect(Scene(Create("MMMM",shape:
+                TextShapeSettings.ForArc(new ArcTextSettings(20,angleLimit:1)))),out var reason))
+            {
+                Assert.AreEqual("文字超出圆弧预览角度限制",reason);
+                Assert.AreEqual(0,CountInk(bitmap,0,0,320,240));
+            }
+        }
+
+        /// <summary>反序仅改变显示，原始文字仍不变。</summary>
+        [TestMethod]
+        public void Arc_ReverseOrder()
+        {
+            var layout=new TextLayoutSettings(characterHeight:2,alignment:TextAlignment.Center);
+            var reversed=Create("ABC",layout,shape:TextShapeSettings.ForArc(new ArcTextSettings(24,90,reverseOrder:true)));
+            using(var a=DrawDirect(Scene(reversed),out var first))
+            using(var b=DrawDirect(Scene(Create("CBA",layout,shape:TextShapeSettings.ForArc(new ArcTextSettings(24,90)))),out var second))
+            {
+                Assert.IsNull(first);
+                Assert.IsNull(second);
+                AssertSamePixels(a,b);
+            }
+            Assert.AreEqual("ABC",reversed.Content);
+        }
+
+        /// <summary>翻转朝向使屏幕字符向参考圆内侧显示。</summary>
+        [TestMethod]
+        public void Arc_FlipVertical()
+        {
+            var layout=new TextLayoutSettings(characterHeight:3,alignment:TextAlignment.Center);
+            using(var a=DrawDirect(Scene(Create("M",layout,shape:TextShapeSettings.ForArc(new ArcTextSettings(24,90)))),out var first))
+            using(var b=DrawDirect(Scene(Create("M",layout,shape:TextShapeSettings.ForArc(new ArcTextSettings(24,90,flipVertical:true)))),out var second))
+            {
+                Assert.IsNull(first);
+                Assert.IsNull(second);
+                Assert.IsTrue(CountInk(a,130,25,190,60)>0);
+                Assert.IsTrue(CountInk(b,130,60,190,100)>0);
+                Assert.AreEqual(0,CountInk(a,130,70,190,100));
+            }
+        }
+
+        /// <summary>不支持的圆弧组合明确降级，不产生局部绘制。</summary>
+        [TestMethod]
+        public void Arc_UnsupportedConfigurations()
+        {
+            var arc=TextShapeSettings.ForArc(new ArcTextSettings(24));
+            foreach(var item in new[]{
+                Create("A\nB",shape:arc),
+                Create("ABC",new TextLayoutSettings(characterWidth:2),shape:arc),
+                Create("ABC",new TextLayoutSettings(arrangement:TextArrangement.Vertical),shape:arc),
+                Create("A\u0301",shape:arc)
+            })
+            using(var bitmap=DrawDirect(Scene(item),out var reason))
+            {
+                Assert.IsFalse(string.IsNullOrEmpty(reason));
+                Assert.AreEqual(0,CountInk(bitmap,0,0,320,240));
+            }
+        }
+
+        /// <summary>沿曲线只检查参考对象是否存在及类别，不生成文字布局。</summary>
+        [TestMethod]
+        public void CurveText_ReferenceDiagnostics()
+        {
+            var curve=new CurveObject();
+            var rectangle=new RectangleObject();
+            foreach(var reference in new IGeometryObject[]{curve,rectangle})
+            {
+                var items=new ObjectCollection();
+                items.Add(Create("ABC",shape:TextShapeSettings.AlongCurve(new CurveTextSettings(reference.Id))));
+                using(var bitmap=DrawDirect(CanvasScene.Capture(items),out var missing))
+                    Assert.AreEqual("参考曲线不存在",missing);
+                items.Add(reference);
+                using(var bitmap=DrawDirect(CanvasScene.Capture(items),out var present))
+                {
+                    Assert.AreEqual(reference.ObjectType==GeometryObjectType.Curve?
+                        "参考曲线存在，沿曲线排版尚未接入":"参考对象不是曲线",present);
+                    Assert.AreEqual(0,CountInk(bitmap,0,0,320,240));
+                }
             }
         }
 

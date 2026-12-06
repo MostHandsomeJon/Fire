@@ -30,7 +30,7 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>不可变字体和排版配置。</summary>
         private readonly FontSettings _font;
         private readonly TextLayoutSettings _layout;
-        private readonly TextShapeKind _shape;
+        private readonly TextShapeSettings _shape;
 
         /// <summary>当前文字来自人工示例而不是固定原稿。</summary>
         private readonly bool _sample;
@@ -48,7 +48,7 @@ namespace FireflyLite.Application.UI.Controls
             _position = item.Position;
             _font = item.Font;
             _layout = item.Layout;
-            _shape = item.Shape.Kind;
+            _shape = item.Shape;
             _sample = item.Variables.Enabled;
         }
 
@@ -65,7 +65,7 @@ namespace FireflyLite.Application.UI.Controls
         internal bool TryDraw(Graphics g, CanvasRenderFrame frame, Brush ink, out string reason)
         {
             // 1、先校验本阶段支持的显示能力及资源上限。
-            reason = UnsupportedReason();
+            reason = UnsupportedReason(frame);
             if (reason != null) return false;
             var origin = frame.ToScreen(_position.X, _position.Y);
             double size = _layout.CharacterHeight * frame.Scale;
@@ -97,6 +97,9 @@ namespace FireflyLite.Application.UI.Controls
                         StringFormatFlags.NoClip;
                     format.Alignment = StringAlignment.Near;
                     format.LineAlignment = StringAlignment.Near;
+                    if (_shape.Kind == TextShapeKind.Arc)
+                        return ArcTextScreenLayout.TryDraw(g, font, format, ink, _content,
+                            _layout, _shape.Arc, origin, frame.Scale, out reason);
                     if (ExtendedTextScreenLayout.Required(_layout))
                         return ExtendedTextScreenLayout.TryDraw(g, font, format, ink, lines,
                             _layout, origin, frame.Scale, out reason);
@@ -133,19 +136,33 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>是否使用离线变量示例，供显示器添加提示。</summary>
         internal bool IsSample => _sample;
 
+        /// <summary>标记圆弧外观预览，参考点只作为当前屏幕圆心。</summary>
+        internal bool IsArc => _shape.Kind == TextShapeKind.Arc;
+
         #endregion
 
         #region 私有方法
 
         /// <summary>返回本阶段不支持的配置原因，不修改任何原稿属性。</summary>
-        private string UnsupportedReason()
+        private string UnsupportedReason(CanvasRenderFrame frame)
         {
-            if (_shape != TextShapeKind.Plain) return "圆弧或沿曲线文字尚未预览";
+            if (_shape.Kind == TextShapeKind.AlongCurve)
+            {
+                // 仅查看当前参考场景的身份和类型，不解析参考曲线。
+                foreach (var item in frame.Scene.Items)
+                    if (item.Id == _shape.Curve.ReferenceObjectId)
+                        return item.Type == GeometryObjectType.Curve
+                            ? "参考曲线存在，沿曲线排版尚未接入"
+                            : "参考对象不是曲线";
+                return "参考曲线不存在";
+            }
             if (_font.Kind != TextFontKind.TrueType) return "该字体类别尚未接入";
             if (_layout.SlantAngle != 0) return "自定义字符倾斜尚未预览";
             if (_content.Length > MaxCharacters) return "超出文字预览长度上限";
             if (string.IsNullOrWhiteSpace(_content)) return _sample ? "空变量示例" : "空文字";
-            return ExtendedTextScreenLayout.Unsupported(_content, _layout);
+            return _shape.Kind == TextShapeKind.Arc
+                ? ArcTextScreenLayout.Unsupported(_content, _layout)
+                : ExtendedTextScreenLayout.Unsupported(_content, _layout);
         }
 
         /// <summary>按明确的字体族和样式创建短生命周期屏幕字体。</summary>
