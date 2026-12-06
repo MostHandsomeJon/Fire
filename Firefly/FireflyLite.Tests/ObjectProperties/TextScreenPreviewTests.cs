@@ -79,9 +79,9 @@ namespace FireflyLite.Tests.ObjectProperties
             {
                 Create("ABC",font:new FontSettings(TextFontKind.SingleLine,"Example")),
                 Create("ABC",shape:TextShapeSettings.ForArc(new ArcTextSettings(20))),
-                Create("ABC",new TextLayoutSettings(arrangement:TextArrangement.Vertical)),
-                Create("ABC",new TextLayoutSettings(characterWidth:2)),
-                Create("ABC",new TextLayoutSettings(spacingMode:TextSpacingMode.ExtraGap,characterSpacing:1))
+                Create("ABC",new TextLayoutSettings(arrangement:TextArrangement.Vertical,characterWidth:2)),
+                Create("ABC",new TextLayoutSettings(slantAngle:10)),
+                Create("ABC",new TextLayoutSettings(fixedTextLength:20,spacingMode:TextSpacingMode.ExtraGap,characterSpacing:1))
             })
             using(var bitmap=DrawDirect(Scene(item),out var reason))
             {
@@ -135,6 +135,114 @@ namespace FireflyLite.Tests.ObjectProperties
         {
             foreach(var content in new[]{"",new string('A',4097)})
             using(var bitmap=DrawDirect(Scene(Create(content)),out var reason))
+            {
+                Assert.IsFalse(string.IsNullOrEmpty(reason));
+                Assert.AreEqual(0,CountInk(bitmap,0,0,320,240));
+            }
+        }
+
+        /// <summary>自定义平均字符宽度改变屏幕显示，不修改正式对象。</summary>
+        [TestMethod]
+        public void Extended_CharacterWidth()
+        {
+            var scene = Scene(Create("MMMM", new TextLayoutSettings(characterWidth: 1)));
+            using (var narrow = DrawDirect(scene, out var a))
+            using (var wide = DrawDirect(Scene(Create("MMMM", new TextLayoutSettings(characterWidth: 5))), out var b))
+            {
+                Assert.IsNull(a);
+                Assert.IsNull(b);
+                Assert.IsTrue(CountInk(narrow,160,120,190,170)>0);
+                Assert.AreEqual(0,CountInk(narrow,210,120,315,170));
+                Assert.IsTrue(CountInk(wide,210,120,315,170)>0);
+            }
+            Assert.AreEqual(1L,scene.Revision);
+        }
+
+        /// <summary>显式空格宽度改变第二个字符的位置。</summary>
+        [TestMethod]
+        public void Extended_SpaceWidth()
+        {
+            using (var narrow = DrawDirect(Scene(Create("I I",new TextLayoutSettings(spaceWidth:0))),out var a))
+            using (var wide = DrawDirect(Scene(Create("I I",new TextLayoutSettings(spaceWidth:15))),out var b))
+            {
+                Assert.IsNull(a);
+                Assert.IsNull(b);
+                Assert.AreEqual(0,CountInk(narrow,210,120,315,170));
+                Assert.IsTrue(CountInk(wide,230,120,315,170)>0);
+            }
+        }
+
+        /// <summary>额外字距与固定前进距离均能改变独立字符显示。</summary>
+        [TestMethod]
+        public void Extended_SpacingModes()
+        {
+            using (var extra = DrawDirect(Scene(Create("II",new TextLayoutSettings(
+                spacingMode:TextSpacingMode.ExtraGap,characterSpacing:15))),out var a))
+            using (var fixedAdvance = DrawDirect(Scene(Create("II",new TextLayoutSettings(
+                spacingMode:TextSpacingMode.FixedAdvance,characterSpacing:12))),out var b))
+            {
+                Assert.IsNull(a);
+                Assert.IsNull(b);
+                Assert.IsTrue(CountInk(extra,230,120,315,170)>0);
+                Assert.IsTrue(CountInk(fixedAdvance,220,120,245,170)>0);
+                Assert.AreEqual(0,CountInk(fixedAdvance,245,120,315,170));
+            }
+        }
+
+        /// <summary>独立定长按自然整行测量结果改变屏幕宽度。</summary>
+        [TestMethod]
+        public void Extended_FixedLength()
+        {
+            using (var narrow = DrawDirect(Scene(Create("MMMM",new TextLayoutSettings(fixedTextLength:5))),out var a))
+            using (var wide = DrawDirect(Scene(Create("MMMM",new TextLayoutSettings(fixedTextLength:25))),out var b))
+            {
+                Assert.IsNull(a);
+                Assert.IsNull(b);
+                Assert.AreEqual(0,CountInk(narrow,200,120,315,170));
+                Assert.IsTrue(CountInk(wide,240,120,295,170)>0);
+            }
+        }
+
+        /// <summary>竖排字符分布于不同屏幕行，而非普通横排。</summary>
+        [TestMethod]
+        public void Extended_Vertical()
+        {
+            using(var bitmap=DrawDirect(Scene(Create("MM",new TextLayoutSettings(
+                characterHeight:4,arrangement:TextArrangement.Vertical))),out var reason))
+            {
+                Assert.IsNull(reason);
+                Assert.IsTrue(CountInk(bitmap,160,120,200,145)>0);
+                Assert.IsTrue(CountInk(bitmap,160,145,200,190)>0);
+                Assert.AreEqual(0,CountInk(bitmap,210,120,315,190));
+            }
+        }
+
+        /// <summary>扩展独立字符模式拒绝复杂字符，不影响默认整行模式。</summary>
+        [TestMethod]
+        public void Extended_ComplexTextRejected()
+        {
+            using(var bitmap=DrawDirect(Scene(Create("A\u0301",new TextLayoutSettings(
+                spacingMode:TextSpacingMode.ExtraGap,characterSpacing:1))),out var reason))
+            {
+                Assert.IsFalse(string.IsNullOrEmpty(reason));
+                Assert.AreEqual(0,CountInk(bitmap,0,0,320,240));
+            }
+            using(var bitmap=DrawDirect(Scene(Create("A\u0301")),out var reason))
+            {
+                Assert.IsNull(reason);
+                Assert.IsTrue(CountInk(bitmap,0,0,320,240)>0);
+            }
+        }
+
+        /// <summary>负前进距离及极端拉伸拒绝，校验失败不产生局部文字。</summary>
+        [TestMethod]
+        public void Extended_InvalidRange()
+        {
+            foreach(var layout in new[]{
+                new TextLayoutSettings(spacingMode:TextSpacingMode.ExtraGap,characterSpacing:-100),
+                new TextLayoutSettings(fixedTextLength:100000)
+            })
+            using(var bitmap=DrawDirect(Scene(Create("II",layout)),out var reason))
             {
                 Assert.IsFalse(string.IsNullOrEmpty(reason));
                 Assert.AreEqual(0,CountInk(bitmap,0,0,320,240));

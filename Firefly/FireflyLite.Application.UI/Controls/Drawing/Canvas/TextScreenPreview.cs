@@ -56,7 +56,7 @@ namespace FireflyLite.Application.UI.Controls
 
         #region 公共方法
 
-        /// <summary>绘制普通横排文字，未支持的配置不静默忽略。</summary>
+        /// <summary>绘制普通及受支持的扩展文字，未支持配置不静默忽略。</summary>
         /// <param name="g">本次屏幕绘制上下文。</param>
         /// <param name="frame">冻结的视图。</param>
         /// <param name="ink">文字显示画刷。</param>
@@ -97,6 +97,9 @@ namespace FireflyLite.Application.UI.Controls
                         StringFormatFlags.NoClip;
                     format.Alignment = StringAlignment.Near;
                     format.LineAlignment = StringAlignment.Near;
+                    if (ExtendedTextScreenLayout.Required(_layout))
+                        return ExtendedTextScreenLayout.TryDraw(g, font, format, ink, lines,
+                            _layout, origin, frame.Scale, out reason);
                     double step = font.GetHeight(g) + extra;
                     var widths = new float[lines.Length];
                     // 3、预先检查所有行的显示范围，避免部分绘制后再降级。
@@ -139,13 +142,10 @@ namespace FireflyLite.Application.UI.Controls
         {
             if (_shape != TextShapeKind.Plain) return "圆弧或沿曲线文字尚未预览";
             if (_font.Kind != TextFontKind.TrueType) return "该字体类别尚未接入";
-            if (_layout.Arrangement != TextArrangement.Horizontal) return "竖排文字尚未预览";
-            if (_layout.CharacterWidth.HasValue || _layout.SpaceWidth.HasValue ||
-                _layout.SlantAngle != 0 || _layout.SpacingMode != TextSpacingMode.FontDefault ||
-                _layout.FixedTextLength.HasValue) return "自定义排版属性尚未预览";
+            if (_layout.SlantAngle != 0) return "自定义字符倾斜尚未预览";
             if (_content.Length > MaxCharacters) return "超出文字预览长度上限";
             if (string.IsNullOrWhiteSpace(_content)) return _sample ? "空变量示例" : "空文字";
-            return null;
+            return ExtendedTextScreenLayout.Unsupported(_content, _layout);
         }
 
         /// <summary>按明确的字体族和样式创建短生命周期屏幕字体。</summary>
