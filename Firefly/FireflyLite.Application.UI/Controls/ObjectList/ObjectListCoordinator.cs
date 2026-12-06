@@ -6,7 +6,7 @@ namespace FireflyLite.Application.UI.Controls
 {
     /// <summary>
     /// 协调同一离线对象集合、列表及属性栏。限定同一 UI 线程；
-    /// 宿主通过本类修改集合，外部修改后必须显式刷新。尚无撤销历史。
+    /// 宿主通过本类修改集合，外部修改后必须显式刷新；正式历史由对象集合统一维护。
     /// </summary>
     public sealed class ObjectListCoordinator : IDisposable
     {
@@ -23,6 +23,8 @@ namespace FireflyLite.Application.UI.Controls
 
         /// <summary>当前正式选中身份。</summary>
         public Guid? SelectedId => Properties.ObjectId;
+        public bool CanUndo => !_disposed&&_collection.CanUndo;
+        public bool CanRedo => !_disposed&&_collection.CanRedo;
 
         /// <summary>最近一次拒绝原因。</summary>
         public string LastError { get; private set; }
@@ -113,6 +115,24 @@ namespace FireflyLite.Application.UI.Controls
             var old = SelectedId;
             _collection.Add(item);
             FinishMutation(old, item.Id);
+            return true;
+        }
+
+        /// <summary>只恢复已确认操作；不隐式丢弃属性草稿。</summary>
+        public bool TryUndo() => TryReplay(false);
+        public bool TryRedo() => TryReplay(true);
+
+        private bool TryReplay(bool redo)
+        {
+            EnsureAlive();
+            if(!CheckRevision()||!AllowReplacement(false))return false;
+            var old=SelectedId;
+            if(!(redo?_collection.TryRedo():_collection.TryUndo()))return false;
+            var affected=_collection.LastChange.ObjectId;
+            // 优先选中被恢复的对象；删除操作则保留仍存在的当前选择。
+            Guid? desired=_collection.TryGetVersion(affected,out var stamp)?(Guid?)affected:
+                (old.HasValue&&_collection.TryGetVersion(old.Value,out stamp)?old:null);
+            FinishMutation(old,desired);
             return true;
         }
 

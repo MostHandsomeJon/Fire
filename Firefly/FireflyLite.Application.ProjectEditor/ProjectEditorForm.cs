@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.ComponentModel;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Controls;
@@ -201,7 +202,7 @@ namespace FireflyLite.Application.ProjectEditor
         /// <summary>删除正式选中对象前由宿主确认当前版本。</summary>
         private void OnRemoveRequested(object sender, ObjectListRemoveEventArgs e)
         {
-            if (!_confirm("确定删除当前选中的对象吗？当前离线编辑器尚未支持撤销。"))
+            if (!_confirm("确定删除当前选中的对象吗？删除后可通过撤销恢复对象。"))
             {
                 UpdateStatus("已取消删除。");
                 return;
@@ -253,7 +254,14 @@ namespace FireflyLite.Application.ProjectEditor
         private void OnSelectionChanged(object sender, ObjectListSelectionEventArgs e) => UpdateStatus(null);
 
         /// <summary>正式快照变化时更新对象数量及未保存状态。</summary>
-        private void OnViewRefreshed(object sender, EventArgs e) => UpdateStatus(null);
+        private void OnViewRefreshed(object sender,EventArgs e)
+        {
+            if(_released||_objects==null)return;
+            // 正式集合、两条历史栈和当前暂存资源都必须保留。
+            _imageAssets.PruneUnreferenced(_collection.GetReferencedImageAssets()
+                .Concat(new[]{_stagedImageAsset,_objects.Properties.CurrentImageAsset}));
+            UpdateStatus(null);
+        }
         private void OnCanvasDraftChanged(object sender,EventArgs e) => UpdateStatus(null);
 
         /// <summary>统一拒绝原因；用户可继续在原属性页修正输入。</summary>
@@ -269,6 +277,7 @@ namespace FireflyLite.Application.ProjectEditor
             if (_released || IsDisposed) return;
             sessionStatus.Text = "对象：" + _collection.Count +
                 "  |  正式修订：" + _collection.Revision +
+                "  |  撤销：" + _collection.UndoCount + " / 重做：" + _collection.RedoCount +
                 "  |  " + (HasUnsavedWork ? "存在未保存内容" : "临时空工程");
             actionStatus.Text = string.IsNullOrEmpty(message)
                 ? "离线参考编辑；工程保存尚未接入。"

@@ -19,6 +19,8 @@ namespace FireflyLite.Application.UI.Controls
             catch { _canvas.Release(this); throw; }
             _canvas.SelectionRequested += OnRequested;
             _canvas.EditRequested += OnEditRequested;
+            _canvas.UndoRequested += OnUndo;
+            _canvas.RedoRequested += OnRedo;
             _canvas.Disposed += OnDisposed;
             _objects.SelectionChanged += OnSelected;
             _objects.ViewRefreshed += OnRefreshed;
@@ -32,6 +34,9 @@ namespace FireflyLite.Application.UI.Controls
             _disposed = true;
             _canvas.SelectionRequested -= OnRequested;
             _canvas.EditRequested -= OnEditRequested;
+            _canvas.UndoRequested -= OnUndo;
+            _canvas.RedoRequested -= OnRedo;
+            if(!_canvas.IsDisposed)_canvas.SetHistoryAvailability(false,false);
             _canvas.Disposed -= OnDisposed;
             _objects.SelectionChanged -= OnSelected;
             _objects.ViewRefreshed -= OnRefreshed;
@@ -48,12 +53,21 @@ namespace FireflyLite.Application.UI.Controls
         private void OnEditRequested(object sender,CanvasEditRequest request) =>
             request.Accepted=_objects.TryApplyCanvasEdit(request);
 
+        private void OnUndo(object sender,EventArgs e)
+        { if(!_canvas.HasPendingCanvasEdit)_objects.TryUndo(); }
+        private void OnRedo(object sender,EventArgs e)
+        { if(!_canvas.HasPendingCanvasEdit)_objects.TryRedo(); }
+
         private void OnSelected(object sender, ObjectListSelectionEventArgs e) =>
             _canvas.ConfirmSelection(e.ObjectId);
 
         private void OnRefreshed(object sender, EventArgs e) => Reload();
         private void OnDisposed(object sender, EventArgs e) => Dispose();
 
-        private void Reload() => _canvas.LoadScene(_objects.CaptureCanvasScene(), _objects.SelectedId);
+        private void Reload()
+        {
+            _canvas.LoadScene(_objects.CaptureCanvasScene(),_objects.SelectedId);
+            _canvas.SetHistoryAvailability(_objects.CanUndo,_objects.CanRedo);
+        }
     }
 }

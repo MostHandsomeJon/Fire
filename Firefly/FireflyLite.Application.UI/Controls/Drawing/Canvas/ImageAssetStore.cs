@@ -89,6 +89,30 @@ namespace FireflyLite.Application.UI.Controls
             return true;
         }
 
+        /// <summary>仅在宿主已提供完整正式、历史及草稿资源集合时调用。
+        /// 已打开的只读流仍保持可用；不修改任何对象引用。</summary>
+        public int PruneUnreferenced(IEnumerable<ImageAssetReference> references)
+        {
+            ThrowIfDisposed();
+            if(references==null)throw new ArgumentNullException(nameof(references));
+            var keep=new HashSet<Tuple<Guid,Guid>>();
+            foreach(var reference in references)
+                if(reference!=null)keep.Add(Tuple.Create(reference.ResourceId,reference.ContentVersion));
+            var removed=0;
+            foreach(var id in new List<Guid>(_assets.Keys))
+            {
+                var versions=_assets[id];
+                foreach(var version in new List<Guid>(versions.Keys))
+                {
+                    if(keep.Contains(Tuple.Create(id,version)))continue;
+                    _totalBytes-=versions[version].Bytes.Length;
+                    versions.Remove(version);_versions--;removed++;
+                }
+                if(versions.Count==0)_assets.Remove(id);
+            }
+            return removed;
+        }
+
         public void Dispose()
         {
             if (_disposed) return;

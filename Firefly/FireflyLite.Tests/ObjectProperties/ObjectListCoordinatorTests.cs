@@ -229,6 +229,34 @@ namespace FireflyLite.Tests.ObjectProperties
 
         #endregion
 
+        [TestMethod]
+        public void History_ResyncsSelectionAndRejectsPendingAttributes()
+        {
+            using(var view=new ObjectListControl())
+            using(var panel=new ObjectPropertiesPanel())
+            {
+                var items=new ObjectCollection();
+                using(var c=new ObjectListCoordinator(items,view,panel))
+                {
+                    Assert.IsTrue(c.TryAdd(GeometryObjectType.Point));
+                    var id=c.SelectedId.Value;
+                    panel.ObjectName="草稿";
+                    Assert.IsFalse(c.TryUndo());
+                    Assert.AreEqual(1,items.Count);
+                    Assert.IsTrue(c.TrySelect(id,true));
+                    Assert.IsTrue(c.TryUndo());
+                    Assert.AreEqual(0,view.ObjectCount);
+                    Assert.IsNull(c.SelectedId);
+                    Assert.IsTrue(c.CanRedo);
+                    Assert.IsTrue(c.TryRedo());
+                    Assert.AreEqual(id,c.SelectedId.Value);
+                    Assert.AreEqual(id,view.SelectedId.Value);
+                    Assert.AreEqual(1,view.ObjectCount);
+                    Assert.AreEqual(3L,items.Revision);
+                }
+            }
+        }
+
         #region 私有方法
 
         /// <summary>调用绑定器事件处理器验证正式提交，不替代真实窗体测试。</summary>

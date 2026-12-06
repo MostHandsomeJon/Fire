@@ -13,6 +13,29 @@ namespace FireflyLite.Tests.ObjectProperties
     public sealed class ImagePreviewServiceTests
     {
         [TestMethod]
+        public void Store_PrunesOnlyUnreferencedVersions()
+        {
+            var a=Asset();
+            var b=new ImageAssetReference(a.ResourceId,Guid.NewGuid(),"b.png",a.Format);
+            using(var store=new ImageAssetStore())
+            {
+                store.Register(a,new byte[]{1});
+                store.Register(b,new byte[]{2,3});
+                Assert.AreEqual(ImagePreviewStatus.Ready,store.TryOpen(a,out var opened));
+                using(opened)
+                {
+                    Assert.AreEqual(1,store.PruneUnreferenced(new[]{b}));
+                    Assert.AreEqual(2L,store.TotalBytes);
+                    Assert.AreEqual(1,opened.ReadByte());
+                    Assert.AreEqual(ImagePreviewStatus.AssetVersionMismatch,store.TryOpen(a,out var absent));
+                    Assert.IsNull(absent);
+                    Assert.AreEqual(ImagePreviewStatus.Ready,store.TryOpen(b,out var retained));
+                    retained.Dispose();
+                }
+            }
+        }
+
+        [TestMethod]
         public void Store_IdentityVersionAndIndependentStreams()
         {
             var asset = Asset();

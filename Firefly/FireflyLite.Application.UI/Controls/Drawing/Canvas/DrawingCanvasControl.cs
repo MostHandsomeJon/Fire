@@ -25,10 +25,35 @@ namespace FireflyLite.Application.UI.Controls
         private object _owner;
         private readonly CanvasEditGesture _gesture=new CanvasEditGesture();
         private ComboBox _editTool;
-        private Button _applyGesture,_cancelGesture;
+        private Button _applyGesture,_cancelGesture,_undoButton,_redoButton;
+        private bool _canUndo,_canRedo;
         private CanvasReference _editReference;
         public event EventHandler<CanvasEditRequest> EditRequested;
         public event EventHandler EditDraftChanged;
+        public event EventHandler UndoRequested;
+        public event EventHandler RedoRequested;
+
+        internal void SetHistoryAvailability(bool undo,bool redo)
+        {
+            _canUndo=undo;_canRedo=redo;UpdateHistoryButtons();
+        }
+
+        private void UpdateHistoryButtons()
+        {
+            if(_undoButton==null||_redoButton==null)return;
+            _undoButton.Enabled=_canUndo&&!HasPendingCanvasEdit;
+            _redoButton.Enabled=_canRedo&&!HasPendingCanvasEdit;
+        }
+
+        private void RequestHistory(bool redo)
+        {
+            if(HasPendingCanvasEdit){_hint.Text="请先应用或取消画布草稿。";return;}
+            if(redo?_canRedo:_canUndo)
+            {
+                if(redo)RedoRequested?.Invoke(this,EventArgs.Empty);
+                else UndoRequested?.Invoke(this,EventArgs.Empty);
+            }
+        }
         [Browsable(false)]
         public bool HasPendingCanvasEdit => _gesture.Phase!=CanvasEditPhase.Idle;
         public void DiscardCanvasEdit() => CancelGesture();
@@ -69,7 +94,9 @@ namespace FireflyLite.Application.UI.Controls
             _surface.MouseWheel += (sender, args) => Zoom(Math.Pow(1.2, args.Delta / 120.0), args.Location);
             _surface.KeyDown += (sender, args) =>
             {
-                if(args.KeyCode==Keys.Escape){if(_gesture.Phase!=CanvasEditPhase.Idle)CancelGesture();else{EndPan();RequestSelection(null);}args.Handled=true;args.SuppressKeyPress=true;}
+                if(args.Control&&args.KeyCode==Keys.Z){RequestHistory(args.Shift);args.Handled=true;args.SuppressKeyPress=true;}
+                else if(args.Control&&args.KeyCode==Keys.Y){RequestHistory(true);args.Handled=true;args.SuppressKeyPress=true;}
+                else if(args.KeyCode==Keys.Escape){if(_gesture.Phase!=CanvasEditPhase.Idle)CancelGesture();else{EndPan();RequestSelection(null);}args.Handled=true;args.SuppressKeyPress=true;}
                 else if(args.KeyCode==Keys.Enter&&_gesture.Phase==CanvasEditPhase.AwaitingConfirmation){ApplyGesture();args.Handled=true;args.SuppressKeyPress=true;}
             };
             _surface.Resize += (sender, args) => {CancelGesture();_surface.Invalidate();};
@@ -185,10 +212,17 @@ namespace FireflyLite.Application.UI.Controls
             _editTool.SelectedIndex=0;
             _applyGesture=new Button{Text="应用编辑",AutoSize=true,Enabled=false};
             _cancelGesture=new Button{Text="取消",AutoSize=true,Enabled=false};
+            _undoButton=new Button{Text="撤销",AutoSize=true,Enabled=false};
+            _redoButton=new Button{Text="重做",AutoSize=true,Enabled=false};
+            _undoButton.Click+=(s,e)=>RequestHistory(false);
+            _redoButton.Click+=(s,e)=>RequestHistory(true);
+            _tools.Controls.Add(_undoButton);_tools.Controls.Add(_redoButton);
             _tools.Controls.Add(_editTool);_tools.Controls.Add(_applyGesture);_tools.Controls.Add(_cancelGesture);
             _tools.Controls.SetChildIndex(_editTool,0);
             _tools.Controls.SetChildIndex(_applyGesture,1);
             _tools.Controls.SetChildIndex(_cancelGesture,2);
+            _tools.Controls.SetChildIndex(_undoButton,3);
+            _tools.Controls.SetChildIndex(_redoButton,4);
             _editTool.SelectedIndexChanged+=(s,e)=>{CancelGesture();_surface.Invalidate();};
             _applyGesture.Click+=(s,e)=>ApplyGesture();
             _cancelGesture.Click+=(s,e)=>CancelGesture();
@@ -232,6 +266,7 @@ namespace FireflyLite.Application.UI.Controls
             _gesture.Begin(tool,_scene.Revision,_editReference?.Version,world);
             _surface.Capture=true;_surface.Cursor=Cursors.Cross;
             _cancelGesture.Enabled=true;_surface.Invalidate();
+            UpdateHistoryButtons();
             EditDraftChanged?.Invoke(this,EventArgs.Empty);
         }
 
@@ -263,12 +298,14 @@ namespace FireflyLite.Application.UI.Controls
             _gesture.Cancel();_editReference=null;
             if(_applyGesture==null)return;
             _applyGesture.Enabled=false;_cancelGesture.Enabled=false;
+            UpdateHistoryButtons();
             if(active)
             {
                 if(_surface.Capture&&!_panning)_surface.Capture=false;
                 _surface.Cursor=Cursors.Default;
                 _hint.Text="草稿已结束；正式对象由应用操作更新。";
                 _surface.Invalidate();
+                UpdateHistoryButtons();
                 EditDraftChanged?.Invoke(this,EventArgs.Empty);
             }
         }
