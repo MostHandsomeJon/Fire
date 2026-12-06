@@ -7,6 +7,7 @@
         private FireflyLite.Application.UI.ControlStyle.BodyLabel _title;
         private System.Windows.Forms.Label _typeBadge;
         private FireflyLite.Application.UI.ControlStyle.PageTabControl _tabControl;
+        private System.Windows.Forms.Label _offlineStatus;
         private System.Windows.Forms.TabPage _basicTab;
         private System.Windows.Forms.TabPage _transformTab;
         private System.Windows.Forms.TabPage _specificTab;
@@ -36,9 +37,14 @@
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing && (components != null))
+            if (disposing)
             {
-                components.Dispose();
+                // 运行时移除的页签不由 TabControl 负责释放。
+                foreach (var pair in _sectionTabs)
+                {
+                    if (pair.Value.Parent == null) pair.Value.Dispose();
+                }
+                if (components != null) components.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -47,6 +53,7 @@
 
         private void InitializeComponent()
         {
+            this._offlineStatus = new System.Windows.Forms.Label();
             this._header = new System.Windows.Forms.Panel();
             this._title = new FireflyLite.Application.UI.ControlStyle.BodyLabel();
             this._typeBadge = new System.Windows.Forms.Label();
@@ -394,7 +401,15 @@
             // 
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;
             this.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
+            this._offlineStatus.Dock = System.Windows.Forms.DockStyle.Bottom;
+            this._offlineStatus.Height = 48;
+            this._offlineStatus.ForeColor = System.Drawing.Color.FromArgb(225, 182, 118);
+            this._offlineStatus.BackColor = System.Drawing.Color.FromArgb(32, 43, 62);
+            this._offlineStatus.Padding = new System.Windows.Forms.Padding(6);
+            this._offlineStatus.Name = "_offlineStatus";
+            this._offlineStatus.Visible = false;
             this.Controls.Add(this._tabControl);
+            this.Controls.Add(this._offlineStatus);
             this.Controls.Add(this._header);
             this.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
             this.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(238)))), ((int)(((byte)(238)))), ((int)(((byte)(238)))));

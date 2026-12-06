@@ -22,6 +22,13 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>请求宿主选择已登记的资源引用。</summary>
         public event EventHandler AssetRequested;
 
+        /// <summary>资源引用草稿发生切换，供绑定器失效旧请求。</summary>
+        public event EventHandler AssetDraftChanged;
+
+        /// <summary>当前暂存资源是否不同于正式引用。</summary>
+        [Browsable(false)]
+        public bool HasAssetDraft => _baseline != null && !ImagePropertyData.SameAsset(_baseline.Asset, _asset);
+
         /// <summary>请求提交全部图片专属属性。</summary>
         public event EventHandler ApplyRequested;
 
@@ -77,6 +84,7 @@ namespace FireflyLite.Application.UI.Controls
             if (asset == null) draft.ClearAsset();
             else draft.ReplaceAsset(asset);
             LoadDraft(draft);
+            AssetDraftChanged?.Invoke(this, EventArgs.Empty);
             return true;
         }
 

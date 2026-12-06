@@ -199,6 +199,7 @@
     <Compile Include="Controls\ObjectProperties\ObjectPropertySections.cs" />
     <Compile Include="Controls\ObjectProperties\PointPropertiesBinder.cs" />
     <Compile Include="Controls\ObjectProperties\ObjectPropertyBinder.cs" />
+    <Compile Include="Controls\ObjectProperties\ObjectPropertyEditState.cs" />
     <Compile Include="Controls\ObjectProperties\ImagePropertyData.cs" />
     <Compile Include="Controls\ObjectProperties\ImagePropertiesControl.cs">
       <SubType>UserControl</SubType>

@@ -4,9 +4,8 @@ using FireflyLite.Model.Objects;
 namespace FireflyLite.Application.UI.Controls
 {
     /// <summary>
-    /// 将统一离线图形集合接入已有属性栏。仅处理名称、显示、位置及受支持的尺寸，
-    /// 不接入其他页签或实际设备。必须独占属性栏，不与旧 PointPropertiesBinder 同时使用。
-    /// 在 UI 线程调用；切换对象明确丢弃未提交草稿。
+    /// 将统一离线图形集合接入已有属性栏。管理基本信息、公共位置和已绑定专属属性。
+    /// 独占面板，限定 UI 线程。宿主应优先使用 TryBind 保护草稿；Bind 为明确放弃草稿的入口。
     /// </summary>
     public sealed class ObjectPropertyBinder : IDisposable
     {
@@ -30,6 +29,35 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>是否已经解除事件。</summary>
         private bool _disposed;
 
+        /// <summary>当前专属控件输入基线，仅用于选择保护。</summary>
+        private PropertyInputSnapshot _specificInput;
+
+        /// <summary>唯一尚未消费的图片资源请求。</summary>
+        private ImageAssetRequestEventArgs _pendingAssetRequest;
+
+        /// <summary>提交成功后待发布的不可变通知。</summary>
+        private ObjectPropertyCommittedEventArgs _commitNotice;
+
+        /// <summary>当前属性草稿分组；非法输入也视为待处理草稿。</summary>
+        public ObjectPropertySections PendingSections
+        {
+            get
+            {
+                if (_disposed || _loading || _session == null) return ObjectPropertySections.None;
+                var result = ObjectPropertySections.None;
+                if (_panel.ObjectName != _session.Draft.Name || _panel.ShowObject != _session.Draft.Visible)
+                    result |= ObjectPropertySections.Basic;
+                if (_panel.PositionPanel.HasPendingValues) result |= ObjectPropertySections.PositionAndSize;
+                if ((_specificInput != null && _specificInput.IsChanged()) ||
+                    (_session.Draft is ImageObject && _panel.ImagePanel.HasAssetDraft))
+                    result |= ObjectPropertySections.Specific;
+                return result;
+            }
+        }
+
+        /// <summary>当前是否存在未提交输入。</summary>
+        public bool HasPendingEdits => PendingSections != ObjectPropertySections.None;
+
         /// <summary>绑定时显示的位置尺寸值，比较时避免三位小数反写原稿精度。</summary>
         private double _x, _y, _z, _w, _h;
 
@@ -37,10 +65,23 @@ namespace FireflyLite.Application.UI.Controls
         public Guid? ObjectId => _session == null ? (Guid?)null : _session.ObjectId;
 
         /// <summary>最近一次拒绝原因，成功提交或重新绑定时清空。</summary>
-        public string LastError { get; private set; }
+        private string _lastError;
+
+        public string LastError
+        {
+            get => _lastError;
+            private set
+            {
+                _lastError = value;
+                _panel.SetOfflineStatus(value);
+            }
+        }
 
         /// <summary>正式集合提交成功后通知宿主。</summary>
         public event EventHandler ObjectChanged;
+
+        /// <summary>成功提交并刷新控件后发布精确对象及版本通知。</summary>
+        public event EventHandler<ObjectPropertyCommittedEventArgs> ObjectEditCommitted;
 
         /// <summary>编辑拒绝时通知宿主显示 LastError，不弹出阻塞窗口。</summary>
         public event EventHandler EditRejected;
@@ -59,6 +100,8 @@ namespace FireflyLite.Application.UI.Controls
         {
             _panel = panel ?? throw new ArgumentNullException(nameof(panel));
             _collection = collection ?? throw new ArgumentNullException(nameof(collection));
+            _panel.AcquireBinding(this);
+            _panel.Disposed += OnPanelDisposed;
             _panel.ConfigureOfflineBasicEditing(true);
             _panel.BasicApplyRequested += OnBasicApply;
             _panel.BasicCancelRequested += OnBasicCancel;
@@ -72,6 +115,7 @@ namespace FireflyLite.Application.UI.Controls
             _panel.BarcodePanel.ApplyRequested += OnBarcodeApply;
             _panel.ImagePanel.ApplyRequested += OnImageApply;
             _panel.ImagePanel.AssetRequested += OnImageAssetRequested;
+            _panel.ImagePanel.AssetDraftChanged += OnAssetDraftChanged;
             _panel.SpecificCancelRequested += OnSpecificCancel;
             Bind(null);
         }
@@ -79,6 +123,30 @@ namespace FireflyLite.Application.UI.Controls
         #endregion
 
         #region 公共方法
+
+        /// <summary>宿主安全选择入口；有草稿时由宿主明确决定是否放弃。</summary>
+        /// <param name="id">目标对象；空值表示取消选择。</param>
+        /// <param name="discardPending">是否明确放弃全部当前草稿。</param>
+        /// <returns>选择成功或当前选择无需刷新时为 true。</returns>
+        public bool TryBind(Guid? id, bool discardPending = false)
+        {
+            if (_disposed) throw new ObjectDisposedException(nameof(ObjectPropertyBinder));
+            if (_loading) return false;
+            if (id == ObjectId && (_session == null || _collection.IsCurrent(_session.BaseVersion)) && !discardPending)
+                return true;
+            if (!discardPending && HasPendingEdits)
+            {
+                Reject("当前对象存在未应用属性，请先应用、取消或明确放弃草稿。");
+                return false;
+            }
+            if (id.HasValue && !_collection.TryGetVersion(id.Value, out var stamp))
+            {
+                Reject("目标对象不存在。");
+                return false;
+            }
+            try { Bind(id); return true; }
+            catch (ArgumentException ex) { Reject(ex.Message); return false; }
+        }
 
         /// <summary>重新选择对象，明确丢弃原对象尚未应用的面板输入。</summary>
         /// <param name="id">待选择对象，空值表示取消选择。</param>
@@ -101,6 +169,7 @@ namespace FireflyLite.Application.UI.Controls
             try
             {
                 _session = candidate;
+                _pendingAssetRequest = null;
                 LastError = null;
                 _anchor = AnchorPoint.BottomLeft;
                 _panel.Profile = candidate == null ? null : ObjectPropertyProfiles.ForOffline(candidate.Draft);
@@ -124,17 +193,20 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>接收宿主提供的资源引用，仅暂存草稿，不提交正式对象。</summary>
-        /// <param name="expected">资源选择发起时的版本凭据。</param>
+        /// <param name="request">资源选择事件提供的一次性请求。</param>
         /// <param name="asset">已登记的资源引用；空表示清除引用。</param>
         /// <returns>当前对象和版本均匹配且草稿有效时为 true。</returns>
-        public bool TryStageImageAsset(ObjectVersionStamp expected, ImageAssetReference asset)
+        public bool TryStageImageAsset(ImageAssetRequestEventArgs request, ImageAssetReference asset)
         {
             if (!CanEdit() || !(_session.Draft is ImageObject image)) return false;
-            if (!ReferenceEquals(expected, _session.BaseVersion))
+            if (request == null || !ReferenceEquals(request, _pendingAssetRequest) ||
+                !ReferenceEquals(request.Version, _session.BaseVersion))
             {
                 Reject("资源选择已过期，请重新选择当前对象的资源。");
                 return false;
             }
+            // 每个请求最多消费一次；同版本的新请求也会取代旧请求。
+            _pendingAssetRequest = null;
             if (!_panel.ImagePanel.TryStageAsset(image, asset, out var error))
             {
                 Reject(error);
@@ -152,6 +224,7 @@ namespace FireflyLite.Application.UI.Controls
                 return;
             }
 
+            _panel.Disposed -= OnPanelDisposed;
             _panel.BasicApplyRequested -= OnBasicApply;
             _panel.BasicCancelRequested -= OnBasicCancel;
             _panel.PositionPanel.ApplyRequested -= OnPositionApply;
@@ -164,16 +237,36 @@ namespace FireflyLite.Application.UI.Controls
             _panel.BarcodePanel.ApplyRequested -= OnBarcodeApply;
             _panel.ImagePanel.ApplyRequested -= OnImageApply;
             _panel.ImagePanel.AssetRequested -= OnImageAssetRequested;
+            _panel.ImagePanel.AssetDraftChanged -= OnAssetDraftChanged;
             _panel.SpecificCancelRequested -= OnSpecificCancel;
-            Bind(null);
-            _panel.ConfigureOfflineBasicEditing(false);
-            _panel.PositionPanel.ConfigureOfflineEditing(true, true);
+            _pendingAssetRequest = null;
+            _specificInput = null;
+            _commitNotice = null;
+            _session = null;
             _disposed = true;
+            if (!_panel.IsDisposed && !_panel.Disposing)
+            {
+                _panel.Profile = null;
+                _panel.ObjectName = string.Empty;
+                _panel.ShowObject = false;
+                _panel.PositionPanel.HasSelection = false;
+                _panel.ConfigureSpecificEditing(false, false);
+                _panel.ConfigureOfflineBasicEditing(false);
+                _panel.PositionPanel.ConfigureOfflineEditing(true, true);
+                _panel.SetOfflineStatus(null);
+            }
+            _panel.ReleaseBinding(this);
         }
 
         #endregion
 
         #region 私有方法
+
+        /// <summary>面板生命周期结束时自动解绑。</summary>
+        private void OnPanelDisposed(object sender, EventArgs e) => Dispose();
+
+        /// <summary>手工清除或替换资源草稿时，失效尚未消费的旧选择请求。</summary>
+        private void OnAssetDraftChanged(object sender, EventArgs e) => _pendingAssetRequest = null;
 
         /// <summary>装入当前对象的专属属性；普通提交不主动覆盖其他页草稿。</summary>
         /// <param name="resetLink">切换对象时重置圆角联动编辑状态。</param>
@@ -182,29 +275,40 @@ namespace FireflyLite.Application.UI.Controls
             var item = _session?.Draft;
             _panel.ConfigureSpecificEditing(item is RectangleObject,
                 item is CircleObject || item is EllipseObject, PrimitiveDetailData.Supports(item), item is TextObject, item is BarcodeObject, item is ImageObject);
-            if (PrimitiveDetailData.Supports(item)) _panel.PrimitiveDetailsPanel.LoadObject(item);
+            _specificInput = null;
+            if (PrimitiveDetailData.Supports(item))
+            {
+                _panel.PrimitiveDetailsPanel.LoadObject(item);
+                _specificInput = new PropertyInputSnapshot(_panel.PrimitiveDetailsPanel);
+            }
             switch (item)
             {
                 case ImageObject image:
                     _panel.ImagePanel.LoadObject(image);
+                    _specificInput = new PropertyInputSnapshot(_panel.ImagePanel);
                     break;
                 case BarcodeObject barcode:
                     _panel.BarcodePanel.LoadObject(barcode);
+                    _specificInput = new PropertyInputSnapshot(_panel.BarcodePanel);
                     break;
                 case TextObject text:
                     _panel.TextPanel.LoadObject(text);
+                    _specificInput = new PropertyInputSnapshot(_panel.TextPanel);
                     break;
                 case RectangleObject r:
                     if (resetLink) _panel.RectangleCornersPanel.LinkCorners = false;
                     _panel.RectangleCornersPanel.SetCorners((decimal)r.TopLeftRoundness,
                         (decimal)r.TopRightRoundness, (decimal)r.BottomLeftRoundness,
                         (decimal)r.BottomRightRoundness);
+                    _specificInput = new PropertyInputSnapshot(_panel.RectangleCornersPanel);
                     break;
                 case CircleObject c:
                     _panel.ArcPanel.LoadAngles(false, 0, c.StartAngle, 360);
+                    _specificInput = new PropertyInputSnapshot(_panel.ArcPanel);
                     break;
                 case EllipseObject ellipse:
                     _panel.ArcPanel.LoadAngles(true, ellipse.RotationAngle, ellipse.StartAngle, ellipse.SweepAngle);
+                    _specificInput = new PropertyInputSnapshot(_panel.ArcPanel);
                     break;
             }
         }
@@ -249,7 +353,7 @@ namespace FireflyLite.Application.UI.Controls
                 return;
             }
 
-            ObjectChanged?.Invoke(this, EventArgs.Empty);
+            PublishCommitted();
         }
 
         /// <summary>提交圆或椭圆角度；边界语义改变前先处理公共位置尺寸草稿。</summary>
@@ -320,7 +424,7 @@ namespace FireflyLite.Application.UI.Controls
                 return;
             }
 
-            ObjectChanged?.Invoke(this, EventArgs.Empty);
+            PublishCommitted();
         }
 
         /// <summary>提交图元专属原稿；与公共位置尺寸草稿互斥，避免旧绝对坐标覆盖新位置。</summary>
@@ -359,7 +463,7 @@ namespace FireflyLite.Application.UI.Controls
                 Reject(ex.Message);
                 return;
             }
-            ObjectChanged?.Invoke(this, EventArgs.Empty);
+            PublishCommitted();
         }
 
         /// <summary>整体提交文字专属属性，保留公共位置及基本信息未提交输入。</summary>
@@ -379,7 +483,7 @@ namespace FireflyLite.Application.UI.Controls
             }
             if (!Commit(candidate)) return;
             LoadSpecific();
-            ObjectChanged?.Invoke(this, EventArgs.Empty);
+            PublishCommitted();
         }
 
         /// <summary>提交条码专属配置，保持其他页面的未提交草稿。</summary>
@@ -399,7 +503,7 @@ namespace FireflyLite.Application.UI.Controls
             }
             if (!Commit(candidate)) return;
             LoadSpecific();
-            ObjectChanged?.Invoke(this, EventArgs.Empty);
+            PublishCommitted();
         }
 
         /// <summary>转交资源选择请求；没有宿主时明确提示，不虚构文件导入结果。</summary>
@@ -411,7 +515,8 @@ namespace FireflyLite.Application.UI.Controls
                 Reject("工程资源选择服务尚未接入。");
                 return;
             }
-            ImageAssetRequested.Invoke(this, new ImageAssetRequestEventArgs(_session.BaseVersion));
+            _pendingAssetRequest = new ImageAssetRequestEventArgs(_session.BaseVersion);
+            ImageAssetRequested.Invoke(this, _pendingAssetRequest);
         }
 
         /// <summary>应用图片专属配置，当前公共位置及尺寸保持不变。</summary>
@@ -431,7 +536,7 @@ namespace FireflyLite.Application.UI.Controls
             }
             if (!Commit(candidate)) return;
             LoadSpecific();
-            ObjectChanged?.Invoke(this, EventArgs.Empty);
+            PublishCommitted();
         }
 
         /// <summary>取消专属属性输入；旧版本则统一重新绑定。</summary>
@@ -439,6 +544,7 @@ namespace FireflyLite.Application.UI.Controls
         {
             if (_loading || _session == null) return;
             if (!ReloadIfStale()) return;
+            _pendingAssetRequest = null;
             LoadSpecific();
             LastError = null;
         }
@@ -514,8 +620,9 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>提交独立候选，成功后开始同对象的新会话。</summary>
         /// <param name="candidate">独立候选对象。</param>
         /// <returns>成功时为 true。</returns>
-        private bool Commit(IGeometryObject candidate)
+        private bool Commit(IGeometryObject candidate, ObjectPropertySections section = ObjectPropertySections.Specific)
         {
+            var before = _session.BaseVersion;
             _session.ReplaceDraft(candidate);
             if (!_collection.TryApply(_session))
             {
@@ -524,8 +631,20 @@ namespace FireflyLite.Application.UI.Controls
             }
 
             _session = _collection.BeginEdit(candidate.Id);
+            _pendingAssetRequest = null;
+            _commitNotice = new ObjectPropertyCommittedEventArgs(before, _session.BaseVersion, section, _collection.LastChange);
             LastError = null;
             return true;
+        }
+
+        /// <summary>控件更新完成后发布成功通知，保留旧版事件兼容入口。</summary>
+        private void PublishCommitted()
+        {
+            var notice = _commitNotice;
+            _commitNotice = null;
+            if (notice == null) return;
+            ObjectEditCommitted?.Invoke(this, notice);
+            ObjectChanged?.Invoke(this, EventArgs.Empty);
         }
 
         /// <summary>基本信息应用；保留另一页的未提交位置输入。</summary>
@@ -544,7 +663,7 @@ namespace FireflyLite.Application.UI.Controls
                     return;
                 }
 
-                if (!Commit(candidate)) return;
+                if (!Commit(candidate, ObjectPropertySections.Basic)) return;
                 _panel.ObjectName = _session.Draft.Name;
                 _panel.ShowObject = _session.Draft.Visible;
             }
@@ -554,7 +673,7 @@ namespace FireflyLite.Application.UI.Controls
                 return;
             }
 
-            ObjectChanged?.Invoke(this, EventArgs.Empty);
+            PublishCommitted();
         }
 
         /// <summary>取消基本信息草稿；旧版本时重新读取对象并清除全部旧草稿。</summary>
@@ -624,7 +743,7 @@ namespace FireflyLite.Application.UI.Controls
 
                 // 2、提交前检查候选显示范围；失败不改正式集合。
                 ValidateDisplay(ObjectPlacementAdapter.Read(candidate), _anchor);
-                if (!Commit(candidate)) return;
+                if (!Commit(candidate, ObjectPropertySections.PositionAndSize)) return;
                 LoadPosition(true);
                 if (PrimitiveDetailData.Supports(_session.Draft)) LoadSpecific();
             }
@@ -639,7 +758,7 @@ namespace FireflyLite.Application.UI.Controls
                 return;
             }
 
-            ObjectChanged?.Invoke(this, EventArgs.Empty);
+            PublishCommitted();
         }
 
         /// <summary>切换九宫格仅改变读数；存在数值草稿时要求先应用或取消。</summary>

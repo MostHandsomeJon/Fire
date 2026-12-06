@@ -26,6 +26,9 @@ namespace FireflyLite.Application.UI.Controls
 
         private ObjectPropertyProfile _profile;
 
+        /// <summary>当前独占属性栏的绑定器；不作为设计器序列化数据。</summary>
+        private object _bindingOwner;
+
         /// <summary>
         /// 正在由代码写入基本信息。这段时间不当成用户编辑。
         /// </summary>
@@ -306,6 +309,28 @@ namespace FireflyLite.Application.UI.Controls
         [Browsable(false)]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public ImagePropertiesControl ImagePanel => _imageProperties;
+
+        /// <summary>确保旧绑定器与统一绑定器不会同时订阅一个属性栏。</summary>
+        internal void AcquireBinding(object owner)
+        {
+            if (IsDisposed) throw new ObjectDisposedException(nameof(ObjectPropertiesPanel));
+            if (_bindingOwner != null) throw new InvalidOperationException("属性栏已经存在绑定器。");
+            _bindingOwner = owner;
+        }
+
+        /// <summary>只允许所属绑定器释放独占资格。</summary>
+        internal void ReleaseBinding(object owner)
+        {
+            if (ReferenceEquals(_bindingOwner, owner)) _bindingOwner = null;
+        }
+
+        /// <summary>显示非阻塞离线编辑错误；空文本隐藏状态区。</summary>
+        internal void SetOfflineStatus(string message)
+        {
+            if (IsDisposed) return;
+            _offlineStatus.Text = message ?? string.Empty;
+            _offlineStatus.Visible = !string.IsNullOrEmpty(message);
+        }
 
         private TabPage PageOf(ObjectPropertySections section)
         {

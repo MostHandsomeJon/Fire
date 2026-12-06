@@ -104,8 +104,8 @@ namespace FireflyLite.Tests.ObjectProperties
             using (var binder = new ObjectPropertyBinder(panel, items))
             {
                 binder.Bind(item.Id);
-                ObjectVersionStamp requested = null;
-                binder.ImageAssetRequested += (sender, args) => requested = args.Version;
+                ImageAssetRequestEventArgs requested = null;
+                binder.ImageAssetRequested += (sender, args) => requested = args;
                 Invoke(binder, "OnImageAssetRequested");
                 Assert.IsNotNull(requested);
                 var asset = Asset(ImageAssetFormat.Png);
@@ -138,7 +138,7 @@ namespace FireflyLite.Tests.ObjectProperties
                 binder.Bind(a.Id);
                 Invoke(binder, "OnImageAssetRequested");
                 Assert.IsNotNull(binder.LastError);
-                var stamp = items.BeginEdit(a.Id).BaseVersion;
+                var stamp = new ImageAssetRequestEventArgs(items.BeginEdit(a.Id).BaseVersion);
                 binder.Bind(b.Id);
                 Assert.IsFalse(binder.TryStageImageAsset(stamp, Asset(ImageAssetFormat.Svg)));
                 Assert.AreEqual(2L, items.Revision);
