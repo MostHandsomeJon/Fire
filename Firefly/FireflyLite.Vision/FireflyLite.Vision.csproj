@@ -38,6 +38,8 @@
     <Compile Include="Operators\OperatorRegistry.cs" />
     <Compile Include="Workflow\WorkflowValidator.cs" />
     <Compile Include="Workflow\WorkflowEditor.cs" />
+    <Compile Include="Workflow\OperatorEditDraft.cs" />
+    <Compile Include="Workflow\ParameterApplyService.cs" />
     <Compile Include="Execution\IVisionOperatorExecutor.cs" />
     <Compile Include="Execution\OfflineWorkflowRunner.cs" />
   </ItemGroup>

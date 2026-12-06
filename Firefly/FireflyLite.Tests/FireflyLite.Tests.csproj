@@ -58,6 +58,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Vision\VisionWorkflowTests.cs" />
+    <Compile Include="Vision\OperatorEditDraftTests.cs" />
     <Compile Include="Devices\DeviceAssemblyIssueTests.cs" />
     <Compile Include="DeviceSettings\DeviceSettingsPresenterTests.cs" />
     <Compile Include="DeviceSettings\DeviceEditSessionTests.cs" />
