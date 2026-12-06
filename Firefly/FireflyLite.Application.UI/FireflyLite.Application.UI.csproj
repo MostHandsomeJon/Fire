@@ -216,6 +216,15 @@
     <Compile Include="Controls\ProjectionWrap\ProjectionWrapControl.Designer.cs">
       <DependentUpon>ProjectionWrapControl.cs</DependentUpon>
     </Compile>
+    <Compile Include="Controls\VisionFlow\OperatorToolboxControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\VisionFlowCanvas.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\VisionEditorControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
     <Compile Include="UiServices.cs" />
     <Compile Include="Theming\FireflyTheme.cs" />
     <Compile Include="ControlStyle\Button\SecondaryButton.cs">
@@ -434,6 +443,10 @@
     <ProjectReference Include="..\FireflyLite.Logger\FireflyLite.Logger.csproj">
       <Project>{E0F1A2B3-C4D5-4E6F-7A8B-9C0D1E2F3A4B}</Project>
       <Name>FireflyLite.Logger</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Vision\FireflyLite.Vision.csproj">
+      <Project>{6C9B61F5-332B-4EAB-A680-8F5E71F4A3C2}</Project>
+      <Name>FireflyLite.Vision</Name>
     </ProjectReference>
     <ProjectReference Include="..\FireflyLite.Model\FireflyLite.Model.csproj">
       <Project>{C3D4E5F6-A7B8-9012-CDEF-123456789012}</Project>
