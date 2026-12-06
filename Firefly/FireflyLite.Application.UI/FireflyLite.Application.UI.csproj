@@ -248,6 +248,12 @@
     <Compile Include="Controls\VisionFlow\ParameterEditorControl.Designer.cs">
       <DependentUpon>ParameterEditorControl.cs</DependentUpon>
     </Compile>
+    <Compile Include="Controls\VisionFlow\OperatorOutputSelector.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\OperatorOutputSelector.Designer.cs">
+      <DependentUpon>OperatorOutputSelector.cs</DependentUpon>
+    </Compile>
     <Compile Include="Controls\VisionFlow\OperatorEditorForm.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -521,6 +527,9 @@
   <ItemGroup>
     <EmbeddedResource Include="Controls\VisionFlow\ParameterEditorControl.resx">
       <DependentUpon>ParameterEditorControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\VisionFlow\OperatorOutputSelector.resx">
+      <DependentUpon>OperatorOutputSelector.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Controls\VisionFlow\OperatorEditorForm.resx">
       <DependentUpon>OperatorEditorForm.cs</DependentUpon>

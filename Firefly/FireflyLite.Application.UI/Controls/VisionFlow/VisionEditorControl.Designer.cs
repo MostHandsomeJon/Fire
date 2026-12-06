@@ -49,6 +49,9 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
         /// <summary>检查流程按钮。</summary>
         private System.Windows.Forms.Button validateButton;
 
+        /// <summary>流程输出配置入口。</summary>
+        private System.Windows.Forms.Button outputButton;
+
         #endregion
 
         /// <summary>释放设计器创建的非可视组件；子控件由基类释放。</summary>
@@ -83,6 +86,7 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
             this.deleteButton = new System.Windows.Forms.Button();
             this.resetButton = new System.Windows.Forms.Button();
             this.validateButton = new System.Windows.Forms.Button();
+            this.outputButton = new System.Windows.Forms.Button();
             this.layout.SuspendLayout();
             this.toolbar.SuspendLayout();
             this.SuspendLayout();
@@ -155,6 +159,13 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
             this.validateButton.ForeColor = System.Drawing.Color.FromArgb(238, 238, 238);
             this.validateButton.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(70, 74, 100);
             this.toolbar.Controls.Add(this.validateButton);
+            this.outputButton.Name = "outputButton";
+            this.outputButton.Text = "输出配置";
+            this.outputButton.AutoSize = true;
+            this.outputButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.outputButton.BackColor = System.Drawing.Color.FromArgb(32, 43, 62);
+            this.outputButton.ForeColor = System.Drawing.Color.FromArgb(238, 238, 238);
+            this.toolbar.Controls.Add(this.outputButton);
             this.toolbox.Dock = System.Windows.Forms.DockStyle.Fill;
             this.canvas.Dock = System.Windows.Forms.DockStyle.Fill;
             this.details.Dock = System.Windows.Forms.DockStyle.Fill;

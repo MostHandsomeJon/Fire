@@ -217,6 +217,72 @@ namespace FireflyLite.Vision.Workflow
         }
 
         /// <summary>
+        /// 设置命名流程输出。名称必须唯一，已存在的同名输出可显式替换。
+        /// 输出必须引用启用节点的真实输出端口，失败时恢复原引用。
+        /// </summary>
+        /// <param name="workflow">当前编辑流程。</param>
+        /// <param name="name">稳定业务输出名称，区分大小写。</param>
+        /// <param name="nodeId">提供输出的节点 ID。</param>
+        /// <param name="portKey">提供输出的稳定端口键。</param>
+        /// <returns>配置实际改变时返回 true。</returns>
+        /// <exception cref="ArgumentException">名称为空或包含首尾空白。</exception>
+        /// <exception cref="InvalidOperationException">原文档或新引用不合法。</exception>
+        public bool SetOutput(VisionWorkflow workflow, string name, Guid nodeId, string portKey)
+        {
+            // 1、验证原文档与名称，避免无效编辑污染已有流程。
+            EnsureDraft(workflow);
+            if (string.IsNullOrWhiteSpace(name) || name != name.Trim())
+            {
+                throw new ArgumentException("输出名称不能为空或包含首尾空白。", nameof(name));
+            }
+
+            // 2、记录原引用；完全一致时不发送无意义的变更。
+            VisionPortReference previous;
+            bool exists = workflow.Outputs.TryGetValue(name, out previous);
+            if (exists && previous.NodeId == nodeId && previous.PortKey == portKey)
+            {
+                return false;
+            }
+
+            workflow.Outputs[name] = new VisionPortReference { NodeId = nodeId, PortKey = portKey };
+            try
+            {
+                // 3、统一检查输出端口方向及节点启用状态。
+                EnsureDraft(workflow);
+            }
+            catch
+            {
+                // 4、校验失败时恢复原引用或清除新增项。
+                if (exists)
+                {
+                    workflow.Outputs[name] = previous;
+                }
+                else
+                {
+                    workflow.Outputs.Remove(name);
+                }
+                throw;
+            }
+
+            return true;
+        }
+
+        /// <summary>解除命名输出引用，不删除算子或执行关系。</summary>
+        /// <param name="workflow">当前流程。</param>
+        /// <param name="name">待删除输出的名称。</param>
+        /// <returns>存在并删除时返回 true。</returns>
+        public bool RemoveOutput(VisionWorkflow workflow, string name)
+        {
+            EnsureDraft(workflow);
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return false;
+            }
+
+            return workflow.Outputs.Remove(name);
+        }
+
+        /// <summary>
         /// 统一校验编辑态文档；允许暂未绑定的必需输入，但不允许结构或参数错误。
         /// </summary>
         /// <param name="workflow">待校验文档。</param>

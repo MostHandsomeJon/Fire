@@ -50,6 +50,7 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
             deleteButton.Click += delegate { canvas.DeleteSelected(); };
             resetButton.Click += delegate { canvas.ResetViewport(); };
             validateButton.Click += delegate { ValidateWorkflow(); };
+            outputButton.Click += delegate { EditOutputs(); };
 
             // 4、画布负责交互，宿主只刷新节点详情及未保存通知。
             canvas.SelectionChanged += delegate { RefreshDetails(); };
@@ -245,6 +246,29 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
         {
             status.Text = message;
             status.ForeColor = isError ? Color.LightSalmon : FireflyTheme.Text;
+        }
+
+        /// <summary>打开流程输出选择窗，关闭后同步已应用的配置变化。</summary>
+        private void EditOutputs()
+        {
+            if (workflow == null || registry == null)
+            {
+                ShowStatus("尚未绑定流程。", true);
+                return;
+            }
+
+            // 1、输出选择窗仅编辑命名引用，模态显示期间禁止并发编辑。
+            using (OperatorOutputSelector form = new OperatorOutputSelector(workflow, registry))
+            {
+                form.ShowDialog(this);
+                // 2、已应用的输出不因关闭窗口而撤销。
+                if (form.HasChanges)
+                {
+                    RefreshDetails();
+                    WorkflowChanged?.Invoke(this, EventArgs.Empty);
+                    ShowStatus("流程输出已修改。", false);
+                }
+            }
         }
 
         /// <summary>检查流程完整性，只显示问题，不执行算子。</summary>
