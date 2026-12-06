@@ -62,6 +62,32 @@ namespace FireflyLite.Tests.ObjectProperties
         }
 
         [TestMethod]
+        public void Coordinator_LineEndpointEditPreservesOtherEndpointAndIdentity()
+        {
+            var items=new ObjectCollection();
+            using(var list=new ObjectListControl())
+            using(var panel=new ObjectPropertiesPanel())
+            using(var c=new ObjectListCoordinator(items,list,panel))
+            {
+                Assert.IsTrue(c.TryAdd(GeometryObjectType.Line));
+                var id=c.SelectedId.Value;
+                items.TryGetVersion(id,out var version);
+                var r=new CanvasEditRequest(CanvasEditTool.LineStart,items.Revision,version,
+                    new PlanarPoint(0,0),new PlanarPoint(-2,3));
+                Assert.IsTrue(c.TryApplyCanvasEdit(r));
+                var line=(LineObject)items.GetSnapshot()[0];
+                Assert.AreEqual(new PlanarPoint(-2,3),line.Start);
+                Assert.AreEqual(new PlanarPoint(10,0),line.End);
+                Assert.AreEqual(id,line.Id);
+                items.TryGetVersion(id,out version);
+                var invalid=new CanvasEditRequest(CanvasEditTool.LineEnd,items.Revision,version,
+                    line.End,line.Start);
+                Assert.IsFalse(c.TryApplyCanvasEdit(invalid));
+                Assert.AreEqual(2L,items.Revision);
+            }
+        }
+
+        [TestMethod]
         public void Coordinator_PendingAttributesAndInvalidSizeDoNotCommit()
         {
             var items=new ObjectCollection();

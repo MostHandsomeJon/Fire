@@ -53,7 +53,8 @@ namespace FireflyLite.Application.ProjectEditor
         /// <summary>存在正式原稿修改、未应用输入或可能修改过的视觉示例。</summary>
         [Browsable(false)]
         public bool HasUnsavedWork => _collection.Revision != 0 ||
-            (_objects != null && _objects.Properties.HasPendingEdits) || _visionOpened;
+            (_objects != null && _objects.Properties.HasPendingEdits) ||
+            (drawingCanvas!=null&&drawingCanvas.HasPendingCanvasEdit) || _visionOpened;
 
         #endregion
 
@@ -84,6 +85,7 @@ namespace FireflyLite.Application.ProjectEditor
             _objects.RemoveRequested += OnRemoveRequested;
             _objects.SelectionChanged += OnSelectionChanged;
             _objects.ViewRefreshed += OnViewRefreshed;
+            drawingCanvas.EditDraftChanged += OnCanvasDraftChanged;
             _objects.EditRejected += OnEditRejected;
             _objects.Properties.EditRejected += OnEditRejected;
             _objects.Properties.ImageAssetRequested += OnImageAssetRequested;
@@ -108,7 +110,7 @@ namespace FireflyLite.Application.ProjectEditor
                 e.CloseReason == CloseReason.TaskManagerClosing) return;
 
             // 当前没有保存服务，确认文字明确说明放弃范围，不伪造保存成功。
-            if (!_confirm("当前窗口存在未保存的离线工程内容或未应用属性。关闭后，本窗口的对象及视觉示例草稿将丢失。确定关闭吗？"))
+            if (!_confirm("当前窗口存在未保存的离线工程内容或未应用属性、画布草稿。关闭后，本窗口的对象及视觉示例草稿将丢失。确定关闭吗？"))
             {
                 e.Cancel = true;
                 UpdateStatus("已取消关闭，保留当前编辑内容。");
@@ -125,6 +127,7 @@ namespace FireflyLite.Application.ProjectEditor
                 _objects.RemoveRequested -= OnRemoveRequested;
                 _objects.SelectionChanged -= OnSelectionChanged;
                 _objects.ViewRefreshed -= OnViewRefreshed;
+                drawingCanvas.EditDraftChanged -= OnCanvasDraftChanged;
                 _objects.EditRejected -= OnEditRejected;
                 _objects.Properties.EditRejected -= OnEditRejected;
                 _objects.Properties.ImageAssetRequested -= OnImageAssetRequested;
@@ -209,12 +212,13 @@ namespace FireflyLite.Application.ProjectEditor
         /// <summary>显式放弃当前属性草稿，不删除已提交的正式对象。</summary>
         private void OnDiscardDraft(object sender, EventArgs e)
         {
-            if (!_objects.Properties.HasPendingEdits)
+            if (!_objects.Properties.HasPendingEdits&&!drawingCanvas.HasPendingCanvasEdit)
             {
-                UpdateStatus("当前没有未应用属性。");
+                UpdateStatus("当前没有未应用属性或画布草稿。");
                 return;
             }
-            if (!_confirm("确定放弃当前对象全部未应用的属性输入吗？已提交的对象原稿将保留。")) return;
+            if (!_confirm("确定放弃当前未应用的属性输入和画布草稿吗？已提交的对象原稿将保留。")) return;
+            drawingCanvas.DiscardCanvasEdit();
             if (_objects.TrySelect(_objects.SelectedId, true)) UpdateStatus("已恢复当前对象的正式属性。");
             else UpdateStatus(_objects.LastError);
         }
@@ -250,6 +254,7 @@ namespace FireflyLite.Application.ProjectEditor
 
         /// <summary>正式快照变化时更新对象数量及未保存状态。</summary>
         private void OnViewRefreshed(object sender, EventArgs e) => UpdateStatus(null);
+        private void OnCanvasDraftChanged(object sender,EventArgs e) => UpdateStatus(null);
 
         /// <summary>统一拒绝原因；用户可继续在原属性页修正输入。</summary>
         private void OnEditRejected(object sender, EventArgs e)

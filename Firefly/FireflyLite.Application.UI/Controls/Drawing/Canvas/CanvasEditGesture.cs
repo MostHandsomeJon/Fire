@@ -3,7 +3,7 @@ using FireflyLite.Model.Objects;
 
 namespace FireflyLite.Application.UI.Controls
 {
-    public enum CanvasEditTool { Select, Point, Line, Rectangle, Circle, Ellipse, Move, Resize }
+    public enum CanvasEditTool { Select, Point, Line, Rectangle, Circle, Ellipse, Move, Resize, LineStart, LineEnd }
     public enum CanvasEditPhase { Idle, Dragging, AwaitingConfirmation }
 
     /// <summary>离线编辑意图，仅记录二维用户输入及正式快照身份。</summary>
@@ -21,7 +21,8 @@ namespace FireflyLite.Application.UI.Controls
         {
             if(!Enum.IsDefined(typeof(CanvasEditTool),tool)||tool==CanvasEditTool.Select)
                 throw new ArgumentException("无效编辑工具。",nameof(tool));
-            bool editing=tool==CanvasEditTool.Move||tool==CanvasEditTool.Resize;
+            bool editing=tool==CanvasEditTool.Move||tool==CanvasEditTool.Resize||
+                tool==CanvasEditTool.LineStart||tool==CanvasEditTool.LineEnd;
             if(editing!=(version!=null))throw new ArgumentException("编辑版本凭据不匹配。",nameof(version));
             Tool=tool;Revision=revision;Version=version;Start=start;End=end;
         }
@@ -90,6 +91,14 @@ namespace FireflyLite.Application.UI.Controls
 
         internal static IGeometryObject Edit(IGeometryObject original,CanvasEditRequest r)
         {
+            if(r.Tool==CanvasEditTool.LineStart||r.Tool==CanvasEditTool.LineEnd)
+            {
+                if(!(original is LineObject line))throw new NotSupportedException("仅直线支持当前端点编辑。");
+                var copy=(LineObject)line.CloneForEdit();
+                copy.SetEndpoints(r.Tool==CanvasEditTool.LineStart?r.End:line.Start,
+                    r.Tool==CanvasEditTool.LineEnd?r.End:line.End,line.Z);
+                return copy;
+            }
             var p=ObjectPlacementAdapter.Read(original);
             if(r.Tool==CanvasEditTool.Move)
                 return ObjectPlacementAdapter.MoveTo(original,6,

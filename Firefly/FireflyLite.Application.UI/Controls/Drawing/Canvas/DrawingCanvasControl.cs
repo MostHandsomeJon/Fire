@@ -28,6 +28,10 @@ namespace FireflyLite.Application.UI.Controls
         private Button _applyGesture,_cancelGesture;
         private CanvasReference _editReference;
         public event EventHandler<CanvasEditRequest> EditRequested;
+        public event EventHandler EditDraftChanged;
+        [Browsable(false)]
+        public bool HasPendingCanvasEdit => _gesture.Phase!=CanvasEditPhase.Idle;
+        public void DiscardCanvasEdit() => CancelGesture();
 
         /// <summary>请求统一选择，不直接修改正式选择。</summary>
         public event EventHandler<ObjectListSelectionEventArgs> SelectionRequested;
@@ -65,7 +69,7 @@ namespace FireflyLite.Application.UI.Controls
             _surface.MouseWheel += (sender, args) => Zoom(Math.Pow(1.2, args.Delta / 120.0), args.Location);
             _surface.KeyDown += (sender, args) =>
             {
-                if(args.KeyCode==Keys.Escape){EndPan();if(_gesture.Phase!=CanvasEditPhase.Idle)CancelGesture();else RequestSelection(null);args.Handled=true;}
+                if(args.KeyCode==Keys.Escape){if(_gesture.Phase!=CanvasEditPhase.Idle)CancelGesture();else{EndPan();RequestSelection(null);}args.Handled=true;args.SuppressKeyPress=true;}
                 else if(args.KeyCode==Keys.Enter&&_gesture.Phase==CanvasEditPhase.AwaitingConfirmation){ApplyGesture();args.Handled=true;args.SuppressKeyPress=true;}
             };
             _surface.Resize += (sender, args) => {CancelGesture();_surface.Invalidate();};
@@ -137,7 +141,7 @@ namespace FireflyLite.Application.UI.Controls
         {
             _surface.Focus();
             if(e.Button==MouseButtons.Right){CancelGesture();return;}
-            if(_gesture.Phase!=CanvasEditPhase.Idle)return;
+            if(_gesture.Phase!=CanvasEditPhase.Idle||_panning)return;
             if (e.Button == MouseButtons.Middle)
             {
                 _panning = true; _lastMouse = e.Location; _surface.Capture = true;
@@ -177,12 +181,15 @@ namespace FireflyLite.Application.UI.Controls
         private void BuildEditTools()
         {
             _editTool=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=100};
-            _editTool.Items.AddRange(new object[]{"选择","点","直线","矩形","圆","椭圆","移动选中","调整尺寸"});
+            _editTool.Items.AddRange(new object[]{"选择","点","直线","矩形","圆","椭圆","移动选中","调整尺寸","直线起点","直线终点"});
             _editTool.SelectedIndex=0;
-            _applyGesture=new Button{Text="应用绘制",AutoSize=true,Enabled=false};
+            _applyGesture=new Button{Text="应用编辑",AutoSize=true,Enabled=false};
             _cancelGesture=new Button{Text="取消",AutoSize=true,Enabled=false};
             _tools.Controls.Add(_editTool);_tools.Controls.Add(_applyGesture);_tools.Controls.Add(_cancelGesture);
-            _editTool.SelectedIndexChanged+=(s,e)=>CancelGesture();
+            _tools.Controls.SetChildIndex(_editTool,0);
+            _tools.Controls.SetChildIndex(_applyGesture,1);
+            _tools.Controls.SetChildIndex(_cancelGesture,2);
+            _editTool.SelectedIndexChanged+=(s,e)=>{CancelGesture();_surface.Invalidate();};
             _applyGesture.Click+=(s,e)=>ApplyGesture();
             _cancelGesture.Click+=(s,e)=>CancelGesture();
             _hint.Text="选择｜绘制或移动：拖动后应用 / Enter，Esc 取消；中键平移";
@@ -204,20 +211,33 @@ namespace FireflyLite.Application.UI.Controls
             if(!TryWorld(screen,out var world))return;
             var tool=CurrentTool;
             _editReference=null;
-            if(tool==CanvasEditTool.Move||tool==CanvasEditTool.Resize)
+            if(tool==CanvasEditTool.Move||tool==CanvasEditTool.Resize||
+                tool==CanvasEditTool.LineStart||tool==CanvasEditTool.LineEnd)
             {
                 _editReference=_scene.Items.FirstOrDefault(i=>i.Id==_selected&&i.Visible);
-                if(_editReference==null||(tool==CanvasEditTool.Resize&&!_editReference.Placement.CanResize))
+                if(_editReference==null||(tool==CanvasEditTool.Resize&&!_editReference.Placement.CanResize)||
+                    ((tool==CanvasEditTool.LineStart||tool==CanvasEditTool.LineEnd)&&_editReference.Type!=GeometryObjectType.Line))
                 {_hint.Text="请先选择支持该操作的可见对象。";return;}
+                if(tool==CanvasEditTool.Move)
+                {
+                    if(_lastDisplay==null||!_lastDisplay.Matches(_scene,_view,_surface.ClientSize,_selected))
+                        _surface.Refresh();
+                    if(_lastDisplay==null||!_lastDisplay.Matches(_scene,_view,_surface.ClientSize,_selected)||
+                        _lastDisplay.HitTestDisplay(screen)!=_selected)
+                    {_hint.Text="请从选中对象显示区域开始移动。";return;}
+                }
+                else if(TryEditHandle(_editReference,tool,out var handle)&&!Near(screen,handle))
+                {_hint.Text="请从黄色编辑控制点开始拖动。";return;}
             }
             _gesture.Begin(tool,_scene.Revision,_editReference?.Version,world);
             _surface.Capture=true;_surface.Cursor=Cursors.Cross;
             _cancelGesture.Enabled=true;_surface.Invalidate();
+            EditDraftChanged?.Invoke(this,EventArgs.Empty);
         }
 
         private void OnMouseUp(object sender,MouseEventArgs e)
         {
-            if(e.Button==MouseButtons.Middle){EndPan();return;}
+            if(e.Button==MouseButtons.Middle){if(_panning)EndPan();return;}
             if(e.Button!=MouseButtons.Left||_gesture.Phase!=CanvasEditPhase.Dragging)return;
             if(!TryWorld(e.Location,out var point)||!_gesture.Finish(point)){CancelGesture();return;}
             if(_surface.Capture)_surface.Capture=false;
@@ -249,12 +269,20 @@ namespace FireflyLite.Application.UI.Controls
                 _surface.Cursor=Cursors.Default;
                 _hint.Text="草稿已结束；正式对象由应用操作更新。";
                 _surface.Invalidate();
+                EditDraftChanged?.Invoke(this,EventArgs.Empty);
             }
         }
 
         private void DrawGesture(Graphics g)
         {
-            if(_gesture.Phase==CanvasEditPhase.Idle)return;
+            if(_gesture.Phase==CanvasEditPhase.Idle)
+            {
+                var selected=_scene.Items.FirstOrDefault(i=>i.Id==_selected&&i.Visible);
+                if(selected!=null&&TryEditHandle(selected,CurrentTool,out var handle))
+                    using(var brush=new SolidBrush(Color.Gold))
+                        g.FillRectangle(brush,handle.X-4,handle.Y-4,8,8);
+                return;
+            }
             var start=_gesture.Start;var end=_gesture.End;
             var size=_surface.ClientSize;
             var a=_view.ToScreen(start.X,start.Y,size);
@@ -281,6 +309,15 @@ namespace FireflyLite.Application.UI.Controls
                             g.DrawRectangle(pen,moved.X,moved.Y,moved.Width,moved.Height);
                         }
                         break;
+                    case CanvasEditTool.LineStart:
+                    case CanvasEditTool.LineEnd:
+                        if(_editReference?.BasicPreview!=null&&
+                            _editReference.BasicPreview.TryGetLineEndpoints(out var ls,out var le))
+                        {
+                            var other=CurrentTool==CanvasEditTool.LineStart?le:ls;
+                            g.DrawLine(pen,b,_view.ToScreen(other.X,other.Y,size));
+                        }
+                        break;
                     case CanvasEditTool.Resize:
                         if(_editReference==null)break;
                         try
@@ -298,8 +335,27 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        private bool TryEditHandle(CanvasReference item,CanvasEditTool tool,out PointF handle)
+        {
+            handle=PointF.Empty;
+            var p=item.Placement;
+            if(tool==CanvasEditTool.Resize&&p.CanResize)
+                handle=_view.ToScreen(p.MinX+p.Width.Value,p.MinY+p.Height.Value,_surface.ClientSize);
+            else if((tool==CanvasEditTool.LineStart||tool==CanvasEditTool.LineEnd)&&item.BasicPreview!=null&&
+                item.BasicPreview.TryGetLineEndpoints(out var a,out var b))
+            {
+                var q=tool==CanvasEditTool.LineStart?a:b;
+                handle=_view.ToScreen(q.X,q.Y,_surface.ClientSize);
+            }
+            else return false;
+            return true;
+        }
+
+        private static bool Near(PointF a,PointF b)=>Math.Abs(a.X-b.X)<=9&&Math.Abs(a.Y-b.Y)<=9;
+
         private void EndPan()
         {
+            if(!_panning)return;
             _panning = false;
             if (_surface.Capture) _surface.Capture = false;
             _surface.Cursor = Cursors.Default;

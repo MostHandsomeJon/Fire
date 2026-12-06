@@ -73,6 +73,13 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        internal bool TryGetLineEndpoints(out PlanarPoint start,out PlanarPoint end)
+        {
+            start=default(PlanarPoint);end=default(PlanarPoint);
+            if(_kind!=GeometryObjectType.Line)return false;
+            start=new PlanarPoint(_x,_y);end=new PlanarPoint(_a,_b);return true;
+        }
+
         /// <summary>仅在当前屏幕绘制上下文中显示基础形状。</summary>
         /// <param name="g">调用方持有的屏幕上下文。</param>
         /// <param name="frame">冻结视图。</param>
