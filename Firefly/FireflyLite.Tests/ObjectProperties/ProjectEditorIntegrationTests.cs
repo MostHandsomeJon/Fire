@@ -140,6 +140,29 @@ namespace FireflyLite.Tests.ObjectProperties
         }
 
         [TestMethod]
+        public void Editor_ZeroDragRestoresCanvasControlsAndDraftStatus()
+        {
+            using(var form=new ProjectEditorForm(message=>true))
+            {
+                var canvas=Field<DrawingCanvasControl>(form,"drawingCanvas");
+                var gesture=Field<CanvasEditGesture>(canvas,"_gesture");
+                var cancel=Field<Button>(canvas,"_cancelGesture");
+                var surface=Field<Control>(canvas,"_surface");
+                int notifications=0;
+                canvas.EditDraftChanged+=(s,e)=>notifications++;
+                var point=new PlanarPoint(0,0);
+                gesture.Begin(CanvasEditTool.Line,canvas.SceneRevision.Value,null,point);
+                cancel.Enabled=true;
+                Assert.IsFalse(gesture.Finish(point));
+                Invoke(canvas,"CancelGesture");
+                Assert.IsFalse(canvas.HasPendingCanvasEdit);
+                Assert.IsFalse(cancel.Enabled);
+                Assert.IsFalse(surface.Capture);
+                Assert.AreEqual(1,notifications);
+            }
+        }
+
+        [TestMethod]
         public void Editor_HistoryRequestDoesNotDiscardCanvasGesture()
         {
             using(var form=new ProjectEditorForm(message=>true))

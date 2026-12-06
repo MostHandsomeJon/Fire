@@ -28,6 +28,7 @@ namespace FireflyLite.Application.UI.Controls
         private Button _applyGesture,_cancelGesture,_undoButton,_redoButton;
         private bool _canUndo,_canRedo;
         private CanvasReference _editReference;
+        private double _handleOffsetX,_handleOffsetY;
         public event EventHandler<CanvasEditRequest> EditRequested;
         public event EventHandler EditDraftChanged;
         public event EventHandler UndoRequested;
@@ -197,7 +198,7 @@ namespace FireflyLite.Application.UI.Controls
             }
             if(_gesture.Phase==CanvasEditPhase.Dragging)
             {
-                if(TryWorld(e.Location,out var world)){_gesture.Update(world);_surface.Invalidate();}
+                if(TryGestureWorld(e.Location,out var world)){_gesture.Update(world);_surface.Invalidate();}
             }
             _view.ToWorld(e.Location, _surface.ClientSize, out double x, out double y);
             _position.Text = string.Format("X: {0:F3}   Y: {1:F3} mm", x, y);
@@ -245,6 +246,7 @@ namespace FireflyLite.Application.UI.Controls
             if(!TryWorld(screen,out var world))return;
             var tool=CurrentTool;
             _editReference=null;
+            _handleOffsetX=_handleOffsetY=0;
             if(tool==CanvasEditTool.Move||tool==CanvasEditTool.Resize||
                 tool==CanvasEditTool.LineStart||tool==CanvasEditTool.LineEnd)
             {
@@ -260,8 +262,15 @@ namespace FireflyLite.Application.UI.Controls
                         _lastDisplay.HitTestDisplay(screen)!=_selected)
                     {_hint.Text="请从选中对象显示区域开始移动。";return;}
                 }
-                else if(TryEditHandle(_editReference,tool,out var handle)&&!Near(screen,handle))
-                {_hint.Text="请从黄色编辑控制点开始拖动。";return;}
+                else
+                {
+                    if(!TryEditHandle(_editReference,tool,out var handle)||!Near(screen,handle)||
+                        !TryWorld(handle,out var anchor))
+                    {_hint.Text="请从黄色编辑控制点开始拖动。";return;}
+                    // 点击容差内的任意位置均保持控制点与鼠标的初始偏移。
+                    _handleOffsetX=anchor.X-world.X;_handleOffsetY=anchor.Y-world.Y;
+                    world=anchor;
+                }
             }
             _gesture.Begin(tool,_scene.Revision,_editReference?.Version,world);
             _surface.Capture=true;_surface.Cursor=Cursors.Cross;
@@ -270,11 +279,18 @@ namespace FireflyLite.Application.UI.Controls
             EditDraftChanged?.Invoke(this,EventArgs.Empty);
         }
 
+        private bool TryGestureWorld(PointF screen,out PlanarPoint point)
+        {
+            if(!TryWorld(screen,out point))return false;
+            try{point=new PlanarPoint(point.X+_handleOffsetX,point.Y+_handleOffsetY);return true;}
+            catch(ArgumentException){return false;}
+        }
+
         private void OnMouseUp(object sender,MouseEventArgs e)
         {
             if(e.Button==MouseButtons.Middle){if(_panning)EndPan();return;}
             if(e.Button!=MouseButtons.Left||_gesture.Phase!=CanvasEditPhase.Dragging)return;
-            if(!TryWorld(e.Location,out var point)||!_gesture.Finish(point)){CancelGesture();return;}
+            if(!TryGestureWorld(e.Location,out var point)||!_gesture.Finish(point)){CancelGesture();return;}
             if(_surface.Capture)_surface.Capture=false;
             _surface.Cursor=Cursors.Default;
             _applyGesture.Enabled=true;
@@ -294,15 +310,16 @@ namespace FireflyLite.Application.UI.Controls
 
         private void CancelGesture()
         {
-            bool active=_gesture.Phase!=CanvasEditPhase.Idle;
-            _gesture.Cancel();_editReference=null;
+            // Finish 可能已经将零位移草稿恢复为 Idle，仍需释放鼠标捕获并通知宿主。
+            bool active=_gesture.Phase!=CanvasEditPhase.Idle||(_cancelGesture!=null&&_cancelGesture.Enabled);
+            _gesture.Cancel();_editReference=null;_handleOffsetX=_handleOffsetY=0;
             if(_applyGesture==null)return;
             _applyGesture.Enabled=false;_cancelGesture.Enabled=false;
+            if(!_panning&&_surface.Capture)_surface.Capture=false;
             UpdateHistoryButtons();
             if(active)
             {
-                if(_surface.Capture&&!_panning)_surface.Capture=false;
-                _surface.Cursor=Cursors.Default;
+                if(!_panning)_surface.Cursor=Cursors.Default;
                 _hint.Text="草稿已结束；正式对象由应用操作更新。";
                 _surface.Invalidate();
                 EditDraftChanged?.Invoke(this,EventArgs.Empty);
