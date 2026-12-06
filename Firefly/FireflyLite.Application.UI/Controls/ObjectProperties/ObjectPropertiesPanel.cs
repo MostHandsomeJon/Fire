@@ -276,18 +276,24 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>切换实际专属编辑控件，不根据继承 Visible 状态判断模型能力。</summary>
         /// <param name="rectangle">是否显示矩形圆角。</param>
         /// <param name="arc">是否显示角度属性。</param>
-        public void ConfigureSpecificEditing(bool rectangle, bool arc, bool primitive = false)
+        public void ConfigureSpecificEditing(bool rectangle, bool arc, bool primitive = false, bool text = false)
         {
             _rectangleCorners.Visible = rectangle;
             _arcProperties.Visible = arc;
             _primitiveDetails.Visible = primitive;
-            _specificCancel.Enabled = rectangle || arc || primitive;
+            _textProperties.Visible = text;
+            _specificCancel.Enabled = rectangle || arc || primitive || text;
         }
 
         /// <summary>直线、曲线、多边形及螺旋线专属属性表。</summary>
         [Browsable(false)]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public PrimitiveDetailsControl PrimitiveDetailsPanel => _primitiveDetails;
+
+        /// <summary>统一文字专属属性编辑器。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public TextPropertiesControl TextPanel => _textProperties;
 
         private TabPage PageOf(ObjectPropertySections section)
         {

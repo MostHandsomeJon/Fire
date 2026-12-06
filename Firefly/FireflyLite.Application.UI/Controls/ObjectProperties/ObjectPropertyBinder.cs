@@ -65,6 +65,7 @@ namespace FireflyLite.Application.UI.Controls
             _panel.RectangleCornersPanel.ApplyRequested += OnCornersApply;
             _panel.ArcPanel.ApplyRequested += OnArcApply;
             _panel.PrimitiveDetailsPanel.ApplyRequested += OnPrimitiveApply;
+            _panel.TextPanel.ApplyRequested += OnTextApply;
             _panel.SpecificCancelRequested += OnSpecificCancel;
             Bind(null);
         }
@@ -132,6 +133,7 @@ namespace FireflyLite.Application.UI.Controls
             _panel.RectangleCornersPanel.ApplyRequested -= OnCornersApply;
             _panel.ArcPanel.ApplyRequested -= OnArcApply;
             _panel.PrimitiveDetailsPanel.ApplyRequested -= OnPrimitiveApply;
+            _panel.TextPanel.ApplyRequested -= OnTextApply;
             _panel.SpecificCancelRequested -= OnSpecificCancel;
             Bind(null);
             _panel.ConfigureOfflineBasicEditing(false);
@@ -149,10 +151,13 @@ namespace FireflyLite.Application.UI.Controls
         {
             var item = _session?.Draft;
             _panel.ConfigureSpecificEditing(item is RectangleObject,
-                item is CircleObject || item is EllipseObject, PrimitiveDetailData.Supports(item));
+                item is CircleObject || item is EllipseObject, PrimitiveDetailData.Supports(item), item is TextObject);
             if (PrimitiveDetailData.Supports(item)) _panel.PrimitiveDetailsPanel.LoadObject(item);
             switch (item)
             {
+                case TextObject text:
+                    _panel.TextPanel.LoadObject(text);
+                    break;
                 case RectangleObject r:
                     if (resetLink) _panel.RectangleCornersPanel.LinkCorners = false;
                     _panel.RectangleCornersPanel.SetCorners((decimal)r.TopLeftRoundness,
@@ -318,6 +323,26 @@ namespace FireflyLite.Application.UI.Controls
                 Reject(ex.Message);
                 return;
             }
+            ObjectChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>整体提交文字专属属性，保留公共位置及基本信息未提交输入。</summary>
+        private void OnTextApply(object sender, EventArgs e)
+        {
+            if (!CanEdit() || !(_session.Draft is TextObject text)) return;
+            if (!_panel.TextPanel.TryBuild(text, out var candidate, out var error))
+            {
+                Reject(error);
+                return;
+            }
+            if (TextPropertyData.Equivalent(text, candidate))
+            {
+                LoadSpecific();
+                LastError = null;
+                return;
+            }
+            if (!Commit(candidate)) return;
+            LoadSpecific();
             ObjectChanged?.Invoke(this, EventArgs.Empty);
         }
 

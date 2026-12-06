@@ -199,6 +199,13 @@
     <Compile Include="Controls\ObjectProperties\ObjectPropertySections.cs" />
     <Compile Include="Controls\ObjectProperties\PointPropertiesBinder.cs" />
     <Compile Include="Controls\ObjectProperties\ObjectPropertyBinder.cs" />
+    <Compile Include="Controls\ObjectProperties\TextPropertyData.cs" />
+    <Compile Include="Controls\ObjectProperties\TextPropertiesControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\ObjectProperties\TextPropertiesControl.Designer.cs">
+      <DependentUpon>TextPropertiesControl.cs</DependentUpon>
+    </Compile>
     <Compile Include="Controls\ObjectProperties\PrimitiveDetailData.cs" />
     <Compile Include="Controls\ObjectProperties\PrimitiveDetailsControl.cs">
       <SubType>UserControl</SubType>
@@ -454,6 +461,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Controls\Hatch\HatchControl.resx">
       <DependentUpon>HatchControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\ObjectProperties\TextPropertiesControl.resx">
+      <DependentUpon>TextPropertiesControl.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Controls\ObjectProperties\PrimitiveDetailsControl.resx">
       <DependentUpon>PrimitiveDetailsControl.cs</DependentUpon>
