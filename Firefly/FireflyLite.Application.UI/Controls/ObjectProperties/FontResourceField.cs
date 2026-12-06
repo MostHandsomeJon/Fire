@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading;
 using System.Windows.Forms;
 using FireflyLite.Model.Objects;
 
@@ -35,6 +36,12 @@ namespace FireflyLite.Application.UI.Controls
             family.Enter += (sender, args) =>
             {
                 if (!(kind.SelectedItem is TextFontKind selected) || selected != TextFontKind.TrueType) return;
+                // WinForms 自动完成依赖 STA；其他宿主仍允许手动输入和显式检查。
+                if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
+                {
+                    status.Text = "当前线程不支持字体候选，请手动输入";
+                    return;
+                }
                 var names = FontResourceManager.ListFamilies(selected, out var reason);
                 var source = new AutoCompleteStringCollection();
                 source.AddRange(names.ToArray());

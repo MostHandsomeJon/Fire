@@ -189,7 +189,12 @@ namespace FireflyLite.Application.UI.Controls
         private void ShowSample()
         {
             if (TryBuild(_baseline, out var candidate, out var error))
+            {
                 _sample.Text = candidate.GetPreviewText();
+                string issue = TextScreenPreview.GetConfigurationIssue(candidate);
+                _status.Text = issue == null ? "人工示例已更新；实际显示仍需本机字体及视图检查。" :
+                    "人工示例已更新；屏幕预览：" + issue;
+            }
         }
 
         /// <summary>为已有稳定枚举设置中文显示，不绑定显示文本作为业务值。</summary>

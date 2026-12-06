@@ -153,6 +153,65 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>人工示例反馈与静态显示兼容性一致；不阻止保留特殊字体配置。</summary>
+        [TestMethod]
+        public void Control_SampleReportsUnsupportedWithoutCommit()
+        {
+            var item = new TextObject();
+            using (var control = new TextPropertiesControl())
+            {
+                control.LoadObject(item);
+                int applies = 0;
+                control.ApplyRequested += (sender, args) => applies++;
+                Field<ComboBox>(control, "_fontKind").SelectedItem = TextFontKind.Shx;
+                control.GetType().GetMethod("ShowSample", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(control, null);
+                StringAssert.Contains(Field<Label>(control, "_status").Text,
+                    FontResourceManager.Describe(FontResourceStatus.AdapterUnavailable));
+                Assert.AreEqual(0, applies);
+                Assert.AreEqual(TextFontKind.TrueType, item.Font.Kind);
+                Assert.IsTrue(control.TryBuild(item, out var copy, out var error), error);
+                Assert.AreEqual(TextFontKind.Shx, copy.Font.Kind);
+            }
+        }
+
+        /// <summary>不同换行形式的超限行数在属性页提前提示，不改变原稿。</summary>
+        [TestMethod]
+        public void Control_SampleReportsLineLimit()
+        {
+            var item = new TextObject();
+            using (var control = new TextPropertiesControl())
+            {
+                control.LoadObject(item);
+                Field<TextBox>(control, "_content").Text = string.Join("\r\n", new string[129]) + "A";
+                control.GetType().GetMethod("ShowSample", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(control, null);
+                StringAssert.Contains(Field<Label>(control, "_status").Text, "超出文字预览行数上限");
+                Assert.IsTrue(control.TryBuild(item, out var copy, out var error), error);
+                Assert.AreNotEqual(item.Content, copy.Content);
+            }
+        }
+
+        /// <summary>字体检查按钮仅改变提示，不产生待提交属性或集合修订。</summary>
+        [TestMethod]
+        public void Binder_FontCheckDoesNotDirty()
+        {
+            var item = new TextObject();
+            var items = new ObjectCollection();
+            items.Add(item);
+            using (var panel = new ObjectPropertiesPanel())
+            using (var binder = new ObjectPropertyBinder(panel, items))
+            {
+                binder.Bind(item.Id);
+                Assert.IsFalse(binder.HasPendingEdits);
+                var button = Field<Button>(panel.TextPanel, "_fontCheck");
+                typeof(Control).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(button, new object[] { EventArgs.Empty });
+                Assert.IsFalse(binder.HasPendingEdits);
+                Assert.AreEqual(1L, items.Revision);
+            }
+        }
+
         #endregion
 
         #region 私有方法

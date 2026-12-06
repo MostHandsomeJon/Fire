@@ -76,11 +76,6 @@ namespace FireflyLite.Application.UI.Controls
                 return false;
             }
             var lines = _content.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-            if (lines.Length > MaxLines)
-            {
-                reason = "超出文字预览行数上限";
-                return false;
-            }
 
             // 2、精确请求已安装的字体族和样式，不主动替换字体。
             Font font = CreateFont((float)size, out reason);
@@ -156,13 +151,38 @@ namespace FireflyLite.Application.UI.Controls
                             : "参考对象不是曲线";
                 return "参考曲线不存在";
             }
-            if (_font.Kind != TextFontKind.TrueType) return FontResourceManager.Describe(FontResourceStatus.AdapterUnavailable);
-            if (_layout.SlantAngle != 0) return "自定义字符倾斜尚未预览";
-            if (_content.Length > MaxCharacters) return "超出文字预览长度上限";
-            if (string.IsNullOrWhiteSpace(_content)) return _sample ? "空变量示例" : "空文字";
-            return _shape.Kind == TextShapeKind.Arc
-                ? ArcTextScreenLayout.Unsupported(_content, _layout)
-                : ExtendedTextScreenLayout.Unsupported(_content, _layout);
+            return GetConfigurationIssue(_content, _font, _layout, _shape, _sample);
+        }
+
+        /// <summary>检查静态屏幕兼容性；不查询字体、不读取外部数据、不修改原稿。</summary>
+        /// <param name="item">需要检查的独立文字候选。</param>
+        /// <returns>当前屏幕不支持的原因；无静态问题时为空。</returns>
+        internal static string GetConfigurationIssue(TextObject item)
+        {
+            if (item == null) throw new ArgumentNullException(nameof(item));
+            return GetConfigurationIssue(item.GetPreviewText(), item.Font, item.Layout, item.Shape,
+                item.Variables.Enabled);
+        }
+
+        /// <summary>统一属性页和画布的静态兼容规则，引用状态由场景单独检查。</summary>
+        private static string GetConfigurationIssue(string content, FontSettings font,
+            TextLayoutSettings layout, TextShapeSettings shape, bool sample)
+        {
+            if (shape.Kind == TextShapeKind.AlongCurve) return "沿曲线排版尚未接入";
+            if (font.Kind != TextFontKind.TrueType)
+                return FontResourceManager.Describe(FontResourceStatus.AdapterUnavailable);
+            if (layout.SlantAngle != 0) return "自定义字符倾斜尚未预览";
+            if (content.Length > MaxCharacters) return "超出文字预览长度上限";
+            if (string.IsNullOrWhiteSpace(content)) return sample ? "空变量示例" : "空文字";
+            // 行数限制不依赖字体或缩放，提前反馈给属性面板。
+            int lines = 1;
+            for (int i = 0; i < content.Length; i++)
+                if (content[i] == '\n' || (content[i] == '\r' &&
+                    (i + 1 == content.Length || content[i + 1] != '\n'))) lines++;
+            if (lines > MaxLines) return "超出文字预览行数上限";
+            return shape.Kind == TextShapeKind.Arc
+                ? ArcTextScreenLayout.Unsupported(content, layout)
+                : ExtendedTextScreenLayout.Unsupported(content, layout);
         }
 
         /// <summary>按明确的字体族和样式创建短生命周期屏幕字体。</summary>
@@ -172,9 +192,7 @@ namespace FireflyLite.Application.UI.Controls
         private Font CreateFont(float pixels, out string reason)
         {
             var font = FontResourceManager.TryCreateScreenFont(_font, pixels, out var status);
-            reason = status == FontResourceStatus.Available ? null :
-                status == FontResourceStatus.SystemUnavailable ? FontResourceManager.Describe(status) :
-                "请求的字体或样式不可用";
+            reason = status == FontResourceStatus.Available ? null : FontResourceManager.Describe(status);
             return font;
         }
 

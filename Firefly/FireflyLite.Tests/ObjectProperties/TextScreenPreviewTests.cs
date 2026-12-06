@@ -66,7 +66,7 @@ namespace FireflyLite.Tests.ObjectProperties
             var item=Create("ABC",font:new FontSettings(TextFontKind.TrueType,"FireflyMissing_"+Guid.NewGuid().ToString("N")));
             using(var bitmap=DrawDirect(Scene(item),out var reason))
             {
-                Assert.AreEqual("请求的字体或样式不可用",reason);
+                Assert.AreEqual(FontResourceManager.Describe(FontResourceStatus.FamilyUnavailable),reason);
                 Assert.AreEqual(0,CountInk(bitmap,0,0,320,240));
             }
         }
