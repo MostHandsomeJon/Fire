@@ -23,6 +23,9 @@ namespace FireflyLite.Application.ProjectEditor
         /// <summary>窗口独占原始图片资源；后续导入流程复用此仓库。</summary>
         private readonly ImageAssetStore _imageAssets = new ImageAssetStore();
 
+        // 只追踪尚未应用的新导入资源；已提交的版本保留供后续撤销重做。
+        private ImageAssetReference _stagedImageAsset;
+
         /// <summary>统一对象列表及属性协调器。</summary>
         private ObjectListCoordinator _objects;
 
@@ -84,6 +87,7 @@ namespace FireflyLite.Application.ProjectEditor
             _objects.EditRejected += OnEditRejected;
             _objects.Properties.EditRejected += OnEditRejected;
             _objects.Properties.ImageAssetRequested += OnImageAssetRequested;
+            _objects.Properties.ImageAssetDraftChanged += OnImageAssetDraftChanged;
             visionButton.Click += OnOpenVision;
             discardButton.Click += OnDiscardDraft;
             closeButton.Click += OnCloseRequested;
@@ -124,9 +128,11 @@ namespace FireflyLite.Application.ProjectEditor
                 _objects.EditRejected -= OnEditRejected;
                 _objects.Properties.EditRejected -= OnEditRejected;
                 _objects.Properties.ImageAssetRequested -= OnImageAssetRequested;
+                _objects.Properties.ImageAssetDraftChanged -= OnImageAssetDraftChanged;
             }
             _canvasBridge?.Dispose();
             _objects?.Dispose();
+            _stagedImageAsset = null;
             _imageAssets.Dispose();
             if (_visionForm != null && !_visionForm.IsDisposed) _visionForm.Dispose();
             _visionForm = null;
@@ -154,15 +160,40 @@ namespace FireflyLite.Application.ProjectEditor
                     UpdateStatus(ImagePreviewService.Describe(status));
                     return;
                 }
-                if(!_objects.Properties.TryStageImageAsset(request,asset))
-                {
-                    _imageAssets.Remove(asset);
-                    UpdateStatus(_objects.Properties.LastError);
-                    return;
-                }
-                UpdateStatus("图片已暂存，请应用图片属性后更新正式画布。");
+                StageImportedImage(request,asset);
             }
         }
+
+        private bool StageImportedImage(ImageAssetRequestEventArgs request,ImageAssetReference asset)
+        {
+            if(!_objects.Properties.TryStageImageAsset(request,asset))
+            {
+                _imageAssets.Remove(asset);
+                UpdateStatus(_objects.Properties.LastError);
+                return false;
+            }
+            _stagedImageAsset=asset;
+            UpdateStatus("图片已暂存，请应用图片属性后更新正式画布。");
+            return true;
+        }
+
+        private void OnImageAssetDraftChanged(object sender,EventArgs e)
+        {
+            if(_released||_objects==null||_stagedImageAsset==null)return;
+            // 正式集合已引用：保留整个资源版本，不再按未提交资源清理。
+            foreach(var item in _collection.GetSnapshot())
+                if(item is ImageObject image&&SameAsset(image.Asset,_stagedImageAsset))
+                {
+                    _stagedImageAsset=null;
+                    return;
+                }
+            if(SameAsset(_objects.Properties.CurrentImageAsset,_stagedImageAsset))return;
+            _imageAssets.Remove(_stagedImageAsset);
+            _stagedImageAsset=null;
+        }
+
+        private static bool SameAsset(ImageAssetReference a,ImageAssetReference b)=>
+            a!=null&&b!=null&&a.ResourceId==b.ResourceId&&a.ContentVersion==b.ContentVersion;
 
         /// <summary>删除正式选中对象前由宿主确认当前版本。</summary>
         private void OnRemoveRequested(object sender, ObjectListRemoveEventArgs e)

@@ -29,6 +29,10 @@ namespace FireflyLite.Application.UI.Controls
         [Browsable(false)]
         public bool HasAssetDraft => _baseline != null && !ImagePropertyData.SameAsset(_baseline.Asset, _asset);
 
+        /// <summary>供资源宿主保护当前草稿使用的不可变引用。</summary>
+        [Browsable(false)]
+        public ImageAssetReference DraftAsset => _asset;
+
         /// <summary>请求提交全部图片专属属性。</summary>
         public event EventHandler ApplyRequested;
 
@@ -146,7 +150,7 @@ namespace FireflyLite.Application.UI.Controls
                 "资源 ID：" + _asset.ResourceId + Environment.NewLine +
                 "内容版本：" + _asset.ContentVersion + Environment.NewLine +
                 "原始宽高比：" + (_asset.NativeAspectRatio.HasValue ? Format(_asset.NativeAspectRatio.Value) : "未知") +
-                Environment.NewLine + "仅资源引用，未解析内容";
+                Environment.NewLine + "资源引用；显示结果以画布反馈为准";
             _opacity.Text = Format(item.Display.Opacity);
             var r = item.Raster ?? new RasterImageSettings();
             _mode.SelectedItem = r.Mode;

@@ -40,6 +40,7 @@ namespace FireflyLite.Application.UI.Controls
             public GraphicsPath Path;
             public Color Color;
             public string Layer;
+            public bool Selected;
             public void Dispose() => Path.Dispose();
         }
 
@@ -66,13 +67,13 @@ namespace FireflyLite.Application.UI.Controls
                 if (bounds.Width < 1 || bounds.Height < 1 ||
                     bounds.Width > MaxDimension || bounds.Height > MaxDimension)
                     return ImagePreviewStatus.ViewUnavailable;
-                if (request.Display.Opacity == 0 || doc.Shapes.Count == 0) return ImagePreviewStatus.Drawn;
+                if (request.Display.Opacity == 0 || !doc.Shapes.Any(s => s.Selected)) return ImagePreviewStatus.Drawn;
                 try
                 {
                     int w=(int)Math.Ceiling(bounds.Width),h=(int)Math.Ceiling(bounds.Height);
                     var view=doc.Shapes[0].Path.GetBounds();
                     foreach(var shape in doc.Shapes) view=RectangleF.Union(view,shape.Path.GetBounds());
-                    // 统一以可见实体范围等比例居中；DXF Y 向上，屏幕 Y 向下。
+                    // 以源文件中全部原本可见实体的稳定范围居中；图层筛选仅影响显示。
                     float margin=Math.Min(2,Math.Min(w,h)/4f);
                     float spanX=Math.Max(view.Width,0.000001f),spanY=Math.Max(view.Height,0.000001f);
                     float scale=Math.Min((w-2*margin)/spanX,(h-2*margin)/spanY);
@@ -88,7 +89,7 @@ namespace FireflyLite.Application.UI.Controls
                             float tx=w/2f-(view.Left+view.Width/2)*scale;
                             float ty=h/2f+(view.Top+view.Height/2)*scale;
                             using(var matrix=new Matrix(scale,0,0,-scale,tx,ty))
-                            foreach(var shape in doc.Shapes)
+                            foreach(var shape in doc.Shapes.Where(s => s.Selected))
                             using(var path=(GraphicsPath)shape.Path.Clone())
                             using(var pen=new Pen(request.Vector.PreserveSourceColors?shape.Color:Color.Black,1))
                             {
@@ -165,8 +166,7 @@ namespace FireflyLite.Application.UI.Controls
                     string layerName=Text(record,8,"0");
                     if(!doc.Layers.TryGetValue(layerName,out var layer))throw new Unsupported();
                     if(Int(record,67,0)!=0||Text(record,410,"Model")!="Model")throw new Unsupported();
-                    if(layer.Hidden||Int(record,60,0)==1||
-                        (!request.Vector.ShowAllLayers&&!selected.Contains(layerName)))continue;
+                    if(layer.Hidden||Int(record,60,0)==1)continue;
                     string lineType=Text(record,6,"BYLAYER");
                     if(lineType=="BYLAYER")lineType=layer.LineType;
                     if(lineType!="CONTINUOUS")throw new Unsupported();
@@ -174,7 +174,8 @@ namespace FireflyLite.Application.UI.Controls
                         Number(record,220,0)!=0||Number(record,230,1)!=1)throw new Unsupported();
                     var color=EntityColor(record,layer);
                     var path=MakePath(record);
-                    if(path!=null)doc.Shapes.Add(new Shape{Path=path,Color=color,Layer=layerName});
+                    if(path!=null)doc.Shapes.Add(new Shape{Path=path,Color=color,Layer=layerName,
+                        Selected=request.Vector.ShowAllLayers||selected.Contains(layerName)});
                 }
                 status=ImagePreviewStatus.Ready;
                 var result=doc;doc=null;return result;

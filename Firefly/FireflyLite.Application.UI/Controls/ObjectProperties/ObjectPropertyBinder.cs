@@ -89,6 +89,11 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>通知宿主选择工程资源，携带发起时的独立对象版本。</summary>
         public event EventHandler<ImageAssetRequestEventArgs> ImageAssetRequested;
 
+        /// <summary>当前草稿资源变更通知，仅供宿主管理未提交资源。</summary>
+        public event EventHandler ImageAssetDraftChanged;
+
+        public ImageAssetReference CurrentImageAsset => _session?.Draft is ImageObject ? _panel.ImagePanel.DraftAsset : null;
+
         #endregion
 
         #region 构造函数
@@ -266,7 +271,11 @@ namespace FireflyLite.Application.UI.Controls
         private void OnPanelDisposed(object sender, EventArgs e) => Dispose();
 
         /// <summary>手工清除或替换资源草稿时，失效尚未消费的旧选择请求。</summary>
-        private void OnAssetDraftChanged(object sender, EventArgs e) => _pendingAssetRequest = null;
+        private void OnAssetDraftChanged(object sender, EventArgs e)
+        {
+            _pendingAssetRequest = null;
+            ImageAssetDraftChanged?.Invoke(this, EventArgs.Empty);
+        }
 
         /// <summary>装入当前对象的专属属性；普通提交不主动覆盖其他页草稿。</summary>
         /// <param name="resetLink">切换对象时重置圆角联动编辑状态。</param>
@@ -311,6 +320,7 @@ namespace FireflyLite.Application.UI.Controls
                     _specificInput = new PropertyInputSnapshot(_panel.ArcPanel);
                     break;
             }
+            ImageAssetDraftChanged?.Invoke(this, EventArgs.Empty);
         }
 
         /// <summary>按旧圆角控件两位小数口径保留未修改角的原始精度。</summary>

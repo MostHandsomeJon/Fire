@@ -91,6 +91,32 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        [TestMethod]
+        public void LayerFilterDoesNotChangeDocumentMapping()
+        {
+            using(var store=new ImageAssetStore())
+            using(var all=new Bitmap(200,200))
+            using(var filtered=new Bitmap(200,200))
+            {
+                var item=Register(store,Layers+Start+Line+
+                    "0\nLINE\n8\nB\n10\n200\n20\n200\n11\n300\n21\n300\n"+End);
+                Assert.AreEqual(ImagePreviewStatus.Drawn,Draw(store,item,all));
+                item.SetVector(new VectorImageSettings(true,false,new[]{"A"}));
+                Assert.AreEqual(ImagePreviewStatus.Drawn,Draw(store,item,filtered));
+                int red=0;
+                for(int y=50;y<100;y++)for(int x=100;x<150;x++)
+                {
+                    var pixel=all.GetPixel(x,y);
+                    bool isRed=pixel.R>150&&pixel.G<180&&pixel.B<180;
+                    var after=filtered.GetPixel(x,y);
+                    bool stillRed=after.R>150&&after.G<180&&after.B<180;
+                    Assert.AreEqual(isRed,stillRed);
+                    if(isRed)red++;
+                }
+                Assert.IsTrue(red>0);
+            }
+        }
+
         private static bool RedNear(Bitmap bitmap,int x,int y)
         {
             for(int dy=-2;dy<=2;dy++)for(int dx=-2;dx<=2;dx++)

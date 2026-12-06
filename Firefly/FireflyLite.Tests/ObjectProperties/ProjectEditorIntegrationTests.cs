@@ -55,6 +55,47 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        [TestMethod]
+        public void Editor_AbandonedImportReleasedAndCommittedVersionRetained()
+        {
+            using(var form=new ProjectEditorForm(message=>true))
+            {
+                var c=Field<ObjectListCoordinator>(form,"_objects");
+                var store=Field<ImageAssetStore>(form,"_imageAssets");
+                Assert.IsTrue(c.TryAdd(GeometryObjectType.Image));
+                var collection=Field<ObjectCollection>(form,"_collection");
+
+                // 直接模拟已导入资源和一次性宿主请求，不打开系统对话框。
+                Func<ImageAssetReference> stage=()=>
+                {
+                    var asset=new ImageAssetReference(Guid.NewGuid(),Guid.NewGuid(),"a.png",ImageAssetFormat.Png);
+                    Assert.AreEqual(ImagePreviewStatus.Ready,store.Register(asset,new byte[]{1,2,3}));
+                    var request=new ImageAssetRequestEventArgs(
+                        Field<ObjectEditSession>(c.Properties,"_session").BaseVersion);
+                    c.Properties.GetType().GetField("_pendingAssetRequest",BindingFlags.Instance|BindingFlags.NonPublic)
+                        .SetValue(c.Properties,request);
+                    var method=form.GetType().GetMethod("StageImportedImage",BindingFlags.Instance|BindingFlags.NonPublic);
+                    Assert.IsTrue((bool)method.Invoke(form,new object[]{request,asset}));
+                    return asset;
+                };
+                var abandoned=stage();
+                Invoke(c.Properties,"OnSpecificCancel",null,EventArgs.Empty);
+                Assert.AreEqual(ImagePreviewStatus.AssetNotFound,store.TryOpen(abandoned,out var missing));
+                Assert.IsNull(missing);
+                Assert.AreEqual(0L,store.TotalBytes);
+
+                var committed=stage();
+                Invoke(c.Properties,"OnImageApply",null,EventArgs.Empty);
+                Assert.AreEqual(committed.ResourceId,((ImageObject)collection.GetSnapshot()[0]).Asset.ResourceId);
+                var replacement=stage();
+                Invoke(c.Properties,"OnSpecificCancel",null,EventArgs.Empty);
+                Assert.AreEqual(ImagePreviewStatus.AssetNotFound,store.TryOpen(replacement,out missing));
+                Assert.AreEqual(ImagePreviewStatus.Ready,store.TryOpen(committed,out var stream));
+                stream.Dispose();
+                Assert.AreEqual(3L,store.TotalBytes);
+            }
+        }
+
         /// <summary>显式放弃属性输入需要确认，取消确认时保留草稿。</summary>
         [TestMethod]
         public void Editor_DiscardRequiresConfirmation()
