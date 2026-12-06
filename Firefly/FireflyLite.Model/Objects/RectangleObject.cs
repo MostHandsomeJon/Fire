@@ -40,6 +40,18 @@ namespace FireflyLite.Model.Objects
         /// <summary>高度，毫米。</summary>
         public double Height { get; private set; }
 
+        /// <summary>左上角圆角程度，0 至 100，独立于实际尺寸。</summary>
+        public double TopLeftRoundness { get; private set; }
+
+        /// <summary>右上角圆角程度，0 至 100。</summary>
+        public double TopRightRoundness { get; private set; }
+
+        /// <summary>右下角圆角程度，0 至 100。</summary>
+        public double BottomRightRoundness { get; private set; }
+
+        /// <summary>左下角圆角程度，0 至 100。</summary>
+        public double BottomLeftRoundness { get; private set; }
+
         #endregion
 
         #region 构造函数
@@ -90,6 +102,33 @@ namespace FireflyLite.Model.Objects
             Height = height;
         }
 
+        /// <summary>整体设置四角圆角程度；任何非法输入均保留原设置。</summary>
+        /// <param name="topLeft">左上角百分比。</param>
+        /// <param name="topRight">右上角百分比。</param>
+        /// <param name="bottomRight">右下角百分比。</param>
+        /// <param name="bottomLeft">左下角百分比。</param>
+        public void SetRoundness(double topLeft, double topRight, double bottomRight, double bottomLeft)
+        {
+            // 1、先校验全部参数；百分比的具体绘制语义留给离线渲染层。
+            CheckRoundness(topLeft, nameof(topLeft));
+            CheckRoundness(topRight, nameof(topRight));
+            CheckRoundness(bottomRight, nameof(bottomRight));
+            CheckRoundness(bottomLeft, nameof(bottomLeft));
+
+            // 2、整体提交，避免其中一个角失败时部分更新。
+            TopLeftRoundness = topLeft;
+            TopRightRoundness = topRight;
+            BottomRightRoundness = bottomRight;
+            BottomLeftRoundness = bottomLeft;
+        }
+
+        /// <summary>统一设置四个角，供界面圆角联动操作使用。</summary>
+        /// <param name="value">圆角程度百分比。</param>
+        public void SetUniformRoundness(double value)
+        {
+            SetRoundness(value, value, value, value);
+        }
+
         /// <summary>修改显示名称。</summary>
         /// <param name="name">新名称。</param>
         public void Rename(string name)
@@ -112,7 +151,11 @@ namespace FireflyLite.Model.Objects
             {
                 Id = Id,
                 Name = Name,
-                Visible = Visible
+                Visible = Visible,
+                TopLeftRoundness = TopLeftRoundness,
+                TopRightRoundness = TopRightRoundness,
+                BottomRightRoundness = BottomRightRoundness,
+                BottomLeftRoundness = BottomLeftRoundness
             };
         }
 
@@ -128,6 +171,17 @@ namespace FireflyLite.Model.Objects
         #endregion
 
         #region 私有方法
+
+        /// <summary>校验圆角百分比。</summary>
+        /// <param name="value">待检查值。</param>
+        /// <param name="name">参数名。</param>
+        private static void CheckRoundness(double value, string name)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value) || value < 0 || value > 100)
+            {
+                throw new ArgumentOutOfRangeException(name, value, "圆角程度必须在 0 至 100 之间。");
+            }
+        }
 
         /// <summary>校验有限坐标或正尺寸。</summary>
         /// <param name="value">待检查值。</param>

@@ -2,7 +2,7 @@ using System;
 
 namespace FireflyLite.Model.Objects
 {
-    /// <summary>圆的离线编辑模型。中心和半径为唯一数据来源，不重复保存宽高；暂不保存旋转。</summary>
+    /// <summary>圆的离线编辑模型。中心和半径为唯一数据来源，不重复保存宽高；起始角仅描述离线图形参数。</summary>
     public sealed class CircleObject : PlanarObject
     {
         #region 字段与属性
@@ -18,6 +18,12 @@ namespace FireflyLite.Model.Objects
 
         /// <summary>圆半径，毫米。</summary>
         public double Radius { get; private set; }
+
+        /// <summary>由半径计算的直径，不重复存储。</summary>
+        public double Diameter => Radius * 2;
+
+        /// <summary>圆的参考起始角，度，逆时针为正。</summary>
+        public double StartAngle { get; private set; }
 
         #endregion
 
@@ -57,6 +63,13 @@ namespace FireflyLite.Model.Objects
             Radius = radius;
         }
 
+        /// <summary>设置离线显示参考角度，不改变圆的中心或半径。</summary>
+        /// <param name="degrees">参考角度，单位度。</param>
+        public void SetStartAngle(double degrees)
+        {
+            StartAngle = PlanarAngleRules.Normalize(degrees);
+        }
+
         #endregion
 
         #region 保护方法
@@ -65,7 +78,7 @@ namespace FireflyLite.Model.Objects
         /// <returns>独立图元实例。</returns>
         protected override PlanarObject CopyGeometry()
         {
-            return new CircleObject(Center, Z, Radius);
+            return new CircleObject(Center, Z, Radius) { StartAngle = StartAngle };
         }
 
         #endregion

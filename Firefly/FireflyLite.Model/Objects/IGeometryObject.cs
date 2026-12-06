@@ -17,8 +17,10 @@ namespace FireflyLite.Model.Objects
         Ellipse = 5,
         /// <summary>闭合多边形。</summary>
         Polygon = 6,
-        /// <summary>单段三次贝塞尔曲线。</summary>
-        Curve = 7
+        /// <summary>连续三次贝塞尔曲线。</summary>
+        Curve = 7,
+        /// <summary>螺旋线。</summary>
+        Spiral = 8
     }
 
     /// <summary>图形属性能力，只用于界面选择，不代表任何执行能力。</summary>

@@ -2,7 +2,7 @@ using System;
 
 namespace FireflyLite.Model.Objects
 {
-    /// <summary>椭圆的离线编辑模型。中心和半径为唯一数据来源，不重复保存宽高；暂不保存旋转。</summary>
+    /// <summary>椭圆的离线编辑模型。中心和半径为唯一数据来源，不重复保存宽高；支持完整椭圆与开放椭圆弧的离线参数。</summary>
     public sealed class EllipseObject : PlanarObject
     {
         #region 字段与属性
@@ -21,6 +21,21 @@ namespace FireflyLite.Model.Objects
 
         /// <summary>Y 向半轴，毫米。</summary>
         public double RadiusY { get; private set; }
+
+        /// <summary>椭圆局部 X 轴相对编辑平面 X 轴的旋转角。</summary>
+        public double RotationAngle { get; private set; }
+
+        /// <summary>局部参数起始角，度。</summary>
+        public double StartAngle { get; private set; }
+
+        /// <summary>局部参数扫掠角，度；360 表示完整闭合椭圆。</summary>
+        public double SweepAngle { get; private set; } = 360;
+
+        /// <summary>局部参数终止角，保留跨越零度的含义。</summary>
+        public double EndAngle => StartAngle + SweepAngle;
+
+        /// <summary>当前为完整椭圆。</summary>
+        public bool IsClosed => SweepAngle == 360;
 
         #endregion
 
@@ -64,6 +79,26 @@ namespace FireflyLite.Model.Objects
             RadiusY = radiusY;
         }
 
+        /// <summary>整体设置离线椭圆弧属性，采用局部参数角而非世界极角。</summary>
+        /// <param name="rotation">局部轴旋转角，度。</param>
+        /// <param name="start">局部参数起点，度。</param>
+        /// <param name="sweep">正扫掠角，范围 (0,360]。</param>
+        public void SetArc(double rotation, double start, double sweep)
+        {
+            // 1、先将角度规范化，并区分完整椭圆和零长度弧。
+            double normalizedRotation = PlanarAngleRules.Normalize(rotation);
+            double normalizedStart = PlanarAngleRules.Normalize(start);
+            if (double.IsNaN(sweep) || double.IsInfinity(sweep) || sweep <= 0 || sweep > 360)
+            {
+                throw new ArgumentOutOfRangeException(nameof(sweep));
+            }
+
+            // 2、全部输入合法后提交；不隐式修改中心和半轴。
+            RotationAngle = normalizedRotation;
+            StartAngle = normalizedStart;
+            SweepAngle = sweep;
+        }
+
         #endregion
 
         #region 保护方法
@@ -72,7 +107,12 @@ namespace FireflyLite.Model.Objects
         /// <returns>独立图元实例。</returns>
         protected override PlanarObject CopyGeometry()
         {
-            return new EllipseObject(Center, Z, RadiusX, RadiusY);
+            return new EllipseObject(Center, Z, RadiusX, RadiusY)
+            {
+                RotationAngle = RotationAngle,
+                StartAngle = StartAngle,
+                SweepAngle = SweepAngle
+            };
         }
 
         #endregion

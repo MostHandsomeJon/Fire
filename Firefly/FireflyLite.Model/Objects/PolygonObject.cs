@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace FireflyLite.Model.Objects
 {
-    /// <summary>闭合多边形的离线编辑模型。闭合是隐式的，不重复存储首点；当前仅校验顶点结构，不判定自交。</summary>
+    /// <summary>闭合多边形的离线编辑模型，支持自定义顶点或规则参数两种互斥来源。</summary>
     public sealed class PolygonObject : PlanarObject
     {
         #region 字段与属性
@@ -15,8 +15,14 @@ namespace FireflyLite.Model.Objects
         /// <summary>当前模型提供的离线编辑能力。</summary>
         public override ObjectCapabilities Capabilities => ObjectCapabilities.ControlPoints;
 
-        /// <summary>独立只读顶点序列，顺序由用户决定。</summary>
+        /// <summary>自定义模式的只读顶点序列；规则模式为空集合，尚未生成显示几何。</summary>
         public IReadOnlyList<PlanarPoint> Vertices { get; private set; }
+
+        /// <summary>规则模式的不可变参数；自定义模式为空。</summary>
+        public RegularPolygonSettings RegularSettings { get; private set; }
+
+        /// <summary>是否使用规则多边形参数作为原稿。</summary>
+        public bool IsRegular => RegularSettings != null;
 
         #endregion
 
@@ -60,6 +66,25 @@ namespace FireflyLite.Model.Objects
 
             // 2、只发布完整只读副本；不判断共线、自交或绕序。
             Vertices = Array.AsReadOnly(copy);
+            RegularSettings = null;
+            Z = z;
+        }
+
+        /// <summary>切换为规则多边形原稿，不保留第二份可能冲突的顶点数据。</summary>
+        /// <param name="settings">完整规则参数。</param>
+        /// <param name="z">平面高度。</param>
+        public void SetRegular(RegularPolygonSettings settings, double z)
+        {
+            // 1、验证参数引用与高度。
+            ObjectCoordinateRules.Check(z, nameof(z));
+            if (settings == null)
+            {
+                throw new ArgumentNullException(nameof(settings));
+            }
+
+            // 2、只保存一种原稿表达；显示层根据规则参数创建预览。
+            Vertices = Array.AsReadOnly(new PlanarPoint[0]);
+            RegularSettings = settings;
             Z = z;
         }
 
@@ -71,6 +96,13 @@ namespace FireflyLite.Model.Objects
         /// <returns>独立图元实例。</returns>
         protected override PlanarObject CopyGeometry()
         {
+            if (IsRegular)
+            {
+                var copy = new PolygonObject();
+                copy.SetRegular(RegularSettings, Z);
+                return copy;
+            }
+
             return new PolygonObject(Vertices, Z);
         }
 

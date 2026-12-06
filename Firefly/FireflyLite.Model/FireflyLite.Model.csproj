@@ -81,6 +81,10 @@
     <Compile Include="Objects\PolygonObject.cs" />
     <Compile Include="Objects\CurveObject.cs" />
     <Compile Include="Objects\ObjectFactory.cs" />
+    <Compile Include="Objects\PlanarAngleRules.cs" />
+    <Compile Include="Objects\BezierSegment.cs" />
+    <Compile Include="Objects\RegularPolygonSettings.cs" />
+    <Compile Include="Objects\SpiralObject.cs" />
     <Compile Include="Projection\ProjectionIssue.cs" />
     <Compile Include="Projection\ProjectionIssueCode.cs" />
     <Compile Include="Projection\ProjectionParameter.cs" />
