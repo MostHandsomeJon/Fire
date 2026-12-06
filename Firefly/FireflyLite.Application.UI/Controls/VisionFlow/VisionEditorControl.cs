@@ -13,21 +13,9 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
     /// 可嵌入工程窗口的视觉编辑工作区。
     /// 组织工具箱、画布、节点详情及操作状态，不负责工程保存或实际视觉执行。
     /// </summary>
-    public sealed class VisionEditorControl : UserControl
+    public sealed partial class VisionEditorControl : UserControl
     {
         #region 字段与属性
-
-        /// <summary>左侧算子分类和搜索工具箱。</summary>
-        private readonly OperatorToolboxControl toolbox = new OperatorToolboxControl();
-
-        /// <summary>中央流程编辑画布。</summary>
-        private readonly VisionFlowCanvas canvas = new VisionFlowCanvas();
-
-        /// <summary>右侧当前节点的只读信息区；参数编辑将在下一阶段实现。</summary>
-        private readonly TextBox details = new TextBox();
-
-        /// <summary>底部交互状态和校验信息。</summary>
-        private readonly Label status = new Label();
 
         /// <summary>当前编辑文档。</summary>
         private VisionWorkflow workflow;
@@ -45,60 +33,18 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
         /// <summary>初始化工具栏、三栏工作区及底部状态栏。</summary>
         public VisionEditorControl()
         {
-            // 1、工作区沿用现有深色主题，使用固定侧栏与可伸缩中央画布。
-            BackColor = FireflyTheme.ContentBack;
-            ForeColor = FireflyTheme.Text;
+            // 1、由设计器创建命名控件及三栏布局，运行逻辑不再构建界面。
+            InitializeComponent();
             Font = FireflyTheme.UiFont;
-            TableLayoutPanel layout = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                ColumnCount = 3,
-                RowCount = 3,
-                Padding = new Padding(4)
-            };
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 205f));
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 230f));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38f));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
 
-            // 2、工具栏只调用画布或校验服务，不直接改写节点集合。
-            FlowLayoutPanel toolbar = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                WrapContents = false,
-                AutoScroll = true
-            };
-            toolbar.Controls.Add(CreateButton("连接节点", canvas.BeginConnection));
-            toolbar.Controls.Add(CreateButton("断开执行线", DisconnectSelected));
-            toolbar.Controls.Add(CreateButton("输入绑定", EditInputBinding));
-            toolbar.Controls.Add(CreateButton("复制节点", canvas.CopySelected));
-            toolbar.Controls.Add(CreateButton("删除节点", canvas.DeleteSelected));
-            toolbar.Controls.Add(CreateButton("复位视口", canvas.ResetViewport));
-            toolbar.Controls.Add(CreateButton("检查流程", ValidateWorkflow));
-            layout.Controls.Add(toolbar, 0, 0);
-            layout.SetColumnSpan(toolbar, 3);
-
-            // 3、右侧仅显示定义、参数及关系，不允许直接通过文本绕过模型校验。
-            toolbox.Dock = DockStyle.Fill;
-            canvas.Dock = DockStyle.Fill;
-            details.Dock = DockStyle.Fill;
-            details.Multiline = true;
-            details.ReadOnly = true;
-            details.ScrollBars = ScrollBars.Vertical;
-            details.BackColor = FireflyTheme.PrimaryButton;
-            details.ForeColor = ForeColor;
-            status.Dock = DockStyle.Fill;
-            status.TextAlign = ContentAlignment.MiddleLeft;
-            status.AutoEllipsis = true;
-            status.Text = "拖入算子；左键移动，中键平移，滚轮缩放。";
-            layout.Controls.Add(toolbox, 0, 1);
-            layout.Controls.Add(canvas, 1, 1);
-            layout.Controls.Add(details, 2, 1);
-            layout.Controls.Add(status, 0, 2);
-            layout.SetColumnSpan(status, 3);
-            Controls.Add(layout);
+            // 2、工具栏事件只委托给画布及编辑服务。
+            connectButton.Click += delegate { canvas.BeginConnection(); };
+            disconnectButton.Click += delegate { DisconnectSelected(); };
+            bindingButton.Click += delegate { EditInputBinding(); };
+            copyButton.Click += delegate { canvas.CopySelected(); };
+            deleteButton.Click += delegate { canvas.DeleteSelected(); };
+            resetButton.Click += delegate { canvas.ResetViewport(); };
+            validateButton.Click += delegate { ValidateWorkflow(); };
 
             // 4、画布负责交互，宿主只刷新节点详情及未保存通知。
             canvas.SelectionChanged += delegate { RefreshDetails(); };
@@ -136,25 +82,6 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
         #endregion
 
         #region 私有方法
-
-        /// <summary>创建统一样式的工具栏按钮。</summary>
-        /// <param name="text">按钮标题。</param>
-        /// <param name="action">点击后执行的操作。</param>
-        /// <returns>可加入工具栏的按钮。</returns>
-        private static Button CreateButton(string text, Action action)
-        {
-            Button button = new Button
-            {
-                Text = text,
-                AutoSize = true,
-                FlatStyle = FlatStyle.Flat,
-                BackColor = FireflyTheme.PrimaryButton,
-                ForeColor = FireflyTheme.Text
-            };
-            button.FlatAppearance.BorderColor = FireflyTheme.Border;
-            button.Click += delegate { action(); };
-            return button;
-        }
 
         /// <summary>根据选中节点的稳定 ID 显示定义、参数和绑定关系。</summary>
         private void RefreshDetails()
@@ -246,36 +173,21 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
                 return;
             }
 
-            // 2、显示可读名称及稳定 ID 后缀，以区分同类型、同名节点。
-            using (Form dialog = new Form())
+            // 2、将待选执行线交给独立的设计器窗体；选择窗只返回索引，不修改文档。
+            using (VisionDisconnectForm dialog = new VisionDisconnectForm())
             {
-                dialog.Text = "选择待断开的执行线";
-                dialog.StartPosition = FormStartPosition.CenterParent;
-                dialog.Size = new Size(540, 290);
-                dialog.MinimizeBox = false;
-                dialog.MaximizeBox = false;
-                dialog.BackColor = FireflyTheme.ContentBack;
-                dialog.ForeColor = FireflyTheme.Text;
-                dialog.Font = FireflyTheme.UiFont;
-                ListBox list = new ListBox { Dock = DockStyle.Fill, BackColor = FireflyTheme.PrimaryButton, ForeColor = ForeColor };
                 foreach (VisionExecutionConnection edge in edges)
                 {
                     VisionOperatorNode a = workflow.Nodes.Single(n => n.Id == edge.SourceNodeId);
                     VisionOperatorNode b = workflow.Nodes.Single(n => n.Id == edge.TargetNodeId);
-                    list.Items.Add(a.Name + " [" + a.Id.ToString("N").Substring(0, 8) + "] → " +
+                    dialog.AddChoice(a.Name + " [" + a.Id.ToString("N").Substring(0, 8) + "] → " +
                         b.Name + " [" + b.Id.ToString("N").Substring(0, 8) + "]");
                 }
 
-                Button confirm = new Button { Text = "断开", Dock = DockStyle.Bottom, Height = 34, DialogResult = DialogResult.OK };
-                dialog.Controls.Add(list);
-                dialog.Controls.Add(confirm);
-                dialog.AcceptButton = confirm;
-                list.SelectedIndex = 0;
-
-                // 3、删除可能导致数据依赖失效；画布会报告错误并保留原连接。
-                if (dialog.ShowDialog(this) == DialogResult.OK && list.SelectedIndex >= 0)
+                // 3、仍由画布提交删除，保留原有依赖校验及回滚机制。
+                if (dialog.ShowDialog(this) == DialogResult.OK && dialog.SelectedIndex >= 0)
                 {
-                    VisionExecutionConnection edge = edges[list.SelectedIndex];
+                    VisionExecutionConnection edge = edges[dialog.SelectedIndex];
                     canvas.Disconnect(edge.SourceNodeId, edge.TargetNodeId);
                 }
             }

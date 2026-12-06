@@ -219,14 +219,32 @@
     <Compile Include="Controls\VisionFlow\OperatorToolboxControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
+    <Compile Include="Controls\VisionFlow\OperatorToolboxControl.Designer.cs">
+      <DependentUpon>OperatorToolboxControl.cs</DependentUpon>
+    </Compile>
     <Compile Include="Controls\VisionFlow\VisionFlowCanvas.cs">
-      <SubType>UserControl</SubType>
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\VisionFlowCanvas.Designer.cs">
+      <DependentUpon>VisionFlowCanvas.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\VisionDisconnectForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\VisionDisconnectForm.Designer.cs">
+      <DependentUpon>VisionDisconnectForm.cs</DependentUpon>
     </Compile>
     <Compile Include="Controls\VisionFlow\VisionInputBindingForm.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Controls\VisionFlow\VisionInputBindingForm.Designer.cs">
+      <DependentUpon>VisionInputBindingForm.cs</DependentUpon>
+    </Compile>
     <Compile Include="Controls\VisionFlow\VisionEditorControl.cs">
       <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\VisionEditorControl.Designer.cs">
+      <DependentUpon>VisionEditorControl.cs</DependentUpon>
     </Compile>
     <Compile Include="UiServices.cs" />
     <Compile Include="Theming\FireflyTheme.cs" />
@@ -475,6 +493,31 @@
     <Folder Include="Controls\Drawing\Vector\" />
     <Folder Include="DeviceControl\Camera\" />
     <Folder Include="DeviceControl\Galvo\" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Controls\VisionFlow\OperatorToolboxControl.resx">
+      <DependentUpon>OperatorToolboxControl.cs</DependentUpon>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Controls\VisionFlow\VisionFlowCanvas.resx">
+      <DependentUpon>VisionFlowCanvas.cs</DependentUpon>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Controls\VisionFlow\VisionEditorControl.resx">
+      <DependentUpon>VisionEditorControl.cs</DependentUpon>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Controls\VisionFlow\VisionInputBindingForm.resx">
+      <DependentUpon>VisionInputBindingForm.cs</DependentUpon>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Controls\VisionFlow\VisionDisconnectForm.resx">
+      <DependentUpon>VisionDisconnectForm.cs</DependentUpon>
+    </EmbeddedResource>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <Import Project="$(SolutionDir)\.nuget\NuGet.targets" Condition="Exists('$(SolutionDir)\.nuget\NuGet.targets')" />

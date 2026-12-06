@@ -11,7 +11,7 @@ namespace FireflyLite.Application.ProjectEditor
     /// 工程编辑窗。当前先提供视觉流程的离线编辑入口。
     /// 对象列表、二维对象编辑及工程持久化尚未接入，不在此处模拟正式业务。
     /// </summary>
-    public sealed class ProjectEditorForm : Form
+    public sealed partial class ProjectEditorForm : Form
     {
         #region 字段与属性
 
@@ -24,7 +24,7 @@ namespace FireflyLite.Application.ProjectEditor
         /// <summary>
         /// 当前离线编辑使用的示例算子定义，不包含算法或设备执行器。
         /// </summary>
-        private readonly OperatorRegistry _visionRegistry = OfflineVisionCatalog.Create();
+        private OperatorRegistry _visionRegistry;
 
         /// <summary>
         /// 已打开的视觉编辑子窗。同一工程编辑窗内只允许存在一份。
@@ -40,45 +40,10 @@ namespace FireflyLite.Application.ProjectEditor
         /// </summary>
         public ProjectEditorForm()
         {
-            // 1、使用公共主题；工程窗仍由现有 WindowService 负责非模态打开。
-            Text = "工程编辑";
-            StartPosition = FormStartPosition.CenterScreen;
-            Size = new Size(1000, 680);
-            MinimumSize = new Size(650, 420);
-            BackColor = FireflyTheme.ContentBack;
-            ForeColor = FireflyTheme.Text;
+            // 1、设计器负责静态界面；运行时才响应视觉配置入口。
+            InitializeComponent();
             Font = FireflyTheme.UiFont;
-
-            // 2、仅加入本阶段已经实现的入口，不将临时草稿冒充可保存工程。
-            FlowLayoutPanel toolbar = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Top,
-                Height = 44,
-                Padding = new Padding(8, 4, 8, 4)
-            };
-            Button visionButton = new Button
-            {
-                Text = "视觉流程配置（离线）",
-                AutoSize = true,
-                FlatStyle = FlatStyle.Flat,
-                BackColor = FireflyTheme.PrimaryButton,
-                ForeColor = FireflyTheme.Text
-            };
-            visionButton.FlatAppearance.BorderColor = FireflyTheme.Border;
             visionButton.Click += OnOpenVision;
-            toolbar.Controls.Add(visionButton);
-
-            Label notice = new Label
-            {
-                Dock = DockStyle.Fill,
-                Padding = new Padding(16),
-                TextAlign = ContentAlignment.TopLeft,
-                Text = "当前阶段：视觉流程离线编辑。\r\n\r\n" +
-                    "视觉草稿仅在本工程编辑窗内保留，关闭工程编辑窗后不会保存。\r\n" +
-                    "二维对象编辑、工程资源保存及实际视觉接口尚未接入。"
-            };
-            Controls.Add(notice);
-            Controls.Add(toolbar);
         }
 
         #endregion
@@ -100,6 +65,11 @@ namespace FireflyLite.Application.ProjectEditor
             }
 
             // 2、创建非模态子窗并绑定当前会话的临时草稿，由 Owner 管理窗口关系。
+            if (_visionRegistry == null)
+            {
+                _visionRegistry = OfflineVisionCatalog.Create();
+            }
+
             _visionForm = new VisionEditorForm(_visionDraft, _visionRegistry);
             _visionForm.Show(this);
         }

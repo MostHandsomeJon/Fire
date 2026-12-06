@@ -14,7 +14,7 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
     /// 输入数据来源选择窗。仅编辑一个输入端口的绑定关系，不执行算子。
     /// 已绑定的输入需要先解除，避免失败时丢失原有配置。
     /// </summary>
-    internal sealed class VisionInputBindingForm : Form
+    internal sealed partial class VisionInputBindingForm : Form
     {
         #region 字段与属性
 
@@ -36,30 +36,23 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
         /// <summary>兼容的上游输出端口，与来源列表索引对应。</summary>
         private readonly List<VisionPortReference> _sources = new List<VisionPortReference>();
 
-        /// <summary>输入端口下拉框。</summary>
-        private readonly ComboBox _inputBox = new ComboBox();
-
-        /// <summary>候选上游输出列表。</summary>
-        private readonly ListBox _sourceBox = new ListBox();
-
-        /// <summary>当前绑定及提示状态。</summary>
-        private readonly Label _status = new Label();
-
-        /// <summary>提交新的绑定。</summary>
-        private readonly Button _bindButton = new Button();
-
-        /// <summary>解除当前输入绑定。</summary>
-        private readonly Button _unbindButton = new Button();
-
         #endregion
 
         #region 构造函数
+
+        /// <summary>供 WinForms 设计器创建空白窗体，不加载任何流程或端口。</summary>
+        public VisionInputBindingForm()
+        {
+            InitializeComponent();
+            Font = FireflyTheme.UiFont;
+        }
 
         /// <summary>创建选择窗并加载目标节点的输入端口。</summary>
         /// <param name="workflow">当前编辑流程。</param>
         /// <param name="registry">算子定义来源。</param>
         /// <param name="targetId">目标节点 ID。</param>
         public VisionInputBindingForm(VisionWorkflow workflow, OperatorRegistry registry, Guid targetId)
+            : this()
         {
             // 1、固定目标及其定义，窗口显示期间宿主使用模态方式阻止其他编辑。
             _workflow = workflow ?? throw new ArgumentNullException(nameof(workflow));
@@ -75,44 +68,12 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
 
             _inputs = definition.Inputs;
 
-            // 2、构建端口选择、候选来源及底部提交区，所有内容均来自流程模型。
+            // 2、设计器已创建控件；这里只绑定实际输入端口。
             Text = "输入数据绑定 · " + target.Name;
-            StartPosition = FormStartPosition.CenterParent;
-            Size = new Size(600, 410);
-            MinimumSize = new Size(480, 330);
-            BackColor = FireflyTheme.ContentBack;
-            ForeColor = FireflyTheme.Text;
-            Font = FireflyTheme.UiFont;
-            MinimizeBox = false;
-            MaximizeBox = false;
-
-            _inputBox.Dock = DockStyle.Top;
-            _inputBox.DropDownStyle = ComboBoxStyle.DropDownList;
             foreach (VisionPortDefinition input in _inputs)
             {
                 _inputBox.Items.Add(input.Name + " [" + input.DataType + "]");
             }
-
-            _sourceBox.Dock = DockStyle.Fill;
-            _sourceBox.BackColor = FireflyTheme.PrimaryButton;
-            _sourceBox.ForeColor = ForeColor;
-            _status.Dock = DockStyle.Bottom;
-            _status.Height = 60;
-
-            FlowLayoutPanel buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 42 };
-            _bindButton.Text = "绑定选中来源";
-            _bindButton.AutoSize = true;
-            _unbindButton.Text = "解除绑定";
-            _unbindButton.AutoSize = true;
-            Button cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel };
-            buttons.Controls.Add(_bindButton);
-            buttons.Controls.Add(_unbindButton);
-            buttons.Controls.Add(cancel);
-            CancelButton = cancel;
-            Controls.Add(_sourceBox);
-            Controls.Add(_status);
-            Controls.Add(buttons);
-            Controls.Add(_inputBox);
 
             // 3、只有明确点击绑定或解除按钮才会修改流程。
             _inputBox.SelectedIndexChanged += delegate { RefreshSources(); };

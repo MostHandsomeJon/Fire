@@ -14,7 +14,7 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
     /// 自绘视觉流程画布，负责节点命中、临时拖动、视口变换及执行线显示。
     /// 所有正式节点及连接修改通过 WorkflowEditor 提交，不实现视觉算法。
     /// </summary>
-    public sealed class VisionFlowCanvas : Control
+    public sealed partial class VisionFlowCanvas : Control
     {
         #region 字段与属性
 
@@ -89,11 +89,9 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
                 ControlStyles.Selectable, true);
-            BackColor = FireflyTheme.PrimaryButton;
-            ForeColor = FireflyTheme.Text;
+            // 2、静态外观由设计器维护；动态节点及连线仍使用 GDI+ 绘制。
+            InitializeComponent();
             Font = FireflyTheme.UiFont;
-            AllowDrop = true;
-            TabStop = true;
         }
 
         #endregion

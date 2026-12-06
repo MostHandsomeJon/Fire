@@ -48,8 +48,14 @@
     <Compile Include="ProjectEditorForm.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="ProjectEditorForm.Designer.cs">
+      <DependentUpon>ProjectEditorForm.cs</DependentUpon>
+    </Compile>
     <Compile Include="VisionEditorForm.cs">
       <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="VisionEditorForm.Designer.cs">
+      <DependentUpon>VisionEditorForm.cs</DependentUpon>
     </Compile>
     <Compile Include="OfflineVisionCatalog.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
@@ -72,6 +78,16 @@
       <Project>{f0e1f2a3-b4c5-4d6e-7f8a-9b0c1d2e3f4a}</Project>
       <Name>FireflyLite.Application.UI</Name>
     </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="ProjectEditorForm.resx">
+      <DependentUpon>ProjectEditorForm.cs</DependentUpon>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="VisionEditorForm.resx">
+      <DependentUpon>VisionEditorForm.cs</DependentUpon>
+    </EmbeddedResource>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

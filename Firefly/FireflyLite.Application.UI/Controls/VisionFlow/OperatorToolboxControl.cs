@@ -11,7 +11,7 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
     /// 视觉算子工具箱。根据注册器生成分类树，支持搜索和拖入画布。
     /// 不创建节点实例，不持有算法执行器。
     /// </summary>
-    public sealed class OperatorToolboxControl : UserControl
+    public sealed partial class OperatorToolboxControl : UserControl
     {
         #region 字段与属性
 
@@ -21,12 +21,6 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
         /// <summary>当前绑定的算子注册器；未绑定时工具箱为空。</summary>
         private OperatorRegistry registry;
 
-        /// <summary>过滤算子名称、分类和类型键的搜索框。</summary>
-        private readonly TextBox searchBox = new TextBox();
-
-        /// <summary>按分类显示定义的树控件；叶节点 Tag 保存算子类型键。</summary>
-        private readonly TreeView tree = new TreeView();
-
         #endregion
 
         #region 构造函数
@@ -34,22 +28,9 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
         /// <summary>初始化工具箱的搜索区和分类树。</summary>
         public OperatorToolboxControl()
         {
-            // 1、沿用现有主题，不为视觉模块另建一套全局颜色。
-            BackColor = FireflyTheme.ContentBack;
-            ForeColor = FireflyTheme.Text;
+            // 1、静态布局由 Visual Studio 设计器维护。
+            InitializeComponent();
             Font = FireflyTheme.UiFont;
-
-            // 2、搜索框与算子树分别占据顶部和剩余区域。
-            searchBox.Dock = DockStyle.Top;
-            searchBox.BackColor = FireflyTheme.PrimaryButton;
-            searchBox.ForeColor = ForeColor;
-            tree.Dock = DockStyle.Fill;
-            tree.BackColor = BackColor;
-            tree.ForeColor = ForeColor;
-            tree.BorderStyle = BorderStyle.None;
-            tree.HideSelection = false;
-            Controls.Add(tree);
-            Controls.Add(searchBox);
 
             // 3、使用 TreeView 的 ItemDrag 启动拖放，不在鼠标按下时创建节点。
             searchBox.TextChanged += delegate { RefreshDefinitions(); };
