@@ -23,7 +23,9 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>适配器不支持所请求参数。</summary>
         UnsupportedOptions,
         /// <summary>适配器报告预览失败。</summary>
-        Failed
+        Failed,
+        /// <summary>当前屏幕无法完整显示预览位图。</summary>
+        ViewUnavailable
     }
 
     /// <summary>离线条码屏幕请求；只冻结原稿配置，不读取外部变量。</summary>
@@ -108,6 +110,20 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        /// <summary>创建工程窗口与属性页共用的一维码屏幕预览服务。</summary>
+        public static BarcodePreviewService CreateScreenPreview()
+        {
+            var linear = new LinearBarcodeScreenEncoder();
+            return new BarcodePreviewService(new[]
+            {
+                new KeyValuePair<BarcodeSymbology, IBarcodeScreenEncoder>(BarcodeSymbology.Code39, linear),
+                new KeyValuePair<BarcodeSymbology, IBarcodeScreenEncoder>(BarcodeSymbology.Code128, linear),
+                new KeyValuePair<BarcodeSymbology, IBarcodeScreenEncoder>(BarcodeSymbology.Ean13, linear),
+                new KeyValuePair<BarcodeSymbology, IBarcodeScreenEncoder>(BarcodeSymbology.Ean8, linear),
+                new KeyValuePair<BarcodeSymbology, IBarcodeScreenEncoder>(BarcodeSymbology.UpcA, linear)
+            });
+        }
+
         /// <summary>执行公共输入预检及指定码制适配器检查。</summary>
         public BarcodePreviewStatus Check(BarcodePreviewRequest request)
         {
@@ -149,7 +165,8 @@ namespace FireflyLite.Application.UI.Controls
             switch (status)
             {
                 case BarcodePreviewStatus.Ready: return "预检通过，尚未绘制";
-                case BarcodePreviewStatus.Drawn: return "屏幕绘制完成，未验证扫码";
+                case BarcodePreviewStatus.Drawn: return "固定像素预览，非实际尺寸，未验证扫码";
+                case BarcodePreviewStatus.ViewUnavailable: return "当前视图无法完整显示条码";
                 case BarcodePreviewStatus.EmptyContent: return "条码预览内容为空";
                 case BarcodePreviewStatus.InputLimitExceeded: return "超出条码屏幕预览长度上限";
                 case BarcodePreviewStatus.AdapterUnavailable: return "当前码制编码适配尚未接入";

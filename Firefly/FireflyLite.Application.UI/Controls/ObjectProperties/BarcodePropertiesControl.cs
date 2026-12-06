@@ -50,7 +50,7 @@ namespace FireflyLite.Application.UI.Controls
                 {
                     _sample.Text = candidate.GetPreviewContent();
                     var request = new BarcodePreviewRequest(candidate);
-                    _status.Text = "人工内容预览；" + BarcodePreviewService.Describe(new BarcodePreviewService().Check(request));
+                    _status.Text = "人工内容预览；" + BarcodePreviewService.Describe(BarcodePreviewService.CreateScreenPreview().Check(request));
                 }
             };
             _apply.Click += (sender, args) => ApplyRequested?.Invoke(this, EventArgs.Empty);

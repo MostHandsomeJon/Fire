@@ -40,6 +40,10 @@
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.Drawing" />
+    <Reference Include="zxing">
+      <HintPath>..\packages\ZXing.Net.0.16.11\lib\net48\zxing.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml.Linq" />
     <Reference Include="System.Data.DataSetExtensions" />
@@ -97,6 +101,7 @@
     <Compile Include="ObjectProperties\TextScreenPreviewTests.cs" />
     <Compile Include="ObjectProperties\FontResourceManagerTests.cs" />
     <Compile Include="ObjectProperties\BarcodePreviewServiceTests.cs" />
+    <Compile Include="ObjectProperties\LinearBarcodeScreenTests.cs" />
     <Compile Include="Hatch\HatchSettingsTests.cs" />
     <Compile Include="Hatch\HatchTestData.cs" />
     <Compile Include="Hatch\HatchUiCapabilitiesTests.cs" />

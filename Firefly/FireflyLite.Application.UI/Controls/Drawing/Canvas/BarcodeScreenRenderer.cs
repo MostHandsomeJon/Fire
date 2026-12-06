@@ -6,7 +6,7 @@ namespace FireflyLite.Application.UI.Controls
     /// <summary>条码屏幕显示入口；未接入编码器时仅绘制参考点及状态。</summary>
     internal sealed class BarcodeScreenRenderer : ICanvasItemRenderer
     {
-        private readonly BarcodePreviewService _service = new BarcodePreviewService();
+        private readonly BarcodePreviewService _service = BarcodePreviewService.CreateScreenPreview();
         private readonly CanvasReferenceRenderer _reference = new CanvasReferenceRenderer();
 
         /// <summary>只显示当前正式快照；不修改原稿或生成设备数据。</summary>
@@ -20,8 +20,8 @@ namespace FireflyLite.Application.UI.Controls
 
             var request = item.BarcodePreview;
             var status = request == null ? BarcodePreviewStatus.Failed : _service.Draw(graphics, request, frame);
-            // 当前服务没有适配器，永远不会返回 Drawn；不绘制任何示意码块。
-            if (status != BarcodePreviewStatus.Drawn) _reference.Draw(graphics, item, frame, font);
+            // 参考点始终显示，命中规则不随固定像素位图改变。
+            _reference.Draw(graphics, item, frame, font);
             var box = frame.GetReferenceFrame(item);
             if (box.X < 0 || box.X >= frame.Size.Width || box.Y < 0 || box.Y >= frame.Size.Height) return;
             string label = (request == null ? "" : request.Encoding.Symbology + " · " +
