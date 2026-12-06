@@ -101,6 +101,8 @@
     <Compile Include="Objects\Image\ImageObject.cs" />
     <Compile Include="Objects\Common\PlacementSnapshot.cs" />
     <Compile Include="Objects\Common\ObjectPlacementAdapter.cs" />
+    <Compile Include="Objects\Common\PreviewTransform2D.cs" />
+    <Compile Include="Objects\Common\DisplayTransformDraft.cs" />
     <Compile Include="Projection\ProjectionIssue.cs" />
     <Compile Include="Projection\ProjectionIssueCode.cs" />
     <Compile Include="Projection\ProjectionParameter.cs" />
