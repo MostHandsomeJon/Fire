@@ -9,6 +9,8 @@ namespace FireflyLite.Application.UI.Controls
     public sealed class OfflineDocument
     {
         public const int MaxNotesBytes=64*1024;
+        public Guid DocumentId => Images.Info.DocumentId;
+        public string Title => Images.Info.Title;
         internal static readonly Encoding Utf8=new UTF8Encoding(false,true);
         public OfflineImageResourceSet Images { get; }
         public string Notes { get; }
@@ -117,6 +119,11 @@ namespace FireflyLite.Application.UI.Controls
                 return OfflineDocumentCodec.Read(stream);
         }
 
+        /// <summary>显式导入旧图片资源包；保留资源身份，生成空说明的普通文档。
+        /// 不修改原文件，不将旧格式伪装为当前格式。</summary>
+        public static OfflineDocument ImportImagePackage(string path)
+            => new OfflineDocument(OfflineImagePackageFile.Open(path),string.Empty);
+
         public static void Save(string path,OfflineDocument document,bool overwrite=false)
         {
             if(document==null)throw new ArgumentNullException(nameof(document));
@@ -155,6 +162,25 @@ namespace FireflyLite.Application.UI.Controls
                 Current=candidate;_saved=candidate;FilePath=full;
                 return OfflineImageDocumentResult.Success;
             });
+        }
+
+        /// <summary>将旧资源包导入为尚未保存的文档，不继承旧文件保存路径。</summary>
+        public OfflineImageDocumentResult TryImportImagePackage(string path,bool discardUnsaved=false)
+        {
+            if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
+            return OfflineImageDocumentSession.ExecuteFileOperation(()=>
+            {
+                var candidate=OfflineDocumentFile.ImportImagePackage(path);
+                return TryNew(candidate,discardUnsaved);
+            });
+        }
+
+        /// <summary>重新读取当前路径。失败时保留当前文档及已保存快照。</summary>
+        public OfflineImageDocumentResult TryReload(bool discardUnsaved=false)
+        {
+            if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
+            if(FilePath==null)return OfflineImageDocumentResult.SavePathRequired;
+            return TryOpen(FilePath,discardUnsaved);
         }
 
         public OfflineImageDocumentResult TryReplace(OfflineDocument candidate)
@@ -207,6 +233,6 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         private bool BelongsToCurrent(OfflineDocument candidate)=>
-            candidate!=null&&candidate.Images.Info.DocumentId==Current.Images.Info.DocumentId;
+            candidate!=null&&candidate.DocumentId==Current.DocumentId;
     }
 }
