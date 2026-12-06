@@ -18,6 +18,7 @@ namespace FireflyLite.Application.UI.Controls
             try { Reload(); }
             catch { _canvas.Release(this); throw; }
             _canvas.SelectionRequested += OnRequested;
+            _canvas.EditRequested += OnEditRequested;
             _canvas.Disposed += OnDisposed;
             _objects.SelectionChanged += OnSelected;
             _objects.ViewRefreshed += OnRefreshed;
@@ -30,6 +31,7 @@ namespace FireflyLite.Application.UI.Controls
             if (_disposed) return;
             _disposed = true;
             _canvas.SelectionRequested -= OnRequested;
+            _canvas.EditRequested -= OnEditRequested;
             _canvas.Disposed -= OnDisposed;
             _objects.SelectionChanged -= OnSelected;
             _objects.ViewRefreshed -= OnRefreshed;
@@ -42,6 +44,9 @@ namespace FireflyLite.Application.UI.Controls
             _objects.TrySelect(e.ObjectId);
             _canvas.ConfirmSelection(_objects.SelectedId);
         }
+
+        private void OnEditRequested(object sender,CanvasEditRequest request) =>
+            request.Accepted=_objects.TryApplyCanvasEdit(request);
 
         private void OnSelected(object sender, ObjectListSelectionEventArgs e) =>
             _canvas.ConfirmSelection(e.ObjectId);

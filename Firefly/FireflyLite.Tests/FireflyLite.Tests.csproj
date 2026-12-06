@@ -102,6 +102,7 @@
     <Compile Include="ObjectProperties\CanvasFoundationTests.cs" />
     <Compile Include="ObjectProperties\ProjectEditorIntegrationTests.cs" />
     <Compile Include="ObjectProperties\CanvasRenderingTests.cs" />
+    <Compile Include="ObjectProperties\CanvasEditGestureTests.cs" />
     <Compile Include="ObjectProperties\BasicShapePreviewTests.cs" />
     <Compile Include="ObjectProperties\ExtendedShapePreviewTests.cs" />
     <Compile Include="ObjectProperties\TextScreenPreviewTests.cs" />

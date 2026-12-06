@@ -116,6 +116,42 @@ namespace FireflyLite.Application.UI.Controls
             return true;
         }
 
+        /// <summary>确认普通二维画布草稿；沿用集合版本校验及属性草稿保护。</summary>
+        public bool TryApplyCanvasEdit(CanvasEditRequest request)
+        {
+            EnsureAlive();
+            if(request==null)throw new ArgumentNullException(nameof(request));
+            if(!CheckRevision()||!AllowReplacement(false))return false;
+            if(request.Revision!=_collection.Revision)return Reject("画布草稿已过期，请重新绘制。");
+            IGeometryObject candidate;
+            var old=SelectedId;
+            try
+            {
+                if(request.Version==null)
+                {
+                    candidate=CanvasEditCandidate.Create(request);
+                    CanvasEditCandidate.ValidatePlacement(candidate);
+                    _collection.Add(candidate);
+                }
+                else
+                {
+                    if(SelectedId!=request.Version.ObjectId||!_collection.IsCurrent(request.Version))
+                        return Reject("画布编辑对象或版本已变化。");
+                    var edit=_collection.BeginEdit(request.Version.ObjectId);
+                    if(!edit.Draft.Visible)return Reject("隐藏对象不能通过画布编辑。");
+                    if(request.Tool==CanvasEditTool.Move&&request.Start.Equals(request.End))return false;
+                    candidate=CanvasEditCandidate.Edit(edit.Draft,request);
+                    CanvasEditCandidate.ValidatePlacement(candidate);
+                    edit.ReplaceDraft(candidate);
+                    if(!_collection.TryApply(edit))return Reject("画布编辑版本冲突。");
+                }
+            }
+            catch(ArgumentException ex){return Reject(ex.Message);}
+            catch(NotSupportedException ex){return Reject(ex.Message);}
+            FinishMutation(old,candidate.Id);
+            return true;
+        }
+
         /// <summary>复制选中对象；由集合生成新身份，保留源原稿。</summary>
         public bool TryDuplicate(bool discardPending = false)
         {

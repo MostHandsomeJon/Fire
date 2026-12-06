@@ -3,6 +3,8 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using System.Linq;
+using FireflyLite.Model.Objects;
 
 namespace FireflyLite.Application.UI.Controls
 {
@@ -21,6 +23,11 @@ namespace FireflyLite.Application.UI.Controls
         private bool _panning;
         private Point _lastMouse;
         private object _owner;
+        private readonly CanvasEditGesture _gesture=new CanvasEditGesture();
+        private ComboBox _editTool;
+        private Button _applyGesture,_cancelGesture;
+        private CanvasReference _editReference;
+        public event EventHandler<CanvasEditRequest> EditRequested;
 
         /// <summary>请求统一选择，不直接修改正式选择。</summary>
         public event EventHandler<ObjectListSelectionEventArgs> SelectionRequested;
@@ -46,21 +53,26 @@ namespace FireflyLite.Application.UI.Controls
         {
             _renderer = renderer ?? throw new ArgumentNullException(nameof(renderer));
             InitializeComponent();
+            BuildEditTools();
             _surface.Paint += PaintScene;
             _surface.MouseDown += OnMouseDown;
             _surface.MouseMove += OnMouseMove;
-            _surface.MouseUp += (sender, args) => EndPan();
-            _surface.MouseCaptureChanged += (sender, args) => { if (!_surface.Capture) EndPan(); };
+            _surface.MouseUp += OnMouseUp;
+            _surface.MouseCaptureChanged += (sender, args) =>
+            {
+                if(!_surface.Capture){EndPan();if(_gesture.Phase==CanvasEditPhase.Dragging)CancelGesture();}
+            };
             _surface.MouseWheel += (sender, args) => Zoom(Math.Pow(1.2, args.Delta / 120.0), args.Location);
             _surface.KeyDown += (sender, args) =>
             {
-                if (args.KeyCode == Keys.Escape) { EndPan(); RequestSelection(null); args.Handled = true; }
+                if(args.KeyCode==Keys.Escape){EndPan();if(_gesture.Phase!=CanvasEditPhase.Idle)CancelGesture();else RequestSelection(null);args.Handled=true;}
+                else if(args.KeyCode==Keys.Enter&&_gesture.Phase==CanvasEditPhase.AwaitingConfirmation){ApplyGesture();args.Handled=true;args.SuppressKeyPress=true;}
             };
-            _surface.Resize += (sender, args) => _surface.Invalidate();
+            _surface.Resize += (sender, args) => {CancelGesture();_surface.Invalidate();};
             _zoomIn.Click += (sender, args) => Zoom(1.25, CenterPixel());
             _zoomOut.Click += (sender, args) => Zoom(0.8, CenterPixel());
             _fit.Click += (sender, args) => FitAll();
-            _reset.Click += (sender, args) => { _view.Set(0, 0, 5); RefreshView(); };
+            _reset.Click += (sender, args) => { CancelGesture();_view.Set(0, 0, 5); RefreshView(); };
             _grid.CheckedChanged += (sender, args) => _surface.Invalidate();
             RefreshView();
         }
@@ -81,6 +93,7 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>装入只读正式快照，不改变当前视图缩放或平移。</summary>
         public void LoadScene(CanvasScene scene, Guid? selected)
         {
+            CancelGesture();
             _scene = scene ?? throw new ArgumentNullException(nameof(scene));
             ConfirmSelection(selected);
         }
@@ -88,6 +101,7 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>由统一协调器确认正式选择，包括从列表选择的隐藏对象。</summary>
         public void ConfirmSelection(Guid? id)
         {
+            if(_selected!=id)CancelGesture();
             _selected = id;
             _lastDisplay=null;
             _surface.Invalidate();
@@ -96,6 +110,7 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>适配可见参考范围；无对象时保留视图。</summary>
         public bool FitAll()
         {
+            CancelGesture();
             if (_scene == null || !_scene.FitVisible(_view, _surface.ClientSize)) return false;
             RefreshView();
             return true;
@@ -121,6 +136,8 @@ namespace FireflyLite.Application.UI.Controls
         private void OnMouseDown(object sender, MouseEventArgs e)
         {
             _surface.Focus();
+            if(e.Button==MouseButtons.Right){CancelGesture();return;}
+            if(_gesture.Phase!=CanvasEditPhase.Idle)return;
             if (e.Button == MouseButtons.Middle)
             {
                 _panning = true; _lastMouse = e.Location; _surface.Capture = true;
@@ -129,6 +146,7 @@ namespace FireflyLite.Application.UI.Controls
             else if (e.Button == MouseButtons.Left)
             {
                 if(_scene==null)return;
+                if(CurrentTool!=CanvasEditTool.Select){BeginGesture(e.Location);return;}
                 if(_lastDisplay==null||!_lastDisplay.Matches(_scene,_view,_surface.ClientSize,_selected))
                     _surface.Refresh();
                 if(_lastDisplay!=null&&_lastDisplay.Matches(_scene,_view,_surface.ClientSize,_selected))
@@ -146,8 +164,138 @@ namespace FireflyLite.Application.UI.Controls
                 _lastMouse = e.Location;
                 _surface.Invalidate();
             }
+            if(_gesture.Phase==CanvasEditPhase.Dragging)
+            {
+                if(TryWorld(e.Location,out var world)){_gesture.Update(world);_surface.Invalidate();}
+            }
             _view.ToWorld(e.Location, _surface.ClientSize, out double x, out double y);
             _position.Text = string.Format("X: {0:F3}   Y: {1:F3} mm", x, y);
+        }
+
+        private CanvasEditTool CurrentTool => (CanvasEditTool)_editTool.SelectedIndex;
+
+        private void BuildEditTools()
+        {
+            _editTool=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=100};
+            _editTool.Items.AddRange(new object[]{"选择","点","直线","矩形","圆","椭圆","移动选中","调整尺寸"});
+            _editTool.SelectedIndex=0;
+            _applyGesture=new Button{Text="应用绘制",AutoSize=true,Enabled=false};
+            _cancelGesture=new Button{Text="取消",AutoSize=true,Enabled=false};
+            _tools.Controls.Add(_editTool);_tools.Controls.Add(_applyGesture);_tools.Controls.Add(_cancelGesture);
+            _editTool.SelectedIndexChanged+=(s,e)=>CancelGesture();
+            _applyGesture.Click+=(s,e)=>ApplyGesture();
+            _cancelGesture.Click+=(s,e)=>CancelGesture();
+            _hint.Text="选择｜绘制或移动：拖动后应用 / Enter，Esc 取消；中键平移";
+        }
+
+        private bool TryWorld(PointF screen,out PlanarPoint point)
+        {
+            point=default(PlanarPoint);
+            try
+            {
+                _view.ToWorld(screen,_surface.ClientSize,out double x,out double y);
+                point=new PlanarPoint(x,y);return true;
+            }
+            catch(ArgumentException){return false;}
+        }
+
+        private void BeginGesture(PointF screen)
+        {
+            if(!TryWorld(screen,out var world))return;
+            var tool=CurrentTool;
+            _editReference=null;
+            if(tool==CanvasEditTool.Move||tool==CanvasEditTool.Resize)
+            {
+                _editReference=_scene.Items.FirstOrDefault(i=>i.Id==_selected&&i.Visible);
+                if(_editReference==null||(tool==CanvasEditTool.Resize&&!_editReference.Placement.CanResize))
+                {_hint.Text="请先选择支持该操作的可见对象。";return;}
+            }
+            _gesture.Begin(tool,_scene.Revision,_editReference?.Version,world);
+            _surface.Capture=true;_surface.Cursor=Cursors.Cross;
+            _cancelGesture.Enabled=true;_surface.Invalidate();
+        }
+
+        private void OnMouseUp(object sender,MouseEventArgs e)
+        {
+            if(e.Button==MouseButtons.Middle){EndPan();return;}
+            if(e.Button!=MouseButtons.Left||_gesture.Phase!=CanvasEditPhase.Dragging)return;
+            if(!TryWorld(e.Location,out var point)||!_gesture.Finish(point)){CancelGesture();return;}
+            if(_surface.Capture)_surface.Capture=false;
+            _surface.Cursor=Cursors.Default;
+            _applyGesture.Enabled=true;
+            _hint.Text="草稿待确认：应用 / Enter，取消 / Esc。";
+            _surface.Invalidate();
+        }
+
+        private void ApplyGesture()
+        {
+            if(_gesture.Phase!=CanvasEditPhase.AwaitingConfirmation)return;
+            var request=_gesture.Pending;
+            EditRequested?.Invoke(this,request);
+            // 宿主成功提交会刷新场景；失败不修改正式集合。
+            if(request.Accepted)CancelGesture();
+            else _hint.Text="编辑未应用，请检查对象版本、尺寸和未应用属性。";
+        }
+
+        private void CancelGesture()
+        {
+            bool active=_gesture.Phase!=CanvasEditPhase.Idle;
+            _gesture.Cancel();_editReference=null;
+            if(_applyGesture==null)return;
+            _applyGesture.Enabled=false;_cancelGesture.Enabled=false;
+            if(active)
+            {
+                if(_surface.Capture&&!_panning)_surface.Capture=false;
+                _surface.Cursor=Cursors.Default;
+                _hint.Text="草稿已结束；正式对象由应用操作更新。";
+                _surface.Invalidate();
+            }
+        }
+
+        private void DrawGesture(Graphics g)
+        {
+            if(_gesture.Phase==CanvasEditPhase.Idle)return;
+            var start=_gesture.Start;var end=_gesture.End;
+            var size=_surface.ClientSize;
+            var a=_view.ToScreen(start.X,start.Y,size);
+            var b=_view.ToScreen(end.X,end.Y,size);
+            var rect=RectangleF.FromLTRB(Math.Min(a.X,b.X),Math.Min(a.Y,b.Y),
+                Math.Max(a.X,b.X),Math.Max(a.Y,b.Y));
+            using(var pen=new Pen(Color.Gold,1){DashStyle=DashStyle.Dash})
+            {
+                switch(CurrentTool)
+                {
+                    case CanvasEditTool.Point:g.DrawEllipse(pen,b.X-3,b.Y-3,6,6);break;
+                    case CanvasEditTool.Line:g.DrawLine(pen,a,b);break;
+                    case CanvasEditTool.Rectangle:g.DrawRectangle(pen,rect.X,rect.Y,rect.Width,rect.Height);break;
+                    case CanvasEditTool.Circle:
+                        float d=Math.Max(rect.Width,rect.Height);
+                        if(d>0)g.DrawEllipse(pen,b.X>=a.X?a.X:a.X-d,b.Y>=a.Y?a.Y:a.Y-d,d,d);
+                        break;
+                    case CanvasEditTool.Ellipse:
+                        if(rect.Width>0&&rect.Height>0)g.DrawEllipse(pen,rect);break;
+                    case CanvasEditTool.Move:
+                        if(_editReference!=null&&_lastDisplay.TryGetDisplayBounds(_editReference.Id,out var moved))
+                        {
+                            moved.Offset(b.X-a.X,b.Y-a.Y);moved.Inflate(2,2);
+                            g.DrawRectangle(pen,moved.X,moved.Y,moved.Width,moved.Height);
+                        }
+                        break;
+                    case CanvasEditTool.Resize:
+                        if(_editReference==null)break;
+                        try
+                        {
+                            var p=_editReference.Placement;
+                            CanvasEditCandidate.ResizeDimensions(p,end,
+                                _editReference.ImagePreview?.Display.LockAspectRatio==true,out double w,out double h);
+                            var left=_view.ToScreen(p.MinX,p.MinY,size);
+                            var right=_view.ToScreen(p.MinX+w,p.MinY+h,size);
+                            g.DrawRectangle(pen,left.X,right.Y,right.X-left.X,left.Y-right.Y);
+                        }
+                        catch(ArgumentException){/* 无效草稿不显示尺寸框。 */}
+                        break;
+                }
+            }
         }
 
         private void EndPan()
@@ -164,6 +312,7 @@ namespace FireflyLite.Application.UI.Controls
 
         private void Zoom(double factor, PointF pivot)
         {
+            if(_gesture.Phase!=CanvasEditPhase.Idle)return;
             try { _view.Zoom(factor, pivot, _surface.ClientSize); RefreshView(); }
             catch (ArgumentOutOfRangeException) { /* 保留上一合法视图。 */ }
         }
@@ -188,6 +337,7 @@ namespace FireflyLite.Application.UI.Controls
             var frame=new CanvasRenderFrame(_scene,_view,size,_selected);
             _renderer.Draw(g,frame,Font);
             _lastDisplay=frame;
+            DrawGesture(g);
         }
 
         private static void DrawHorizontal(Graphics g, Pen pen, float left, float right, float y, Size size)

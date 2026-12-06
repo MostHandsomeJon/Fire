@@ -1,0 +1,86 @@
+using System;
+using FireflyLite.Application.UI.Controls;
+using FireflyLite.Model.Objects;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace FireflyLite.Tests.ObjectProperties
+{
+    [TestClass]
+    public sealed class CanvasEditGestureTests
+    {
+        [TestMethod]
+        public void Gesture_RequiresConfirmationAndCancelClearsPending()
+        {
+            var g=new CanvasEditGesture();
+            g.Begin(CanvasEditTool.Rectangle,0,null,new PlanarPoint(1,2));
+            g.Update(new PlanarPoint(4,6));
+            Assert.AreEqual(CanvasEditPhase.Dragging,g.Phase);
+            Assert.IsNull(g.Pending);
+            Assert.IsTrue(g.Finish(new PlanarPoint(4,6)));
+            Assert.AreEqual(CanvasEditPhase.AwaitingConfirmation,g.Phase);
+            Assert.AreEqual(new PlanarPoint(4,6),g.Pending.End);
+            g.Cancel();
+            Assert.IsNull(g.Pending);
+            Assert.AreEqual(CanvasEditPhase.Idle,g.Phase);
+        }
+
+        [TestMethod]
+        public void Gesture_ZeroDragExceptPointIsRejected()
+        {
+            var g=new CanvasEditGesture();var p=new PlanarPoint(0,0);
+            g.Begin(CanvasEditTool.Line,0,null,p);
+            Assert.IsFalse(g.Finish(p));
+            g.Begin(CanvasEditTool.Point,0,null,p);
+            Assert.IsTrue(g.Finish(p));
+        }
+
+        [TestMethod]
+        public void Coordinator_ConfirmedCreateMoveResizeAndStaleRequest()
+        {
+            var items=new ObjectCollection();
+            using(var list=new ObjectListControl())
+            using(var panel=new ObjectPropertiesPanel())
+            using(var c=new ObjectListCoordinator(items,list,panel))
+            {
+                var create=new CanvasEditRequest(CanvasEditTool.Rectangle,0,null,new PlanarPoint(2,3),new PlanarPoint(12,23));
+                Assert.IsTrue(c.TryApplyCanvasEdit(create));
+                var id=c.SelectedId.Value;
+                Assert.IsTrue(items.TryGetVersion(id,out var version));
+                var move=new CanvasEditRequest(CanvasEditTool.Move,items.Revision,version,new PlanarPoint(2,3),new PlanarPoint(5,7));
+                Assert.IsTrue(c.TryApplyCanvasEdit(move));
+                var p=ObjectPlacementAdapter.Read(items.GetSnapshot()[0]);
+                Assert.AreEqual(5d,p.MinX);Assert.AreEqual(7d,p.MinY);
+                Assert.IsFalse(c.TryApplyCanvasEdit(move));
+                Assert.IsTrue(items.TryGetVersion(id,out version));
+                var resize=new CanvasEditRequest(CanvasEditTool.Resize,items.Revision,version,new PlanarPoint(15,27),new PlanarPoint(25,37));
+                Assert.IsTrue(c.TryApplyCanvasEdit(resize));
+                p=ObjectPlacementAdapter.Read(items.GetSnapshot()[0]);
+                Assert.AreEqual(20d,p.Width.Value);Assert.AreEqual(30d,p.Height.Value);
+                Assert.AreEqual(id,c.SelectedId.Value);
+                Assert.AreEqual(3L,items.Revision);
+            }
+        }
+
+        [TestMethod]
+        public void Coordinator_PendingAttributesAndInvalidSizeDoNotCommit()
+        {
+            var items=new ObjectCollection();
+            using(var list=new ObjectListControl())
+            using(var panel=new ObjectPropertiesPanel())
+            using(var c=new ObjectListCoordinator(items,list,panel))
+            {
+                Assert.IsTrue(c.TryAdd(GeometryObjectType.Rectangle));
+                var id=c.SelectedId.Value;
+                items.TryGetVersion(id,out var version);
+                panel.ObjectName="未应用";
+                var request=new CanvasEditRequest(CanvasEditTool.Move,items.Revision,version,new PlanarPoint(0,0),new PlanarPoint(5,5));
+                Assert.IsFalse(c.TryApplyCanvasEdit(request));
+                Assert.AreEqual("未应用",panel.ObjectName);
+                Assert.IsTrue(c.TrySelect(id,true));
+                var bad=new CanvasEditRequest(CanvasEditTool.Resize,items.Revision,version,new PlanarPoint(10,10),new PlanarPoint(-1,-1));
+                Assert.IsFalse(c.TryApplyCanvasEdit(bad));
+                Assert.AreEqual(1L,items.Revision);
+            }
+        }
+    }
+}
