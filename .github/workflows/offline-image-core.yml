@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/offline-image-core.yml'
       - 'Firefly/FireflyLite.OfflineImage.Core.Tests/**'
+      - 'Firefly/FireflyLite.OfflineDocument.Standalone/**'
       - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/OfflineImage*.cs'
       - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/OfflineDocument*.cs'
       - 'Firefly/FireflyLite.Application.UI/Theming/FireflyTheme.cs'
@@ -47,6 +48,23 @@ jobs:
         run: |
           msbuild Firefly/FireflyLite.OfflineImage.Core.Tests/FireflyLite.OfflineImage.Core.Tests.csproj /t:Rebuild /p:Configuration=Release /p:Platform=x64 /nologo
           if ($LASTEXITCODE -ne 0) { throw 'Core test build failed.' }
+      - name: Verify shared source baseline and build standalone document host
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $testProject = 'Firefly/FireflyLite.OfflineImage.Core.Tests/FireflyLite.OfflineImage.Core.Tests.csproj'
+          $hostProject = 'Firefly/FireflyLite.OfflineDocument.Standalone/FireflyLite.OfflineDocument.Standalone.csproj'
+          # 两个项目使用相同的普通文档生产源码；仅测试方法与宿主入口不同。
+          [xml]$tests = Get-Content -LiteralPath $testProject -Raw
+          [xml]$hostXml = Get-Content -LiteralPath $hostProject -Raw
+          $testSources = @($tests.SelectNodes("//*[local-name()='Compile']") | ForEach-Object { $_.GetAttribute('Include') } | Where-Object { $_ -notlike '..\FireflyLite.Tests\*' } | Sort-Object)
+          $hostSources = @($hostXml.SelectNodes("//*[local-name()='Compile']") | ForEach-Object { $_.GetAttribute('Include') } | Where-Object { $_ -ne 'Program.cs' } | Sort-Object)
+          if ($testSources.Count -ne $hostSources.Count -or (Compare-Object $testSources $hostSources)) { throw 'Standalone production source baseline differs from tests.' }
+          if ($hostXml.SelectNodes("//*[local-name()='ProjectReference']").Count -ne 0) { throw 'Standalone host must not reference other projects.' }
+          msbuild $hostProject /t:Rebuild /p:Configuration=Release /p:Platform=x64 /nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Standalone document host build failed.' }
+          $exe = 'Firefly/FireflyLite.OfflineDocument.Standalone/bin/x64/Release/FireflyLite.OfflineDocument.Standalone.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Standalone executable missing.' }
       - name: Run exact standalone offline baseline
         shell: powershell
         run: |
