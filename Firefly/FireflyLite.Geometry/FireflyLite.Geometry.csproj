@@ -50,6 +50,12 @@
     <Compile Include="Mesh\TriangleMesh.cs" />
     <Compile Include="Mesh\MeshTopologyReport.cs" />
     <Compile Include="Mesh\MeshTopologyAnalyzer.cs" />
+    <Compile Include="Mesh\MeshValidationReport.cs" />
+    <Compile Include="Mesh\MeshValidator.cs" />
+    <Compile Include="Mesh\MeshDocument.cs" />
+    <Compile Include="Mesh\MeshImportResult.cs" />
+    <Compile Include="Mesh\MeshSnapshotStore.cs" />
+    <Compile Include="Import\StlReader.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
