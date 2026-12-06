@@ -97,6 +97,34 @@ namespace FireflyLite.Tests.ObjectProperties
         }
 
         [TestMethod]
+        public void Editor_StagedAssetReferencedOnlyByRedoIsNotRemoved()
+        {
+            using(var form=new ProjectEditorForm(message=>true))
+            {
+                var c=Field<ObjectListCoordinator>(form,"_objects");
+                var items=Field<ObjectCollection>(form,"_collection");
+                var store=Field<ImageAssetStore>(form,"_imageAssets");
+                Assert.IsTrue(c.TryAdd(GeometryObjectType.Image));
+                var asset=new ImageAssetReference(Guid.NewGuid(),Guid.NewGuid(),"a.png",ImageAssetFormat.Png);
+                Assert.AreEqual(ImagePreviewStatus.Ready,store.Register(asset,new byte[]{1,2,3}));
+                var request=new ImageAssetRequestEventArgs(Field<ObjectEditSession>(c.Properties,"_session").BaseVersion);
+                c.Properties.GetType().GetField("_pendingAssetRequest",BindingFlags.Instance|BindingFlags.NonPublic)
+                    .SetValue(c.Properties,request);
+                Assert.IsTrue((bool)form.GetType().GetMethod("StageImportedImage",BindingFlags.Instance|BindingFlags.NonPublic)
+                    .Invoke(form,new object[]{request,asset}));
+                var edit=items.BeginEdit(c.SelectedId.Value);
+                ((ImageObject)edit.Draft).ReplaceAsset(asset);
+                Assert.IsTrue(items.TryApply(edit));
+                Assert.IsTrue(items.TryUndo());
+                Assert.IsTrue(c.TryRefresh(true));
+                Assert.AreEqual(ImagePreviewStatus.Ready,store.TryOpen(asset,out var retained));
+                retained.Dispose();
+                Assert.IsTrue(c.TryRedo());
+                Assert.AreEqual(asset.ResourceId,((ImageObject)items.GetSnapshot()[0]).Asset.ResourceId);
+            }
+        }
+
+        [TestMethod]
         public void Editor_HistoryRestoresImageAndPrunesAbandonedRedoBranch()
         {
             using(var form=new ProjectEditorForm(message=>true))

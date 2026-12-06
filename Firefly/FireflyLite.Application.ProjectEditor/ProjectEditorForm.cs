@@ -184,13 +184,12 @@ namespace FireflyLite.Application.ProjectEditor
         private void OnImageAssetDraftChanged(object sender,EventArgs e)
         {
             if(_released||_objects==null||_stagedImageAsset==null)return;
-            // 正式集合已引用：保留整个资源版本，不再按未提交资源清理。
-            foreach(var item in _collection.GetSnapshot())
-                if(item is ImageObject image&&SameAsset(image.Asset,_stagedImageAsset))
-                {
-                    _stagedImageAsset=null;
-                    return;
-                }
+            // 正式集合或任一可达历史已引用：不再按未提交资源清理。
+            if(_collection.GetReferencedImageAssets().Any(asset=>SameAsset(asset,_stagedImageAsset)))
+            {
+                _stagedImageAsset=null;
+                return;
+            }
             if(SameAsset(_objects.Properties.CurrentImageAsset,_stagedImageAsset))return;
             _imageAssets.Remove(_stagedImageAsset);
             _stagedImageAsset=null;
