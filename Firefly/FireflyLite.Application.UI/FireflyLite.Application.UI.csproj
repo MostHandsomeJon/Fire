@@ -236,6 +236,7 @@
     <Compile Include="Controls\Drawing\Canvas\OfflineImageThumbnail.cs" />
     <Compile Include="Controls\Drawing\Canvas\ImageAssetImporter.cs" />
     <Compile Include="Controls\Drawing\Canvas\ImagePreviewService.cs" />
+    <Compile Include="Controls\Drawing\Canvas\ImagePreviewStatus.cs" />
     <Compile Include="Controls\Drawing\Canvas\RasterImageScreenDecoder.cs" />
     <Compile Include="Controls\Drawing\Canvas\RasterScreenAppearance.cs" />
     <Compile Include="Controls\Drawing\Canvas\SvgImageScreenDecoder.cs" />
