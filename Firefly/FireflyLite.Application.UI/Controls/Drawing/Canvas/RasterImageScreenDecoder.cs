@@ -63,7 +63,7 @@ namespace FireflyLite.Application.UI.Controls
             catch (OutOfMemoryException) { return ImagePreviewStatus.ResourceLimitExceeded; }
         }
 
-        private static Image Open(Stream source, ImagePreviewRequest request, out ImagePreviewStatus status)
+        internal static Image Open(Stream source, ImagePreviewRequest request, out ImagePreviewStatus status)
         {
             status = ImagePreviewStatus.UnsupportedOptions;
             if (request.SourceKind != ImageSourceKind.Raster || request.Raster == null) return null;

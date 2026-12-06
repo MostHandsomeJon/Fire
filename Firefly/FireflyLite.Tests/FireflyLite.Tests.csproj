@@ -89,6 +89,7 @@
     <Compile Include="ObjectProperties\OfflineImagePackageFileTests.cs" />
     <Compile Include="ObjectProperties\OfflineImageDocumentSessionTests.cs" />
     <Compile Include="ObjectProperties\OfflineImageLibraryTests.cs" />
+    <Compile Include="ObjectProperties\OfflineImageThumbnailTests.cs" />
     <Compile Include="ObjectProperties\RasterImageScreenTests.cs" />
     <Compile Include="ObjectProperties\SvgImageScreenTests.cs" />
     <Compile Include="ObjectProperties\DxfImageScreenTests.cs" />

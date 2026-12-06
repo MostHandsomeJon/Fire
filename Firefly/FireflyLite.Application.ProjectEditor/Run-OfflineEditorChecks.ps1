@@ -40,6 +40,7 @@ $classes = @(
     'OfflineImagePackageFileTests'
     'OfflineImageDocumentSessionTests'
     'OfflineImageLibraryTests'
+    'OfflineImageThumbnailTests'
     'ProjectEditorIntegrationTests'
 )
 $filter = ($classes | ForEach-Object {

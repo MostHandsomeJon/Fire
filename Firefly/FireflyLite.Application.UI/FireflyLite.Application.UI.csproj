@@ -233,6 +233,7 @@
     <Compile Include="Controls\Drawing\Canvas\OfflineImageDocumentSession.cs" />
     <Compile Include="Controls\Drawing\Canvas\OfflineImageLibrary.cs" />
     <Compile Include="Controls\Drawing\Canvas\OfflineImageLibraryForm.cs" />
+    <Compile Include="Controls\Drawing\Canvas\OfflineImageThumbnail.cs" />
     <Compile Include="Controls\Drawing\Canvas\ImageAssetImporter.cs" />
     <Compile Include="Controls\Drawing\Canvas\ImagePreviewService.cs" />
     <Compile Include="Controls\Drawing\Canvas\RasterImageScreenDecoder.cs" />
