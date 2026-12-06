@@ -64,6 +64,25 @@ namespace FireflyLite.Tests.ObjectProperties
         }
 
         [TestMethod]
+        public void LockedDestinationPreservesOriginalFileAndCleansTemporary()
+        {
+            InDirectory(dir=>
+            {
+                string path=Path.Combine(dir,"locked.fimg");
+                OfflineImagePackageFile.Save(path,Sample("original",1));
+                var original=File.ReadAllBytes(path);
+                using(var held=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read))
+                {
+                    Assert.ThrowsException<IOException>(()=>
+                        OfflineImagePackageFile.Save(path,Sample("replacement",2),true));
+                    CollectionAssert.AreEqual(original,File.ReadAllBytes(path));
+                }
+                Assert.AreEqual(1,Directory.GetFiles(dir).Length);
+                Assert.AreEqual("original",OfflineImagePackageFile.Open(path).Info.Title);
+            });
+        }
+
+        [TestMethod]
         public void MissingDirectoryAndCorruptFileAreRejected()
         {
             InDirectory(dir=>

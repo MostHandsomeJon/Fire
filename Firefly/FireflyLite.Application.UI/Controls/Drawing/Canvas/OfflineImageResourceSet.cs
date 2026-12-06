@@ -62,9 +62,26 @@ namespace FireflyLite.Application.UI.Controls
         internal OfflineImageResourceSet(OfflineImageDocumentInfo info,
             List<OfflineImageResource> resources,long total)
         {
-            Info=info;
-            Resources=new ReadOnlyCollection<OfflineImageResource>(new List<OfflineImageResource>(resources));
-            TotalBytes=total;
+            Info=info??throw new ArgumentNullException(nameof(info));
+            if(resources==null)throw new ArgumentNullException(nameof(resources));
+            if(resources.Count>ImageAssetStore.MaxVersions)
+                throw new InvalidDataException("资源数量超限。");
+            var copy=new List<OfflineImageResource>(resources);
+            var keys=new HashSet<Tuple<Guid,Guid>>();
+            long measured=0;
+            foreach(var resource in copy)
+            {
+                if(resource==null||!keys.Add(Tuple.Create(resource.Reference.ResourceId,
+                    resource.Reference.ContentVersion)))
+                    throw new InvalidDataException("资源为空或身份重复。");
+                measured+=resource.ByteLength;
+                if(measured>ImageAssetStore.MaxTotalBytes)
+                    throw new InvalidDataException("资源总大小超限。");
+            }
+            if(measured!=total)throw new InvalidDataException("资源总大小不一致。");
+            copy.Sort((a,b)=>StringComparer.Ordinal.Compare(a.EntryName,b.EntryName));
+            Resources=new ReadOnlyCollection<OfflineImageResource>(copy);
+            TotalBytes=measured;
         }
 
         public static OfflineImageResourceSet Capture(OfflineImageDocumentInfo info,

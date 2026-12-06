@@ -81,7 +81,7 @@ namespace FireflyLite.Application.UI.Controls
                             length>ImageAssetStore.MaxTotalBytes-total)
                             throw new InvalidDataException("资源长度超限。");
                         string hash=ReadText(reader);
-                        if(hash.Length!=64)throw new InvalidDataException("资源摘要长度无效。");
+                        if(!IsCanonicalHash(hash))throw new InvalidDataException("资源摘要格式无效。");
                         var asset=new OfflineImageResource(reference,ReadExact(reader,length));
                         if(!StringComparer.Ordinal.Equals(asset.Sha256,hash))
                             throw new InvalidDataException("资源内容摘要不匹配。");
@@ -112,8 +112,19 @@ namespace FireflyLite.Application.UI.Controls
             return Utf8.GetString(ReadExact(reader,length));
         }
 
+        private static bool IsCanonicalHash(string hash)
+        {
+            if(hash.Length!=64)return false;
+            foreach(char c in hash)
+                if(!(c>='0'&&c<='9')&&!(c>='a'&&c<='f'))return false;
+            return true;
+        }
+
         private static byte[] ReadExact(BinaryReader reader,int length)
         {
+            var source=reader.BaseStream;
+            if(source.CanSeek&&source.Length-source.Position<length)
+                throw new EndOfStreamException("资源包提前结束。");
             var bytes=reader.ReadBytes(length);
             if(bytes.Length!=length)throw new EndOfStreamException("资源包提前结束。");
             return bytes;
