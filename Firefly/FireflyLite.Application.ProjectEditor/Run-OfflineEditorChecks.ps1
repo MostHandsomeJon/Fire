@@ -35,6 +35,10 @@ $classes = @(
     'ObjectPlacementTests'
     'ImagePreviewServiceTests'
     'ImageAssetImporterTests'
+    'OfflineImageResourceSetTests'
+    'OfflineImagePackageTests'
+    'OfflineImagePackageFileTests'
+    'OfflineImageDocumentSessionTests'
     'ProjectEditorIntegrationTests'
 )
 $filter = ($classes | ForEach-Object {
