@@ -48,10 +48,22 @@
     <Compile Include="ProjectEditorForm.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="VisionEditorForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="OfflineVisionCatalog.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Service Include="{94E38DFF-614B-4cbd-B67C-F211BB35CE8B}" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\FireflyLite.Model\FireflyLite.Model.csproj">
+      <Project>{C3D4E5F6-A7B8-9012-CDEF-123456789012}</Project>
+      <Name>FireflyLite.Model</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Vision\FireflyLite.Vision.csproj">
+      <Project>{6C9B61F5-332B-4EAB-A680-8F5E71F4A3C2}</Project>
+      <Name>FireflyLite.Vision</Name>
+    </ProjectReference>
     <ProjectReference Include="..\FireflyLite.Application.Share\FireflyLite.Application.Share.csproj">
       <Project>{a1b2c3d4-e5f6-7890-abcd-ef123456789a}</Project>
       <Name>FireflyLite.Application.Share</Name>
