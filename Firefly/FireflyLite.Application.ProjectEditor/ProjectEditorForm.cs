@@ -83,6 +83,7 @@ namespace FireflyLite.Application.ProjectEditor
             _objects.ViewRefreshed += OnViewRefreshed;
             _objects.EditRejected += OnEditRejected;
             _objects.Properties.EditRejected += OnEditRejected;
+            _objects.Properties.ImageAssetRequested += OnImageAssetRequested;
             visionButton.Click += OnOpenVision;
             discardButton.Click += OnDiscardDraft;
             closeButton.Click += OnCloseRequested;
@@ -122,6 +123,7 @@ namespace FireflyLite.Application.ProjectEditor
                 _objects.ViewRefreshed -= OnViewRefreshed;
                 _objects.EditRejected -= OnEditRejected;
                 _objects.Properties.EditRejected -= OnEditRejected;
+                _objects.Properties.ImageAssetRequested -= OnImageAssetRequested;
             }
             _canvasBridge?.Dispose();
             _objects?.Dispose();
@@ -133,6 +135,34 @@ namespace FireflyLite.Application.ProjectEditor
         #endregion
 
         #region 私有方法
+
+        /// <summary>仅选择本地离线图片；登记并验证后暂存，应用才改变正式对象。</summary>
+        private void OnImageAssetRequested(object sender,ImageAssetRequestEventArgs request)
+        {
+            if(_released||IsDisposed||_objects==null)return;
+            using(var dialog=new OpenFileDialog())
+            {
+                dialog.Title="选择图片资源";
+                dialog.Filter="支持的离线图片|*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff;*.gif;*.tga;*.svg;*.dxf;*.plt|全部文件|*.*";
+                dialog.CheckFileExists=true;
+                dialog.Multiselect=false;
+                dialog.RestoreDirectory=true;
+                if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+                var status=new ImageAssetImporter(_imageAssets).ImportFile(dialog.FileName,out var asset);
+                if(status!=ImagePreviewStatus.Ready)
+                {
+                    UpdateStatus(ImagePreviewService.Describe(status));
+                    return;
+                }
+                if(!_objects.Properties.TryStageImageAsset(request,asset))
+                {
+                    _imageAssets.Remove(asset);
+                    UpdateStatus(_objects.Properties.LastError);
+                    return;
+                }
+                UpdateStatus("图片已暂存，请应用图片属性后更新正式画布。");
+            }
+        }
 
         /// <summary>删除正式选中对象前由宿主确认当前版本。</summary>
         private void OnRemoveRequested(object sender, ObjectListRemoveEventArgs e)
