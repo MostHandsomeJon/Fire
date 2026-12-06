@@ -10,7 +10,7 @@ namespace FireflyLite.Application.UI.Controls
     {
         Success, NoDocument, SavePathRequired, UnsavedChanges, DestinationExists,
         InvalidPath, FileNotFound, DirectoryNotFound, InvalidContent, AccessDenied,
-        UnsupportedOperation, IoFailure
+        UnsupportedOperation, IoFailure, ExternalChange
     }
 
     /// <summary>独立普通图片文档的会话状态，不绑定工程窗口或设备。
@@ -130,6 +130,7 @@ namespace FireflyLite.Application.UI.Controls
             catch(UnauthorizedAccessException){return OfflineImageDocumentResult.AccessDenied;}
             catch(SecurityException){return OfflineImageDocumentResult.AccessDenied;}
             catch(NotSupportedException){return OfflineImageDocumentResult.UnsupportedOperation;}
+            catch(OfflineDocumentConflictException){return OfflineImageDocumentResult.ExternalChange;}
             catch(IOException){return OfflineImageDocumentResult.IoFailure;}
         }
 

@@ -110,6 +110,11 @@ namespace FireflyLite.Application.UI.Controls
         }
     }
 
+    internal sealed class OfflineDocumentConflictException : IOException
+    {
+        public OfflineDocumentConflictException() : base("当前文档文件已被外部修改或移除。"){}
+    }
+
     public static class OfflineDocumentFile
     {
         public static OfflineDocument Open(string path)
@@ -127,9 +132,15 @@ namespace FireflyLite.Application.UI.Controls
         public static void Save(string path,OfflineDocument document,bool overwrite=false)
         {
             if(document==null)throw new ArgumentNullException(nameof(document));
+            SaveChecked(path,document,overwrite,null);
+        }
+
+        internal static void SaveChecked(string path,OfflineDocument document,bool overwrite,Action beforePublish)
+        {
+            if(document==null)throw new ArgumentNullException(nameof(document));
             OfflineImagePackageFile.SaveVerified(path,overwrite,
                 stream=>OfflineDocumentCodec.Write(stream,document),
-                temporary=>document.HasSameContent(Open(temporary)));
+                temporary=>document.HasSameContent(Open(temporary)),beforePublish);
         }
     }
 
@@ -191,28 +202,56 @@ namespace FireflyLite.Application.UI.Controls
             return OfflineImageDocumentResult.Success;
         }
 
-        public OfflineImageDocumentResult TrySaveAs(string path,bool overwrite=false)
-            => TrySaveCandidateAs(path,Current,overwrite);
+        /// <summary>比较当前磁盘文档与上次保存/打开的快照，不修改会话。</summary>
+        public OfflineImageDocumentResult CheckExternalChange()
+        {
+            if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
+            if(FilePath==null||_saved==null)return OfflineImageDocumentResult.SavePathRequired;
+            return OfflineImageDocumentSession.ExecuteFileOperation(()=>
+            {
+                RequireUnchangedFile(FilePath);
+                return OfflineImageDocumentResult.Success;
+            });
+        }
 
-        public OfflineImageDocumentResult TrySaveCandidateAs(string path,OfflineDocument candidate,bool overwrite=false)
+        private void RequireUnchangedFile(string path)
+        {
+            OfflineDocument disk;
+            try{disk=OfflineDocumentFile.Open(path);}
+            catch(FileNotFoundException){throw new OfflineDocumentConflictException();}
+            catch(DirectoryNotFoundException){throw new OfflineDocumentConflictException();}
+            catch(EndOfStreamException){throw new OfflineDocumentConflictException();}
+            catch(InvalidDataException){throw new OfflineDocumentConflictException();}
+            if(!_saved.HasSameContent(disk))throw new OfflineDocumentConflictException();
+        }
+
+        public OfflineImageDocumentResult TrySaveAs(string path,bool overwrite=false,
+            bool allowExternalChange=false)
+            => TrySaveCandidateAs(path,Current,overwrite,allowExternalChange);
+
+        public OfflineImageDocumentResult TrySaveCandidateAs(string path,OfflineDocument candidate,bool overwrite=false,
+            bool allowExternalChange=false)
         {
             if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
             if(!BelongsToCurrent(candidate))return OfflineImageDocumentResult.InvalidContent;
             return OfflineImageDocumentSession.ExecuteFileOperation(()=>
             {
                 string full=OfflineImagePackageFile.Normalize(path);
+                bool tracked=_saved!=null&&StringComparer.OrdinalIgnoreCase.Equals(full,FilePath);
+                Action guard=tracked&&!allowExternalChange?(Action)(()=>RequireUnchangedFile(full)):null;
+                guard?.Invoke();
                 if(!overwrite&&File.Exists(full))return OfflineImageDocumentResult.DestinationExists;
-                OfflineDocumentFile.Save(full,candidate,overwrite);
+                OfflineDocumentFile.SaveChecked(full,candidate,overwrite,guard);
                 Current=candidate;_saved=candidate;FilePath=full;
                 return OfflineImageDocumentResult.Success;
             });
         }
 
-        public OfflineImageDocumentResult TrySave(bool overwrite=false)
+        public OfflineImageDocumentResult TrySave(bool overwrite=false,bool allowExternalChange=false)
         {
             if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
             if(FilePath==null)return OfflineImageDocumentResult.SavePathRequired;
-            return TrySaveAs(FilePath,overwrite);
+            return TrySaveAs(FilePath,overwrite,allowExternalChange);
         }
 
         /// <summary>恢复内存中最后一次成功保存/打开的快照，不读取或覆盖磁盘。</summary>

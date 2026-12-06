@@ -24,7 +24,7 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         internal static void SaveVerified(string path,bool overwrite,Action<Stream> write,
-            Func<string,bool> verify)
+            Func<string,bool> verify,Action beforePublish=null)
         {
             string full=Normalize(path);
             string directory=Path.GetDirectoryName(full);
@@ -43,6 +43,7 @@ namespace FireflyLite.Application.UI.Controls
                 }
                 // 完整重新读取并比对快照身份、元数据和摘要，再提交文件。
                 if(!verify(temporary))throw new InvalidDataException("暂存文档内容验证失败。");
+                beforePublish?.Invoke();
                 if(overwrite&&File.Exists(full))
                     File.Replace(temporary,full,null);
                 else

@@ -291,6 +291,79 @@ namespace FireflyLite.Tests.ObjectProperties
             });
         }
 
+
+        [TestMethod]
+        public void ExternalChangeBlocksSaveUntilExplicitlyAllowed()
+        {
+            InDirectory(dir=>
+            {
+                var session=new OfflineDocumentSession();var original=Sample("original");
+                session.TryNew(original);
+                string path=Path.Combine(dir,"sample.odoc");
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.TrySaveAs(path));
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.CheckExternalChange());
+                var draft=new OfflineDocument(original.Images,"draft");
+                session.TryReplace(draft);
+                var external=new OfflineDocument(original.Images,"external");
+                OfflineDocumentFile.Save(path,external,true);
+                Assert.AreEqual(OfflineImageDocumentResult.ExternalChange,session.CheckExternalChange());
+                Assert.AreEqual(OfflineImageDocumentResult.ExternalChange,session.TrySave(true));
+                Assert.AreSame(draft,session.Current);
+                Assert.IsTrue(session.IsDirty);
+                Assert.AreEqual(path,session.FilePath);
+                Assert.IsTrue(external.HasSameContent(OfflineDocumentFile.Open(path)));
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.TrySave(true,true));
+                Assert.IsFalse(session.IsDirty);
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.CheckExternalChange());
+                Assert.IsTrue(draft.HasSameContent(OfflineDocumentFile.Open(path)));
+            });
+        }
+
+        [TestMethod]
+        public void MissingOrCorruptTrackedFileDoesNotGetSilentlyRecreated()
+        {
+            InDirectory(dir=>
+            {
+                var session=new OfflineDocumentSession();var original=Sample("original");
+                Assert.AreEqual(OfflineImageDocumentResult.NoDocument,session.CheckExternalChange());
+                session.TryNew(original);
+                Assert.AreEqual(OfflineImageDocumentResult.SavePathRequired,session.CheckExternalChange());
+                string path=Path.Combine(dir,"sample.odoc");
+                session.TrySaveAs(path);
+                File.Delete(path);
+                Assert.AreEqual(OfflineImageDocumentResult.ExternalChange,session.TrySave());
+                Assert.IsFalse(File.Exists(path));
+                File.WriteAllBytes(path,new byte[]{1,2,3});
+                Assert.AreEqual(OfflineImageDocumentResult.ExternalChange,session.TrySave(true));
+                CollectionAssert.AreEqual(new byte[]{1,2,3},File.ReadAllBytes(path));
+                Assert.AreSame(original,session.Current);
+                Assert.IsFalse(session.IsDirty);
+                string other=Path.Combine(dir,"recovery.odoc");
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.TrySaveAs(other));
+                CollectionAssert.AreEqual(new byte[]{1,2,3},File.ReadAllBytes(path));
+                Assert.IsTrue(original.HasSameContent(OfflineDocumentFile.Open(other)));
+            });
+        }
+
+
+        [TestMethod]
+        public void EquivalentExternalRewriteDoesNotConflict()
+        {
+            InDirectory(dir=>
+            {
+                var session=new OfflineDocumentSession();var original=Sample("original");
+                session.TryNew(original);
+                string path=Path.Combine(dir,"sample.odoc");
+                session.TrySaveAs(path);
+                OfflineDocumentFile.Save(path,new OfflineDocument(original.Images,"original"),true);
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.CheckExternalChange());
+                var candidate=new OfflineDocument(original.Images,"candidate");
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.TrySaveCandidateAs(path,candidate,true));
+                Assert.IsTrue(candidate.HasSameContent(OfflineDocumentFile.Open(path)));
+                Assert.AreEqual(1,Directory.GetFiles(dir).Length);
+            });
+        }
+
         private static void InDirectory(Action<string> action)
         {
             string dir=Path.Combine(Path.GetTempPath(),"offline-session-"+Guid.NewGuid().ToString("N"));
