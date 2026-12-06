@@ -59,7 +59,8 @@ namespace FireflyLite.Application.UI.Controls
                 new KeyValuePair<GeometryObjectType, ICanvasItemRenderer>(GeometryObjectType.Curve, extended),
                 new KeyValuePair<GeometryObjectType, ICanvasItemRenderer>(GeometryObjectType.Polygon, extended),
                 new KeyValuePair<GeometryObjectType, ICanvasItemRenderer>(GeometryObjectType.Spiral, extended),
-                new KeyValuePair<GeometryObjectType, ICanvasItemRenderer>(GeometryObjectType.Text, new TextScreenRenderer())
+                new KeyValuePair<GeometryObjectType, ICanvasItemRenderer>(GeometryObjectType.Text, new TextScreenRenderer()),
+                new KeyValuePair<GeometryObjectType, ICanvasItemRenderer>(GeometryObjectType.Barcode, new BarcodeScreenRenderer())
             });
         }
 

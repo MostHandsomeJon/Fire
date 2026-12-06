@@ -47,7 +47,11 @@ namespace FireflyLite.Application.UI.Controls
             _previewButton.Click += (sender, args) =>
             {
                 if (TryBuild(_baseline, out var candidate, out var error))
+                {
                     _sample.Text = candidate.GetPreviewContent();
+                    var request = new BarcodePreviewRequest(candidate);
+                    _status.Text = "人工内容预览；" + BarcodePreviewService.Describe(new BarcodePreviewService().Check(request));
+                }
             };
             _apply.Click += (sender, args) => ApplyRequested?.Invoke(this, EventArgs.Empty);
         }

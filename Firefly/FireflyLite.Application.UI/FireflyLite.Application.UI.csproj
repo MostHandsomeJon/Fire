@@ -214,6 +214,8 @@
     <Compile Include="Controls\Drawing\Canvas\FontResourceManager.cs" />
     <Compile Include="Controls\ObjectProperties\FontResourceField.cs" />
     <Compile Include="Controls\Drawing\Canvas\TextScreenRenderer.cs" />
+    <Compile Include="Controls\Drawing\Canvas\BarcodePreviewService.cs" />
+    <Compile Include="Controls\Drawing\Canvas\BarcodeScreenRenderer.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasSceneRenderer.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasScene.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasSelectionCoordinator.cs" />
