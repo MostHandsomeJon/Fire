@@ -20,7 +20,7 @@ namespace FireflyLite.Model.Objects
         public Guid ObjectId { get; }
 
         /// <summary>可编辑的独立对象副本。</summary>
-        public IGeometryObject Draft { get; }
+        public IGeometryObject Draft { get; private set; }
 
         /// <summary>成功提交后为 true；不允许重复提交。</summary>
         public bool IsApplied { get; private set; }
@@ -39,6 +39,30 @@ namespace FireflyLite.Model.Objects
             Revision = revision;
             Draft = draft;
             ObjectId = draft.Id;
+        }
+
+        #endregion
+
+        #region 公共方法
+
+        /// <summary>将公共属性适配器返回的同身份副本替换为当前草稿。</summary>
+        /// <param name="candidate">同 ID、同类型的独立候选草稿。</param>
+        public void ReplaceDraft(IGeometryObject candidate)
+        {
+            // 1、会话结束后禁止继续替换；不接受跨对象或未知模型。
+            if (IsApplied)
+            {
+                throw new InvalidOperationException("编辑会话已经结束。");
+            }
+
+            if (candidate == null || !ObjectFactory.IsSupported(candidate) ||
+                candidate.Id != ObjectId || candidate.ObjectType != Draft.ObjectType)
+            {
+                throw new ArgumentException("候选草稿与当前对象身份不一致。", nameof(candidate));
+            }
+
+            // 2、复制后替换，不让调用方后续修改候选引用污染会话。
+            Draft = candidate.CloneForEdit();
         }
 
         #endregion
