@@ -1,77 +1,207 @@
 using System;
-using System.Drawing;
+using System.ComponentModel;
 using System.Windows.Forms;
+using FireflyLite.Application.UI.Controls;
 using FireflyLite.Application.UI.Theming;
+using FireflyLite.Model.Objects;
 using FireflyLite.Model.Vision;
 using FireflyLite.Vision.Operators;
 
 namespace FireflyLite.Application.ProjectEditor
 {
     /// <summary>
-    /// 工程编辑窗。当前先提供视觉流程的离线编辑入口。
-    /// 对象列表、二维对象编辑及工程持久化尚未接入，不在此处模拟正式业务。
+    /// 非模态离线工程编辑窗，承载对象列表、二维参考视图及统一属性栏。
+    /// 本会话只管理临时原稿，不读取或保存工程文件，不连接设备。
     /// </summary>
     public sealed partial class ProjectEditorForm : Form
     {
         #region 字段与属性
 
-        /// <summary>
-        /// 当前工程编辑窗生命周期内的临时视觉草稿。
-        /// 关闭工程编辑窗后丢弃，不会写入 .firefly 文件。
-        /// </summary>
+        /// <summary>本窗口独占的临时对象集合。</summary>
+        private readonly ObjectCollection _collection = new ObjectCollection();
+
+        /// <summary>统一对象列表及属性协调器。</summary>
+        private ObjectListCoordinator _objects;
+
+        /// <summary>二维参考画布选择联动。</summary>
+        private CanvasSelectionCoordinator _canvasBridge;
+
+        /// <summary>用户确认策略，默认显示当前窗体所属确认对话框。</summary>
+        private readonly Func<string, bool> _confirm;
+
+        /// <summary>当前窗口生命周期内的离线视觉示例草稿。</summary>
         private readonly VisionWorkflow _visionDraft = new VisionWorkflow { Name = "离线视觉草稿" };
 
-        /// <summary>
-        /// 当前离线编辑使用的示例算子定义，不包含算法或设备执行器。
-        /// </summary>
+        /// <summary>原有离线示例算子注册器。</summary>
         private OperatorRegistry _visionRegistry;
 
-        /// <summary>
-        /// 已打开的视觉编辑子窗。同一工程编辑窗内只允许存在一份。
-        /// </summary>
+        /// <summary>同一窗口只允许一份视觉示例编辑子窗。</summary>
         private VisionEditorForm _visionForm;
+
+        /// <summary>已打开视觉示例时保守视为可能存在未保存配置。</summary>
+        private bool _visionOpened;
+
+        /// <summary>已解除运行时事件连接。</summary>
+        private bool _released;
+
+        /// <summary>存在正式原稿修改、未应用输入或可能修改过的视觉示例。</summary>
+        [Browsable(false)]
+        public bool HasUnsavedWork => _collection.Revision != 0 ||
+            (_objects != null && _objects.Properties.HasPendingEdits) || _visionOpened;
 
         #endregion
 
         #region 构造函数
 
-        /// <summary>
-        /// 创建工程编辑窗并提供视觉流程入口；保留后续对象编辑区的扩展位置。
-        /// </summary>
-        public ProjectEditorForm()
+        /// <summary>创建默认工程编辑窗，供设计器和现有窗口服务调用。</summary>
+        public ProjectEditorForm() : this(null)
         {
-            // 1、设计器负责静态界面；运行时才响应视觉配置入口。
+        }
+
+        /// <summary>创建离线工程编辑窗并允许宿主提供确认策略。</summary>
+        /// <param name="confirm">确认回调，空值使用默认对话框。</param>
+        public ProjectEditorForm(Func<string, bool> confirm)
+        {
+            // 1、设计器仅建立静态布局。
             InitializeComponent();
             Font = FireflyTheme.UiFont;
+            _confirm = confirm ?? new Func<string, bool>(ConfirmWithDialog);
+            if (LicenseManager.UsageMode == LicenseUsageMode.Designtime) return;
+
+            // 2、三个区域共享同一集合，属性绑定器仅由列表协调器创建。
+            _objects = new ObjectListCoordinator(_collection, objectList, propertiesPanel);
+            try { _canvasBridge = new CanvasSelectionCoordinator(drawingCanvas, _objects); }
+            catch { _objects.Dispose(); throw; }
+
+            // 3、宿主负责确认和状态反馈，不重复实现列表及属性修改逻辑。
+            _objects.RemoveRequested += OnRemoveRequested;
+            _objects.SelectionChanged += OnSelectionChanged;
+            _objects.ViewRefreshed += OnViewRefreshed;
+            _objects.EditRejected += OnEditRejected;
+            _objects.Properties.EditRejected += OnEditRejected;
             visionButton.Click += OnOpenVision;
+            discardButton.Click += OnDiscardDraft;
+            closeButton.Click += OnCloseRequested;
+            UpdateStatus(null);
+        }
+
+        #endregion
+
+        #region 窗口生命周期
+
+        /// <summary>正常关闭时保护临时原稿；系统关机及直接释放不承诺保存。</summary>
+        /// <param name="e">窗体关闭事件。</param>
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            base.OnFormClosing(e);
+            if (e.Cancel || _released || !HasUnsavedWork ||
+                e.CloseReason == CloseReason.WindowsShutDown ||
+                e.CloseReason == CloseReason.TaskManagerClosing) return;
+
+            // 当前没有保存服务，确认文字明确说明放弃范围，不伪造保存成功。
+            if (!_confirm("当前窗口存在未保存的离线工程内容或未应用属性。关闭后，本窗口的对象及视觉示例草稿将丢失。确定关闭吗？"))
+            {
+                e.Cancel = true;
+                UpdateStatus("已取消关闭，保留当前编辑内容。");
+            }
+        }
+
+        /// <summary>解除本窗拥有的协调器和事件，允许重复释放。</summary>
+        private void ReleaseEditor()
+        {
+            if (_released) return;
+            _released = true;
+            if (_objects != null)
+            {
+                _objects.RemoveRequested -= OnRemoveRequested;
+                _objects.SelectionChanged -= OnSelectionChanged;
+                _objects.ViewRefreshed -= OnViewRefreshed;
+                _objects.EditRejected -= OnEditRejected;
+                _objects.Properties.EditRejected -= OnEditRejected;
+            }
+            _canvasBridge?.Dispose();
+            _objects?.Dispose();
+            if (_visionForm != null && !_visionForm.IsDisposed) _visionForm.Dispose();
+            _visionForm = null;
         }
 
         #endregion
 
         #region 私有方法
 
-        /// <summary>
-        /// 打开或激活视觉流程编辑窗。关闭子窗后重新打开仍使用本会话的同一草稿。
-        /// </summary>
-        /// <param name="sender">视觉配置按钮。</param>
-        /// <param name="e">点击事件。</param>
+        /// <summary>删除正式选中对象前由宿主确认当前版本。</summary>
+        private void OnRemoveRequested(object sender, ObjectListRemoveEventArgs e)
+        {
+            if (!_confirm("确定删除当前选中的对象吗？当前离线编辑器尚未支持撤销。"))
+            {
+                UpdateStatus("已取消删除。");
+                return;
+            }
+            if (!_objects.TryRemove(e.Version, true)) UpdateStatus(_objects.LastError);
+        }
+
+        /// <summary>显式放弃当前属性草稿，不删除已提交的正式对象。</summary>
+        private void OnDiscardDraft(object sender, EventArgs e)
+        {
+            if (!_objects.Properties.HasPendingEdits)
+            {
+                UpdateStatus("当前没有未应用属性。");
+                return;
+            }
+            if (!_confirm("确定放弃当前对象全部未应用的属性输入吗？已提交的对象原稿将保留。")) return;
+            if (_objects.TrySelect(_objects.SelectedId, true)) UpdateStatus("已恢复当前对象的正式属性。");
+            else UpdateStatus(_objects.LastError);
+        }
+
+        /// <summary>正常关闭入口，经过窗体关闭确认。</summary>
+        private void OnCloseRequested(object sender, EventArgs e) => Close();
+
+        /// <summary>保持原有非模态离线视觉示例入口，不连接设备或真实数据。</summary>
         private void OnOpenVision(object sender, EventArgs e)
         {
-            // 1、复用现有窗口，避免同一草稿被两个画布同时编辑。
             if (_visionForm != null && !_visionForm.IsDisposed)
             {
+                if (_visionForm.WindowState == FormWindowState.Minimized)
+                    _visionForm.WindowState = FormWindowState.Normal;
                 _visionForm.Activate();
                 return;
             }
 
-            // 2、创建非模态子窗并绑定当前会话的临时草稿，由 Owner 管理窗口关系。
-            if (_visionRegistry == null)
-            {
-                _visionRegistry = OfflineVisionCatalog.Create();
-            }
-
+            if (_visionRegistry == null) _visionRegistry = OfflineVisionCatalog.Create();
             _visionForm = new VisionEditorForm(_visionDraft, _visionRegistry);
             _visionForm.Show(this);
+            _visionOpened = true;
+            UpdateStatus("离线视觉示例配置仅保留在当前窗口会话。");
+        }
+
+        /// <summary>默认确认策略，不自行提交或保存数据。</summary>
+        private bool ConfirmWithDialog(string message) =>
+            MessageBox.Show(this, message, "工程编辑", MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+
+        /// <summary>正式选择变化时同步底栏。</summary>
+        private void OnSelectionChanged(object sender, ObjectListSelectionEventArgs e) => UpdateStatus(null);
+
+        /// <summary>正式快照变化时更新对象数量及未保存状态。</summary>
+        private void OnViewRefreshed(object sender, EventArgs e) => UpdateStatus(null);
+
+        /// <summary>统一拒绝原因；用户可继续在原属性页修正输入。</summary>
+        private void OnEditRejected(object sender, EventArgs e)
+        {
+            UpdateStatus(ReferenceEquals(sender, _objects.Properties) ?
+                _objects.Properties.LastError : _objects.LastError);
+        }
+
+        /// <summary>底栏只显示会话状态，不暗示已经保存工程。</summary>
+        private void UpdateStatus(string message)
+        {
+            if (_released || IsDisposed) return;
+            sessionStatus.Text = "对象：" + _collection.Count +
+                "  |  正式修订：" + _collection.Revision +
+                "  |  " + (HasUnsavedWork ? "存在未保存内容" : "临时空工程");
+            actionStatus.Text = string.IsNullOrEmpty(message)
+                ? "离线参考编辑；工程保存尚未接入。"
+                : message;
         }
 
         #endregion
