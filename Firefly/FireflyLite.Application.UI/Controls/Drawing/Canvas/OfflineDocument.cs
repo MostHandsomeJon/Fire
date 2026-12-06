@@ -125,4 +125,88 @@ namespace FireflyLite.Application.UI.Controls
                 temporary=>document.HasSameContent(Open(temporary)));
         }
     }
+
+    /// <summary>独立普通文档的单线程会话。文件操作成功后才发布正式快照。
+    /// 不访问设备、主工程或外部资源；不提供跨进程编辑协调。</summary>
+    public sealed class OfflineDocumentSession
+    {
+        public OfflineDocument Current { get; private set; }
+        public string FilePath { get; private set; }
+        private OfflineDocument _saved;
+        public bool HasDocument => Current!=null;
+        public bool HasSavedSnapshot => _saved!=null;
+        public bool IsDirty => Current!=null&&!Current.HasSameContent(_saved);
+
+        public OfflineImageDocumentResult TryNew(OfflineDocument document,bool discardUnsaved=false)
+        {
+            if(document==null)return OfflineImageDocumentResult.InvalidContent;
+            if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
+            Current=document;FilePath=null;_saved=null;
+            return OfflineImageDocumentResult.Success;
+        }
+
+        public OfflineImageDocumentResult TryOpen(string path,bool discardUnsaved=false)
+        {
+            if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
+            return OfflineImageDocumentSession.ExecuteFileOperation(()=>
+            {
+                string full=OfflineImagePackageFile.Normalize(path);
+                var candidate=OfflineDocumentFile.Open(full);
+                Current=candidate;_saved=candidate;FilePath=full;
+                return OfflineImageDocumentResult.Success;
+            });
+        }
+
+        public OfflineImageDocumentResult TryReplace(OfflineDocument candidate)
+        {
+            if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
+            if(!BelongsToCurrent(candidate))return OfflineImageDocumentResult.InvalidContent;
+            if(!Current.HasSameContent(candidate))Current=candidate;
+            return OfflineImageDocumentResult.Success;
+        }
+
+        public OfflineImageDocumentResult TrySaveAs(string path,bool overwrite=false)
+            => TrySaveCandidateAs(path,Current,overwrite);
+
+        public OfflineImageDocumentResult TrySaveCandidateAs(string path,OfflineDocument candidate,bool overwrite=false)
+        {
+            if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
+            if(!BelongsToCurrent(candidate))return OfflineImageDocumentResult.InvalidContent;
+            return OfflineImageDocumentSession.ExecuteFileOperation(()=>
+            {
+                string full=OfflineImagePackageFile.Normalize(path);
+                if(!overwrite&&File.Exists(full))return OfflineImageDocumentResult.DestinationExists;
+                OfflineDocumentFile.Save(full,candidate,overwrite);
+                Current=candidate;_saved=candidate;FilePath=full;
+                return OfflineImageDocumentResult.Success;
+            });
+        }
+
+        public OfflineImageDocumentResult TrySave(bool overwrite=false)
+        {
+            if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
+            if(FilePath==null)return OfflineImageDocumentResult.SavePathRequired;
+            return TrySaveAs(FilePath,overwrite);
+        }
+
+        /// <summary>恢复内存中最后一次成功保存/打开的快照，不读取或覆盖磁盘。</summary>
+        public OfflineImageDocumentResult TryRevert(bool discardUnsaved=false)
+        {
+            if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
+            if(_saved==null)return OfflineImageDocumentResult.SavePathRequired;
+            if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
+            Current=_saved;
+            return OfflineImageDocumentResult.Success;
+        }
+
+        public OfflineImageDocumentResult TryClose(bool discardUnsaved=false)
+        {
+            if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
+            Current=null;_saved=null;FilePath=null;
+            return OfflineImageDocumentResult.Success;
+        }
+
+        private bool BelongsToCurrent(OfflineDocument candidate)=>
+            candidate!=null&&candidate.Images.Info.DocumentId==Current.Images.Info.DocumentId;
+    }
 }

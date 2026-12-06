@@ -85,5 +85,142 @@ namespace FireflyLite.Tests.ObjectProperties
             }
             finally{Directory.Delete(dir,true);}
         }
+
+        [TestMethod]
+        public void DocumentSessionNewCloseAndIdentityGuards()
+        {
+            var session=new OfflineDocumentSession();
+            Assert.AreEqual(OfflineImageDocumentResult.NoDocument,session.TrySave());
+            Assert.AreEqual(OfflineImageDocumentResult.NoDocument,session.TryReplace(Sample("other")));
+            Assert.AreEqual(OfflineImageDocumentResult.NoDocument,session.TryRevert());
+            var original=Sample("original");
+            Assert.AreEqual(OfflineImageDocumentResult.Success,session.TryNew(original));
+            Assert.IsTrue(session.HasDocument);
+            Assert.IsTrue(session.IsDirty);
+            Assert.IsFalse(session.HasSavedSnapshot);
+            Assert.AreEqual(OfflineImageDocumentResult.SavePathRequired,session.TrySave());
+            Assert.AreEqual(OfflineImageDocumentResult.SavePathRequired,session.TryRevert(true));
+            Assert.AreEqual(OfflineImageDocumentResult.UnsavedChanges,session.TryNew(Sample("other")));
+            Assert.AreEqual(OfflineImageDocumentResult.InvalidContent,session.TryReplace(Sample("other")));
+            Assert.AreEqual(OfflineImageDocumentResult.UnsavedChanges,session.TryClose());
+            Assert.AreSame(original,session.Current);
+            Assert.AreEqual(OfflineImageDocumentResult.Success,session.TryClose(true));
+            Assert.IsFalse(session.HasDocument);
+            Assert.IsFalse(session.IsDirty);
+            Assert.IsNull(session.FilePath);
+        }
+
+        [TestMethod]
+        public void DocumentSessionSaveRevertAndEquivalentContent()
+        {
+            InDirectory(dir=>
+            {
+                var session=new OfflineDocumentSession();
+                var original=Sample("saved");
+                session.TryNew(original);
+                string path=Path.Combine(dir,"original.odoc");
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.TrySaveAs(path));
+                Assert.IsFalse(session.IsDirty);
+                Assert.IsTrue(session.HasSavedSnapshot);
+                var equivalent=new OfflineDocument(original.Images,"saved");
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.TryReplace(equivalent));
+                Assert.IsFalse(session.IsDirty);
+                Assert.AreSame(original,session.Current);
+                var modified=new OfflineDocument(original.Images,"changed");
+                session.TryReplace(modified);
+                Assert.IsTrue(session.IsDirty);
+                Assert.AreEqual(OfflineImageDocumentResult.UnsavedChanges,session.TryRevert());
+                Assert.AreSame(modified,session.Current);
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.TryRevert(true));
+                Assert.AreSame(original,session.Current);
+                Assert.IsFalse(session.IsDirty);
+                Assert.IsTrue(original.HasSameContent(OfflineDocumentFile.Open(path)));
+            });
+        }
+
+        [TestMethod]
+        public void DocumentSessionFailedOpenPreservesDirtyDocumentAndPath()
+        {
+            InDirectory(dir=>
+            {
+                var session=new OfflineDocumentSession();var original=Sample("saved");
+                session.TryNew(original);
+                string path=Path.Combine(dir,"original.odoc");
+                session.TrySaveAs(path);
+                var changed=new OfflineDocument(original.Images,"changed");
+                session.TryReplace(changed);
+                string corrupt=Path.Combine(dir,"corrupt.odoc");
+                File.WriteAllBytes(corrupt,new byte[]{1,2,3});
+                Assert.AreEqual(OfflineImageDocumentResult.UnsavedChanges,session.TryOpen(corrupt));
+                Assert.AreEqual(OfflineImageDocumentResult.InvalidContent,session.TryOpen(corrupt,true));
+                Assert.AreEqual(OfflineImageDocumentResult.FileNotFound,
+                    session.TryOpen(Path.Combine(dir,"missing.odoc"),true));
+                Assert.AreSame(changed,session.Current);
+                Assert.AreEqual(path,session.FilePath);
+                Assert.IsTrue(session.IsDirty);
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.TryOpen(path,true));
+                Assert.IsTrue(original.HasSameContent(session.Current));
+                Assert.IsFalse(session.IsDirty);
+            });
+        }
+
+        [TestMethod]
+        public void DocumentSessionCandidateSavePublishesOnlyAfterSuccess()
+        {
+            InDirectory(dir=>
+            {
+                var session=new OfflineDocumentSession();var original=Sample("saved");
+                session.TryNew(original);
+                string path=Path.Combine(dir,"original.odoc");
+                session.TrySaveAs(path);
+                var candidate=new OfflineDocument(original.Images,"new notes");
+                Assert.AreEqual(OfflineImageDocumentResult.InvalidContent,
+                    session.TrySaveCandidateAs(path,Sample("wrong identity"),true));
+                Assert.AreEqual(OfflineImageDocumentResult.DestinationExists,
+                    session.TrySaveCandidateAs(path,candidate));
+                Assert.AreEqual(OfflineImageDocumentResult.DirectoryNotFound,
+                    session.TrySaveCandidateAs(Path.Combine(dir,"missing","a.odoc"),candidate));
+                Assert.AreSame(original,session.Current);
+                Assert.AreEqual(path,session.FilePath);
+                Assert.IsFalse(session.IsDirty);
+                Assert.IsTrue(original.HasSameContent(OfflineDocumentFile.Open(path)));
+                Assert.AreEqual(OfflineImageDocumentResult.Success,
+                    session.TrySaveCandidateAs(path,candidate,true));
+                Assert.AreSame(candidate,session.Current);
+                Assert.IsFalse(session.IsDirty);
+                Assert.IsTrue(candidate.HasSameContent(OfflineDocumentFile.Open(path)));
+            });
+        }
+
+        [TestMethod]
+        public void DocumentSessionSaveAsAndExplicitOverwritePreserveOriginal()
+        {
+            InDirectory(dir=>
+            {
+                var session=new OfflineDocumentSession();var original=Sample("original");
+                session.TryNew(original);
+                string first=Path.Combine(dir,"first.odoc"),second=Path.Combine(dir,"second.odoc");
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.TrySaveAs(first));
+                var changed=new OfflineDocument(original.Images,"changed");
+                session.TryReplace(changed);
+                Assert.AreEqual(OfflineImageDocumentResult.DestinationExists,session.TrySave());
+                Assert.IsTrue(session.IsDirty);
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.TrySaveAs(second));
+                Assert.AreEqual(second,session.FilePath);
+                Assert.IsFalse(session.IsDirty);
+                Assert.IsTrue(original.HasSameContent(OfflineDocumentFile.Open(first)));
+                Assert.IsTrue(changed.HasSameContent(OfflineDocumentFile.Open(second)));
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.TryClose());
+                Assert.IsFalse(session.HasSavedSnapshot);
+            });
+        }
+
+        private static void InDirectory(Action<string> action)
+        {
+            string dir=Path.Combine(Path.GetTempPath(),"offline-session-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try{action(dir);}
+            finally{Directory.Delete(dir,true);}
+        }
     }
 }

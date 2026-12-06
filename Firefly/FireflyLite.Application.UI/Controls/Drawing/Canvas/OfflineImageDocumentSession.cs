@@ -116,7 +116,7 @@ namespace FireflyLite.Application.UI.Controls
             return TrySaveAs(FilePath,overwrite);
         }
 
-        private static OfflineImageDocumentResult ExecuteFileOperation(Func<OfflineImageDocumentResult> operation)
+        internal static OfflineImageDocumentResult ExecuteFileOperation(Func<OfflineImageDocumentResult> operation)
         {
             try{return operation();}
             catch(EndOfStreamException){return OfflineImageDocumentResult.InvalidContent;}
