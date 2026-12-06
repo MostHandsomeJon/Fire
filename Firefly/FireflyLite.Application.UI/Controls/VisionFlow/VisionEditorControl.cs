@@ -41,6 +41,8 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
             connectButton.Click += delegate { canvas.BeginConnection(); };
             disconnectButton.Click += delegate { DisconnectSelected(); };
             bindingButton.Click += delegate { EditInputBinding(); };
+            parameterButton.Click += delegate { EditParameters(); };
+            canvas.NodeEditRequested += delegate { EditParameters(); };
             copyButton.Click += delegate { canvas.CopySelected(); };
             deleteButton.Click += delegate { canvas.DeleteSelected(); };
             resetButton.Click += delegate { canvas.ResetViewport(); };
@@ -114,6 +116,38 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
             lines.Add("输出端口");
             lines.AddRange(definition.Outputs.Select(p => p.Name + " [" + p.DataType + "]"));
             details.Lines = lines.ToArray();
+        }
+
+        /// <summary>打开当前节点的参数编辑窗口，每次应用成功即刷新宿主状态。</summary>
+        private void EditParameters()
+        {
+            // 1、检查实际选中节点及定义，不对空白区域打开参数窗。
+            VisionOperatorNode node = workflow == null ? null : workflow.Nodes.FirstOrDefault(n => n.Id == canvas.SelectedNodeId);
+            if (node == null || registry == null)
+            {
+                ShowStatus("请先选择待配置的算子。", true);
+                return;
+            }
+
+            // 2、模态参数窗口限定当前编辑会话；成功应用才通知工程变化。
+            try
+            {
+                using (OperatorEditorForm form = new OperatorEditorForm(workflow, new ParameterApplyService(registry), node.Id))
+                {
+                    form.ParametersApplied += delegate
+                    {
+                        RefreshDetails();
+                        canvas.Invalidate();
+                        WorkflowChanged?.Invoke(this, EventArgs.Empty);
+                        ShowStatus("算子参数已应用。", false);
+                    };
+                    form.ShowDialog(this);
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                ShowStatus(ex.Message, true);
+            }
         }
 
         /// <summary>

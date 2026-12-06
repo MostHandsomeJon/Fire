@@ -34,6 +34,9 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
         /// <summary>输入绑定按钮。</summary>
         private System.Windows.Forms.Button bindingButton;
 
+        /// <summary>打开算子参数配置。</summary>
+        private System.Windows.Forms.Button parameterButton;
+
         /// <summary>复制节点按钮。</summary>
         private System.Windows.Forms.Button copyButton;
 
@@ -75,6 +78,7 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
             this.connectButton = new System.Windows.Forms.Button();
             this.disconnectButton = new System.Windows.Forms.Button();
             this.bindingButton = new System.Windows.Forms.Button();
+            this.parameterButton = new System.Windows.Forms.Button();
             this.copyButton = new System.Windows.Forms.Button();
             this.deleteButton = new System.Windows.Forms.Button();
             this.resetButton = new System.Windows.Forms.Button();
@@ -116,6 +120,13 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
             this.bindingButton.ForeColor = System.Drawing.Color.FromArgb(238, 238, 238);
             this.bindingButton.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(70, 74, 100);
             this.toolbar.Controls.Add(this.bindingButton);
+            this.parameterButton.Name = "parameterButton";
+            this.parameterButton.Text = "参数配置";
+            this.parameterButton.AutoSize = true;
+            this.parameterButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.parameterButton.BackColor = System.Drawing.Color.FromArgb(32, 43, 62);
+            this.parameterButton.ForeColor = System.Drawing.Color.FromArgb(238, 238, 238);
+            this.toolbar.Controls.Add(this.parameterButton);
             this.copyButton.Text = "复制节点";
             this.copyButton.AutoSize = true;
             this.copyButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;

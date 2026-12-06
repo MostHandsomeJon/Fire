@@ -25,7 +25,13 @@ namespace FireflyLite.Application.ProjectEditor
             registry.Register(new OperatorDefinition("mock.image.inspect", "示例图像检查", "二维示例",
                 new[] { new VisionPortDefinition("image", "输入图像", VisionDataType.Image2D) },
                 new[] { new VisionPortDefinition("report", "说明", VisionDataType.Text) },
-                new[] { new VisionParameterDefinition("label", "备注", VisionParameterType.Text, "离线示例") }));
+                new[]
+                {
+                    new VisionParameterDefinition("label", "备注", VisionParameterType.Text, "离线示例"),
+                    new VisionParameterDefinition("count", "示例数量", VisionParameterType.Integer, "3", "", 1, 10),
+                    new VisionParameterDefinition("ratio", "示例比例", VisionParameterType.Number, "0.5", "", 0, 1),
+                    new VisionParameterDefinition("option", "示例选项", VisionParameterType.Boolean, "True")
+                }));
 
             // 2、三维示例只验证有序点云类型传递，不提供真实处理算法。
             registry.Register(new OperatorDefinition("mock.cloud.source", "示例点云输入", "三维示例",

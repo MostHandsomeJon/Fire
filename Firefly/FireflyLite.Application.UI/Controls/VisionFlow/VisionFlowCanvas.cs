@@ -75,6 +75,9 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
         /// <summary>当前选中节点发生变化时通知宿主。</summary>
         public event EventHandler SelectionChanged;
 
+        /// <summary>双击实际节点时通知宿主打开参数配置，不处理空白区域双击。</summary>
+        public event EventHandler NodeEditRequested;
+
         /// <summary>交互提示或校验错误的显示通知；画布不自行弹窗。</summary>
         public event EventHandler<VisionCanvasMessageEventArgs> MessageChanged;
 
@@ -304,6 +307,31 @@ namespace FireflyLite.Application.UI.Controls.VisionFlow
             nodeStart = new PointF((float)node.X, (float)node.Y);
             movePreview = nodeStart;
             Capture = true;
+        }
+
+        /// <summary>
+        /// 处理节点双击。连接模式不打开编辑窗，普通双击取消临时移动后发出编辑请求。
+        /// </summary>
+        /// <param name="e">双击位置与鼠标按键。</param>
+        protected override void OnMouseDoubleClick(MouseEventArgs e)
+        {
+            base.OnMouseDoubleClick(e);
+            if (e.Button != MouseButtons.Left || workflow == null || connectionSource != Guid.Empty || panning)
+            {
+                return;
+            }
+
+            // 1、按绘制顺序命中实际节点，禁止在空白区域编辑先前选中的节点。
+            VisionOperatorNode node = workflow.Nodes.LastOrDefault(n => GetBounds(n).Contains(e.Location));
+            if (node == null)
+            {
+                return;
+            }
+
+            // 2、取消第二次按下产生的临时移动，再交给宿主处理参数窗。
+            CancelGesture();
+            SelectNode(node.Id);
+            NodeEditRequested?.Invoke(this, EventArgs.Empty);
         }
 
         /// <summary>更新平移或临时节点位置，不调用文档编辑服务。</summary>

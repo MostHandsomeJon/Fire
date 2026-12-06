@@ -240,6 +240,18 @@
     <Compile Include="Controls\VisionFlow\VisionInputBindingForm.Designer.cs">
       <DependentUpon>VisionInputBindingForm.cs</DependentUpon>
     </Compile>
+    <Compile Include="Controls\VisionFlow\ParameterEditorControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\ParameterEditorControl.Designer.cs">
+      <DependentUpon>ParameterEditorControl.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\OperatorEditorForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Controls\VisionFlow\OperatorEditorForm.Designer.cs">
+      <DependentUpon>OperatorEditorForm.cs</DependentUpon>
+    </Compile>
     <Compile Include="Controls\VisionFlow\VisionEditorControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
@@ -505,6 +517,12 @@
     </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Controls\VisionFlow\ParameterEditorControl.resx">
+      <DependentUpon>ParameterEditorControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\VisionFlow\OperatorEditorForm.resx">
+      <DependentUpon>OperatorEditorForm.cs</DependentUpon>
+    </EmbeddedResource>
     <EmbeddedResource Include="Controls\VisionFlow\VisionEditorControl.resx">
       <DependentUpon>VisionEditorControl.cs</DependentUpon>
     </EmbeddedResource>
