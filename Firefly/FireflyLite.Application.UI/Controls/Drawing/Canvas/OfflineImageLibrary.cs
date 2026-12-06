@@ -1,14 +1,26 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using FireflyLite.Model.Objects;
 
 namespace FireflyLite.Application.UI.Controls
 {
+    public sealed class OfflineImageImportResult
+    {
+        public string FileName { get; }
+        public ImagePreviewStatus Status { get; }
+        public bool IsDuplicate { get; }
+        public ImageAssetReference Asset { get; }
+        internal OfflineImageImportResult(string name,ImagePreviewStatus status,bool duplicate,ImageAssetReference asset)
+        {FileName=name;Status=status;IsDuplicate=duplicate;Asset=asset;}
+    }
+
     /// <summary>独立图片资源列表的编辑服务。仅修改普通离线图片文档，
     /// 共享已有不可变资源字节；不包含对象位置、设备或运行配置。</summary>
     public sealed class OfflineImageLibrary
     {
+        public const int MaxBatchFiles=128;
         public OfflineImageDocumentSession Session { get; } = new OfflineImageDocumentSession();
 
         public void New(string title,bool discardUnsaved=false)
@@ -31,24 +43,53 @@ namespace FireflyLite.Application.UI.Controls
         /// 失败时保留当前文档；不改变已保存快照。</summary>
         public ImagePreviewStatus Import(string path,out ImageAssetReference asset)
         {
-            asset=null;
+            return ImportCore(path,false,out asset,out _);
+        }
+
+        /// <summary>逐文件导入，保留成功项；默认跳过字节及声明格式相同的资源。
+        /// 批次数量预检失败时不修改文档。</summary>
+        public IReadOnlyList<OfflineImageImportResult> ImportBatch(IEnumerable<string> paths,bool skipDuplicates=true)
+        {
+            if(paths==null)throw new ArgumentNullException(nameof(paths));
+            var batch=paths.Take(MaxBatchFiles+1).ToList();
+            if(batch.Count>MaxBatchFiles)throw new ArgumentException("一次最多导入128个文件。",nameof(paths));
+            var results=new List<OfflineImageImportResult>(batch.Count);
+            foreach(var path in batch)
+            {
+                string name;
+                try{name=Path.GetFileName(path)??string.Empty;}
+                catch(ArgumentException){name=string.Empty;}
+                var status=ImportCore(path,skipDuplicates,out var asset,out var duplicate);
+                results.Add(new OfflineImageImportResult(name,status,duplicate,asset));
+            }
+            return results.AsReadOnly();
+        }
+
+        private ImagePreviewStatus ImportCore(string path,bool skipDuplicates,
+            out ImageAssetReference asset,out bool duplicate)
+        {
+            asset=null;duplicate=false;
             var current=Session.Current;
             if(current==null)return ImagePreviewStatus.NoAsset;
             if(!ImageAssetImporter.TryFormat(path,out var format)||
                 ImageAssetReference.GetKind(format)!=ImageSourceKind.Raster)
                 return ImagePreviewStatus.AdapterUnavailable;
-            if(current.Resources.Count>=ImageAssetStore.MaxVersions||
-                current.TotalBytes>=ImageAssetStore.MaxTotalBytes)
-                return ImagePreviewStatus.ResourceLimitExceeded;
-
-            using(var temporary=new ImageAssetStore())
+             using(var temporary=new ImageAssetStore())
             {
                 var result=new ImageAssetImporter(temporary).ImportFile(path,out var candidate);
                 if(result!=ImagePreviewStatus.Ready)return result;
-                if(temporary.TotalBytes>ImageAssetStore.MaxTotalBytes-current.TotalBytes)
-                    return ImagePreviewStatus.ResourceLimitExceeded;
                 var added=OfflineImageResourceSet.Capture(current.Info,new[]{candidate},temporary).Resources.Single();
                 var resources=current.Resources.ToList();
+                if(skipDuplicates)
+                {
+                    var existing=resources.FirstOrDefault(r=>r.Reference.Format==candidate.Format&&
+                        r.ByteLength==added.ByteLength&&StringComparer.Ordinal.Equals(r.Sha256,added.Sha256));
+                    if(existing!=null)
+                    {asset=existing.Reference;duplicate=true;return ImagePreviewStatus.Ready;}
+                }
+                if(resources.Count>=ImageAssetStore.MaxVersions||
+                    added.ByteLength>ImageAssetStore.MaxTotalBytes-current.TotalBytes)
+                    return ImagePreviewStatus.ResourceLimitExceeded;
                 if(resources.Any(r=>r.Reference.ResourceId==candidate.ResourceId&&
                     r.Reference.ContentVersion==candidate.ContentVersion))
                     return ImagePreviewStatus.AssetVersionConflict;
@@ -60,6 +101,22 @@ namespace FireflyLite.Application.UI.Controls
                 return ImagePreviewStatus.Ready;
             }
         }
+
+        /// <summary>仅查询当前快照；搜索不修改文档及保存状态。</summary>
+        public IReadOnlyList<OfflineImageResource> Search(string query)
+        {
+            var current=Session.Current;
+            if(current==null)return new List<OfflineImageResource>().AsReadOnly();
+            string term=(query??string.Empty).Trim();
+            return current.Resources.Where(r=>term.Length==0||
+                Contains(r.Reference.FileName,term)||Contains(r.Reference.Format.ToString(),term)||
+                Contains(r.Reference.ResourceId.ToString("N"),term)||
+                Contains(r.Reference.ContentVersion.ToString("N"),term)||
+                Contains(r.Sha256,term)).ToList().AsReadOnly();
+        }
+
+        private static bool Contains(string value,string term)=>
+            value.IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0;
 
         public bool Remove(Guid id,Guid version)
         {
