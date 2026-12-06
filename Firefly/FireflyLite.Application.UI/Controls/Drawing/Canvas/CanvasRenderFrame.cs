@@ -47,6 +47,8 @@ namespace FireflyLite.Application.UI.Controls
         }
         private readonly Dictionary<Guid,List<ScreenStroke>> _strokes =
             new Dictionary<Guid,List<ScreenStroke>>();
+        // 闭合图形使用屏幕多边形的内部及轮廓命中，不使用整个外接框。
+        private readonly Dictionary<Guid,PointF[]> _closed = new Dictionary<Guid,PointF[]>();
         private Guid? _active;
         private bool _complete;
 
@@ -90,6 +92,7 @@ namespace FireflyLite.Application.UI.Controls
             _complete=false;
             _display.Clear();
             _strokes.Clear();
+            _closed.Clear();
             _active=null;
         }
 
@@ -97,7 +100,7 @@ namespace FireflyLite.Application.UI.Controls
 
         internal void EndItem(CanvasReference item)
         {
-            if(!_display.ContainsKey(item.Id)&&!_strokes.ContainsKey(item.Id)) RecordBounds(GetReferenceFrame(item));
+            if(!_display.ContainsKey(item.Id)&&!_strokes.ContainsKey(item.Id)&&!_closed.ContainsKey(item.Id)) RecordBounds(GetReferenceFrame(item));
             _active=null;
         }
 
@@ -153,6 +156,41 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        internal void RecordClosedPolygon(PointF[] points)
+        {
+            if(!_active.HasValue||points==null||points.Length<3)return;
+            if(points.Length>4096)
+            {
+                float l=points[0].X,r=l,t=points[0].Y,b=t;
+                foreach(var p in points){l=Math.Min(l,p.X);r=Math.Max(r,p.X);t=Math.Min(t,p.Y);b=Math.Max(b,p.Y);}
+                RecordBounds(RectangleF.FromLTRB(l,t,r,b));return;
+            }
+            foreach(var p in points)if(!Finite(p.X)||!Finite(p.Y))return;
+            _closed[_active.Value]=(PointF[])points.Clone();
+        }
+
+        internal void RecordClosedPath(GraphicsPath source,Matrix transform)
+        {
+            using(var path=(GraphicsPath)source.Clone())
+            {
+                path.Flatten(transform,0.5f);
+                RecordClosedPolygon(path.PathPoints);
+            }
+        }
+
+        private static bool ContainsPolygon(PointF[] points,PointF p)
+        {
+            bool inside=false;
+            for(int i=0,j=points.Length-1;i<points.Length;j=i++)
+            {
+                var a=points[j];var b=points[i];
+                if(new ScreenStroke{A=a,B=b}.Contains(p))return true;
+                if((a.Y>p.Y)!=(b.Y>p.Y)&&
+                    p.X<(double)(b.X-a.X)*(p.Y-a.Y)/(b.Y-a.Y)+a.X)inside=!inside;
+            }
+            return inside;
+        }
+
         internal void RecordTransformedBounds(Graphics g,RectangleF bounds)
         {
             var p=new[]{new PointF(bounds.Left,bounds.Top),new PointF(bounds.Right,bounds.Top),
@@ -172,12 +210,19 @@ namespace FireflyLite.Application.UI.Controls
                 foreach(var box in boxes){bounds=found?RectangleF.Union(bounds,box):box;found=true;}
             if(_strokes.TryGetValue(id,out var strokes))
                 foreach(var stroke in strokes){bounds=found?RectangleF.Union(bounds,stroke.Bounds):stroke.Bounds;found=true;}
+            if(_closed.TryGetValue(id,out var polygon))
+                foreach(var p in polygon)
+                {
+                    var point=new RectangleF(p.X,p.Y,0,0);
+                    bounds=found?RectangleF.Union(bounds,point):point;found=true;
+                }
             return found;
         }
 
         public Guid? HitTestDisplay(PointF point)
         {
-            if(!_complete)return null;
+            if(!_complete||!Finite(point.X)||!Finite(point.Y)||point.X<0||point.Y<0||
+                point.X>=Size.Width||point.Y>=Size.Height)return null;
             for(int i=Scene.Items.Count-1;i>=0;i--)
             {
                 var item=Scene.Items[i];
@@ -188,6 +233,7 @@ namespace FireflyLite.Application.UI.Controls
                         var box=raw;box.Inflate(6,6);
                         if(box.Contains(point))return item.Id;
                     }
+                if(_closed.TryGetValue(item.Id,out var polygon)&&ContainsPolygon(polygon,point))return item.Id;
                 if(_strokes.TryGetValue(item.Id,out var strokes))
                     foreach(var stroke in strokes)
                         if(stroke.Contains(point))return item.Id;

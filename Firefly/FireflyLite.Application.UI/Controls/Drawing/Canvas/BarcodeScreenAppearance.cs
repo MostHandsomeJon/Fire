@@ -79,7 +79,7 @@ namespace FireflyLite.Application.UI.Controls
                 barHeight < 1) return BarcodePreviewStatus.ViewUnavailable;
 
             var anchor = frame.GetReferenceFrame(reference);
-            // 保留原参考点旁的 8px 屏幕提示间距，真实边界及命中留待 G5.7。
+            // 保留原参考点旁的 8px 屏幕提示间距；实际显示范围由本帧记录。
             double x = Math.Round(anchor.X) + 8;
             double bottomY = Math.Round(anchor.Y) - 8;
             var text = request.HumanReadableText;
@@ -98,7 +98,7 @@ namespace FireflyLite.Application.UI.Controls
                         if (em < 1 || em > 512) return BarcodePreviewStatus.ViewUnavailable;
                         font = FontResourceManager.TryCreateScreenFont(text.Font, (float)em, out var fontStatus);
                         if (font == null) return BarcodePreviewStatus.UnsupportedOptions;
-                        measured = graphics.MeasureString(value, font, int.MaxValue, format);
+                        measured = graphics.MeasureString(value, font, new PointF(0,0), format);
                         double tw = text.FixedWidth.HasValue ? text.FixedWidth.Value * scale : measured.Width;
                         double th = text.FixedHeight.HasValue ? text.FixedHeight.Value * scale : measured.Height;
                         if (!ValidExtent(tw) || !ValidExtent(th) || measured.Width <= 0 || measured.Height <= 0)

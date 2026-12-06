@@ -138,7 +138,7 @@ namespace FireflyLite.Application.UI.Controls
                     g.DrawPath(pen,path);
                     using(var transform=g.Transform)
                     {
-                        if(_sweep==360)frame.RecordBounds(path.GetBounds(transform));
+                        if(_sweep==360)frame.RecordClosedPath(path,transform);
                         else frame.RecordStrokePath(path,transform);
                     }
                 }

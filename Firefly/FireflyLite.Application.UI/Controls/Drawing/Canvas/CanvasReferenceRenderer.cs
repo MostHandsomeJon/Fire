@@ -42,6 +42,7 @@ namespace FireflyLite.Application.UI.Controls
                 {
                     graphics.DrawLine(pen, box.X - 5, box.Y, box.X + 5, box.Y);
                     graphics.DrawLine(pen, box.X, box.Y - 5, box.X, box.Y + 5);
+                    frame.RecordBounds(new RectangleF(box.X-5,box.Y-5,10,10));
                 }
                 else
                 {
@@ -49,6 +50,7 @@ namespace FireflyLite.Application.UI.Controls
                     DrawHorizontal(graphics, pen, box.Left, box.Right, box.Bottom, frame.Size);
                     DrawVertical(graphics, pen, box.Top, box.Bottom, box.Left, frame.Size);
                     DrawVertical(graphics, pen, box.Top, box.Bottom, box.Right, frame.Size);
+                    frame.RecordBounds(box);
                 }
 
                 // 3、参考名称只在参考框左上位置可见时绘制。

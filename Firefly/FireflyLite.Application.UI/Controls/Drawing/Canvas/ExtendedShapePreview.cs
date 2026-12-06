@@ -121,7 +121,7 @@ namespace FireflyLite.Application.UI.Controls
                 }
                 if (points.Any(p => !Safe(p))) return false;
                 g.DrawPolygon(pen, points);
-                frame.RecordBounds(RectangleF.FromLTRB(points.Min(p=>p.X),points.Min(p=>p.Y),points.Max(p=>p.X),points.Max(p=>p.Y)));
+                frame.RecordClosedPolygon(points);
                 return true;
             }
 

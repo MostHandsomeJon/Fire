@@ -80,6 +80,42 @@ namespace FireflyLite.Tests.ObjectProperties
         }
 
         [TestMethod]
+        public void DisplayFrame_ClosedCircleRejectsOutsideCornerAndKeepsInterior()
+        {
+            var items=new ObjectCollection();
+            var circle=new CircleObject(new PlanarPoint(0,0),0,10);
+            items.Add(circle);
+            using(var bitmap=new Bitmap(200,200))
+            using(var g=Graphics.FromImage(bitmap))
+            {
+                var frame=new CanvasRenderFrame(CanvasScene.Capture(items),new CanvasViewport(),bitmap.Size,null);
+                CanvasSceneRenderer.CreateScreenPreview().Draw(g,frame,SystemFonts.DefaultFont);
+                Assert.AreEqual(circle.Id,frame.HitTestDisplay(new PointF(100,100)).Value);
+                Assert.AreEqual(circle.Id,frame.HitTestDisplay(new PointF(150,100)).Value);
+                Assert.IsNull(frame.HitTestDisplay(new PointF(53,53)));
+                Assert.IsNull(frame.HitTestDisplay(new PointF(-1,100)));
+                Assert.IsTrue(frame.TryGetDisplayBounds(circle.Id,out var box));
+                Assert.AreEqual(100f,box.Width,0.6f);
+            }
+        }
+
+        [TestMethod]
+        public void ReferenceMarker_UsesVisibleCrossBounds()
+        {
+            var items=new ObjectCollection();
+            var point=new PointObject();items.Add(point);
+            using(var bitmap=new Bitmap(200,200))
+            using(var g=Graphics.FromImage(bitmap))
+            {
+                var frame=new CanvasRenderFrame(CanvasScene.Capture(items),new CanvasViewport(),bitmap.Size,null);
+                new CanvasSceneRenderer().Draw(g,frame,SystemFonts.DefaultFont);
+                Assert.IsTrue(frame.TryGetDisplayBounds(point.Id,out var box));
+                Assert.AreEqual(10f,box.Width);
+                Assert.AreEqual(point.Id,frame.HitTestDisplay(new PointF(110,100)).Value);
+            }
+        }
+
+        [TestMethod]
         public void Frame_FreezesView()
         {
             var items = new ObjectCollection();

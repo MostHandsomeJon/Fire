@@ -24,7 +24,7 @@ namespace FireflyLite.Application.UI.Controls
             if (font == null) throw new ArgumentNullException(nameof(font));
             if (!item.Visible) return;
 
-            // 1、参考点仍然是当前版本的选择位置，不声称实际文字边界已建立。
+            // 1、排版区域及可见参考点均记录于同一帧；提示文字不纳入选择区域。
             var box = frame.GetReferenceFrame(item);
             var color = frame.IsSelected(item) ? Color.FromArgb(235,192,112) : Color.FromArgb(128,173,205);
             string reason = "文字预览不可用";
@@ -39,6 +39,7 @@ namespace FireflyLite.Application.UI.Controls
                         {
                             graphics.DrawLine(pen, box.X - 4, box.Y, box.X + 4, box.Y);
                             graphics.DrawLine(pen, box.X, box.Y - 4, box.X, box.Y + 4);
+                            frame.RecordBounds(new RectangleF(box.X-4,box.Y-4,8,8));
                         }
                         string label = item.TextPreview.IsArc
                             ? (item.TextPreview.IsSample ? "圆弧预览 · 变量示例" : "圆弧预览")
