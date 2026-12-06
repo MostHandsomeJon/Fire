@@ -44,6 +44,9 @@ namespace FireflyLite.Application.UI.Controls
             _nameBox.TextChanged += OnBasicInfoEdited;
             _showBox.CheckedChanged += OnBasicInfoEdited;
             _simulateBox.CheckedChanged += OnBasicInfoEdited;
+            _basicApplyButton.Click += (sender, args) => BasicApplyRequested?.Invoke(this, EventArgs.Empty);
+            _basicCancelButton.Click += (sender, args) => BasicCancelRequested?.Invoke(this, EventArgs.Empty);
+            ConfigureOfflineBasicEditing(false);
         }
 
         /// <summary>
@@ -236,6 +239,23 @@ namespace FireflyLite.Application.UI.Controls
 
                 return ObjectPropertySections.None;
             }
+        }
+
+        /// <summary>离线基本信息提交请求。</summary>
+        public event EventHandler BasicApplyRequested;
+
+        /// <summary>离线基本信息取消请求。</summary>
+        public event EventHandler BasicCancelRequested;
+
+        /// <summary>切换通用离线绑定模式，旧绑定保持原有布局。</summary>
+        /// <param name="enabled">是否启用显式基本信息编辑。</param>
+        public void ConfigureOfflineBasicEditing(bool enabled)
+        {
+            _basicApplyButton.Visible = enabled;
+            _basicCancelButton.Visible = enabled;
+            _simulateBox.Enabled = !enabled;
+            _basicBody.RowStyles[3].Height = enabled ? 36F : 0F;
+            _basicCard.Height = enabled ? 180 : 144;
         }
 
         private TabPage PageOf(ObjectPropertySections section)

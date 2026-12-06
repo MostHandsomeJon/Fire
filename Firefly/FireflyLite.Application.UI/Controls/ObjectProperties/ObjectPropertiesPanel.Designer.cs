@@ -19,6 +19,8 @@
         private FireflyLite.Application.UI.ControlStyle.InputTextBox _nameBox;
         private FireflyLite.Application.UI.ControlStyle.FlatCheckBox _showBox;
         private FireflyLite.Application.UI.ControlStyle.FlatCheckBox _simulateBox;
+        private System.Windows.Forms.Button _basicApplyButton;
+        private System.Windows.Forms.Button _basicCancelButton;
         private FireflyLite.Application.UI.Controls.PositionAndDimensionsControl _position;
         private FireflyLite.Application.UI.Controls.Hatch.HatchControl _hatch;
         private FireflyLite.Application.UI.Controls.ProjectionWrap.ProjectionWrapControl _projection;
@@ -53,6 +55,8 @@
             this._nameBox = new FireflyLite.Application.UI.ControlStyle.InputTextBox();
             this._showBox = new FireflyLite.Application.UI.ControlStyle.FlatCheckBox();
             this._simulateBox = new FireflyLite.Application.UI.ControlStyle.FlatCheckBox();
+            this._basicApplyButton = new System.Windows.Forms.Button();
+            this._basicCancelButton = new System.Windows.Forms.Button();
             this._position = new FireflyLite.Application.UI.Controls.PositionAndDimensionsControl();
             this._hatch = new FireflyLite.Application.UI.Controls.Hatch.HatchControl();
             this._projection = new FireflyLite.Application.UI.Controls.ProjectionWrap.ProjectionWrapControl();
@@ -177,7 +181,7 @@
             this._basicCard.Dock = System.Windows.Forms.DockStyle.Top;
             this._basicCard.Location = new System.Drawing.Point(12, 12);
             this._basicCard.Name = "_basicCard";
-            this._basicCard.Size = new System.Drawing.Size(428, 144);
+            this._basicCard.Size = new System.Drawing.Size(428, 180);
             this._basicCard.TabIndex = 0;
             // 
             // _basicHeader
@@ -203,15 +207,18 @@
             this._basicBody.Controls.Add(this._nameBox, 0, 1);
             this._basicBody.Controls.Add(this._showBox, 0, 2);
             this._basicBody.Controls.Add(this._simulateBox, 1, 2);
+            this._basicBody.Controls.Add(this._basicApplyButton, 0, 3);
+            this._basicBody.Controls.Add(this._basicCancelButton, 1, 3);
             this._basicBody.Dock = System.Windows.Forms.DockStyle.Fill;
             this._basicBody.Location = new System.Drawing.Point(0, 34);
             this._basicBody.Name = "_basicBody";
             this._basicBody.Padding = new System.Windows.Forms.Padding(12, 6, 12, 8);
-            this._basicBody.RowCount = 3;
+            this._basicBody.RowCount = 4;
             this._basicBody.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 24F));
             this._basicBody.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 34F));
             this._basicBody.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 30F));
-            this._basicBody.Size = new System.Drawing.Size(428, 110);
+            this._basicBody.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 36F));
+            this._basicBody.Size = new System.Drawing.Size(428, 146);
             this._basicBody.TabIndex = 0;
             this._basicBody.SetColumnSpan(this._nameLabel, 2);
             this._basicBody.SetColumnSpan(this._nameBox, 2);
@@ -262,6 +269,28 @@
             this._simulateBox.Padding = new System.Windows.Forms.Padding(0);
             this._simulateBox.TabIndex = 3;
             this._simulateBox.Text = "参与模拟演示";
+            //
+            // _basicApplyButton
+            //
+            this._basicApplyButton.Dock = System.Windows.Forms.DockStyle.Fill;
+            this._basicApplyButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this._basicApplyButton.ForeColor = System.Drawing.Color.White;
+            this._basicApplyButton.BackColor = System.Drawing.Color.FromArgb(57, 101, 143);
+            this._basicApplyButton.Name = "_basicApplyButton";
+            this._basicApplyButton.TabIndex = 4;
+            this._basicApplyButton.Text = "应用";
+            this._basicApplyButton.UseVisualStyleBackColor = false;
+            //
+            // _basicCancelButton
+            //
+            this._basicCancelButton.Dock = System.Windows.Forms.DockStyle.Fill;
+            this._basicCancelButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this._basicCancelButton.ForeColor = System.Drawing.Color.White;
+            this._basicCancelButton.BackColor = System.Drawing.Color.FromArgb(50, 53, 82);
+            this._basicCancelButton.Name = "_basicCancelButton";
+            this._basicCancelButton.TabIndex = 5;
+            this._basicCancelButton.Text = "取消";
+            this._basicCancelButton.UseVisualStyleBackColor = false;
             // 
             // _position
             // 

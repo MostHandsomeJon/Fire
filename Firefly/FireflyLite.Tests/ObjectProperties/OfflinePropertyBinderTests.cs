@@ -1,0 +1,164 @@
+using System;
+using System.Reflection;
+using System.Windows.Forms;
+using FireflyLite.Application.UI.Controls;
+using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Model.Objects;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace FireflyLite.Tests.ObjectProperties
+{
+    /// <summary>统一离线属性绑定及原有控件复用测试。</summary>
+    [TestClass]
+    public sealed class OfflinePropertyBinderTests
+    {
+        #region 测试方法
+
+        /// <summary>全部对象只展示当前已绑定的公共页签。</summary>
+        [TestMethod]
+        public void Profiles_AllTypesUseCommonSections()
+        {
+            foreach (var type in ObjectFactory.SupportedTypes)
+            {
+                var profile = ObjectPropertyProfiles.ForOffline(ObjectFactory.Create(type));
+                Assert.AreEqual(ObjectPropertySections.Basic | ObjectPropertySections.PositionAndSize, profile.Sections);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(profile.TypeCaption));
+            }
+        }
+
+        /// <summary>未知尺寸、已知零尺寸和只读线段边界应分别显示。</summary>
+        [TestMethod]
+        public void Bind_DistinguishesUnknownAndZero()
+        {
+            var items = new ObjectCollection();
+            var point = new PointObject();
+            var text = new TextObject();
+            var line = new LineObject(new PlanarPoint(0, 0), new PlanarPoint(10, 0), 0);
+            items.Add(point);
+            items.Add(text);
+            items.Add(line);
+            using (var panel = new ObjectPropertiesPanel())
+            using (var binder = new ObjectPropertyBinder(panel, items))
+            {
+                binder.Bind(point.Id);
+                Assert.AreEqual(0.0, panel.PositionPanel.SizeX);
+                Assert.IsFalse(Field<DarkNumericUpDown>(panel.PositionPanel, "_width").Blank);
+                binder.Bind(text.Id);
+                Assert.IsTrue(Field<DarkNumericUpDown>(panel.PositionPanel, "_width").Blank);
+                binder.Bind(line.Id);
+                Assert.AreEqual(0.0, panel.PositionPanel.SizeY);
+                Assert.IsTrue(Field<DarkNumericUpDown>(panel.PositionPanel, "_width").ReadOnly);
+            }
+        }
+
+        /// <summary>基本属性只在应用后提交，另一个对象版本变化不冲突。</summary>
+        [TestMethod]
+        public void Basic_ExplicitCommitAndOtherObjectEdit()
+        {
+            var items = new ObjectCollection();
+            var a = new PointObject();
+            var b = new RectangleObject();
+            items.Add(a);
+            items.Add(b);
+            using (var panel = new ObjectPropertiesPanel())
+            using (var binder = new ObjectPropertyBinder(panel, items))
+            {
+                binder.Bind(a.Id);
+                panel.ObjectName = "新名称";
+                panel.ShowObject = false;
+                Assert.AreEqual(a.Name, items.GetSnapshot()[0].Name);
+                Assert.IsTrue(items.TryApply(items.BeginEdit(b.Id)));
+                Invoke(binder, "OnBasicApply");
+                Assert.AreEqual("新名称", items.GetSnapshot()[0].Name);
+                Assert.IsFalse(items.GetSnapshot()[0].Visible);
+                Assert.IsNull(binder.LastError);
+            }
+        }
+
+        /// <summary>同对象外部修改后拒绝旧基本草稿，取消重新绑定。</summary>
+        [TestMethod]
+        public void Basic_RejectsStaleAndReloads()
+        {
+            var items = new ObjectCollection();
+            var a = new PointObject();
+            items.Add(a);
+            using (var panel = new ObjectPropertiesPanel())
+            using (var binder = new ObjectPropertyBinder(panel, items))
+            {
+                binder.Bind(a.Id);
+                panel.ObjectName = "旧草稿";
+                var edit = items.BeginEdit(a.Id);
+                edit.Draft.Rename("外部修改");
+                Assert.IsTrue(items.TryApply(edit));
+                Invoke(binder, "OnBasicApply");
+                Assert.IsFalse(string.IsNullOrEmpty(binder.LastError));
+                Assert.AreEqual("外部修改", items.GetSnapshot()[0].Name);
+                Invoke(binder, "OnBasicCancel");
+                Assert.AreEqual("外部修改", panel.ObjectName);
+            }
+        }
+
+        /// <summary>切换定位点不提交对象；位置应用保留未提交名称。</summary>
+        [TestMethod]
+        public void Position_AnchorReadAndIndependentCommit()
+        {
+            var items = new ObjectCollection();
+            var a = new RectangleObject(10, 20, 0, 40, 10);
+            items.Add(a);
+            using (var panel = new ObjectPropertiesPanel())
+            using (var binder = new ObjectPropertyBinder(panel, items))
+            {
+                binder.Bind(a.Id);
+                panel.PositionPanel.SelectedAnchor = AnchorPoint.MiddleCenter;
+                Invoke(binder, "OnAnchorChanged");
+                Assert.AreEqual(30.0, panel.PositionPanel.X);
+                Assert.AreEqual(25.0, panel.PositionPanel.Y);
+                Assert.AreEqual(1L, items.Revision);
+                panel.ObjectName = "未应用名称";
+                panel.PositionPanel.X = 40;
+                Invoke(binder, "OnPositionApply");
+                Assert.AreEqual(20.0, ((RectangleObject)items.GetSnapshot()[0]).X);
+                Assert.AreEqual(a.Name, items.GetSnapshot()[0].Name);
+                Assert.AreEqual("未应用名称", panel.ObjectName);
+                Invoke(binder, "OnBasicApply");
+                Assert.AreEqual("未应用名称", items.GetSnapshot()[0].Name);
+            }
+        }
+
+        /// <summary>未知边界取消位置输入后仍保持破折号。</summary>
+        [TestMethod]
+        public void Position_CancelUnknownKeepsBlank()
+        {
+            var items = new ObjectCollection();
+            var item = new BarcodeObject();
+            items.Add(item);
+            using (var panel = new ObjectPropertiesPanel())
+            using (var binder = new ObjectPropertyBinder(panel, items))
+            {
+                binder.Bind(item.Id);
+                Invoke(binder, "OnPositionCancel");
+                Assert.IsTrue(Field<DarkNumericUpDown>(panel.PositionPanel, "_width").Blank);
+                Assert.AreEqual(1L, items.Revision);
+            }
+        }
+
+        #endregion
+
+        #region 私有方法
+
+        /// <summary>读取现有设计器控件以核对实际显示状态。</summary>
+        private static T Field<T>(object owner, string name)
+        {
+            return (T)owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(owner);
+        }
+
+        /// <summary>直接调用绑定事件处理器，隔离窗体消息循环依赖。</summary>
+        private static void Invoke(ObjectPropertyBinder binder, string name)
+        {
+            binder.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(binder, new object[] { null, EventArgs.Empty });
+        }
+
+        #endregion
+    }
+}

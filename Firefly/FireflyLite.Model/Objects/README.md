@@ -68,3 +68,10 @@
 - 每个现存对象持有不可变 ObjectVersionStamp。Generation 取该对象加入时的整体修订号，Version 从 1 起，每次该对象成功编辑加 1。TryGetVersion / IsCurrent 支持离线编辑器检查之前取得的凭据；比较凭据引用身份而不是数值，防止跨集合及删除重加的旧凭据误判。删除移除凭据，不保留墓碑。
 - BeginEdit 捕获对象凭据，TryApply 只检查所属集合、凭据、身份和会话状态。不同对象可独立编辑；排序、复制其他对象、添加或删除其他对象不使目标会话过期。仍限定单 UI 线程，不宣称线程安全。
 - LastChange 记录最近一次成功变更的粗粒度类型、对象 ID、整体和结构修订号，复制时附带源 ID。它不是事件或变更队列，不能用于补读多次遗漏的操作。属性级变化分类、事件发布、真实预览缓存接入、持久化与 UI 绑定均待实现。版本凭据不跨集合或进程持久化。
+
+## G3.8 第一阶段：公共离线属性绑定
+
+- UI 复用 ObjectPropertiesPanel、PositionAndDimensionsControl、AnchorSelector。ForOffline 为十一种对象建立基本/位置尺寸页签，保留旧 Point/Rectangle Profile；不接入未实现的其他页签。已有 PointPropertiesBinder 保留，不能与新绑定器同时绑定同一面板。
+- ObjectPropertyBinder 独占面板，在单 UI 线程绑定 ObjectCollection；基本信息页增加显式应用/取消（Designer.cs），旧模式隐藏按钮。对象名、显示状态与位置尺寸分别提交，保留另一页未提交输入。模拟选项在离线模式禁用。选择其他对象明确丢弃旧输入。
+- 零尺寸、未知尺寸、只读尺寸区分；九宫格切换仅改变读数，存在位置数值草稿时要求先应用/取消。公共输入框仍为三位小数和现有范围，超出显示范围拒绝绑定或提交；未修改轴保留模型精度。位置尺寸使用原稿参考边界，不计算真实轮廓。
+- 使用 BaseVersion 判断旧草稿，取消过期草稿时重新加载现存对象或清除选择。ObjectChanged/ EditRejected 由宿主订阅，LastError 提供拒绝原因；宿主窗口、专属属性控件、完整事件集成、图形显示尚未接入。测试包括反射调用事件处理器，不代表真实 UI 交互测试通过。

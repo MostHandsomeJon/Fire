@@ -198,6 +198,7 @@
     <Compile Include="Controls\ObjectProperties\ObjectPropertyProfile.cs" />
     <Compile Include="Controls\ObjectProperties\ObjectPropertySections.cs" />
     <Compile Include="Controls\ObjectProperties\PointPropertiesBinder.cs" />
+    <Compile Include="Controls\ObjectProperties\ObjectPropertyBinder.cs" />
     <Compile Include="Controls\Position\PositionAndDimensionsControl.cs">
       <SubType>UserControl</SubType>
     </Compile>

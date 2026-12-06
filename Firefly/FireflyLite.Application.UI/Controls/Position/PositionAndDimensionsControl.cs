@@ -20,6 +20,40 @@ namespace FireflyLite.Application.UI.Controls
         /// </summary>
         private bool _showing;
 
+        /// <summary>额外的离线尺寸编辑能力；默认保持原控件行为。</summary>
+        private bool _sizeEditable = true;
+
+        /// <summary>额外的九宫格编辑能力；默认保持原控件行为。</summary>
+        private bool _anchorsEditable = true;
+
+        /// <summary>位置或尺寸数值存在草稿；单独切换定位点不计入。</summary>
+        [Browsable(false)]
+        public bool HasPendingValues => _hasSelection &&
+            (!Near(_baseX, Read(_x)) || !Near(_baseY, Read(_y)) || !Near(_baseZ, Read(_z)) ||
+             !Near(_baseSizeX, Read(_width)) || !Near(_baseSizeY, Read(_height)) ||
+             !Near(_baseSizeZ, Read(_depth)) || HasInvalidInput());
+
+        /// <summary>设置离线公共属性能力；随后由 LoadValues 装入对应原稿。</summary>
+        /// <param name="canResize">宽高可编辑时为 true。</param>
+        /// <param name="hasAnchors">九宫格可选择时为 true。</param>
+        public void ConfigureOfflineEditing(bool canResize, bool hasAnchors)
+        {
+            bool showing = _showing;
+            _showing = true;
+            try
+            {
+                // 只读宽高允许为零，例如水平或垂直直线的边界。
+                _sizeEditable = canResize;
+                _anchorsEditable = hasAnchors;
+                _width.Minimum = _height.Minimum = _hasSize && canResize ? 0.001m : 0m;
+                ApplyBoundState();
+            }
+            finally
+            {
+                _showing = showing;
+            }
+        }
+
         /// <summary>
         /// 创建面板。控件由设计器排好，这里只标出每个输入框属于哪一根轴。
         /// </summary>
@@ -393,8 +427,8 @@ namespace FireflyLite.Application.UI.Controls
 
                 // 2、没有尺寸的对象，宽高也允许是 0；有尺寸时仍不允许小于 0.001。
                 _hasSize = value;
-                _width.Minimum = value ? 0.001m : 0m;
-                _height.Minimum = value ? 0.001m : 0m;
+                _width.Minimum = value && _sizeEditable ? 0.001m : 0m;
+                _height.Minimum = value && _sizeEditable ? 0.001m : 0m;
                 _width.ReadOnly = !value;
                 _height.ReadOnly = !value;
                 _depth.ReadOnly = !value;
@@ -507,7 +541,7 @@ namespace FireflyLite.Application.UI.Controls
             get
             {
                 // 1、没有尺寸的对象谈不上比例，始终为 false。
-                if (!_hasSize)
+                if (!_hasSize || !_sizeEditable)
                 {
                     return false;
                 }
@@ -680,13 +714,13 @@ namespace FireflyLite.Application.UI.Controls
             _showing = true;
             try
             {
-                _keepRatio.Checked = _hasSize && (_aspectForced || _userKeepRatio);
-                _keepRatio.Enabled = _hasSelection && !_aspectForced && _hasSize;
+                _keepRatio.Checked = _hasSize && _sizeEditable && (_aspectForced || _userKeepRatio);
+                _keepRatio.Enabled = _hasSelection && !_aspectForced && _hasSize && _sizeEditable;
 
                 // 没有尺寸的对象（点）不显示保持比例、宽高比和恢复比例。
-                _keepRatio.Visible = _hasSize;
-                _ratioLabel.Visible = _hasSize;
-                _resetButton.Visible = _hasSize;
+                _keepRatio.Visible = _hasSize && _sizeEditable;
+                _ratioLabel.Visible = _hasSize && _sizeEditable;
+                _resetButton.Visible = _hasSize && _sizeEditable;
             }
             finally
             {
@@ -701,8 +735,10 @@ namespace FireflyLite.Application.UI.Controls
         {
             // 1、没有对象时，保持比例和九宫格不能点。九宫格禁用后不画选中格。
             ApplyKeepRatioAppearance();
-            _anchor.Enabled = _hasSelection;
-            _resetButton.Enabled = _hasSelection;
+            _anchor.Enabled = _hasSelection && _anchorsEditable;
+            _resetButton.Enabled = _hasSelection && _sizeEditable;
+            _width.ReadOnly = !_hasSize || !_sizeEditable;
+            _height.ReadOnly = !_hasSize || !_sizeEditable;
 
             // 2、没有对象时六个框显示破折号。选中后保持破折号，等外部写入真实尺寸再显示数字，避免把下限 0.001 当成尺寸。
             if (!_hasSelection)
