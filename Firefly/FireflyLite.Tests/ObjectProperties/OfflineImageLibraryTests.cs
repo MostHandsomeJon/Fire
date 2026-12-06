@@ -121,6 +121,67 @@ namespace FireflyLite.Tests.ObjectProperties
         }
 
         [TestMethod]
+        public void SteppedBatchCancellationPreservesSuccessfulItems()
+        {
+            var dir=Path.Combine(Path.GetTempPath(),"image-step-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string path=Path.Combine(dir,"a.png");
+                using(var bitmap=new Bitmap(2,3))bitmap.Save(path,ImageFormat.Png);
+                var library=new OfflineImageLibrary();library.New("step");
+                library.Session.SaveAs(Path.Combine(dir,"saved.fimg"));
+                var batch=library.BeginImportBatch(new[]{path,path},false);
+                Assert.AreEqual(2,batch.Total);
+                Assert.AreEqual(0,batch.Processed);
+                Assert.IsFalse(library.Session.IsDirty);
+                Assert.IsTrue(batch.Step());
+                Assert.AreEqual(ImagePreviewStatus.Ready,batch.Results[0].Status);
+                var snapshot=library.Session.Current;
+                batch.Cancel();
+                Assert.IsTrue(batch.IsCancelled);
+                Assert.IsTrue(batch.IsFinished);
+                Assert.IsFalse(batch.Step());
+                Assert.AreEqual(1,batch.Processed);
+                Assert.AreSame(snapshot,library.Session.Current);
+                Assert.AreEqual(1,snapshot.Resources.Count);
+                Assert.IsTrue(library.Session.IsDirty);
+            }
+            finally{Directory.Delete(dir,true);}
+        }
+
+        [TestMethod]
+        public void SteppedBatchStopsAfterExternalSnapshotChange()
+        {
+            var library=new OfflineImageLibrary();library.New("first");
+            var batch=library.BeginImportBatch(new[]{"missing.png","missing.png"});
+            Assert.IsTrue(batch.Step());
+            library.New("second",true);
+            var snapshot=library.Session.Current;
+            Assert.IsFalse(batch.Step());
+            Assert.IsTrue(batch.IsStale);
+            Assert.IsTrue(batch.IsFinished);
+            Assert.AreEqual(1,batch.Processed);
+            Assert.AreSame(snapshot,library.Session.Current);
+        }
+
+        [TestMethod]
+        public void EmptyAndCancelledBeforeStartDoNotModifyDocument()
+        {
+            var library=new OfflineImageLibrary();library.New("empty");
+            var snapshot=library.Session.Current;
+            var empty=library.BeginImportBatch(new string[0]);
+            Assert.IsTrue(empty.IsFinished);
+            empty.Cancel();
+            Assert.IsFalse(empty.IsCancelled);
+            var cancelled=library.BeginImportBatch(new[]{"missing.png"});
+            cancelled.Cancel();
+            Assert.IsFalse(cancelled.Step());
+            Assert.AreEqual(0,cancelled.Processed);
+            Assert.AreSame(snapshot,library.Session.Current);
+        }
+
+        [TestMethod]
         public void RejectedImportDoesNotReplaceSnapshot()
         {
             var library=new OfflineImageLibrary();

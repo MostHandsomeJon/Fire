@@ -16,6 +16,45 @@ namespace FireflyLite.Application.UI.Controls
         {FileName=name;Status=status;IsDuplicate=duplicate;Asset=asset;}
     }
 
+    /// <summary>单线程、逐项推进的离线图片批次。仅在文件之间取消，
+    /// 已成功导入的图片保留；外部快照变化时停止，不写入其他文档。</summary>
+    public sealed class OfflineImageImportBatch
+    {
+        private readonly OfflineImageLibrary _library;
+        private readonly IReadOnlyList<string> _paths;
+        private readonly bool _skipDuplicates;
+        private OfflineImageResourceSet _expected;
+        private readonly List<OfflineImageImportResult> _results=new List<OfflineImageImportResult>();
+        public int Total => _paths.Count;
+        public int Processed => _results.Count;
+        public bool IsCancelled { get; private set; }
+        public bool IsStale { get; private set; }
+        public bool IsFinished => IsCancelled||IsStale||Processed==Total;
+        public IReadOnlyList<OfflineImageImportResult> Results => _results.AsReadOnly();
+
+        internal OfflineImageImportBatch(OfflineImageLibrary library,IReadOnlyList<string> paths,bool skipDuplicates)
+        {
+            _library=library;_paths=paths;_skipDuplicates=skipDuplicates;
+            _expected=library.Session.Current;
+        }
+
+        public void Cancel()
+        {
+            if(!IsFinished)IsCancelled=true;
+        }
+
+        public bool Step()
+        {
+            if(IsFinished)return false;
+            if(!ReferenceEquals(_expected,_library.Session.Current))
+            {IsStale=true;return false;}
+            var result=_library.ImportOne(_paths[Processed],_skipDuplicates);
+            _results.Add(result);
+            _expected=_library.Session.Current;
+            return true;
+        }
+    }
+
     /// <summary>独立图片资源列表的编辑服务。仅修改普通离线图片文档，
     /// 共享已有不可变资源字节；不包含对象位置、设备或运行配置。</summary>
     public sealed class OfflineImageLibrary
@@ -50,19 +89,26 @@ namespace FireflyLite.Application.UI.Controls
         /// 批次数量预检失败时不修改文档。</summary>
         public IReadOnlyList<OfflineImageImportResult> ImportBatch(IEnumerable<string> paths,bool skipDuplicates=true)
         {
+            var batch=BeginImportBatch(paths,skipDuplicates);
+            while(batch.Step()){}
+            return batch.Results;
+        }
+
+        public OfflineImageImportBatch BeginImportBatch(IEnumerable<string> paths,bool skipDuplicates=true)
+        {
             if(paths==null)throw new ArgumentNullException(nameof(paths));
             var batch=paths.Take(MaxBatchFiles+1).ToList();
             if(batch.Count>MaxBatchFiles)throw new ArgumentException("一次最多导入128个文件。",nameof(paths));
-            var results=new List<OfflineImageImportResult>(batch.Count);
-            foreach(var path in batch)
-            {
-                string name;
-                try{name=Path.GetFileName(path)??string.Empty;}
-                catch(ArgumentException){name=string.Empty;}
-                var status=ImportCore(path,skipDuplicates,out var asset,out var duplicate);
-                results.Add(new OfflineImageImportResult(name,status,duplicate,asset));
-            }
-            return results.AsReadOnly();
+            return new OfflineImageImportBatch(this,batch.AsReadOnly(),skipDuplicates);
+        }
+
+        internal OfflineImageImportResult ImportOne(string path,bool skipDuplicates)
+        {
+            string name;
+            try{name=Path.GetFileName(path)??string.Empty;}
+            catch(ArgumentException){name=string.Empty;}
+            var status=ImportCore(path,skipDuplicates,out var asset,out var duplicate);
+            return new OfflineImageImportResult(name,status,duplicate,asset);
         }
 
         private ImagePreviewStatus ImportCore(string path,bool skipDuplicates,
