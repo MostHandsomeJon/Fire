@@ -66,7 +66,12 @@
     <Compile Include="Hatch\HatchSettings.cs" />
     <Compile Include="Hatch\HatchType.cs" />
     <Compile Include="Hatch\HatchValidator.cs" />
+    <Compile Include="Objects\IGeometryObject.cs" />
+    <Compile Include="Objects\ObjectMetadata.cs" />
     <Compile Include="Objects\PointObject.cs" />
+    <Compile Include="Objects\RectangleObject.cs" />
+    <Compile Include="Objects\ObjectCollection.cs" />
+    <Compile Include="Objects\ObjectEditSession.cs" />
     <Compile Include="Projection\ProjectionIssue.cs" />
     <Compile Include="Projection\ProjectionIssueCode.cs" />
     <Compile Include="Projection\ProjectionParameter.cs" />

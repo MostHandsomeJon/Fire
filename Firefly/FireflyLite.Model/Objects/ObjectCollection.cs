@@ -1,0 +1,199 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace FireflyLite.Model.Objects
+{
+    /// <summary>
+    /// 离线工程图形的有序集合。内部持有独立对象，外部只能取得副本。
+    /// 所有编辑由同一 UI 线程进行，使用集合级修订号拒绝过期草稿。
+    /// </summary>
+    public sealed class ObjectCollection
+    {
+        #region 字段与属性
+
+        /// <summary>内部有序列表，不能通过公共接口直接修改。</summary>
+        private readonly List<IGeometryObject> _items = new List<IGeometryObject>();
+
+        /// <summary>对象数量。</summary>
+        public int Count => _items.Count;
+
+        /// <summary>每次有效集合变更增加一次；不作为对象自身版本。</summary>
+        public long Revision { get; private set; }
+
+        #endregion
+
+        #region 公共方法
+
+        /// <summary>返回按当前顺序排列的独立对象副本。</summary>
+        /// <returns>只读列表，列表中的对象也是独立副本。</returns>
+        public IReadOnlyList<IGeometryObject> GetSnapshot()
+        {
+            return _items.Select(item => item.CloneForEdit()).ToList().AsReadOnly();
+        }
+
+        /// <summary>将独立副本追加到列表，拒绝重复 ID。</summary>
+        /// <param name="item">待添加对象。</param>
+        public void Add(IGeometryObject item)
+        {
+            // 1、限制为当前已验证的两种模型，不接收未知实现的共享引用。
+            EnsureSupported(item);
+            if (FindIndex(item.Id) >= 0)
+            {
+                throw new InvalidOperationException("对象编号已经存在。");
+            }
+
+            // 2、先完成复制和版本计算，再修改正式列表。
+            IGeometryObject copy = item.CloneForEdit();
+            long next = checked(Revision + 1);
+            _items.Add(copy);
+            Revision = next;
+        }
+
+        /// <summary>按 ID 删除对象；不存在时不修改版本。</summary>
+        /// <param name="id">对象编号。</param>
+        /// <returns>实际删除时为 true。</returns>
+        public bool Remove(Guid id)
+        {
+            int index = FindIndex(id);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            long next = checked(Revision + 1);
+            _items.RemoveAt(index);
+            Revision = next;
+            return true;
+        }
+
+        /// <summary>复制指定对象并插入原对象之后，生成独立 ID。</summary>
+        /// <param name="id">源对象编号。</param>
+        /// <returns>新对象编号。</returns>
+        public Guid Duplicate(Guid id)
+        {
+            int index = RequireIndex(id);
+            // 1、区分编辑副本与真正的新对象，确保身份不重复。
+            IGeometryObject copy = _items[index].Duplicate();
+            if (copy.Id == Guid.Empty || FindIndex(copy.Id) >= 0)
+            {
+                throw new InvalidOperationException("复制对象未生成独立编号。");
+            }
+
+            // 2、保留相对顺序，新对象插在源对象之后。
+            long next = checked(Revision + 1);
+            _items.Insert(index + 1, copy);
+            Revision = next;
+            return copy.Id;
+        }
+
+        /// <summary>调整对象在编辑列表中的最终位置。</summary>
+        /// <param name="id">对象编号。</param>
+        /// <param name="newIndex">移动后的零基索引。</param>
+        /// <returns>实际发生顺序变化时为 true。</returns>
+        public bool Move(Guid id, int newIndex)
+        {
+            int oldIndex = RequireIndex(id);
+            if (newIndex < 0 || newIndex >= _items.Count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(newIndex));
+            }
+
+            if (oldIndex == newIndex)
+            {
+                return false;
+            }
+
+            long next = checked(Revision + 1);
+            IGeometryObject item = _items[oldIndex];
+            _items.RemoveAt(oldIndex);
+            _items.Insert(newIndex, item);
+            Revision = next;
+            return true;
+        }
+
+        /// <summary>创建指定对象的独立编辑会话。</summary>
+        /// <param name="id">对象编号。</param>
+        /// <returns>可编辑草稿会话。</returns>
+        public ObjectEditSession BeginEdit(Guid id)
+        {
+            return new ObjectEditSession(this, Revision, _items[RequireIndex(id)].CloneForEdit());
+        }
+
+        /// <summary>提交会话的独立副本；过期、跨集合或已应用会话被拒绝。</summary>
+        /// <param name="session">待应用会话。</param>
+        /// <returns>成功提交时为 true；拒绝时原集合不变。</returns>
+        public bool TryApply(ObjectEditSession session)
+        {
+            // 1、先核对所属集合和版本，避免修改已删除或被替换对象。
+            if (session == null || !ReferenceEquals(session.Owner, this) ||
+                session.IsApplied || session.Revision != Revision)
+            {
+                return false;
+            }
+
+            int index = FindIndex(session.ObjectId);
+            if (index < 0 || session.Draft.Id != session.ObjectId ||
+                session.Draft.ObjectType != _items[index].ObjectType)
+            {
+                return false;
+            }
+
+            // 2、重新复制草稿，后续继续修改该草稿也不会影响正式对象。
+            IGeometryObject copy = session.Draft.CloneForEdit();
+            long next = checked(Revision + 1);
+            _items[index] = copy;
+            Revision = next;
+            session.Accept();
+            return true;
+        }
+
+        #endregion
+
+        #region 私有方法
+
+        /// <summary>根据稳定编号定位对象。</summary>
+        /// <param name="id">对象编号。</param>
+        /// <returns>索引，不存在时为 -1。</returns>
+        private int FindIndex(Guid id)
+        {
+            return _items.FindIndex(item => item.Id == id);
+        }
+
+        /// <summary>查找必须存在的对象。</summary>
+        /// <param name="id">对象编号。</param>
+        /// <returns>有效索引。</returns>
+        private int RequireIndex(Guid id)
+        {
+            int index = FindIndex(id);
+            if (index < 0)
+            {
+                throw new InvalidOperationException("对象不存在。");
+            }
+
+            return index;
+        }
+
+        /// <summary>检查当前支持的独立对象模型。</summary>
+        /// <param name="item">待添加对象。</param>
+        private static void EnsureSupported(IGeometryObject item)
+        {
+            if (item == null)
+            {
+                throw new ArgumentNullException(nameof(item));
+            }
+
+            if (!(item is PointObject) && !(item is RectangleObject))
+            {
+                throw new ArgumentException("当前尚未支持该对象模型。", nameof(item));
+            }
+
+            if (item.Id == Guid.Empty)
+            {
+                throw new ArgumentException("对象编号不能为空。", nameof(item));
+            }
+        }
+
+        #endregion
+    }
+}
