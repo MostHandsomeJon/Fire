@@ -96,6 +96,71 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        [TestMethod]
+        public void Editor_HistoryRestoresImageAndPrunesAbandonedRedoBranch()
+        {
+            using(var form=new ProjectEditorForm(message=>true))
+            {
+                var coordinator=Field<ObjectListCoordinator>(form,"_objects");
+                var collection=Field<ObjectCollection>(form,"_collection");
+                var store=Field<ImageAssetStore>(form,"_imageAssets");
+                var canvas=Field<DrawingCanvasControl>(form,"drawingCanvas");
+                Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Image));
+                var id=coordinator.SelectedId.Value;
+                var a=new ImageAssetReference(Guid.NewGuid(),Guid.NewGuid(),"a.png",ImageAssetFormat.Png);
+                var b=new ImageAssetReference(Guid.NewGuid(),Guid.NewGuid(),"b.png",ImageAssetFormat.Png);
+                // 本测试只验证资源身份及历史生命周期，不声称验证图片解码。
+                foreach(var asset in new[]{a,b})
+                {
+                    Assert.AreEqual(ImagePreviewStatus.Ready,store.Register(asset,new byte[]{1,2,3}));
+                    var edit=collection.BeginEdit(id);
+                    ((ImageObject)edit.Draft).ReplaceAsset(asset);
+                    Assert.IsTrue(collection.TryApply(edit));
+                    Assert.IsTrue(coordinator.TryRefresh(true));
+                }
+                Assert.AreEqual(6L,store.TotalBytes);
+                Invoke(canvas,"RequestHistory",false);
+                Assert.AreEqual(a.ResourceId,((ImageObject)collection.GetSnapshot()[0]).Asset.ResourceId);
+                Assert.AreEqual(6L,store.TotalBytes);
+                Assert.IsTrue(coordinator.CanRedo);
+                Assert.AreEqual(collection.Revision,canvas.SceneRevision.Value);
+                Assert.AreEqual(id,canvas.SelectedId.Value);
+                Invoke(canvas,"RequestHistory",true);
+                Assert.AreEqual(b.ResourceId,((ImageObject)collection.GetSnapshot()[0]).Asset.ResourceId);
+                Assert.AreEqual(6L,store.TotalBytes);
+                Invoke(canvas,"RequestHistory",false);
+                Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Point));
+                Assert.IsFalse(coordinator.CanRedo);
+                Assert.AreEqual(ImagePreviewStatus.AssetNotFound,store.TryOpen(b,out var missing));
+                Assert.IsNull(missing);
+                Assert.AreEqual(ImagePreviewStatus.Ready,store.TryOpen(a,out var retained));
+                retained.Dispose();
+                Assert.AreEqual(3L,store.TotalBytes);
+            }
+        }
+
+        [TestMethod]
+        public void Editor_HistoryRequestDoesNotDiscardCanvasGesture()
+        {
+            using(var form=new ProjectEditorForm(message=>true))
+            {
+                var coordinator=Field<ObjectListCoordinator>(form,"_objects");
+                var canvas=Field<DrawingCanvasControl>(form,"drawingCanvas");
+                Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Point));
+                var gesture=Field<CanvasEditGesture>(canvas,"_gesture");
+                gesture.Begin(CanvasEditTool.Line,canvas.SceneRevision.Value,null,new PlanarPoint(0,0));
+                Assert.IsTrue(gesture.Finish(new PlanarPoint(1,1)));
+                Invoke(canvas,"RequestHistory",false);
+                Assert.AreEqual(1L,canvas.SceneRevision.Value);
+                Assert.IsTrue(canvas.HasPendingCanvasEdit);
+                canvas.DiscardCanvasEdit();
+                Invoke(canvas,"RequestHistory",false);
+                Assert.AreEqual(2L,canvas.SceneRevision.Value);
+                Assert.IsNull(canvas.SelectedId);
+                Assert.IsTrue(coordinator.CanRedo);
+            }
+        }
+
         /// <summary>显式放弃属性输入需要确认，取消确认时保留草稿。</summary>
         [TestMethod]
         public void Editor_DiscardRequiresConfirmation()

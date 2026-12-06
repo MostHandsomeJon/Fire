@@ -305,7 +305,6 @@ namespace FireflyLite.Application.UI.Controls
                 _surface.Cursor=Cursors.Default;
                 _hint.Text="草稿已结束；正式对象由应用操作更新。";
                 _surface.Invalidate();
-                UpdateHistoryButtons();
                 EditDraftChanged?.Invoke(this,EventArgs.Empty);
             }
         }
