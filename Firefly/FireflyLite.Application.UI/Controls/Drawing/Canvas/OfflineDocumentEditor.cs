@@ -11,6 +11,7 @@ namespace FireflyLite.Application.UI.Controls
     {
         private readonly OfflineDocumentSession _session=new OfflineDocumentSession();
         private readonly OfflineImageLibrary _draftImages=new OfflineImageLibrary();
+        // 正式内存快照及路径只由会话维护；草稿与磁盘状态分离。
         public OfflineDocument Current=>_session.Current;
         public string FilePath=>_session.FilePath;
         public bool HasDocument=>_session.HasDocument;
@@ -19,15 +20,18 @@ namespace FireflyLite.Application.UI.Controls
         public IReadOnlyList<OfflineImageResource> DraftImages=>
             _draftImages.Session.Current?.Resources??Array.Empty<OfflineImageResource>();
 
+        // 内容级比较：相同内容的重复编辑不应制造额外脏状态。
         public bool HasDraft=>HasDocument&&(
             !StringComparer.Ordinal.Equals(DraftTitle,Current.Title)||
             !StringComparer.Ordinal.Equals(DraftNotes,Current.Notes)||
             !Current.Images.HasSameContent(_draftImages.Session.Current));
         public bool IsDirty=>_session.IsDirty||HasDraft;
 
+        /// <summary>创建空白普通文档；未保存内容必须明确允许放弃。</summary>
         public OfflineImageDocumentResult TryNew(string title,bool discardUnsaved=false)
         {
             if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
+            // 1、先验证新文档元数据，再创建独立资源快照，失败不替换现有会话。
             OfflineDocument candidate;
             try
             {
@@ -39,26 +43,31 @@ namespace FireflyLite.Application.UI.Controls
             return ResetOnSuccess(_session.TryNew(candidate,discardUnsaved));
         }
 
+        /// <summary>读取并校验指定文件，成功后才重置草稿。</summary>
         public OfflineImageDocumentResult TryOpen(string path,bool discardUnsaved=false)
         {
             if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
             return ResetOnSuccess(_session.TryOpen(path,discardUnsaved));
         }
 
+        /// <summary>导入旧资源包，原文件不被覆盖。</summary>
         public OfflineImageDocumentResult TryImportImagePackage(string path,bool discardUnsaved=false)
         {
             if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
             return ResetOnSuccess(_session.TryImportImagePackage(path,discardUnsaved));
         }
 
+        /// <summary>记录名称和说明草稿；正式校验延迟到应用或保存。</summary>
         public OfflineImageDocumentResult TryEditText(string title,string notes)
         {
             if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
             if(title==null||notes==null)return OfflineImageDocumentResult.InvalidContent;
+            // 保留操作人尚未完成的输入（例如空名称），提交时统一验证。
             DraftTitle=title;DraftNotes=notes;
             return OfflineImageDocumentResult.Success;
         }
 
+        /// <summary>将已验证的普通静态图片加入草稿，不改变正式文档。</summary>
         public ImagePreviewStatus ImportImage(string path,out ImageAssetReference asset)
         {
             asset=null;
@@ -66,16 +75,20 @@ namespace FireflyLite.Application.UI.Controls
             return _draftImages.Import(path,out asset);
         }
 
+        /// <summary>按资源身份和版本从草稿移除图片，不删除外部文件。</summary>
         public bool RemoveImage(Guid resourceId,Guid contentVersion)=>
             HasDocument&&_draftImages.Remove(resourceId,contentVersion);
 
+        /// <summary>验证并应用草稿到正式内存快照，不保存到磁盘。</summary>
         public OfflineImageDocumentResult TryApplyDraft()
         {
             if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
+            // 候选构造失败直接返回，正式快照和草稿均保持原样。
             if(!TryBuildCandidate(out var candidate))return OfflineImageDocumentResult.InvalidContent;
             return ResetOnSuccess(_session.TryReplace(candidate));
         }
 
+        /// <summary>以正式内存快照恢复草稿，不改变已保存状态。</summary>
         public OfflineImageDocumentResult TryDiscardDraft()
         {
             if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
@@ -83,13 +96,16 @@ namespace FireflyLite.Application.UI.Controls
             return OfflineImageDocumentResult.Success;
         }
 
+        /// <summary>验证候选快照，保存成功才发布并重置草稿。</summary>
         public OfflineImageDocumentResult TrySaveAs(string path,bool overwrite=false,bool allowExternalChange=false)
         {
             if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
             if(!TryBuildCandidate(out var candidate))return OfflineImageDocumentResult.InvalidContent;
+            // 写入、回读校验及发布全部成功后，才允许清除草稿状态。
             return ResetOnSuccess(_session.TrySaveCandidateAs(path,candidate,overwrite,allowExternalChange));
         }
 
+        /// <summary>使用当前路径保存；无路径时要求另存为。</summary>
         public OfflineImageDocumentResult TrySave(bool overwrite=false,bool allowExternalChange=false)
         {
             if(!HasDocument)return OfflineImageDocumentResult.NoDocument;
@@ -97,33 +113,40 @@ namespace FireflyLite.Application.UI.Controls
             return TrySaveAs(FilePath,overwrite,allowExternalChange);
         }
 
+        /// <summary>显式重新读取磁盘当前文件。</summary>
         public OfflineImageDocumentResult TryReload(bool discardUnsaved=false)
         {
             if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
             return ResetOnSuccess(_session.TryReload(discardUnsaved));
         }
 
+        /// <summary>恢复最后一次成功保存或打开的内存快照。</summary>
         public OfflineImageDocumentResult TryRevert(bool discardUnsaved=false)
         {
             if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
             return ResetOnSuccess(_session.TryRevert(discardUnsaved));
         }
 
+        /// <summary>关闭文档及草稿；未保存内容需要确认。</summary>
         public OfflineImageDocumentResult TryClose(bool discardUnsaved=false)
         {
             if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
             return ResetOnSuccess(_session.TryClose(discardUnsaved));
         }
 
+        /// <summary>检查磁盘是否发生外部变化，不修改草稿。</summary>
         public OfflineImageDocumentResult CheckExternalChange()=>_session.CheckExternalChange();
 
+        /// <summary>构造经校验的候选文档；失败时不发布任何状态。</summary>
         private bool TryBuildCandidate(out OfflineDocument candidate)
         {
+            // 1、先校验严格 UTF-8 名称及文档身份，不访问磁盘。
             candidate=null;
             try
             {
                 OfflineDocument.Utf8.GetByteCount(DraftTitle);
                 var info=new OfflineImageDocumentInfo(Current.DocumentId,DraftTitle);
+                // 2、复用不可变资源字节，只创建新的资源清单和文档元数据。
                 var images=_draftImages.Session.Current;
                 candidate=new OfflineDocument(new OfflineImageResourceSet(info,images.Resources.ToList(),images.TotalBytes),DraftNotes);
                 return true;
@@ -131,20 +154,25 @@ namespace FireflyLite.Application.UI.Controls
             catch(ArgumentException){return false;}
         }
 
+        /// <summary>只在会话操作成功时重新建立草稿。</summary>
         private OfflineImageDocumentResult ResetOnSuccess(OfflineImageDocumentResult result)
         {
+            // 失败必须保留草稿，包括文件冲突、路径错误和校验失败。
             if(result==OfflineImageDocumentResult.Success)ResetDraft();
             return result;
         }
 
+        /// <summary>用正式快照重置草稿；无文档时清除全部编辑状态。</summary>
         private void ResetDraft()
         {
+            // 1、关闭后清空文本和草稿资源会话，避免遗留前一个文档的图片。
             if(!HasDocument)
             {
                 DraftTitle=DraftNotes=string.Empty;
                 _draftImages.Session.Close(true);
                 return;
             }
+            // 2、存在文档时统一以正式内存快照作为新的草稿基线。
             DraftTitle=Current.Title;DraftNotes=Current.Notes;
             _draftImages.Session.New(Current.Images,true);
         }

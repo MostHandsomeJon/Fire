@@ -3,6 +3,8 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using FireflyLite.Application.UI.Theming;
+using FireflyLite.Application.UI.ControlStyle;
 
 namespace FireflyLite.Application.UI.Controls
 {
@@ -10,15 +12,15 @@ namespace FireflyLite.Application.UI.Controls
     public sealed class OfflineDocumentEditorForm : Form
     {
         private readonly OfflineDocumentEditor _editor=new OfflineDocumentEditor();
-        private readonly TextBox _title=new TextBox{Dock=DockStyle.Fill,MaxLength=255};
-        private readonly TextBox _notes=new TextBox{Dock=DockStyle.Fill,Multiline=true,ScrollBars=ScrollBars.Vertical,MaxLength=OfflineDocument.MaxNotesBytes};
-        private readonly ListBox _images=new ListBox{Dock=DockStyle.Fill};
-        private readonly PictureBox _preview=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.WhiteSmoke};
-        private readonly Label _details=new Label{Dock=DockStyle.Fill,AutoSize=true};
-        private readonly Label _status=new Label{Dock=DockStyle.Fill,AutoSize=true};
-        private readonly Label _state=new Label{Dock=DockStyle.Fill,AutoSize=true};
-        private readonly Button _save=new Button(),_saveAs=new Button(),_apply=new Button(),_discard=new Button(),
-            _import=new Button(),_remove=new Button(),_reload=new Button(),_revert=new Button();
+        private readonly TextBox _title=new InputTextBox{Dock=DockStyle.Fill,MaxLength=255};
+        private readonly TextBox _notes=new InputTextBox{Dock=DockStyle.Fill,Multiline=true,ScrollBars=ScrollBars.Vertical,MaxLength=OfflineDocument.MaxNotesBytes};
+        private readonly ListBox _images=new ItemListBox{Dock=DockStyle.Fill};
+        private readonly PictureBox _preview=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BackColor=FireflyTheme.ContentBack,BorderStyle=BorderStyle.FixedSingle};
+        private readonly Label _details=new MutedLabel{Dock=DockStyle.Fill,AutoSize=true};
+        private readonly Label _status=new MutedLabel{Dock=DockStyle.Fill,AutoSize=true};
+        private readonly Label _state=new BodyLabel{Dock=DockStyle.Fill,AutoSize=true};
+        private readonly Button _save=new PrimaryButton(),_saveAs=new SecondaryButton(),_apply=new PrimaryButton(),_discard=new SecondaryButton(),
+            _import=new SecondaryButton(),_remove=new SecondaryButton(),_reload=new SecondaryButton(),_revert=new SecondaryButton();
         private bool _refreshing;
         private OfflineImageResource _previewed;
         private const string DocumentFilter="普通离线文档 (*.odoc)|*.odoc";
@@ -30,26 +32,33 @@ namespace FireflyLite.Application.UI.Controls
             public override string ToString()=>Resource.Reference.FileName+"  ["+Resource.Reference.Format+"]";
         }
 
+        /// <summary>构建独立普通文档窗口、套用公共主题并绑定编辑事件。</summary>
         public OfflineDocumentEditorForm()
         {
+            // 1、沿用应用的统一字体和背景；不在独立窗体重新定义配色。
+            FireflyTheme.Apply(this);
+            BackColor=FireflyTheme.WindowBack;
+            AutoScaleMode=AutoScaleMode.Dpi;
             MinimumSize=new Size(760,460);
             ClientSize=new Size(1080,680);
             StartPosition=FormStartPosition.CenterParent;
-            var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(10)};
+            // 2、划分工具栏、状态行、编辑内容和底部反馈。容器沿用公共内容区背景。
+            var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(10),BackColor=FireflyTheme.ContentBack};
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var tools=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true};
-            AddButton(tools,new Button(),"新建",NewDocument);
-            AddButton(tools,new Button(),"打开",OpenDocument);
-            AddButton(tools,new Button(),"导入旧资源包",ImportLegacy);
+            AddButton(tools,new SecondaryButton(),"新建",NewDocument);
+            AddButton(tools,new SecondaryButton(),"打开",OpenDocument);
+            AddButton(tools,new SecondaryButton(),"导入旧资源包",ImportLegacy);
             AddButton(tools,_save,"保存",()=>SaveDocument(false));
             AddButton(tools,_saveAs,"另存为",()=>SaveDocument(true));
             AddButton(tools,_reload,"重新加载",()=>RestoreDocument(true));
             AddButton(tools,_revert,"恢复已保存",()=>RestoreDocument(false));
-            AddButton(tools,new Button(),"关闭",Close);
+            AddButton(tools,new SecondaryButton(),"关闭",Close);
             root.Controls.Add(tools,0,0);root.Controls.Add(_state,0,1);
+            // 3、左侧编辑文字，右侧维护静态图片列表及预览；不直接读写文件。
             var content=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1};
             content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
             content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
@@ -57,8 +66,8 @@ namespace FireflyLite.Application.UI.Controls
             left.RowStyles.Add(new RowStyle(SizeType.AutoSize));left.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             left.RowStyles.Add(new RowStyle(SizeType.AutoSize));left.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             left.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            left.Controls.Add(new Label{Text="文档名称",AutoSize=true},0,0);left.Controls.Add(_title,0,1);
-            left.Controls.Add(new Label{Text="文字说明（UTF-8 最大 64 KiB）",AutoSize=true},0,2);left.Controls.Add(_notes,0,3);
+            left.Controls.Add(new BodyLabel{Text="文档名称",AutoSize=true},0,0);left.Controls.Add(_title,0,1);
+            left.Controls.Add(new BodyLabel{Text="文字说明（UTF-8 最大 64 KiB）",AutoSize=true},0,2);left.Controls.Add(_notes,0,3);
             var edits=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true};
             AddButton(edits,_apply,"应用草稿",()=>ShowResult(_editor.TryApplyDraft()));
             AddButton(edits,_discard,"放弃草稿",DiscardDraft);
@@ -73,46 +82,63 @@ namespace FireflyLite.Application.UI.Controls
             right.Controls.Add(_details,0,3);
             content.Controls.Add(left,0,0);content.Controls.Add(right,1,0);
             root.Controls.Add(content,0,2);root.Controls.Add(_status,0,3);Controls.Add(root);
+            // 4、所有文本及选择事件都只更新编辑服务和当前窗口状态。
             _title.TextChanged+=(s,e)=>TextEdited();
             _notes.TextChanged+=(s,e)=>TextEdited();
             _images.SelectedIndexChanged+=(s,e)=>{if(!_refreshing){UpdateState();RefreshPreview();}};
             RefreshView("请新建或打开普通离线文档。");
         }
 
+        /// <summary>创建操作按钮并绑定指定回调，尺寸随中文文字长度调整。</summary>
         private static void AddButton(FlowLayoutPanel host,Button button,string text,Action action)
         {
-            button.Text=text;button.AutoSize=true;button.Click+=(s,e)=>action();host.Controls.Add(button);
+            // 统一按钮类型负责绘制禁用/悬停状态；根据公共字体测量文本，避免中文按钮被截断。
+            button.Text=text;
+            button.AutoSize=false;
+            button.Size=new Size(Math.Max(72,TextRenderer.MeasureText(text,button.Font).Width+24),28);
+            button.Click+=(s,e)=>action();
+            host.Controls.Add(button);
         }
 
         private OfflineImageResource SelectedResource=>(_images.SelectedItem as ResourceItem)?.Resource;
 
+        /// <summary>将文本输入同步到草稿；程序化刷新时禁止回写。</summary>
         private void TextEdited()
         {
+            // 1、刷新期间 TextChanged 由程序触发，不能覆盖草稿；无文档时直接返回。
             if(_refreshing||!_editor.HasDocument)return;
+            // 2、只同步输入到草稿，不发布正式快照、不触发保存。
             _editor.TryEditText(_title.Text,_notes.Text);
             UpdateState();
         }
 
+        /// <summary>根据会话状态及资源选择统一计算控件可用性和未保存提示。</summary>
         private void UpdateState()
         {
+            // 1、无文档时禁用全部内容编辑和文件保存入口。
             bool active=_editor.HasDocument;
             _title.Enabled=_notes.Enabled=_images.Enabled=active;
             _save.Enabled=_saveAs.Enabled=_import.Enabled=active;
+            // 2、应用/放弃只针对草稿，恢复类操作要求存在保存路径。
             _apply.Enabled=_discard.Enabled=active&&_editor.HasDraft;
             _remove.Enabled=active&&SelectedResource!=null;
             _reload.Enabled=_revert.Enabled=active&&_editor.FilePath!=null;
+            // 3、未保存状态由编辑服务统一提供，界面不维护额外的脏标记。
             Text="独立普通文档编辑器"+(_editor.IsDirty?" *":string.Empty);
             _state.Text=!active?"无文档":(_editor.IsDirty?"未保存":"已保存")+
                 (_editor.HasDraft?" | 有编辑草稿":"")+" | "+_editor.DraftImages.Count+" 项图片";
         }
 
+        /// <summary>将编辑服务当前草稿同步到窗口，并尽量恢复原资源选择。</summary>
         private void RefreshView(string message)
         {
+            // 1、记录旧选择并临时屏蔽控件事件，防止重建列表时重复预览和回写。
             var selected=SelectedResource;
             _refreshing=true;
             try
             {
                 _title.Text=_editor.DraftTitle;_notes.Text=_editor.DraftNotes;
+                // 2、批量重建列表，只恢复仍在当前草稿内的同一资源。
                 _images.BeginUpdate();
                 try
                 {
@@ -126,30 +152,38 @@ namespace FireflyLite.Application.UI.Controls
                 finally{_images.EndUpdate();}
             }
             finally{_refreshing=false;}
+            // 3、所有控件同步完毕再刷新按钮及预览。
             _status.Text=message;UpdateState();RefreshPreview();
         }
 
+        /// <summary>仅为新选择创建静态缩略图，释放前一次预览。</summary>
         private void RefreshPreview()
         {
             var selected=SelectedResource;
+            // 1、同一不可变资源不重复解码；切换时先清除旧图片引用。
             if(ReferenceEquals(selected,_previewed))return;
             ReleasePreview();
             if(selected==null)return;
             _previewed=selected;
+            // 2、解码受限的静态缩略图；原始资源字节保持不变。
             var result=OfflineImageThumbnail.Create(selected,OfflineImageThumbnail.MaxSide,out var bitmap,out var size);
             _preview.Image=bitmap;
             _details.Text=selected.Reference.FileName+" | "+selected.ByteLength+" bytes | "+
                 (result==ImagePreviewStatus.Drawn?size.Width+" × "+size.Height:OfflineImageRaster.Describe(result));
         }
 
+        /// <summary>解除 PictureBox 引用并释放由窗口拥有的位图。</summary>
         private void ReleasePreview()
         {
+            // 先从控件摘除位图，再释放，防止控件仍引用已释放对象。
             var previous=_preview.Image;_preview.Image=null;previous?.Dispose();
             _previewed=null;_details.Text=string.Empty;
         }
 
+        /// <summary>显示文件操作结果；成功刷新，失败保留用户输入。</summary>
         private bool ShowResult(OfflineImageDocumentResult result)
         {
+            // 成功才刷新编辑内容；失败只刷新反馈和可用状态，保留所有输入。
             if(result==OfflineImageDocumentResult.Success){RefreshView("操作成功。");return true;}
             _status.Text=result==OfflineImageDocumentResult.ExternalChange?
                 "文件已被外部修改。草稿已保留，请另存为或确认重新加载。":
@@ -158,20 +192,25 @@ namespace FireflyLite.Application.UI.Controls
             UpdateState();return false;
         }
 
+        /// <summary>处理未保存提示；取消或保存失败时阻止离开。</summary>
         private bool CanLeave()
         {
+            // 无修改直接离开；存在修改时将决定交给操作人。
             if(!_editor.IsDirty)return true;
             var choice=MessageBox.Show(this,"文档存在未保存内容。是否保存？","未保存文档",
                 MessageBoxButtons.YesNoCancel,MessageBoxIcon.Warning);
             if(choice==DialogResult.Cancel)return false;
+            // 否表示明确放弃；是必须等到文件实际保存成功才允许离开。
             return choice==DialogResult.No||SaveDocument(false);
         }
 
+        /// <summary>确认可离开当前文档后新建普通文档。</summary>
         private void NewDocument()
         {
             if(CanLeave())ShowResult(_editor.TryNew("未命名文档",true));
         }
 
+        /// <summary>选择并打开已有文档，失败时保留原会话。</summary>
         private void OpenDocument()
         {
             using(var dialog=new OpenFileDialog{Filter=DocumentFilter,CheckFileExists=true})
@@ -179,6 +218,7 @@ namespace FireflyLite.Application.UI.Controls
                     ShowResult(_editor.TryOpen(dialog.FileName,true));
         }
 
+        /// <summary>显式导入旧资源包为未保存的新文档。</summary>
         private void ImportLegacy()
         {
             using(var dialog=new OpenFileDialog{Filter="图片资源包 (*.fimg)|*.fimg",CheckFileExists=true})
@@ -186,15 +226,19 @@ namespace FireflyLite.Application.UI.Controls
                     ShowResult(_editor.TryImportImagePackage(dialog.FileName,true));
         }
 
+        /// <summary>将候选草稿保存到指定路径并反馈结果。</summary>
         private bool SaveToPath(string path,bool overwrite)=>ShowResult(_editor.TrySaveAs(path,overwrite));
 
+        /// <summary>区分直接保存与另存为，目标文件存在时要求覆盖确认。</summary>
         private bool SaveDocument(bool saveAs)
         {
             if(!_editor.HasDocument)return false;
+            // 1、已有路径的直接保存仍通过底层冲突检测，不强制覆盖外部修改。
             if(!saveAs&&_editor.FilePath!=null)return SaveToPath(_editor.FilePath,true);
             using(var dialog=new SaveFileDialog{Filter=DocumentFilter,DefaultExt="odoc",AddExtension=true,OverwritePrompt=false})
             {
                 if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
+                // 2、另存为时独立确认目标覆盖；取消不更改当前路径或草稿。
                 bool exists=File.Exists(dialog.FileName);
                 if(exists&&MessageBox.Show(this,"是否覆盖选定文件？","覆盖确认",MessageBoxButtons.YesNo,
                     MessageBoxIcon.Warning)!=DialogResult.Yes)return false;
@@ -202,13 +246,16 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        /// <summary>区分磁盘重新加载与内存已保存快照恢复。</summary>
         private void RestoreDocument(bool reload)
         {
+            // 先确认放弃，再由会话执行恢复；文件读取失败不会清除草稿。
             if(_editor.IsDirty&&MessageBox.Show(this,"此操作将放弃当前未保存内容。是否继续？","恢复确认",
                 MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
             ShowResult(reload?_editor.TryReload(true):_editor.TryRevert(true));
         }
 
+        /// <summary>明确确认后放弃草稿，不修改已经应用的内存快照。</summary>
         private void DiscardDraft()
         {
             if(!_editor.HasDraft)return;
@@ -217,36 +264,43 @@ namespace FireflyLite.Application.UI.Controls
                 ShowResult(_editor.TryDiscardDraft());
         }
 
+        /// <summary>导入一张普通静态图片到当前草稿，返回图片状态。</summary>
         private ImagePreviewStatus ImportPath(string path)
         {
+            // 导入服务验证原始字节后才更新草稿；失败时只提示，不刷新输入。
             var result=_editor.ImportImage(path,out _);
             if(result==ImagePreviewStatus.Ready)RefreshView("图片已加入草稿。");
             else{_status.Text=OfflineImageRaster.Describe(result);UpdateState();}
             return result;
         }
 
+        /// <summary>选择一个受支持的普通静态图片文件。</summary>
         private void ImportImages()
         {
             using(var dialog=new OpenFileDialog{Filter="静态图片|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.tga",CheckFileExists=true})
                 if(dialog.ShowDialog(this)==DialogResult.OK)ImportPath(dialog.FileName);
         }
 
+        /// <summary>明确确认后仅移除当前草稿的选中资源。</summary>
         private void RemoveImage()
         {
             var resource=SelectedResource;
             if(resource==null)return;
             if(MessageBox.Show(this,"是否从当前草稿移除此图片？原始文件不会删除。","移除图片",
                 MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+            // 依据资源身份及内容版本移除，不按显示名称定位，也不删除外部文件。
             if(_editor.RemoveImage(resource.Reference.ResourceId,resource.Reference.ContentVersion))
                 RefreshView("图片已从草稿移除。");
         }
 
+        /// <summary>在窗口关闭前确认未保存内容。</summary>
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             base.OnFormClosing(e);
             if(!e.Cancel&&!CanLeave())e.Cancel=true;
         }
 
+        /// <summary>释放窗口拥有的缩略图及基础控件资源。</summary>
         protected override void Dispose(bool disposing)
         {
             if(disposing)ReleasePreview();

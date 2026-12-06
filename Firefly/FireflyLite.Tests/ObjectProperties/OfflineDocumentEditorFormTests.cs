@@ -7,6 +7,8 @@ using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Controls;
+using FireflyLite.Application.UI.Theming;
+using FireflyLite.Application.UI.ControlStyle;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace FireflyLite.Tests.ObjectProperties
@@ -83,6 +85,25 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.IsNull(Field<PictureBox>(form,"_preview").Image);
                 Assert.IsFalse(Field<Button>(form,"_remove").Enabled);
             }));
+        }
+
+        /// <summary>确认窗口直接使用应用现有主题和公共控件，防止后续退回系统默认样式。</summary>
+        [TestMethod]
+        public void WindowReusesFireflyThemeAndSharedControls()
+        {
+            RunSta(form=>
+            {
+                Assert.AreEqual(FireflyTheme.WindowBack,form.BackColor);
+                Assert.AreEqual(FireflyTheme.UiFont.Name,form.Font.Name);
+                Assert.AreEqual(FireflyTheme.Text,form.ForeColor);
+                Assert.IsInstanceOfType(Field<TextBox>(form,"_title"),typeof(InputTextBox));
+                Assert.IsInstanceOfType(Field<TextBox>(form,"_notes"),typeof(InputTextBox));
+                Assert.IsInstanceOfType(Field<ListBox>(form,"_images"),typeof(ItemListBox));
+                Assert.IsInstanceOfType(Field<Button>(form,"_save"),typeof(PrimaryButton));
+                Assert.IsInstanceOfType(Field<Button>(form,"_saveAs"),typeof(SecondaryButton));
+                Assert.AreEqual(FireflyTheme.ContentBack,Field<TextBox>(form,"_notes").BackColor);
+                Assert.AreEqual(FireflyTheme.ContentBack,Field<PictureBox>(form,"_preview").BackColor);
+            });
         }
 
         private static T Field<T>(OfflineDocumentEditorForm form,string name)=>
