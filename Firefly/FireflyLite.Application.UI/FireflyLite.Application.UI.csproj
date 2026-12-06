@@ -201,6 +201,10 @@
     <Compile Include="Controls\ObjectProperties\ObjectPropertyBinder.cs" />
     <Compile Include="Controls\ObjectProperties\ObjectPropertyEditState.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasViewport.cs" />
+    <Compile Include="Controls\Drawing\Canvas\CanvasRenderFrame.cs" />
+    <Compile Include="Controls\Drawing\Canvas\ICanvasItemRenderer.cs" />
+    <Compile Include="Controls\Drawing\Canvas\CanvasReferenceRenderer.cs" />
+    <Compile Include="Controls\Drawing\Canvas\CanvasSceneRenderer.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasScene.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasSelectionCoordinator.cs" />
     <Compile Include="Controls\Drawing\Canvas\DrawingCanvasSurface.cs" />

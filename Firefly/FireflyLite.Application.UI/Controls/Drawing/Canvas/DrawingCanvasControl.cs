@@ -13,6 +13,8 @@ namespace FireflyLite.Application.UI.Controls
         #region 字段与属性
 
         private readonly CanvasViewport _view = new CanvasViewport();
+        /// <summary>独立屏幕对象渲染分发器。</summary>
+        private readonly CanvasSceneRenderer _renderer;
         private CanvasScene _scene;
         private Guid? _selected;
         private bool _panning;
@@ -33,8 +35,15 @@ namespace FireflyLite.Application.UI.Controls
         #region 构造函数
 
         /// <summary>连接视图事件及视图工具栏。</summary>
-        public DrawingCanvasControl()
+        public DrawingCanvasControl() : this(new CanvasSceneRenderer())
         {
+        }
+
+        /// <summary>允许离线宿主提供类型渲染分发器，保留设计器默认构造入口。</summary>
+        /// <param name="renderer">屏幕显示分发器。</param>
+        public DrawingCanvasControl(CanvasSceneRenderer renderer)
+        {
+            _renderer = renderer ?? throw new ArgumentNullException(nameof(renderer));
             InitializeComponent();
             _surface.Paint += PaintScene;
             _surface.MouseDown += OnMouseDown;
@@ -158,36 +167,7 @@ namespace FireflyLite.Application.UI.Controls
             g.SmoothingMode = SmoothingMode.AntiAlias;
             DrawGrid(g, size);
             if (_scene == null) return;
-            using (var normal = new Pen(Color.FromArgb(128, 173, 205), 1) { DashStyle = DashStyle.Dash })
-            using (var nominal = new Pen(Color.FromArgb(132, 164, 149), 1) { DashStyle = DashStyle.Dot })
-            using (var selected = new Pen(Color.FromArgb(235, 192, 112), 2))
-            using (var ink = new SolidBrush(Color.FromArgb(185, 208, 225)))
-            {
-                foreach (var item in _scene.Items)
-                {
-                    if (!item.Visible) continue;
-                    var box = item.ScreenFrame(_view, size);
-                    var clip = box; clip.Inflate(12, 12);
-                    if (!clip.IntersectsWith(new RectangleF(0, 0, size.Width, size.Height))) continue;
-                    var pen = item.Id == _selected ? selected :
-                        item.Placement.BoundsKind == FireflyLite.Model.Objects.PlacementBoundsKind.DisplayFrame ? nominal : normal;
-                    // 裁剪为可见线段，避免将巨大离屏坐标直接交给 GDI+。
-                    if (box.Width < 1 && box.Height < 1)
-                    {
-                        g.DrawLine(pen, box.X - 5, box.Y, box.X + 5, box.Y);
-                        g.DrawLine(pen, box.X, box.Y - 5, box.X, box.Y + 5);
-                    }
-                    else
-                    {
-                        DrawHorizontal(g, pen, box.Left, box.Right, box.Top, size);
-                        DrawHorizontal(g, pen, box.Left, box.Right, box.Bottom, size);
-                        DrawVertical(g, pen, box.Top, box.Bottom, box.Left, size);
-                        DrawVertical(g, pen, box.Top, box.Bottom, box.Right, size);
-                    }
-                    if (box.Left >= 0 && box.Left < size.Width && box.Top >= 0 && box.Top < size.Height)
-                        g.DrawString(item.Name, Font, ink, box.Left + 6, box.Top + 5);
-                }
-            }
+            _renderer.Draw(g, new CanvasRenderFrame(_scene, _view, size, _selected), Font);
         }
 
         private static void DrawHorizontal(Graphics g, Pen pen, float left, float right, float y, Size size)

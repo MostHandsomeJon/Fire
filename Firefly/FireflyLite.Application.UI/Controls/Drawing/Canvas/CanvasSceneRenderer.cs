@@ -1,0 +1,71 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using FireflyLite.Model.Objects;
+
+namespace FireflyLite.Application.UI.Controls
+{
+    /// <summary>
+    /// 只负责屏幕绘制分发，保持正式列表顺序。默认全部对象采用参考显示；
+    /// 可在创建时提供独立类型渲染器，当前不会自动生成真实形状。
+    /// </summary>
+    public sealed class CanvasSceneRenderer
+    {
+        #region 字段与属性
+
+        /// <summary>缺少类型实现时使用的参考显示器。</summary>
+        private readonly ICanvasItemRenderer _fallback = new CanvasReferenceRenderer();
+
+        /// <summary>构造时复制的类型映射，不允许外部后续更改注册。</summary>
+        private readonly Dictionary<GeometryObjectType, ICanvasItemRenderer> _renderers =
+            new Dictionary<GeometryObjectType, ICanvasItemRenderer>();
+
+        #endregion
+
+        #region 构造函数
+
+        /// <summary>创建默认或指定类型的屏幕显示分发器。</summary>
+        /// <param name="renderers">可选类型映射；实现由调用方拥有，不转移资源所有权。</param>
+        public CanvasSceneRenderer(IEnumerable<KeyValuePair<GeometryObjectType, ICanvasItemRenderer>> renderers = null)
+        {
+            if (renderers == null) return;
+            foreach (var pair in renderers)
+            {
+                if (!ObjectFactory.SupportedTypes.Contains(pair.Key) || pair.Value == null ||
+                    _renderers.ContainsKey(pair.Key))
+                    throw new ArgumentException("渲染器登记包含未知类型、空实现或重复类型。", nameof(renderers));
+                _renderers.Add(pair.Key, pair.Value);
+            }
+        }
+
+        #endregion
+
+        #region 公共方法
+
+        /// <summary>按正式顺序分发可见对象，隔离各实现的绘图状态。</summary>
+        /// <param name="graphics">由调用方管理的绘图上下文。</param>
+        /// <param name="frame">当前不可变显示帧。</param>
+        /// <param name="font">由调用方管理的显示字体。</param>
+        public void Draw(Graphics graphics, CanvasRenderFrame frame, Font font)
+        {
+            if (graphics == null) throw new ArgumentNullException(nameof(graphics));
+            if (frame == null) throw new ArgumentNullException(nameof(frame));
+            if (font == null) throw new ArgumentNullException(nameof(font));
+
+            // 1、不可见对象不进入任何对象渲染器。
+            foreach (var item in frame.Scene.Items)
+            {
+                if (!item.Visible) continue;
+                var renderer = _renderers.TryGetValue(item.Type, out var registered) ? registered : _fallback;
+
+                // 2、隔离变换、裁剪及抗锯齿等 Graphics 状态；异常不伪造成功。
+                var state = graphics.Save();
+                try { renderer.Draw(graphics, item, frame, font); }
+                finally { graphics.Restore(state); }
+            }
+        }
+
+        #endregion
+    }
+}
