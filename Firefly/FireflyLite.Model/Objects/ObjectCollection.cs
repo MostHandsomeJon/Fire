@@ -36,7 +36,7 @@ namespace FireflyLite.Model.Objects
         /// <param name="item">待添加对象。</param>
         public void Add(IGeometryObject item)
         {
-            // 1、限制为当前已验证的两种模型，不接收未知实现的共享引用。
+            // 1、限制为当前已登记的模型，不接收未知实现的共享引用。
             EnsureSupported(item);
             if (FindIndex(item.Id) >= 0)
             {
@@ -183,7 +183,7 @@ namespace FireflyLite.Model.Objects
                 throw new ArgumentNullException(nameof(item));
             }
 
-            if (!(item is PointObject) && !(item is RectangleObject))
+            if (!ObjectFactory.IsSupported(item))
             {
                 throw new ArgumentException("当前尚未支持该对象模型。", nameof(item));
             }

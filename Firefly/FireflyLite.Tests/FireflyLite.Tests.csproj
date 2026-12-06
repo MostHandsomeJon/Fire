@@ -73,6 +73,7 @@
     <Compile Include="ObjectProperties\ObjectPropertiesPanelTests.cs" />
     <Compile Include="ObjectProperties\PointPropertiesTests.cs" />
     <Compile Include="ObjectProperties\ObjectCollectionTests.cs" />
+    <Compile Include="ObjectProperties\PrimitiveObjectTests.cs" />
     <Compile Include="Hatch\HatchSettingsTests.cs" />
     <Compile Include="Hatch\HatchTestData.cs" />
     <Compile Include="Hatch\HatchUiCapabilitiesTests.cs" />

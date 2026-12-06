@@ -72,6 +72,15 @@
     <Compile Include="Objects\RectangleObject.cs" />
     <Compile Include="Objects\ObjectCollection.cs" />
     <Compile Include="Objects\ObjectEditSession.cs" />
+    <Compile Include="Objects\PlanarPoint.cs" />
+    <Compile Include="Objects\ObjectCoordinateRules.cs" />
+    <Compile Include="Objects\PlanarObject.cs" />
+    <Compile Include="Objects\LineObject.cs" />
+    <Compile Include="Objects\CircleObject.cs" />
+    <Compile Include="Objects\EllipseObject.cs" />
+    <Compile Include="Objects\PolygonObject.cs" />
+    <Compile Include="Objects\CurveObject.cs" />
+    <Compile Include="Objects\ObjectFactory.cs" />
     <Compile Include="Projection\ProjectionIssue.cs" />
     <Compile Include="Projection\ProjectionIssueCode.cs" />
     <Compile Include="Projection\ProjectionParameter.cs" />

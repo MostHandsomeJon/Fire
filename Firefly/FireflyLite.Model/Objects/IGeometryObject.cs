@@ -8,7 +8,17 @@ namespace FireflyLite.Model.Objects
         /// <summary>点。</summary>
         Point = 1,
         /// <summary>矩形。</summary>
-        Rectangle = 2
+        Rectangle = 2,
+        /// <summary>直线段。</summary>
+        Line = 3,
+        /// <summary>圆。</summary>
+        Circle = 4,
+        /// <summary>椭圆。</summary>
+        Ellipse = 5,
+        /// <summary>闭合多边形。</summary>
+        Polygon = 6,
+        /// <summary>单段三次贝塞尔曲线。</summary>
+        Curve = 7
     }
 
     /// <summary>图形属性能力，只用于界面选择，不代表任何执行能力。</summary>
@@ -20,7 +30,9 @@ namespace FireflyLite.Model.Objects
         /// <summary>支持位置。</summary>
         Position = 1,
         /// <summary>支持二维尺寸。</summary>
-        Size2D = 2
+        Size2D = 2,
+        /// <summary>支持端点或控制点的专属编辑，不代表通用尺寸编辑。</summary>
+        ControlPoints = 4
     }
 
     /// <summary>
