@@ -52,11 +52,20 @@ namespace FireflyLite.Application.UI.Controls
 
         public void SaveAs(string path,bool overwrite=false)
         {
+            SaveSnapshotAs(path,Current,overwrite);
+        }
+
+        /// <summary>先保存候选快照，成功后再更新正式内容及路径。</summary>
+        internal void SaveSnapshotAs(string path,OfflineImageResourceSet candidate,bool overwrite)
+        {
             RequireDocument();
+            if(candidate==null||candidate.Info.DocumentId!=Current.Info.DocumentId)
+                throw new ArgumentException("保存候选必须属于当前文档。",nameof(candidate));
             string full=Path.GetFullPath(path);
-            OfflineImagePackageFile.Save(full,Current,overwrite);
+            OfflineImagePackageFile.Save(full,candidate,overwrite);
+            Current=candidate;
             FilePath=full;
-            _saved=Current;
+            _saved=candidate;
         }
 
         public void Save(bool overwrite=false)
@@ -85,6 +94,9 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         public OfflineImageDocumentResult TrySaveAs(string path,bool overwrite=false)
+            => TrySaveSnapshotAs(path,Current,overwrite);
+
+        internal OfflineImageDocumentResult TrySaveSnapshotAs(string path,OfflineImageResourceSet candidate,bool overwrite)
         {
             if(Current==null)return OfflineImageDocumentResult.NoDocument;
             return ExecuteFileOperation(()=>
@@ -92,7 +104,7 @@ namespace FireflyLite.Application.UI.Controls
                 if(string.IsNullOrWhiteSpace(path))return OfflineImageDocumentResult.InvalidPath;
                 string full=Path.GetFullPath(path);
                 if(!overwrite&&File.Exists(full))return OfflineImageDocumentResult.DestinationExists;
-                SaveAs(full,overwrite);
+                SaveSnapshotAs(full,candidate,overwrite);
                 return OfflineImageDocumentResult.Success;
             });
         }

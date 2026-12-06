@@ -268,6 +268,34 @@ namespace FireflyLite.Tests.ObjectProperties
             owner.GetType().GetMethod(name,BindingFlags.Instance|BindingFlags.NonPublic).Invoke(owner,args);
 
         [TestMethod]
+        public void SaveWithTitlePublishesCandidateOnlyAfterSuccessfulWrite()
+        {
+            var dir=Path.Combine(Path.GetTempPath(),"image-title-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var library=new OfflineImageLibrary();library.New("original");
+                string path=Path.Combine(dir,"sample.fimg");
+                Assert.AreEqual(OfflineImageDocumentResult.Success,library.TrySaveAs(path,"original"));
+                var original=library.Session.Current;
+                Assert.AreEqual(OfflineImageDocumentResult.DestinationExists,library.TrySaveAs(path,"draft"));
+                Assert.AreEqual(OfflineImageDocumentResult.DirectoryNotFound,
+                    library.TrySaveAs(Path.Combine(dir,"missing","sample.fimg"),"draft"));
+                Assert.AreEqual(OfflineImageDocumentResult.InvalidContent,library.TrySaveAs(path,"",true));
+                Assert.AreSame(original,library.Session.Current);
+                Assert.AreEqual(path,library.Session.FilePath);
+                Assert.IsFalse(library.Session.IsDirty);
+                Assert.AreEqual("original",OfflineImagePackageFile.Open(path).Info.Title);
+                Assert.AreEqual(OfflineImageDocumentResult.Success,library.TrySaveAs(path,"draft",true));
+                Assert.AreEqual("draft",library.Session.Current.Info.Title);
+                Assert.AreEqual(original.Info.DocumentId,library.Session.Current.Info.DocumentId);
+                Assert.IsFalse(library.Session.IsDirty);
+                Assert.AreEqual("draft",OfflineImagePackageFile.Open(path).Info.Title);
+            }
+            finally{Directory.Delete(dir,true);}
+        }
+
+        [TestMethod]
         public void RejectedImportDoesNotReplaceSnapshot()
         {
             var library=new OfflineImageLibrary();

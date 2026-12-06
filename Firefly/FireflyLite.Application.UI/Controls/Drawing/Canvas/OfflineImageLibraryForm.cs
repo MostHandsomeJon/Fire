@@ -351,9 +351,15 @@ namespace FireflyLite.Application.UI.Controls
                 {_status.Text="已取消覆盖。";return false;}
                 overwrite=true;
             }
-            if(!ApplyTitle())return false;
-            var result=_library.Session.TrySaveAs(path,overwrite);
-            RefreshView(Describe(result));
+            var result=_library.TrySaveAs(path,_title.Text,overwrite);
+            if(result==OfflineImageDocumentResult.Success)RefreshView(Describe(result));
+            else
+            {
+                _status.Text=result==OfflineImageDocumentResult.InvalidContent?
+                    "文档名称或内容无效，未保存。":Describe(result);
+                UpdateButtons();
+                UpdateSummary();
+            }
             return result==OfflineImageDocumentResult.Success;
         }
 

@@ -71,6 +71,19 @@ namespace FireflyLite.Application.UI.Controls
             Session.New(new OfflineImageResourceSet(info,new List<OfflineImageResource>(),0),discardUnsaved);
         }
 
+        /// <summary>名称草稿仅随成功的文件保存发布，不提前修改当前快照。</summary>
+        public OfflineImageDocumentResult TrySaveAs(string path,string title,bool overwrite=false)
+        {
+            var current=Session.Current;
+            if(current==null)return OfflineImageDocumentResult.NoDocument;
+            OfflineImageDocumentInfo info;
+            try{info=new OfflineImageDocumentInfo(current.Info.DocumentId,title);}
+            catch(ArgumentException){return OfflineImageDocumentResult.InvalidContent;}
+            var candidate=StringComparer.Ordinal.Equals(title,current.Info.Title)?current:
+                new OfflineImageResourceSet(info,current.Resources.ToList(),current.TotalBytes);
+            return Session.TrySaveSnapshotAs(path,candidate,overwrite);
+        }
+
         public bool Rename(string title)
         {
             var current=Session.Current;
