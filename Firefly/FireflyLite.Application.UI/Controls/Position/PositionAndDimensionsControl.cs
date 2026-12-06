@@ -26,17 +26,24 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>额外的九宫格编辑能力；默认保持原控件行为。</summary>
         private bool _anchorsEditable = true;
 
+        /// <summary>图片等明确要求保存比例锁的对象才启用此模式。</summary>
+        private bool _persistRatio;
+
+        /// <summary>上次正式装入的比例锁状态。</summary>
+        private bool _baseKeepRatio;
+
         /// <summary>位置或尺寸数值存在草稿；单独切换定位点不计入。</summary>
         [Browsable(false)]
         public bool HasPendingValues => _hasSelection &&
             (!Near(_baseX, Read(_x)) || !Near(_baseY, Read(_y)) || !Near(_baseZ, Read(_z)) ||
              !Near(_baseSizeX, Read(_width)) || !Near(_baseSizeY, Read(_height)) ||
-             !Near(_baseSizeZ, Read(_depth)) || HasInvalidInput());
+             !Near(_baseSizeZ, Read(_depth)) || (_persistRatio && _baseKeepRatio != KeepAspectRatio) || HasInvalidInput());
 
         /// <summary>设置离线公共属性能力；随后由 LoadValues 装入对应原稿。</summary>
         /// <param name="canResize">宽高可编辑时为 true。</param>
         /// <param name="hasAnchors">九宫格可选择时为 true。</param>
-        public void ConfigureOfflineEditing(bool canResize, bool hasAnchors)
+        /// <param name="persistRatio">比例锁作为正式对象属性时为 true。</param>
+        public void ConfigureOfflineEditing(bool canResize, bool hasAnchors, bool persistRatio = false)
         {
             bool showing = _showing;
             _showing = true;
@@ -45,6 +52,7 @@ namespace FireflyLite.Application.UI.Controls
                 // 只读宽高允许为零，例如水平或垂直直线的边界。
                 _sizeEditable = canResize;
                 _anchorsEditable = hasAnchors;
+                _persistRatio = persistRatio;
                 _width.Minimum = _height.Minimum = _hasSize && canResize ? 0.001m : 0m;
                 ApplyBoundState();
             }
@@ -623,6 +631,7 @@ namespace FireflyLite.Application.UI.Controls
                 if (!_dirty)
                 {
                     _baseAnchor = _anchor.SelectedAnchor;
+            _baseKeepRatio = KeepAspectRatio;
                 }
 
                 // 4、再按显示值和基线，决定应用和取消能不能点。
@@ -914,6 +923,8 @@ namespace FireflyLite.Application.UI.Controls
                 LockedAspectRatio = CurrentAspectRatio;
             }
 
+            if (_persistRatio) RefreshDirty();
+
             if (KeepAspectRatioChanged != null)
             {
                 KeepAspectRatioChanged(this, EventArgs.Empty);
@@ -1002,6 +1013,7 @@ namespace FireflyLite.Application.UI.Controls
                     _depth.Blank = true;
                 }
 
+                if (_persistRatio) KeepAspectRatio = _baseKeepRatio;
                 _anchor.SelectedAnchor = _baseAnchor;
                 _anchorCaption.Text = AnchorPoints.GetCaption(_baseAnchor);
             }
@@ -1334,7 +1346,7 @@ namespace FireflyLite.Application.UI.Controls
                 return true;
             }
 
-            return _baseAnchor != _anchor.SelectedAnchor;
+            return _baseAnchor != _anchor.SelectedAnchor || (_persistRatio && _baseKeepRatio != KeepAspectRatio);
         }
 
         /// <summary>

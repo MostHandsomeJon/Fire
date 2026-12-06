@@ -276,14 +276,15 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>切换实际专属编辑控件，不根据继承 Visible 状态判断模型能力。</summary>
         /// <param name="rectangle">是否显示矩形圆角。</param>
         /// <param name="arc">是否显示角度属性。</param>
-        public void ConfigureSpecificEditing(bool rectangle, bool arc, bool primitive = false, bool text = false, bool barcode = false)
+        public void ConfigureSpecificEditing(bool rectangle, bool arc, bool primitive = false, bool text = false, bool barcode = false, bool image = false)
         {
             _rectangleCorners.Visible = rectangle;
             _arcProperties.Visible = arc;
             _primitiveDetails.Visible = primitive;
             _textProperties.Visible = text;
             _barcodeProperties.Visible = barcode;
-            _specificCancel.Enabled = rectangle || arc || primitive || text || barcode;
+            _imageProperties.Visible = image;
+            _specificCancel.Enabled = rectangle || arc || primitive || text || barcode || image;
         }
 
         /// <summary>直线、曲线、多边形及螺旋线专属属性表。</summary>
@@ -300,6 +301,11 @@ namespace FireflyLite.Application.UI.Controls
         [Browsable(false)]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public BarcodePropertiesControl BarcodePanel => _barcodeProperties;
+
+        /// <summary>统一图片专属属性编辑器。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public ImagePropertiesControl ImagePanel => _imageProperties;
 
         private TabPage PageOf(ObjectPropertySections section)
         {

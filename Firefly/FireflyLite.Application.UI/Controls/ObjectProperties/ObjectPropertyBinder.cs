@@ -45,6 +45,9 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>编辑拒绝时通知宿主显示 LastError，不弹出阻塞窗口。</summary>
         public event EventHandler EditRejected;
 
+        /// <summary>通知宿主选择工程资源，携带发起时的独立对象版本。</summary>
+        public event EventHandler<ImageAssetRequestEventArgs> ImageAssetRequested;
+
         #endregion
 
         #region 构造函数
@@ -67,6 +70,8 @@ namespace FireflyLite.Application.UI.Controls
             _panel.PrimitiveDetailsPanel.ApplyRequested += OnPrimitiveApply;
             _panel.TextPanel.ApplyRequested += OnTextApply;
             _panel.BarcodePanel.ApplyRequested += OnBarcodeApply;
+            _panel.ImagePanel.ApplyRequested += OnImageApply;
+            _panel.ImagePanel.AssetRequested += OnImageAssetRequested;
             _panel.SpecificCancelRequested += OnSpecificCancel;
             Bind(null);
         }
@@ -118,6 +123,27 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        /// <summary>接收宿主提供的资源引用，仅暂存草稿，不提交正式对象。</summary>
+        /// <param name="expected">资源选择发起时的版本凭据。</param>
+        /// <param name="asset">已登记的资源引用；空表示清除引用。</param>
+        /// <returns>当前对象和版本均匹配且草稿有效时为 true。</returns>
+        public bool TryStageImageAsset(ObjectVersionStamp expected, ImageAssetReference asset)
+        {
+            if (!CanEdit() || !(_session.Draft is ImageObject image)) return false;
+            if (!ReferenceEquals(expected, _session.BaseVersion))
+            {
+                Reject("资源选择已过期，请重新选择当前对象的资源。");
+                return false;
+            }
+            if (!_panel.ImagePanel.TryStageAsset(image, asset, out var error))
+            {
+                Reject(error);
+                return false;
+            }
+            LastError = null;
+            return true;
+        }
+
         /// <summary>解除绑定器自己的事件连接，不销毁面板或集合。</summary>
         public void Dispose()
         {
@@ -136,6 +162,8 @@ namespace FireflyLite.Application.UI.Controls
             _panel.PrimitiveDetailsPanel.ApplyRequested -= OnPrimitiveApply;
             _panel.TextPanel.ApplyRequested -= OnTextApply;
             _panel.BarcodePanel.ApplyRequested -= OnBarcodeApply;
+            _panel.ImagePanel.ApplyRequested -= OnImageApply;
+            _panel.ImagePanel.AssetRequested -= OnImageAssetRequested;
             _panel.SpecificCancelRequested -= OnSpecificCancel;
             Bind(null);
             _panel.ConfigureOfflineBasicEditing(false);
@@ -153,10 +181,13 @@ namespace FireflyLite.Application.UI.Controls
         {
             var item = _session?.Draft;
             _panel.ConfigureSpecificEditing(item is RectangleObject,
-                item is CircleObject || item is EllipseObject, PrimitiveDetailData.Supports(item), item is TextObject, item is BarcodeObject);
+                item is CircleObject || item is EllipseObject, PrimitiveDetailData.Supports(item), item is TextObject, item is BarcodeObject, item is ImageObject);
             if (PrimitiveDetailData.Supports(item)) _panel.PrimitiveDetailsPanel.LoadObject(item);
             switch (item)
             {
+                case ImageObject image:
+                    _panel.ImagePanel.LoadObject(image);
+                    break;
                 case BarcodeObject barcode:
                     _panel.BarcodePanel.LoadObject(barcode);
                     break;
@@ -371,6 +402,38 @@ namespace FireflyLite.Application.UI.Controls
             ObjectChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>转交资源选择请求；没有宿主时明确提示，不虚构文件导入结果。</summary>
+        private void OnImageAssetRequested(object sender, EventArgs e)
+        {
+            if (!CanEdit() || !(_session.Draft is ImageObject)) return;
+            if (ImageAssetRequested == null)
+            {
+                Reject("工程资源选择服务尚未接入。");
+                return;
+            }
+            ImageAssetRequested.Invoke(this, new ImageAssetRequestEventArgs(_session.BaseVersion));
+        }
+
+        /// <summary>应用图片专属配置，当前公共位置及尺寸保持不变。</summary>
+        private void OnImageApply(object sender, EventArgs e)
+        {
+            if (!CanEdit() || !(_session.Draft is ImageObject image)) return;
+            if (!_panel.ImagePanel.TryBuild(image, out var candidate, out var error))
+            {
+                Reject(error);
+                return;
+            }
+            if (ImagePropertyData.Equivalent(image, candidate))
+            {
+                LoadSpecific();
+                LastError = null;
+                return;
+            }
+            if (!Commit(candidate)) return;
+            LoadSpecific();
+            ObjectChanged?.Invoke(this, EventArgs.Empty);
+        }
+
         /// <summary>取消专属属性输入；旧版本则统一重新绑定。</summary>
         private void OnSpecificCancel(object sender, EventArgs e)
         {
@@ -393,7 +456,7 @@ namespace FireflyLite.Application.UI.Controls
             _loading = true;
             try
             {
-                p.ConfigureOfflineEditing(state.CanResize, state.HasAnchors);
+                p.ConfigureOfflineEditing(state.CanResize, state.HasAnchors, _session.Draft is ImageObject);
                 var point = state.GetAnchor((int)_anchor);
                 p.LoadValues(point.X, point.Y, state.Z, state.Width ?? double.NaN,
                     state.Height ?? double.NaN, 0, _anchor, ratio, state.AspectForced, true, false);
@@ -516,7 +579,9 @@ namespace FireflyLite.Application.UI.Controls
                 var candidate = _session.Draft.CloneForEdit();
                 bool resized = state.CanResize && (p.SizeX != _w || p.SizeY != _h);
                 bool moved = p.X != _x || p.Y != _y || p.Z != _z;
-                if (!resized && !moved)
+                bool ratioChanged = _session.Draft is ImageObject image &&
+                    image.Display.LockAspectRatio != p.KeepAspectRatio;
+                if (!resized && !moved && !ratioChanged)
                 {
                     p.AcceptChanges();
                     LastError = null;
@@ -548,6 +613,13 @@ namespace FireflyLite.Application.UI.Controls
                         p.Y != _y ? p.Y : anchor.Y);
                     candidate = ObjectPlacementAdapter.MoveTo(candidate, (int)_anchor, target,
                         p.Z != _z ? p.Z : state.Z);
+                }
+
+                if (candidate is ImageObject imageCandidate)
+                {
+                    var display = imageCandidate.Display;
+                    imageCandidate.SetDisplay(new ImageDisplaySettings(display.Width, display.Height,
+                        p.KeepAspectRatio, display.Opacity));
                 }
 
                 // 2、提交前检查候选显示范围；失败不改正式集合。
@@ -601,7 +673,7 @@ namespace FireflyLite.Application.UI.Controls
         {
             if (_loading || _session == null) return;
             if (!ReloadIfStale()) return;
-            LoadPosition(true);
+            LoadPosition(!(_session.Draft is ImageObject));
             LastError = null;
         }
 

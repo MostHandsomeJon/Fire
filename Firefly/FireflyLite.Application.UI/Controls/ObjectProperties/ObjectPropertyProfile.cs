@@ -95,7 +95,7 @@ namespace FireflyLite.Application.UI.Controls
             bool hasSize = state.BoundsKind == PlacementBoundsKind.ReferenceOnly ||
                 state.Width.GetValueOrDefault() > 0 || state.Height.GetValueOrDefault() > 0;
             var sections = ObjectPropertySections.Basic | ObjectPropertySections.PositionAndSize;
-            if (item is RectangleObject || item is CircleObject || item is EllipseObject || PrimitiveDetailData.Supports(item) || item is TextObject || item is BarcodeObject)
+            if (item is RectangleObject || item is CircleObject || item is EllipseObject || PrimitiveDetailData.Supports(item) || item is TextObject || item is BarcodeObject || item is ImageObject)
             {
                 sections |= ObjectPropertySections.Specific;
             }

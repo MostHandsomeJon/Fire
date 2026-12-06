@@ -86,6 +86,7 @@
     <Compile Include="ObjectProperties\PrimitiveDetailTests.cs" />
     <Compile Include="ObjectProperties\TextPropertyBinderTests.cs" />
     <Compile Include="ObjectProperties\BarcodePropertyBinderTests.cs" />
+    <Compile Include="ObjectProperties\ImagePropertyBinderTests.cs" />
     <Compile Include="Hatch\HatchSettingsTests.cs" />
     <Compile Include="Hatch\HatchTestData.cs" />
     <Compile Include="Hatch\HatchUiCapabilitiesTests.cs" />
