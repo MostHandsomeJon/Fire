@@ -25,6 +25,8 @@ namespace FireflyLite.Application.UI.Controls
             Graphics graphics, RectangleF bounds)
         {
             if (graphics == null) throw new ArgumentNullException(nameof(graphics));
+            try
+            {
             using (var image = Open(source, request, out var status))
             {
                 if (image == null) return status;
@@ -37,6 +39,8 @@ namespace FireflyLite.Application.UI.Controls
                 // 宿主显示框是名义尺寸；比例锁定由现有尺寸编辑模块负责。
                 var points = new[] { new PointF(bounds.Left,bounds.Top),
                     new PointF(bounds.Right,bounds.Top), new PointF(bounds.Left,bounds.Bottom) };
+                using (var processed = RasterScreenAppearance.IsIdentity(request.Raster) ? null :
+                    RasterScreenAppearance.Apply(image,request.Raster))
                 using (var attributes = new ImageAttributes())
                 {
                     attributes.SetColorMatrix(new ColorMatrix
@@ -44,23 +48,25 @@ namespace FireflyLite.Application.UI.Controls
                         Matrix33 = (float)request.Display.Opacity
                     });
                     attributes.SetWrapMode(WrapMode.TileFlipXY);
-                    graphics.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                    bool discrete = request.Raster.Mode == RasterPreviewMode.Binary ||
+                        request.Raster.Mode == RasterPreviewMode.Halftone;
+                    graphics.InterpolationMode = discrete ? InterpolationMode.NearestNeighbor :
+                        InterpolationMode.HighQualityBilinear;
+                    if (discrete) graphics.PixelOffsetMode = PixelOffsetMode.Half;
                     graphics.CompositingMode = CompositingMode.SourceOver;
-                    graphics.DrawImage(image, points,
+                    graphics.DrawImage(processed ?? image, points,
                         new RectangleF(0,0,image.Width,image.Height),GraphicsUnit.Pixel,attributes);
                 }
                 return ImagePreviewStatus.Drawn;
             }
+            }
+            catch (OutOfMemoryException) { return ImagePreviewStatus.ResourceLimitExceeded; }
         }
 
         private static Image Open(Stream source, ImagePreviewRequest request, out ImagePreviewStatus status)
         {
             status = ImagePreviewStatus.UnsupportedOptions;
             if (request.SourceKind != ImageSourceKind.Raster || request.Raster == null) return null;
-            var r = request.Raster;
-            // 非默认外观留待 G5.6-C，不允许忽略已配置的处理参数。
-            if (r.Mode != RasterPreviewMode.Color || r.InvertColors ||
-                r.Brightness != 0 || r.Contrast != 0) return null;
             var expected = Format(request.Asset.Format);
             if (expected == null)
             {
