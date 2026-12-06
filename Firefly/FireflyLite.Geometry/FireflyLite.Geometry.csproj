@@ -46,6 +46,10 @@
     <Compile Include="Math\Vec3.cs" />
     <Compile Include="Math\Aabb3.cs" />
     <Compile Include="Math\Ray3.cs" />
+    <Compile Include="Mesh\Triangle.cs" />
+    <Compile Include="Mesh\TriangleMesh.cs" />
+    <Compile Include="Mesh\MeshTopologyReport.cs" />
+    <Compile Include="Mesh\MeshTopologyAnalyzer.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

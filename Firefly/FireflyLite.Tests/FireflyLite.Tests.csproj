@@ -58,6 +58,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Geometry\GeometryMathTests.cs" />
+    <Compile Include="Geometry\GeometryMeshTests.cs" />
     <Compile Include="Vision\VisionWorkflowTests.cs" />
     <Compile Include="Vision\OperatorEditDraftTests.cs" />
     <Compile Include="Vision\VisionChoiceTests.cs" />
