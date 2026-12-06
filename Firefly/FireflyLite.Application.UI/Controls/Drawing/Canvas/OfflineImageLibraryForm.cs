@@ -16,12 +16,19 @@ namespace FireflyLite.Application.UI.Controls
         private readonly CheckBox _skipDuplicates=new CheckBox{Text="跳过重复内容",Checked=true,AutoSize=true};
         private readonly Label _summary=new Label();
         private readonly Label _status=new Label();
+        private readonly ProgressBar _progress=new ProgressBar{Width=160,Minimum=0,Visible=false};
+        private readonly Button _cancelImport=new Button{Visible=false};
+        private readonly Timer _importTimer=new Timer{Interval=30};
+        private OfflineImageImportBatch _batch;
+        private bool _disposing;
+        private bool IsImporting => _batch!=null;
         private readonly PictureBox _preview=new PictureBox();
         private readonly TextBox _details=new TextBox();
         private bool _refreshing;
         private Guid? _displayedDocument;
         private OfflineImageResource _previewed;
-        private readonly Button _save=new Button(),_saveAs=new Button(),_add=new Button(),
+        private readonly Button _new=new Button(),_open=new Button(),_close=new Button(),
+            _clearSearch=new Button(),_save=new Button(),_saveAs=new Button(),_add=new Button(),
             _remove=new Button(),_rename=new Button();
         private const string Filter="图片资源包 (*.fimg)|*.fimg";
 
@@ -37,13 +44,16 @@ namespace FireflyLite.Application.UI.Controls
             root.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var tools=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true};
-            AddButton(tools,new Button(),"新建",NewDocument);
-            AddButton(tools,new Button(),"打开",OpenDocument);
+            AddButton(tools,_new,"新建",NewDocument);
+            AddButton(tools,_open,"打开",OpenDocument);
             AddButton(tools,_save,"保存",()=>SaveDocument(false));
             AddButton(tools,_saveAs,"另存为",()=>SaveDocument(true));
             AddButton(tools,_add,"导入图片",ImportImage);
             AddButton(tools,_remove,"移除选中",RemoveImage);
-            AddButton(tools,new Button(),"关闭",Close);
+            AddButton(tools,_close,"关闭",Close);
+            tools.Controls.Add(_progress);
+            AddButton(tools,_cancelImport,"取消导入",CancelImport);
+            _importTimer.Tick+=OnImportTick;
             var metadata=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true};
             metadata.Controls.Add(new Label{Text="文档名称",AutoSize=true,Margin=new Padding(3,8,3,3)});
             _title.Width=220;_title.MaxLength=255;
@@ -53,7 +63,7 @@ namespace FireflyLite.Application.UI.Controls
             metadata.Controls.Add(_summary);
             metadata.Controls.Add(new Label{Text="搜索",AutoSize=true,Margin=new Padding(3,8,3,3)});
             _search.Width=180;_search.MaxLength=255;metadata.Controls.Add(_search);
-            AddButton(metadata,new Button(),"清空搜索",()=>_search.Clear());
+            AddButton(metadata,_clearSearch,"清空搜索",()=>_search.Clear());
             metadata.Controls.Add(_skipDuplicates);
 
             _list.Dock=DockStyle.Fill;_list.View=View.Details;_list.FullRowSelect=true;
@@ -62,7 +72,7 @@ namespace FireflyLite.Application.UI.Controls
             _list.Columns.Add("字节数",105);_list.Columns.Add("内容版本",260);
             _list.SelectedIndexChanged+=(s,e)=>
             {
-                if(_refreshing)return;
+                if(_refreshing||_disposing)return;
                 UpdateButtons();
                 RefreshPreview();
             };
@@ -104,11 +114,17 @@ namespace FireflyLite.Application.UI.Controls
 
         private void UpdateButtons()
         {
-            bool active=_library.Session.Current!=null;
+            bool idle=!IsImporting;
+            bool active=_library.Session.Current!=null&&idle;
+            _new.Enabled=_open.Enabled=_close.Enabled=idle;
             _save.Enabled=_saveAs.Enabled=_add.Enabled=active;
             _remove.Enabled=active&&_list.SelectedItems.Count>0;
-            _search.Enabled=active;_skipDuplicates.Enabled=active;
+            _search.Enabled=_skipDuplicates.Enabled=_clearSearch.Enabled=active;
             _title.Enabled=active;_rename.Enabled=active&&HasTitleDraft;
+            _list.Enabled=idle;
+            _cancelImport.Visible=IsImporting;
+            _cancelImport.Enabled=IsImporting;
+            _progress.Visible=IsImporting;
         }
 
         private void RefreshView(string message,bool preserveTitleDraft=false,ImageAssetReference preferred=null)
@@ -192,13 +208,21 @@ namespace FireflyLite.Application.UI.Controls
 
         protected override void Dispose(bool disposing)
         {
-            if(disposing)ReleasePreview();
+            if(disposing&&!_disposing)
+            {
+                _disposing=true;
+                _importTimer.Stop();
+                _importTimer.Tick-=OnImportTick;
+                _importTimer.Dispose();
+                _batch?.Cancel();_batch=null;
+                ReleasePreview();
+            }
             base.Dispose(disposing);
         }
 
         private void RenameDocument()
         {
-            if(!ApplyTitle())return;
+            if(IsImporting||!ApplyTitle())return;
             RefreshView("文档名称已更新。");
         }
 
@@ -211,6 +235,7 @@ namespace FireflyLite.Application.UI.Controls
 
         private bool CanLeave()
         {
+            if(IsImporting){_status.Text="请先完成或取消导入。";return false;}
             if(!_library.Session.IsDirty&&!HasTitleDraft)return true;
             var choice=MessageBox.Show(this,"存在未保存内容。是否保存？","图片文档",
                 MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);
@@ -238,7 +263,7 @@ namespace FireflyLite.Application.UI.Controls
 
         private bool SaveDocument(bool saveAs)
         {
-            if(_library.Session.Current==null)return false;
+            if(IsImporting||_library.Session.Current==null)return false;
             string path=_library.Session.FilePath;
             if(saveAs||path==null)
             {
@@ -265,31 +290,96 @@ namespace FireflyLite.Application.UI.Controls
 
         private void ImportImage()
         {
+            if(IsImporting||_library.Session.Current==null)return;
             using(var dialog=new OpenFileDialog{Filter="普通图片|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.tga",
                 CheckFileExists=true,Multiselect=true,RestoreDirectory=true})
             {
                 if(dialog.ShowDialog(this)!=DialogResult.OK){_status.Text="已取消导入。";return;}
                 if(dialog.FileNames.Length>OfflineImageLibrary.MaxBatchFiles)
                 {_status.Text="一次最多导入128个文件。";return;}
-                var results=_library.ImportBatch(dialog.FileNames,_skipDuplicates.Checked);
-                int added=results.Count(r=>r.Status==ImagePreviewStatus.Ready&&!r.IsDuplicate);
-                int duplicates=results.Count(r=>r.IsDuplicate);
-                int failed=results.Count-added-duplicates;
-                string summary=string.Format("新增 {0} 项，跳过重复 {1} 项，失败 {2} 项。",added,duplicates,failed);
-                var last=results.LastOrDefault(r=>r.Status==ImagePreviewStatus.Ready&&!r.IsDuplicate);
-                RefreshView(summary,true,last?.Asset);
-                if(failed>0||duplicates>0)
+                StartImport(dialog.FileNames);
+            }
+        }
+
+        private void StartImport(string[] paths)
+        {
+            if(IsImporting||_library.Session.Current==null)return;
+            _batch=_library.BeginImportBatch(paths,_skipDuplicates.Checked);
+            if(_batch.IsFinished){FinishImport();return;}
+            _progress.Maximum=_batch.Total;_progress.Value=0;
+            _status.Text="准备导入 0 / "+_batch.Total+" 项。";
+            UpdateButtons();
+            _importTimer.Start();
+        }
+
+        private void OnImportTick(object sender,EventArgs e)
+        {
+            if(_disposing||!IsImporting)return;
+            _importTimer.Stop();
+            try
+            {
+                if(!_batch.IsFinished)_batch.Step();
+                _progress.Value=_batch.Processed;
+                _status.Text="已处理 "+_batch.Processed+" / "+_batch.Total+" 项。";
+                if(_batch.IsFinished)FinishImport();
+            }
+            catch
+            {
+                // 意外异常不吞掉；先结束批次并恢复界面，防止定时器反复触发。
+                if(_batch!=null)
                 {
-                    var details=results.Where(r=>r.IsDuplicate||r.Status!=ImagePreviewStatus.Ready)
-                        .Select(r=>r.FileName+"："+(r.IsDuplicate?"重复内容，已跳过":ImagePreviewService.Describe(r.Status)));
-                    MessageBox.Show(this,summary+Environment.NewLine+string.Join(Environment.NewLine,details),
-                        "批量导入结果",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                    _batch.Cancel();_batch=null;
+                    RefreshView("导入意外终止；已加入的资源保留。",true);
+                }
+                throw;
+            }
+            finally
+            {
+                if(!_disposing&&IsImporting)_importTimer.Start();
+            }
+        }
+
+        private void CancelImport()
+        {
+            if(!IsImporting)return;
+            _batch.Cancel();
+            FinishImport();
+        }
+
+        private void FinishImport()
+        {
+            _importTimer.Stop();
+            var batch=_batch;
+            _batch=null;
+            var results=batch.Results;
+            int added=results.Count(r=>r.Status==ImagePreviewStatus.Ready&&!r.IsDuplicate);
+            int duplicates=results.Count(r=>r.IsDuplicate);
+            int failed=results.Count-added-duplicates;
+            string prefix=batch.IsCancelled?"已取消；":batch.IsStale?"文档已变化，导入停止；":"";
+            string summary=prefix+string.Format("新增 {0} 项，跳过重复 {1} 项，失败 {2} 项，未处理 {3} 项。",
+                added,duplicates,failed,batch.Total-batch.Processed);
+            var last=batch.IsStale?null:results.LastOrDefault(r=>r.Status==ImagePreviewStatus.Ready&&!r.IsDuplicate);
+            RefreshView(summary,true,last?.Asset);
+            if(failed>0||duplicates>0)
+            {
+                var details=results.Where(r=>r.IsDuplicate||r.Status!=ImagePreviewStatus.Ready)
+                    .Select(r=>r.FileName+"："+(r.IsDuplicate?"重复内容，已跳过":ImagePreviewService.Describe(r.Status)));
+                using(var report=new Form{Text="批量导入结果",StartPosition=FormStartPosition.CenterParent,
+                    ClientSize=new Size(520,320),MinimizeBox=false,MaximizeBox=false})
+                {
+                    var body=new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,
+                        Text=summary+Environment.NewLine+string.Join(Environment.NewLine,details)};
+                    var ok=new Button{Text="关闭",Dock=DockStyle.Bottom,DialogResult=DialogResult.OK};
+                    report.Controls.Add(body);report.Controls.Add(ok);
+                    report.AcceptButton=ok;report.CancelButton=ok;
+                    report.ShowDialog(this);
                 }
             }
         }
 
         private void RemoveImage()
         {
+            if(IsImporting)return;
             var assets=_list.SelectedItems.Cast<ListViewItem>()
                 .Select(row=>((OfflineImageResource)row.Tag).Reference).ToArray();
             if(assets.Length==0)return;
