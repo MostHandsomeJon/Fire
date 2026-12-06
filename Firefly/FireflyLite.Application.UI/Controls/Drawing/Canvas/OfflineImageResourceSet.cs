@@ -59,11 +59,11 @@ namespace FireflyLite.Application.UI.Controls
         public IReadOnlyList<OfflineImageResource> Resources { get; }
         public long TotalBytes { get; }
 
-        private OfflineImageResourceSet(OfflineImageDocumentInfo info,
+        internal OfflineImageResourceSet(OfflineImageDocumentInfo info,
             List<OfflineImageResource> resources,long total)
         {
             Info=info;
-            Resources=new ReadOnlyCollection<OfflineImageResource>(resources);
+            Resources=new ReadOnlyCollection<OfflineImageResource>(new List<OfflineImageResource>(resources));
             TotalBytes=total;
         }
 

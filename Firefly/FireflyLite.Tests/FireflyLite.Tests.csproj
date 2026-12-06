@@ -85,6 +85,7 @@
     <Compile Include="ObjectProperties\ImageObjectTests.cs" />
     <Compile Include="ObjectProperties\ImagePreviewServiceTests.cs" />
     <Compile Include="ObjectProperties\OfflineImageResourceSetTests.cs" />
+    <Compile Include="ObjectProperties\OfflineImagePackageTests.cs" />
     <Compile Include="ObjectProperties\RasterImageScreenTests.cs" />
     <Compile Include="ObjectProperties\SvgImageScreenTests.cs" />
     <Compile Include="ObjectProperties\DxfImageScreenTests.cs" />

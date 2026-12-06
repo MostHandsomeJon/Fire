@@ -228,6 +228,7 @@
     <Compile Include="Controls\Drawing\Canvas\CanvasScene.cs" />
     <Compile Include="Controls\Drawing\Canvas\ImageAssetStore.cs" />
     <Compile Include="Controls\Drawing\Canvas\OfflineImageResourceSet.cs" />
+    <Compile Include="Controls\Drawing\Canvas\OfflineImagePackage.cs" />
     <Compile Include="Controls\Drawing\Canvas\ImageAssetImporter.cs" />
     <Compile Include="Controls\Drawing\Canvas\ImagePreviewService.cs" />
     <Compile Include="Controls\Drawing\Canvas\RasterImageScreenDecoder.cs" />
