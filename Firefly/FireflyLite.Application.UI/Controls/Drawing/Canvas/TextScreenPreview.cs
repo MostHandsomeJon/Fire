@@ -156,7 +156,7 @@ namespace FireflyLite.Application.UI.Controls
                             : "参考对象不是曲线";
                 return "参考曲线不存在";
             }
-            if (_font.Kind != TextFontKind.TrueType) return "该字体类别尚未接入";
+            if (_font.Kind != TextFontKind.TrueType) return FontResourceManager.Describe(FontResourceStatus.AdapterUnavailable);
             if (_layout.SlantAngle != 0) return "自定义字符倾斜尚未预览";
             if (_content.Length > MaxCharacters) return "超出文字预览长度上限";
             if (string.IsNullOrWhiteSpace(_content)) return _sample ? "空变量示例" : "空文字";
@@ -171,35 +171,11 @@ namespace FireflyLite.Application.UI.Controls
         /// <returns>调用方拥有的字体；不可用时为空。</returns>
         private Font CreateFont(float pixels, out string reason)
         {
-            reason = null;
-            try
-            {
-                using (var family = new FontFamily(_font.FamilyName))
-                {
-                    FontStyle style = FontStyle.Regular;
-                    if (_font.Bold) style |= FontStyle.Bold;
-                    if (_font.Italic) style |= FontStyle.Italic;
-                    if (!string.Equals(family.Name, _font.FamilyName, StringComparison.OrdinalIgnoreCase) ||
-                        !family.IsStyleAvailable(style))
-                    {
-                        reason = "请求的字体或样式不可用";
-                        return null;
-                    }
-                    var font = new Font(family, pixels, style, GraphicsUnit.Pixel);
-                    if (!string.Equals(font.Name, family.Name, StringComparison.OrdinalIgnoreCase) || font.Style != style)
-                    {
-                        font.Dispose();
-                        reason = "请求的字体或样式不可用";
-                        return null;
-                    }
-                    return font;
-                }
-            }
-            catch (ArgumentException)
-            {
-                reason = "请求的字体或样式不可用";
-                return null;
-            }
+            var font = FontResourceManager.TryCreateScreenFont(_font, pixels, out var status);
+            reason = status == FontResourceStatus.Available ? null :
+                status == FontResourceStatus.SystemUnavailable ? FontResourceManager.Describe(status) :
+                "请求的字体或样式不可用";
+            return font;
         }
 
         /// <summary>按当前横向对齐方式得到屏幕行左边位置。</summary>

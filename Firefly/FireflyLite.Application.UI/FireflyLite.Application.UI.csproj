@@ -211,6 +211,8 @@
     <Compile Include="Controls\Drawing\Canvas\TextScreenPreview.cs" />
     <Compile Include="Controls\Drawing\Canvas\ExtendedTextScreenLayout.cs" />
     <Compile Include="Controls\Drawing\Canvas\ArcTextScreenLayout.cs" />
+    <Compile Include="Controls\Drawing\Canvas\FontResourceManager.cs" />
+    <Compile Include="Controls\ObjectProperties\FontResourceField.cs" />
     <Compile Include="Controls\Drawing\Canvas\TextScreenRenderer.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasSceneRenderer.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasScene.cs" />

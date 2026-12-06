@@ -31,6 +31,7 @@ namespace FireflyLite.Application.UI.Controls
         {
             InitializeComponent();
             Choices(_fontKind, typeof(TextFontKind), new[] { "TrueType", "单线字型", "点阵字型", "SHX" });
+            FontResourceField.Attach(_fontKind, _family, _bold, _italic, _fontCheck, _fontStatus);
             Choices(_spacingMode, typeof(TextSpacingMode), new[] { "字体默认", "额外间隔", "固定前进距离" });
             Choices(_alignment, typeof(TextAlignment), new[] { "左对齐", "居中", "右对齐" });
             Choices(_arrangement, typeof(TextArrangement), new[] { "水平", "垂直" });
@@ -103,6 +104,7 @@ namespace FireflyLite.Application.UI.Controls
                     _variables.Rows.Add(SourceCaptions[(int)part.Kind], part.SourceKey, part.SampleText);
                 _sample.Text = item.GetPreviewText();
                 _status.Text = string.Empty;
+                _fontStatus.Text = "待检查";
             }
             finally { _loading = false; }
             UpdateModes();
