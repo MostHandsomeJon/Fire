@@ -222,6 +222,7 @@
     <Compile Include="Controls\Drawing\Canvas\BarcodeScreenRenderer.cs" />
     <Compile Include="Controls\Drawing\Canvas\LinearBarcodeScreenEncoder.cs" />
     <Compile Include="Controls\Drawing\Canvas\QrBarcodeScreenEncoder.cs" />
+    <Compile Include="Controls\Drawing\Canvas\MatrixStackedBarcodeScreenEncoder.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasSceneRenderer.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasScene.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasSelectionCoordinator.cs" />

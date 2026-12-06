@@ -103,6 +103,7 @@
     <Compile Include="ObjectProperties\BarcodePreviewServiceTests.cs" />
     <Compile Include="ObjectProperties\LinearBarcodeScreenTests.cs" />
     <Compile Include="ObjectProperties\QrBarcodeScreenTests.cs" />
+    <Compile Include="ObjectProperties\MatrixStackedBarcodeScreenTests.cs" />
     <Compile Include="Hatch\HatchSettingsTests.cs" />
     <Compile Include="Hatch\HatchTestData.cs" />
     <Compile Include="Hatch\HatchUiCapabilitiesTests.cs" />
