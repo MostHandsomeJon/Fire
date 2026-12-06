@@ -72,6 +72,7 @@
     <Compile Include="Objects\RectangleObject.cs" />
     <Compile Include="Objects\ObjectCollection.cs" />
     <Compile Include="Objects\ObjectEditSession.cs" />
+    <Compile Include="Objects\ObjectVersionStamp.cs" />
     <Compile Include="Objects\PlanarPoint.cs" />
     <Compile Include="Objects\ObjectCoordinateRules.cs" />
     <Compile Include="Objects\PlanarObject.cs" />

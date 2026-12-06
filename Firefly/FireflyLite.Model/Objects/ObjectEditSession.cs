@@ -13,8 +13,11 @@ namespace FireflyLite.Model.Objects
         /// <summary>创建会话的集合，用于阻止跨集合提交。</summary>
         internal ObjectCollection Owner { get; }
 
-        /// <summary>创建时的集合修订号。</summary>
+        /// <summary>创建时的整体修订号，仅保留诊断语义，不再用于冲突判断。</summary>
         internal long Revision { get; }
+
+        /// <summary>创建草稿时的独立对象版本凭据。</summary>
+        public ObjectVersionStamp BaseVersion { get; }
 
         /// <summary>被编辑对象的稳定 ID。</summary>
         public Guid ObjectId { get; }
@@ -31,12 +34,14 @@ namespace FireflyLite.Model.Objects
 
         /// <summary>由集合创建独立会话。</summary>
         /// <param name="owner">所属集合。</param>
-        /// <param name="revision">集合版本。</param>
+        /// <param name="revision">整体修订号。</param>
+        /// <param name="baseVersion">对象版本凭据。</param>
         /// <param name="draft">已经复制的对象。</param>
-        internal ObjectEditSession(ObjectCollection owner, long revision, IGeometryObject draft)
+        internal ObjectEditSession(ObjectCollection owner, long revision, ObjectVersionStamp baseVersion, IGeometryObject draft)
         {
             Owner = owner;
             Revision = revision;
+            BaseVersion = baseVersion;
             Draft = draft;
             ObjectId = draft.Id;
         }

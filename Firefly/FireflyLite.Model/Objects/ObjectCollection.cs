@@ -6,7 +6,7 @@ namespace FireflyLite.Model.Objects
 {
     /// <summary>
     /// 离线工程图形的有序集合。内部持有独立对象，外部只能取得副本。
-    /// 所有编辑由同一 UI 线程进行，使用集合级修订号拒绝过期草稿。
+    /// 所有编辑由同一 UI 线程进行，使用对象独立版本凭据拒绝过期草稿。
     /// </summary>
     public sealed class ObjectCollection
     {
@@ -15,11 +15,21 @@ namespace FireflyLite.Model.Objects
         /// <summary>内部有序列表，不能通过公共接口直接修改。</summary>
         private readonly List<IGeometryObject> _items = new List<IGeometryObject>();
 
+        /// <summary>每个现存对象的独立版本凭据；删除时移除，不保留墓碑。</summary>
+        private readonly Dictionary<Guid, ObjectVersionStamp> _versions =
+            new Dictionary<Guid, ObjectVersionStamp>();
+
         /// <summary>对象数量。</summary>
         public int Count => _items.Count;
 
         /// <summary>每次有效集合变更增加一次；不作为对象自身版本。</summary>
         public long Revision { get; private set; }
+
+        /// <summary>仅添加、删除、复制及实际排序变更时增加。</summary>
+        public long StructureRevision { get; private set; }
+
+        /// <summary>最近一次成功操作；初始为空，失败或无操作不覆盖。</summary>
+        public ObjectCollectionChange LastChange { get; private set; }
 
         #endregion
 
@@ -30,6 +40,25 @@ namespace FireflyLite.Model.Objects
         public IReadOnlyList<IGeometryObject> GetSnapshot()
         {
             return _items.Select(item => item.CloneForEdit()).ToList().AsReadOnly();
+        }
+
+        /// <summary>读取现存对象的不可变版本凭据。</summary>
+        /// <param name="id">对象编号。</param>
+        /// <param name="stamp">存在时返回当前凭据，否则为空。</param>
+        /// <returns>对象存在时为 true。</returns>
+        public bool TryGetVersion(Guid id, out ObjectVersionStamp stamp)
+        {
+            return _versions.TryGetValue(id, out stamp);
+        }
+
+        /// <summary>检查凭据仍属于本集合的当前对象版本。</summary>
+        /// <param name="stamp">之前从本集合读取的凭据。</param>
+        /// <returns>对象仍存在且版本未改变时为 true。</returns>
+        public bool IsCurrent(ObjectVersionStamp stamp)
+        {
+            // 使用凭据引用身份，拒绝跨集合及删除后重新加入的旧凭据。
+            return stamp != null && _versions.TryGetValue(stamp.ObjectId, out var current) &&
+                ReferenceEquals(stamp, current);
         }
 
         /// <summary>将独立副本追加到列表，拒绝重复 ID。</summary>
@@ -46,8 +75,12 @@ namespace FireflyLite.Model.Objects
             // 2、先完成复制和版本计算，再修改正式列表。
             IGeometryObject copy = item.CloneForEdit();
             long next = checked(Revision + 1);
+            long structure = checked(StructureRevision + 1);
+            var stamp = new ObjectVersionStamp(copy.Id, next, 1);
+            var change = new ObjectCollectionChange(ObjectChangeKind.Added, copy.Id, next, structure);
             _items.Add(copy);
-            Revision = next;
+            _versions.Add(copy.Id, stamp);
+            Publish(change);
         }
 
         /// <summary>按 ID 删除对象；不存在时不修改版本。</summary>
@@ -62,8 +95,11 @@ namespace FireflyLite.Model.Objects
             }
 
             long next = checked(Revision + 1);
+            long structure = checked(StructureRevision + 1);
+            var change = new ObjectCollectionChange(ObjectChangeKind.Removed, id, next, structure);
             _items.RemoveAt(index);
-            Revision = next;
+            _versions.Remove(id);
+            Publish(change);
             return true;
         }
 
@@ -82,8 +118,12 @@ namespace FireflyLite.Model.Objects
 
             // 2、保留相对顺序，新对象插在源对象之后。
             long next = checked(Revision + 1);
+            long structure = checked(StructureRevision + 1);
+            var stamp = new ObjectVersionStamp(copy.Id, next, 1);
+            var change = new ObjectCollectionChange(ObjectChangeKind.Duplicated, copy.Id, next, structure, id);
             _items.Insert(index + 1, copy);
-            Revision = next;
+            _versions.Add(copy.Id, stamp);
+            Publish(change);
             return copy.Id;
         }
 
@@ -105,10 +145,12 @@ namespace FireflyLite.Model.Objects
             }
 
             long next = checked(Revision + 1);
+            long structure = checked(StructureRevision + 1);
+            var change = new ObjectCollectionChange(ObjectChangeKind.Reordered, id, next, structure);
             IGeometryObject item = _items[oldIndex];
             _items.RemoveAt(oldIndex);
             _items.Insert(newIndex, item);
-            Revision = next;
+            Publish(change);
             return true;
         }
 
@@ -117,7 +159,8 @@ namespace FireflyLite.Model.Objects
         /// <returns>可编辑草稿会话。</returns>
         public ObjectEditSession BeginEdit(Guid id)
         {
-            return new ObjectEditSession(this, Revision, _items[RequireIndex(id)].CloneForEdit());
+            int index = RequireIndex(id);
+            return new ObjectEditSession(this, Revision, _versions[id], _items[index].CloneForEdit());
         }
 
         /// <summary>提交会话的独立副本；过期、跨集合或已应用会话被拒绝。</summary>
@@ -127,7 +170,7 @@ namespace FireflyLite.Model.Objects
         {
             // 1、先核对所属集合和版本，避免修改已删除或被替换对象。
             if (session == null || !ReferenceEquals(session.Owner, this) ||
-                session.IsApplied || session.Revision != Revision)
+                session.IsApplied || !IsCurrent(session.BaseVersion))
             {
                 return false;
             }
@@ -142,15 +185,28 @@ namespace FireflyLite.Model.Objects
             // 2、重新复制草稿，后续继续修改该草稿也不会影响正式对象。
             IGeometryObject copy = session.Draft.CloneForEdit();
             long next = checked(Revision + 1);
+            var previous = _versions[session.ObjectId];
+            var stamp = new ObjectVersionStamp(copy.Id, previous.Generation, checked(previous.Version + 1));
+            var change = new ObjectCollectionChange(ObjectChangeKind.Edited, copy.Id, next, StructureRevision);
             _items[index] = copy;
-            Revision = next;
+            _versions[copy.Id] = stamp;
             session.Accept();
+            Publish(change);
             return true;
         }
 
         #endregion
 
         #region 私有方法
+
+        /// <summary>在正式数据和版本凭据更新后记录成功操作。</summary>
+        /// <param name="change">已构造的变更记录。</param>
+        private void Publish(ObjectCollectionChange change)
+        {
+            Revision = change.Revision;
+            StructureRevision = change.StructureRevision;
+            LastChange = change;
+        }
 
         /// <summary>根据稳定编号定位对象。</summary>
         /// <param name="id">对象编号。</param>
