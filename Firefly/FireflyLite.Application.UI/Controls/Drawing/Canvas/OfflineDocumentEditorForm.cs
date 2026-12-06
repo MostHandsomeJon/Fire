@@ -11,6 +11,7 @@ namespace FireflyLite.Application.UI.Controls
     /// <summary>独立普通文档编辑窗口。仅编辑文字说明及静态图片资源。</summary>
     public sealed class OfflineDocumentEditorForm : Form
     {
+        /// <summary>窗口唯一编辑服务；所有文件操作和草稿状态均由该服务维护。</summary>
         private readonly OfflineDocumentEditor _editor=new OfflineDocumentEditor();
         private readonly TextBox _title=new InputTextBox{Dock=DockStyle.Fill,MaxLength=255};
         private readonly TextBox _notes=new InputTextBox{Dock=DockStyle.Fill,Multiline=true,ScrollBars=ScrollBars.Vertical,MaxLength=OfflineDocument.MaxNotesBytes};
@@ -19,6 +20,10 @@ namespace FireflyLite.Application.UI.Controls
         private readonly Label _details=new MutedLabel{Dock=DockStyle.Fill,AutoSize=true};
         private readonly Label _status=new MutedLabel{Dock=DockStyle.Fill,AutoSize=true};
         private readonly Label _state=new BodyLabel{Dock=DockStyle.Fill,AutoSize=true};
+        /// <summary>文字草稿的实时 UTF-8 长度及校验反馈；不参与正式文档保存。</summary>
+        private readonly Label _textFeedback=new MutedLabel{Dock=DockStyle.Fill,AutoSize=true};
+        /// <summary>防止重复释放位图以及窗口释放后继续处理预览事件。</summary>
+        private bool _disposing;
         private readonly Button _save=new PrimaryButton(),_saveAs=new SecondaryButton(),_apply=new PrimaryButton(),_discard=new SecondaryButton(),
             _import=new SecondaryButton(),_remove=new SecondaryButton(),_reload=new SecondaryButton(),_revert=new SecondaryButton();
         /// <summary>程序化刷新时屏蔽事件回写。</summary>
@@ -68,16 +73,18 @@ namespace FireflyLite.Application.UI.Controls
             var content=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1};
             content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
             content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
-            var left=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(4)};
+            var left=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,Padding=new Padding(4)};
             left.RowStyles.Add(new RowStyle(SizeType.AutoSize));left.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             left.RowStyles.Add(new RowStyle(SizeType.AutoSize));left.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            left.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             left.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             left.Controls.Add(new BodyLabel{Text="文档名称",AutoSize=true},0,0);left.Controls.Add(_title,0,1);
             left.Controls.Add(new BodyLabel{Text="文字说明（UTF-8 最大 64 KiB）",AutoSize=true},0,2);left.Controls.Add(_notes,0,3);
             var edits=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true};
             AddButton(edits,_apply,"应用草稿",()=>ShowResult(_editor.TryApplyDraft()));
             AddButton(edits,_discard,"放弃草稿",DiscardDraft);
-            left.Controls.Add(edits,0,4);
+            left.Controls.Add(_textFeedback,0,4);
+            left.Controls.Add(edits,0,5);
             var right=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(4)};
             right.RowStyles.Add(new RowStyle(SizeType.AutoSize));right.RowStyles.Add(new RowStyle(SizeType.Percent,45));
             right.RowStyles.Add(new RowStyle(SizeType.Percent,55));right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -91,7 +98,7 @@ namespace FireflyLite.Application.UI.Controls
             // 4、所有文本及选择事件都只更新编辑服务和当前窗口状态。
             _title.TextChanged+=(s,e)=>TextEdited();
             _notes.TextChanged+=(s,e)=>TextEdited();
-            _images.SelectedIndexChanged+=(s,e)=>{if(!_refreshing){UpdateState();RefreshPreview();}};
+            _images.SelectedIndexChanged+=(s,e)=>{if(!_refreshing&&!_disposing){UpdateState();RefreshPreview();}};
             RefreshView("请新建或打开普通离线文档。");
         }
 
@@ -116,7 +123,7 @@ namespace FireflyLite.Application.UI.Controls
         private void TextEdited()
         {
             // 1、刷新期间 TextChanged 由程序触发，不能覆盖草稿；无文档时直接返回。
-            if(_refreshing||!_editor.HasDocument)return;
+            if(_refreshing||_disposing||!_editor.HasDocument)return;
             // 2、只同步输入到草稿，不发布正式快照、不触发保存。
             _editor.TryEditText(_title.Text,_notes.Text);
             UpdateState();
@@ -135,8 +142,47 @@ namespace FireflyLite.Application.UI.Controls
             _reload.Enabled=_revert.Enabled=active&&_editor.FilePath!=null;
             // 3、未保存状态由编辑服务统一提供，界面不维护额外的脏标记。
             Text="独立普通文档编辑器"+(_editor.IsDirty?" *":string.Empty);
+            UpdateTextFeedback();
             _state.Text=!active?"无文档":(_editor.IsDirty?"未保存":"已保存")+
                 (_editor.HasDraft?" | 有编辑草稿":"")+" | "+_editor.DraftImages.Count+" 项图片";
+        }
+
+
+        /// <summary>实时显示文字说明的 UTF-8 字节数和名称有效性，不提交或修改草稿。</summary>
+        private void UpdateTextFeedback()
+        {
+            // 1、无文档时清空反馈，避免将前一文档的提示带入空白窗口。
+            if(!_editor.HasDocument)
+            {
+                _textFeedback.Text=string.Empty;
+                return;
+            }
+            // 2、复用文件契约的严格 UTF-8 编码；字符数不能代替字节数。
+            try
+            {
+                int bytes=OfflineDocument.Utf8.GetByteCount(_editor.DraftNotes);
+                string count=bytes.ToString("N0")+" / "+OfflineDocument.MaxNotesBytes.ToString("N0")+" 字节";
+                if(bytes>OfflineDocument.MaxNotesBytes)
+                {
+                    _textFeedback.Text=count+"；文字说明超出上限。";
+                    return;
+                }
+                // 3、沿用文档名称契约进行轻量预检；非法输入仍保留，允许操作人修正。
+                try
+                {
+                    new OfflineImageDocumentInfo(_editor.Current.DocumentId,_editor.DraftTitle);
+                    OfflineDocument.Utf8.GetByteCount(_editor.DraftTitle);
+                    _textFeedback.Text=count;
+                }
+                catch(ArgumentException)
+                {
+                    _textFeedback.Text=count+"；文档名称无效。";
+                }
+            }
+            catch(System.Text.EncoderFallbackException)
+            {
+                _textFeedback.Text="文字说明包含无效的 UTF-8 字符。";
+            }
         }
 
         /// <summary>将编辑服务当前草稿同步到窗口，并尽量恢复原资源选择。</summary>
@@ -315,6 +361,43 @@ namespace FireflyLite.Application.UI.Controls
                 RefreshView("图片已从草稿移除。");
         }
 
+
+        /// <summary>处理独立窗口文件快捷键，同时保护文字编辑框原生的编辑按键。</summary>
+        /// <param name="msg">当前 Windows 键盘消息。</param>
+        /// <param name="keyData">按键及修饰键组合。</param>
+        /// <returns>快捷键已处理时返回 true，否则返回基类处理结果。</returns>
+        protected override bool ProcessCmdKey(ref Message msg,Keys keyData)
+        {
+            // 1、释放过程中不执行任何窗口命令。
+            if(!_disposing&&TryHandleShortcut(keyData))return true;
+            // 2、未分派的按键交给 WinForms，保留输入框的选择、复制、粘贴和删除。
+            return base.ProcessCmdKey(ref msg,keyData);
+        }
+
+        /// <summary>将明确的窗口快捷键分派到已有操作入口，不绕过保存及关闭确认。</summary>
+        /// <param name="keyData">待分派的按键组合。</param>
+        /// <returns>属于窗口命令时返回 true，否则返回 false。</returns>
+        private bool TryHandleShortcut(Keys keyData)
+        {
+            switch(keyData)
+            {
+                // 1、文件级命令复用工具栏的同一方法；无文档时保存/导入命令不弹窗。
+                case Keys.Control|Keys.N: NewDocument();return true;
+                case Keys.Control|Keys.O: OpenDocument();return true;
+                case Keys.Control|Keys.S: if(_save.Enabled)SaveDocument(false);return true;
+                case Keys.Control|Keys.Shift|Keys.S: if(_saveAs.Enabled)SaveDocument(true);return true;
+                case Keys.Control|Keys.I: if(_import.Enabled)ImportImages();return true;
+                case Keys.Control|Keys.Enter:
+                    if(_apply.Enabled)ShowResult(_editor.TryApplyDraft());
+                    return true;
+                // 2、Delete 只有在图片列表实际获得焦点时才代表移除资源。
+                case Keys.Delete:
+                    if(_images.Focused&&_remove.Enabled){RemoveImage();return true;}
+                    return false;
+                default:return false;
+            }
+        }
+
         /// <summary>在窗口关闭前确认未保存内容。</summary>
         /// <param name="e">对应事件参数。</param>
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -327,7 +410,12 @@ namespace FireflyLite.Application.UI.Controls
         /// <param name="disposing">是否释放托管资源。</param>
         protected override void Dispose(bool disposing)
         {
-            if(disposing)ReleasePreview();
+            // 先屏蔽事件并标记释放，再解除位图引用；重复 Dispose 不重复访问控件。
+            if(disposing&&!_disposing)
+            {
+                _disposing=true;
+                ReleasePreview();
+            }
             base.Dispose(disposing);
         }
     }

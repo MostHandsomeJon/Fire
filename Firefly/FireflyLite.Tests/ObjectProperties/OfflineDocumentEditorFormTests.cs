@@ -132,6 +132,76 @@ namespace FireflyLite.Tests.ObjectProperties
             });
         }
 
+
+        /// <summary>验证文件快捷键复用保存入口，并保留普通文本编辑按键。</summary>
+        [TestMethod]
+        public void WindowShortcutsUseExistingActionsAndProtectTextKeys()
+        {
+            InDirectory(dir=>RunSta(form=>
+            {
+                // 1、无文档时保存快捷键应被消费，但不打开文件对话框。
+                Assert.AreEqual(true,Call(form,"TryHandleShortcut",Keys.Control|Keys.S));
+                var editor=Field<OfflineDocumentEditor>(form,"_editor");
+                Assert.IsFalse(editor.HasDocument);
+                editor.TryNew("Original");Call(form,"RefreshView","new");
+                string path=Path.Combine(dir,"sample.odoc");
+                Assert.AreEqual(true,Call(form,"SaveToPath",path,false));
+                // 2、应用只更新内存；保存快捷键才写入当前路径。
+                Field<TextBox>(form,"_title").Text="Edited";
+                Assert.AreEqual(true,Call(form,"TryHandleShortcut",Keys.Control|Keys.Enter));
+                Assert.AreEqual("Edited",editor.Current.Title);
+                Assert.AreEqual("Original",OfflineDocumentFile.Open(path).Title);
+                Assert.AreEqual(true,Call(form,"TryHandleShortcut",Keys.Control|Keys.S));
+                Assert.AreEqual("Edited",OfflineDocumentFile.Open(path).Title);
+                Assert.IsFalse(editor.IsDirty);
+                // 3、文本选择和删除按键不得被全局窗口命令吞掉。
+                Assert.AreEqual(false,Call(form,"TryHandleShortcut",Keys.Control|Keys.A));
+                Assert.AreEqual(false,Call(form,"TryHandleShortcut",Keys.Delete));
+            }));
+        }
+
+        /// <summary>验证多字节文字长度反馈及无效输入保留。</summary>
+        [TestMethod]
+        public void WindowReportsUtf8LimitWithoutDiscardingDraft()
+        {
+            RunSta(form=>
+            {
+                var editor=Field<OfflineDocumentEditor>(form,"_editor");
+                editor.TryNew("Original");Call(form,"RefreshView","new");
+                var notes=Field<TextBox>(form,"_notes");
+                var feedback=Field<Label>(form,"_textFeedback");
+                // 1、中文三个 UTF-8 字节，不能按 UTF-16 字符数计算。
+                notes.Text="界";
+                Assert.IsTrue(feedback.Text.StartsWith("3 / ",StringComparison.Ordinal));
+                // 2、超出字节上限仍保留用户草稿，正式快照不受影响。
+                notes.Text=new string('界',OfflineDocument.MaxNotesBytes/3+1);
+                Assert.IsTrue(feedback.Text.Contains("超出上限"));
+                Assert.AreEqual(notes.Text,editor.DraftNotes);
+                Assert.AreEqual(string.Empty,editor.Current.Notes);
+                Assert.AreEqual(OfflineImageDocumentResult.InvalidContent,editor.TryApplyDraft());
+                // 3、修正文字后继续检查名称，而不是清除其他草稿内容。
+                notes.Text="正常";
+                Field<TextBox>(form,"_title").Text="";
+                Assert.IsTrue(feedback.Text.Contains("名称无效"));
+                Assert.AreEqual("正常",editor.DraftNotes);
+                Field<TextBox>(form,"_title").Text="Original";
+                Assert.IsFalse(feedback.Text.Contains("无效"));
+            });
+        }
+
+        /// <summary>验证窗口重复释放不重复访问已释放的预览控件。</summary>
+        [TestMethod]
+        public void WindowDisposeCanBeRepeated()
+        {
+            RunSta(form=>
+            {
+                // 通过公共 Dispose 入口连续释放，测试宿主重复清理时的行为。
+                form.Dispose();
+                form.Dispose();
+                Assert.IsTrue(form.IsDisposed);
+            });
+        }
+
         private static T Field<T>(OfflineDocumentEditorForm form,string name)=>
             (T)typeof(OfflineDocumentEditorForm).GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(form);
         private static object Call(OfflineDocumentEditorForm form,string name,params object[] args)=>

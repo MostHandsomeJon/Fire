@@ -23,3 +23,9 @@ b56be0a 的 62 项 Windows CI（47717797727）已通过。独立窗口直接采�
 60ba872 的 63 项 Windows CI（47718125918）成功。早期 OfflineImageLibraryForm 改用已有 FireflyTheme、DetailListView、InputTextBox、PrimaryButton、SecondaryButton、BodyLabel、MutedLabel、FlatCheckBox 和 TaskProgressBar；批次结果窗口也套用公共主题。增加中文方法及关键步骤注释。保留原生标题栏和系统文件对话框，系统进度条可能受 OS 视觉样式影响；未做人工 DPI 验收。
 
 新增早期窗口主题测试，完整白名单 64 项，纯核心 40 项不变。仅涉及独立普通文档和静态图片模块，不涉及设备控制或工程运行配置。
+
+## 阶段四：独立普通文档窗口交互收尾
+
+5d3ef74 的 Windows CI（47718819678）已通过 64 项。新增 Ctrl+N/O/S、Ctrl+Shift+S、Ctrl+I、Ctrl+Enter 快捷键，复用已有文件及草稿入口；Delete 仅在图片列表获得焦点且存在选择时分派移除，文本编辑按键交回 WinForms。增加实时 UTF-8 说明字节计数、名称及超限反馈，保留未完成输入，不修改正式文档。新增窗口重复释放保护。反馈标签复用 MutedLabel，所有新增方法含中文 XML 参数/返回值及关键步骤注释。
+
+增加三项 STA 程序化回归，完整白名单 67 项，纯核心 40 项不变。没有真实焦点交互、DPI 或性能测量记录；快捷键测试通过程序化分派，不等同于真实键盘事件及对话框验收。不涉及主应用、工业工程运行配置或设备流程。
