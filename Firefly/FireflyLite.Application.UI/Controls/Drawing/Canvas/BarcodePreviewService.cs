@@ -110,7 +110,7 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
-        /// <summary>创建工程窗口与属性页共用的一维码屏幕预览服务。</summary>
+        /// <summary>创建工程窗口与属性页共用的线性码及 QR 屏幕预览服务。</summary>
         public static BarcodePreviewService CreateScreenPreview()
         {
             var linear = new LinearBarcodeScreenEncoder();
@@ -120,7 +120,8 @@ namespace FireflyLite.Application.UI.Controls
                 new KeyValuePair<BarcodeSymbology, IBarcodeScreenEncoder>(BarcodeSymbology.Code128, linear),
                 new KeyValuePair<BarcodeSymbology, IBarcodeScreenEncoder>(BarcodeSymbology.Ean13, linear),
                 new KeyValuePair<BarcodeSymbology, IBarcodeScreenEncoder>(BarcodeSymbology.Ean8, linear),
-                new KeyValuePair<BarcodeSymbology, IBarcodeScreenEncoder>(BarcodeSymbology.UpcA, linear)
+                new KeyValuePair<BarcodeSymbology, IBarcodeScreenEncoder>(BarcodeSymbology.UpcA, linear),
+                new KeyValuePair<BarcodeSymbology, IBarcodeScreenEncoder>(BarcodeSymbology.QrCode, new QrBarcodeScreenEncoder())
             });
         }
 

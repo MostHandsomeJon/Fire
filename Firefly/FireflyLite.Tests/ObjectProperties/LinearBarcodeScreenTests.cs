@@ -39,7 +39,7 @@ namespace FireflyLite.Tests.ObjectProperties
         public void Preview_UnregisteredKindsAndLimit()
         {
             var service = BarcodePreviewService.CreateScreenPreview();
-            foreach(var kind in new[]{BarcodeSymbology.QrCode,BarcodeSymbology.DataMatrix,BarcodeSymbology.Pdf417})
+            foreach(var kind in new[]{BarcodeSymbology.DataMatrix,BarcodeSymbology.Pdf417})
                 Assert.AreEqual(BarcodePreviewStatus.AdapterUnavailable,service.Check(new BarcodePreviewRequest(Create(kind,"123"))));
             Assert.AreEqual(BarcodePreviewStatus.InputLimitExceeded,
                 service.Check(new BarcodePreviewRequest(Create(BarcodeSymbology.Code128,new string('A',81)))));
