@@ -200,6 +200,16 @@
     <Compile Include="Controls\ObjectProperties\PointPropertiesBinder.cs" />
     <Compile Include="Controls\ObjectProperties\ObjectPropertyBinder.cs" />
     <Compile Include="Controls\ObjectProperties\ObjectPropertyEditState.cs" />
+    <Compile Include="Controls\Drawing\Canvas\CanvasViewport.cs" />
+    <Compile Include="Controls\Drawing\Canvas\CanvasScene.cs" />
+    <Compile Include="Controls\Drawing\Canvas\CanvasSelectionCoordinator.cs" />
+    <Compile Include="Controls\Drawing\Canvas\DrawingCanvasSurface.cs" />
+    <Compile Include="Controls\Drawing\Canvas\DrawingCanvasControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\Drawing\Canvas\DrawingCanvasControl.Designer.cs">
+      <DependentUpon>DrawingCanvasControl.cs</DependentUpon>
+    </Compile>
     <Compile Include="Controls\ObjectList\ObjectListContracts.cs" />
     <Compile Include="Controls\ObjectList\ObjectListCoordinator.cs" />
     <Compile Include="Controls\ObjectList\ObjectListControl.cs">
@@ -499,6 +509,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Controls\ObjectProperties\ArcPropertiesControl.resx">
       <DependentUpon>ArcPropertiesControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Controls\Drawing\Canvas\DrawingCanvasControl.resx">
+      <DependentUpon>DrawingCanvasControl.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Controls\ObjectList\ObjectListControl.resx">
       <DependentUpon>ObjectListControl.cs</DependentUpon>

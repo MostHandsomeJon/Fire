@@ -89,6 +89,7 @@
     <Compile Include="ObjectProperties\ImagePropertyBinderTests.cs" />
     <Compile Include="ObjectProperties\ObjectPropertyIntegrationTests.cs" />
     <Compile Include="ObjectProperties\ObjectListCoordinatorTests.cs" />
+    <Compile Include="ObjectProperties\CanvasFoundationTests.cs" />
     <Compile Include="Hatch\HatchSettingsTests.cs" />
     <Compile Include="Hatch\HatchTestData.cs" />
     <Compile Include="Hatch\HatchUiCapabilitiesTests.cs" />

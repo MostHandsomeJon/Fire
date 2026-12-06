@@ -36,6 +36,12 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>请求被拒绝；宿主可读取 LastError。</summary>
         public event EventHandler EditRejected;
 
+        /// <summary>正式列表快照刷新（含外部显式刷新）后通知显示消费者。</summary>
+        public event EventHandler ViewRefreshed;
+
+        /// <summary>协调器解除后通知显示消费者释放连接。</summary>
+        public event EventHandler Disposed;
+
         #endregion
 
         #region 构造函数
@@ -66,7 +72,16 @@ namespace FireflyLite.Application.UI.Controls
 
         #region 公共方法
 
-        /// <summary>保护草稿的统一选择入口；列表或未来画布均可调用。</summary>
+        /// <summary>捕获与当前列表修订号一致的参考显示快照。</summary>
+        public CanvasScene CaptureCanvasScene()
+        {
+            EnsureAlive();
+            if (_displayedRevision != _collection.Revision)
+                throw new InvalidOperationException("对象列表需先刷新。");
+            return CanvasScene.Capture(_collection);
+        }
+
+        /// <summary>保护草稿的统一选择入口；列表或画布均可调用。</summary>
         public bool TrySelect(Guid? id, bool discardPending = false)
         {
             EnsureAlive();
@@ -167,6 +182,7 @@ namespace FireflyLite.Application.UI.Controls
             Properties.EditRejected -= OnPropertyRejected;
             Properties.Dispose();
             _list.ReleaseCoordinator(this);
+            Disposed?.Invoke(this, EventArgs.Empty);
         }
 
         #endregion
@@ -269,6 +285,7 @@ namespace FireflyLite.Application.UI.Controls
             _displayedRevision = _collection.Revision;
             LastError = null;
             _list.SetStatus(null);
+            ViewRefreshed?.Invoke(this, EventArgs.Empty);
         }
 
         /// <summary>当前列表是否仍对应集合修订号。</summary>
