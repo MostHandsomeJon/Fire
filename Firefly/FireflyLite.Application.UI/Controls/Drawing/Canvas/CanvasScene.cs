@@ -19,6 +19,8 @@ namespace FireflyLite.Application.UI.Controls
         internal BasicShapePreview BasicPreview { get; }
         /// <summary>私有扩展图形屏幕显示参数。</summary>
         internal ExtendedShapePreview ExtendedPreview { get; }
+        /// <summary>私有文字屏幕预览快照。</summary>
+        internal TextScreenPreview TextPreview { get; }
 
         /// <summary>读取正式对象的公共参考边界。</summary>
         internal CanvasReference(IGeometryObject item, ObjectVersionStamp version)
@@ -27,6 +29,7 @@ namespace FireflyLite.Application.UI.Controls
             Placement = ObjectPlacementAdapter.Read(item);
             BasicPreview = BasicShapePreview.Capture(item);
             ExtendedPreview = ExtendedShapePreview.Capture(item);
+            TextPreview = item is TextObject text ? new TextScreenPreview(text) : null;
         }
 
         /// <summary>获取屏幕参考框；未知边界及零尺寸对象使用原稿参考点。</summary>

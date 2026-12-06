@@ -1,0 +1,202 @@
+using System;
+using System.Drawing;
+using FireflyLite.Model.Objects;
+
+namespace FireflyLite.Application.UI.Controls
+{
+    /// <summary>
+    /// 普通文字的离线屏幕显示快照。只使用 GDI+ DrawString；
+    /// 不提取字形轮廓，不生成路径，不访问外部变量数据。
+    /// </summary>
+    internal sealed class TextScreenPreview
+    {
+        #region 字段与属性
+
+        /// <summary>屏幕预览文本长度限制，不修改正式原稿。</summary>
+        private const int MaxCharacters = 4096;
+
+        /// <summary>单次屏幕显示行数限制。</summary>
+        private const int MaxLines = 128;
+
+        /// <summary>保守屏幕坐标和排版范围限制。</summary>
+        private const double ScreenLimit = 1000000;
+
+        /// <summary>当前离线示例文字。</summary>
+        private readonly string _content;
+
+        /// <summary>原稿参考位置。</summary>
+        private readonly PlanarPoint _position;
+
+        /// <summary>不可变字体和排版配置。</summary>
+        private readonly FontSettings _font;
+        private readonly TextLayoutSettings _layout;
+        private readonly TextShapeKind _shape;
+
+        /// <summary>当前文字来自人工示例而不是固定原稿。</summary>
+        private readonly bool _sample;
+
+        #endregion
+
+        #region 构造函数
+
+        /// <summary>捕获正式文字原稿及不可变配置。</summary>
+        /// <param name="item">正式文字原稿副本。</param>
+        internal TextScreenPreview(TextObject item)
+        {
+            if (item == null) throw new ArgumentNullException(nameof(item));
+            _content = item.GetPreviewText();
+            _position = item.Position;
+            _font = item.Font;
+            _layout = item.Layout;
+            _shape = item.Shape.Kind;
+            _sample = item.Variables.Enabled;
+        }
+
+        #endregion
+
+        #region 公共方法
+
+        /// <summary>绘制普通横排文字，未支持的配置不静默忽略。</summary>
+        /// <param name="g">本次屏幕绘制上下文。</param>
+        /// <param name="frame">冻结的视图。</param>
+        /// <param name="ink">文字显示画刷。</param>
+        /// <param name="reason">无法绘制时的屏幕提示。</param>
+        /// <returns>普通文字屏幕绘制完成时为 true。</returns>
+        internal bool TryDraw(Graphics g, CanvasRenderFrame frame, Brush ink, out string reason)
+        {
+            // 1、先校验本阶段支持的显示能力及资源上限。
+            reason = UnsupportedReason();
+            if (reason != null) return false;
+            var origin = frame.ToScreen(_position.X, _position.Y);
+            double size = _layout.CharacterHeight * frame.Scale;
+            double extra = _layout.LineSpacing * frame.Scale;
+            if (!Safe(origin.X) || !Safe(origin.Y) || size < 1 || size > 512 || !Safe(extra))
+            {
+                reason = "当前缩放下暂无法显示文字";
+                return false;
+            }
+            var lines = _content.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            if (lines.Length > MaxLines)
+            {
+                reason = "超出文字预览行数上限";
+                return false;
+            }
+
+            // 2、精确请求已安装的字体族和样式，不主动替换字体。
+            Font font = CreateFont((float)size, out reason);
+            if (font == null) return false;
+            using (font)
+            using (var format = StringFormat.GenericTypographic)
+            {
+                var state = g.Save();
+                try
+                {
+                    g.PageUnit = GraphicsUnit.Pixel;
+                    g.PageScale = 1;
+                    format.FormatFlags |= StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces |
+                        StringFormatFlags.NoClip;
+                    format.Alignment = StringAlignment.Near;
+                    format.LineAlignment = StringAlignment.Near;
+                    double step = font.GetHeight(g) + extra;
+                    var widths = new float[lines.Length];
+                    // 3、预先检查所有行的显示范围，避免部分绘制后再降级。
+                    for (int i = 0; i < lines.Length; i++)
+                    {
+                        widths[i] = lines[i].Length == 0 ? 0 : g.MeasureString(lines[i], font,
+                            new SizeF((float)ScreenLimit, (float)ScreenLimit), format).Width;
+                        double x = LeftOf(origin.X, widths[i]);
+                        double y = origin.Y + i * step;
+                        if (!Safe(x) || !Safe(x + widths[i]) || !Safe(y) || !Safe(y + step))
+                        {
+                            reason = "文字屏幕范围过大";
+                            return false;
+                        }
+                    }
+
+                    // 4、当前约定参考点为首行顶端，对齐方式决定横向锚点。
+                    //    字符高度在这里仅为字体 em 像素大小，不代表实际字形高度。
+                    for (int i = 0; i < lines.Length; i++)
+                    {
+                        if (lines[i].Length == 0) continue;
+                        g.DrawString(lines[i], font, ink,
+                            new PointF((float)LeftOf(origin.X, widths[i]), (float)(origin.Y + i * step)), format);
+                    }
+                }
+                finally { g.Restore(state); }
+            }
+            return true;
+        }
+
+        /// <summary>是否使用离线变量示例，供显示器添加提示。</summary>
+        internal bool IsSample => _sample;
+
+        #endregion
+
+        #region 私有方法
+
+        /// <summary>返回本阶段不支持的配置原因，不修改任何原稿属性。</summary>
+        private string UnsupportedReason()
+        {
+            if (_shape != TextShapeKind.Plain) return "圆弧或沿曲线文字尚未预览";
+            if (_font.Kind != TextFontKind.TrueType) return "该字体类别尚未接入";
+            if (_layout.Arrangement != TextArrangement.Horizontal) return "竖排文字尚未预览";
+            if (_layout.CharacterWidth.HasValue || _layout.SpaceWidth.HasValue ||
+                _layout.SlantAngle != 0 || _layout.SpacingMode != TextSpacingMode.FontDefault ||
+                _layout.FixedTextLength.HasValue) return "自定义排版属性尚未预览";
+            if (_content.Length > MaxCharacters) return "超出文字预览长度上限";
+            if (string.IsNullOrWhiteSpace(_content)) return _sample ? "空变量示例" : "空文字";
+            return null;
+        }
+
+        /// <summary>按明确的字体族和样式创建短生命周期屏幕字体。</summary>
+        /// <param name="pixels">请求的 em 像素大小。</param>
+        /// <param name="reason">字体不可用原因。</param>
+        /// <returns>调用方拥有的字体；不可用时为空。</returns>
+        private Font CreateFont(float pixels, out string reason)
+        {
+            reason = null;
+            try
+            {
+                using (var family = new FontFamily(_font.FamilyName))
+                {
+                    FontStyle style = FontStyle.Regular;
+                    if (_font.Bold) style |= FontStyle.Bold;
+                    if (_font.Italic) style |= FontStyle.Italic;
+                    if (!string.Equals(family.Name, _font.FamilyName, StringComparison.OrdinalIgnoreCase) ||
+                        !family.IsStyleAvailable(style))
+                    {
+                        reason = "请求的字体或样式不可用";
+                        return null;
+                    }
+                    var font = new Font(family, pixels, style, GraphicsUnit.Pixel);
+                    if (!string.Equals(font.Name, family.Name, StringComparison.OrdinalIgnoreCase) || font.Style != style)
+                    {
+                        font.Dispose();
+                        reason = "请求的字体或样式不可用";
+                        return null;
+                    }
+                    return font;
+                }
+            }
+            catch (ArgumentException)
+            {
+                reason = "请求的字体或样式不可用";
+                return null;
+            }
+        }
+
+        /// <summary>按当前横向对齐方式得到屏幕行左边位置。</summary>
+        private double LeftOf(double anchor, double width)
+        {
+            if (_layout.Alignment == TextAlignment.Center) return anchor - width / 2;
+            if (_layout.Alignment == TextAlignment.Right) return anchor - width;
+            return anchor;
+        }
+
+        /// <summary>检查有限的保守屏幕坐标。</summary>
+        private static bool Safe(double value) => !double.IsNaN(value) &&
+            !double.IsInfinity(value) && Math.Abs(value) <= ScreenLimit;
+
+        #endregion
+    }
+}

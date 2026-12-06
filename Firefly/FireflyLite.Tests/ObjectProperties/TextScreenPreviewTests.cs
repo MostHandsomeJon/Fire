@@ -1,0 +1,210 @@
+using System;
+using System.Drawing;
+using System.Reflection;
+using FireflyLite.Application.UI.Controls;
+using FireflyLite.Model.Objects;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace FireflyLite.Tests.ObjectProperties
+{
+    /// <summary>普通文字离线显示回归测试；不读取字形几何，不连接设备。</summary>
+    [TestClass]
+    public sealed class TextScreenPreviewTests
+    {
+        #region 测试方法
+
+        /// <summary>普通文字使用系统字体显示，场景修订不变。</summary>
+        [TestMethod]
+        public void Preview_PlainText()
+        {
+            var items = new ObjectCollection();
+            items.Add(Create("Firefly"));
+            using (var bitmap = DrawDirect(CanvasScene.Capture(items), out var reason))
+            {
+                Assert.IsNull(reason);
+                Assert.IsTrue(CountInk(bitmap, 160,120,300,165)>0);
+            }
+            Assert.AreEqual(1L,items.Revision);
+        }
+
+        /// <summary>横向对齐使用同一参考点，改变显示位置而不修改原稿。</summary>
+        [TestMethod]
+        public void Preview_Alignment()
+        {
+            var left = Scene(Create("MMMM",new TextLayoutSettings(alignment:TextAlignment.Left)));
+            var right = Scene(Create("MMMM",new TextLayoutSettings(alignment:TextAlignment.Right)));
+            using (var a=DrawDirect(left,out var first))
+            using (var b=DrawDirect(right,out var second))
+            {
+                Assert.IsNull(first);
+                Assert.IsNull(second);
+                Assert.IsTrue(CountInk(a,165,120,315,165)>0);
+                Assert.IsTrue(CountInk(b,5,120,155,165)>0);
+                Assert.AreEqual(0,CountInk(a,5,120,155,165));
+                Assert.AreEqual(0,CountInk(b,165,120,315,165));
+            }
+        }
+
+        /// <summary>多行及附加行距在屏幕上保留空行和文本分组。</summary>
+        [TestMethod]
+        public void Preview_Multiline()
+        {
+            var scene=Scene(Create("M\r\nM",new TextLayoutSettings(characterHeight:3,lineSpacing:5)));
+            using(var bitmap=DrawDirect(scene,out var reason))
+            {
+                Assert.IsNull(reason);
+                Assert.IsTrue(CountInk(bitmap,160,120,210,145)>0);
+                Assert.IsTrue(CountInk(bitmap,160,150,210,200)>0);
+                Assert.AreEqual(0,CountInk(bitmap,160,142,210,152));
+            }
+        }
+
+        /// <summary>未安装字体不静默改用默认字体。</summary>
+        [TestMethod]
+        public void Preview_RejectsMissingFont()
+        {
+            var item=Create("ABC",font:new FontSettings(TextFontKind.TrueType,"FireflyMissing_"+Guid.NewGuid().ToString("N")));
+            using(var bitmap=DrawDirect(Scene(item),out var reason))
+            {
+                Assert.AreEqual("请求的字体或样式不可用",reason);
+                Assert.AreEqual(0,CountInk(bitmap,0,0,320,240));
+            }
+        }
+
+        /// <summary>暂不支持的字体、造型和排版应明确拒绝，而非忽略参数。</summary>
+        [TestMethod]
+        public void Preview_UnsupportedConfigurations()
+        {
+            foreach(var item in new[]
+            {
+                Create("ABC",font:new FontSettings(TextFontKind.SingleLine,"Example")),
+                Create("ABC",shape:TextShapeSettings.ForArc(new ArcTextSettings(20))),
+                Create("ABC",new TextLayoutSettings(arrangement:TextArrangement.Vertical)),
+                Create("ABC",new TextLayoutSettings(characterWidth:2)),
+                Create("ABC",new TextLayoutSettings(spacingMode:TextSpacingMode.ExtraGap,characterSpacing:1))
+            })
+            using(var bitmap=DrawDirect(Scene(item),out var reason))
+            {
+                Assert.IsFalse(string.IsNullOrEmpty(reason));
+                Assert.AreEqual(0,CountInk(bitmap,0,0,320,240));
+            }
+        }
+
+        /// <summary>变量配置仅绘制人工示例，与相同固定文本的显示一致。</summary>
+        [TestMethod]
+        public void Preview_VariableSample()
+        {
+            var item=Create("不使用固定原稿",variables:new VariableTextSettings(true,new[]
+            {
+                new VariableTextPart(TextSourceKind.File,"sample-only","ABC")
+            }));
+            using(var a=DrawDirect(Scene(item),out var first))
+            using(var b=DrawDirect(Scene(Create("ABC")),out var second))
+            {
+                Assert.IsNull(first);
+                Assert.IsNull(second);
+                Assert.IsTrue(CountInk(a,160,120,300,165)>0);
+                AssertSamePixels(a,b);
+            }
+        }
+
+        /// <summary>已创建的显示快照不受后续正式文字修改影响。</summary>
+        [TestMethod]
+        public void Preview_SnapshotIsolation()
+        {
+            var items=new ObjectCollection();
+            var item=Create("I");
+            items.Add(item);
+            var before=CanvasScene.Capture(items);
+            var edit=items.BeginEdit(item.Id);
+            var draft=(TextObject)edit.Draft;
+            draft.SetTextProperties("MMMM",draft.Font,draft.Layout,draft.Shape,draft.Variables);
+            Assert.IsTrue(items.TryApply(edit));
+            using(var a=DrawDirect(before,out var first))
+            using(var b=DrawDirect(CanvasScene.Capture(items),out var second))
+            {
+                Assert.IsNull(first);
+                Assert.IsNull(second);
+                Assert.IsTrue(CountInk(a,0,0,320,240)<CountInk(b,0,0,320,240));
+            }
+        }
+
+        /// <summary>空文本及超过屏幕长度限制的原稿不被截断后冒充完整显示。</summary>
+        [TestMethod]
+        public void Preview_EmptyAndOversize()
+        {
+            foreach(var content in new[]{"",new string('A',4097)})
+            using(var bitmap=DrawDirect(Scene(Create(content)),out var reason))
+            {
+                Assert.IsFalse(string.IsNullOrEmpty(reason));
+                Assert.AreEqual(0,CountInk(bitmap,0,0,320,240));
+            }
+        }
+
+        #endregion
+
+        #region 私有方法
+
+        /// <summary>使用当前 Windows 环境可用的通用字体族构造测试对象。</summary>
+        private static TextObject Create(string content, TextLayoutSettings layout=null,
+            FontSettings font=null, TextShapeSettings shape=null, VariableTextSettings variables=null)
+        {
+            var item=new TextObject();
+            using(var family=FontFamily.GenericSansSerif)
+                item.SetTextProperties(content,font??new FontSettings(TextFontKind.TrueType,family.Name),
+                    layout??item.Layout,shape??item.Shape,variables??item.Variables);
+            return item;
+        }
+
+        /// <summary>捕获测试对象的独立正式快照。</summary>
+        private static CanvasScene Scene(TextObject item)
+        {
+            var items=new ObjectCollection();
+            items.Add(item);
+            return CanvasScene.Capture(items);
+        }
+
+        /// <summary>仅测试私有屏幕绘制，不包含参考标记或提示文字。</summary>
+        private static Bitmap DrawDirect(CanvasScene scene,out string reason)
+        {
+            var bitmap=new Bitmap(320,240);
+            try
+            {
+                using(var g=Graphics.FromImage(bitmap))
+                using(var ink=new SolidBrush(Color.White))
+                {
+                    g.Clear(Color.Black);
+                    var preview=typeof(CanvasReference).GetProperty("TextPreview",BindingFlags.Instance|BindingFlags.NonPublic)
+                        .GetValue(scene.Items[0]);
+                    var args=new object[]{g,new CanvasRenderFrame(scene,new CanvasViewport(),bitmap.Size,null),ink,null};
+                    bool ok=(bool)preview.GetType().GetMethod("TryDraw",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(preview,args);
+                    reason=(string)args[3];
+                    Assert.AreEqual(ok,reason==null);
+                }
+                return bitmap;
+            }
+            catch { bitmap.Dispose(); throw; }
+        }
+
+        /// <summary>计算指定区域的非背景像素，仅用于位图测试。</summary>
+        private static int CountInk(Bitmap bitmap,int left,int top,int right,int bottom)
+        {
+            int count=0;
+            for(int y=top;y<bottom;y++)
+                for(int x=left;x<right;x++)
+                    if(bitmap.GetPixel(x,y).ToArgb()!=Color.Black.ToArgb()) count++;
+            return count;
+        }
+
+        /// <summary>比较同一运行环境内的两份测试位图。</summary>
+        private static void AssertSamePixels(Bitmap a,Bitmap b)
+        {
+            for(int y=0;y<a.Height;y++)
+                for(int x=0;x<a.Width;x++)
+                    if(a.GetPixel(x,y).ToArgb()!=b.GetPixel(x,y).ToArgb())
+                        Assert.Fail("固定文本与示例文本显示不一致。");
+        }
+
+        #endregion
+    }
+}

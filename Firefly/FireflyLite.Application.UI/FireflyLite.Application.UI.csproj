@@ -208,6 +208,8 @@
     <Compile Include="Controls\Drawing\Canvas\BasicShapeRenderer.cs" />
     <Compile Include="Controls\Drawing\Canvas\ExtendedShapePreview.cs" />
     <Compile Include="Controls\Drawing\Canvas\ExtendedShapeRenderer.cs" />
+    <Compile Include="Controls\Drawing\Canvas\TextScreenPreview.cs" />
+    <Compile Include="Controls\Drawing\Canvas\TextScreenRenderer.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasSceneRenderer.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasScene.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasSelectionCoordinator.cs" />

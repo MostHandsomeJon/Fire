@@ -44,7 +44,7 @@ namespace FireflyLite.Application.UI.Controls
         #region 公共方法
 
         /// <summary>创建当前工程窗使用的离线屏幕预览分发器。</summary>
-        /// <returns>基础及扩展图形屏幕预览、其他类别参考显示的分发器。</returns>
+        /// <returns>基础、扩展图形及普通文字屏幕预览、其他类别参考显示的分发器。</returns>
         public static CanvasSceneRenderer CreateScreenPreview()
         {
             var basic = new BasicShapeRenderer();
@@ -58,7 +58,8 @@ namespace FireflyLite.Application.UI.Controls
                 new KeyValuePair<GeometryObjectType, ICanvasItemRenderer>(GeometryObjectType.Ellipse, basic),
                 new KeyValuePair<GeometryObjectType, ICanvasItemRenderer>(GeometryObjectType.Curve, extended),
                 new KeyValuePair<GeometryObjectType, ICanvasItemRenderer>(GeometryObjectType.Polygon, extended),
-                new KeyValuePair<GeometryObjectType, ICanvasItemRenderer>(GeometryObjectType.Spiral, extended)
+                new KeyValuePair<GeometryObjectType, ICanvasItemRenderer>(GeometryObjectType.Spiral, extended),
+                new KeyValuePair<GeometryObjectType, ICanvasItemRenderer>(GeometryObjectType.Text, new TextScreenRenderer())
             });
         }
 
