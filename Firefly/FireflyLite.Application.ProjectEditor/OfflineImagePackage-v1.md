@@ -108,3 +108,20 @@
 | 资源容量及内存性能测量 | 未执行 |
 
 查询 8838b0b 的远程记录：Check Runs 为 0，Actions Runs 为 0，Commit Status 无状态记录（pending）。没有实际运行报告，不能判定模块通过验收。本模块仅为独立普通图片资源文档，完整工程原稿序列化及主窗口接入仍未完成。
+
+## 独立核心测试项目
+
+7e7fca8 新增 FireflyLite.OfflineImage.Core.Tests，使用现有 .NET Framework 4.8.1、x64、C# 7.3 和 MSTest 2.2.10，直接链接 7 个生产源码与 4 个测试源码，不复制测试实现、不引用其他项目。仅将 ImagePreviewStatus 枚举移至独立文件，类型名称、命名空间及枚举成员顺序保持不变。项目未加入原解决方案，避免改变现有构建入口。
+
+| 测试范围 | 数量 |
+| --- | ---: |
+| 资源快照 | 5 |
+| 资源包 | 6 |
+| 文件保存 | 4 |
+| 文档会话 | 7 |
+| 核心合计 | 22 |
+| 原完整图片模块的列表/解码/窗口测试 | 14 |
+
+新增 -ImageCoreOnly 验收模式，与 -ImageOnly 互斥；只接收独立核心测试 DLL，并检查 22 个白名单方法恰好各通过一次。原 -ImageOnly 仍检查完整 36 项；两种模式均不可替代实际测试报告。
+
+独立项目仅需要 Windows .NET Framework 4.8.1 开发包、MSBuild、现有 MSTest 包和 VSTest，不依赖 ZXing 或图形窗口。可在 Windows 环境单独构建该项目，再对其输出的 FireflyLite.OfflineImage.Core.Tests.dll 使用 -ImageCoreOnly。当前未执行编译、依赖还原及测试；22 项是已有测试的独立执行范围，不是新增测试或通过数量。

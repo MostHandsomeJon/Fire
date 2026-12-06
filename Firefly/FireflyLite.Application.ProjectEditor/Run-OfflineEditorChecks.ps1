@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory=$true)][string]$VsTest,
     [string]$TestAdapterPath,
     [switch]$ImageOnly,
+    [switch]$ImageCoreOnly,
     [string]$ResultsDirectory = (Join-Path $PSScriptRoot 'offline-results')
 )
 
@@ -19,7 +20,9 @@ function Resolve-ExistingFile([string]$Path, [string]$ExpectedName) {
     return $item.FullName
 }
 
-$assembly = Resolve-ExistingFile $TestAssembly 'FireflyLite.Tests.dll'
+if ($ImageOnly -and $ImageCoreOnly) { throw 'Choose one image test mode.' }
+$assemblyName = if ($ImageCoreOnly) { 'FireflyLite.OfflineImage.Core.Tests.dll' } else { 'FireflyLite.Tests.dll' }
+$assembly = Resolve-ExistingFile $TestAssembly $assemblyName
 $runner = Resolve-ExistingFile $VsTest 'vstest.console.exe'
 $runDir = Join-Path $ResultsDirectory ([Guid]::NewGuid().ToString('N'))
 $runDir = (New-Item -ItemType Directory -Path $runDir -Force).FullName
@@ -84,7 +87,20 @@ $imageMethods = @(
     'FireflyLite.Tests.ObjectProperties.OfflineImageThumbnailTests.ThumbnailPreservesAspectAndOwnsIndependentBitmap'
     'FireflyLite.Tests.ObjectProperties.OfflineImageThumbnailTests.ThumbnailRejectsUnsupportedAndInvalidResources'
 )
-if ($ImageOnly) {
+if ($ImageCoreOnly) {
+    $classes = @(
+        'OfflineImageResourceSetTests'
+        'OfflineImagePackageTests'
+        'OfflineImagePackageFileTests'
+        'OfflineImageDocumentSessionTests'
+    )
+    $imageMethods = @($imageMethods | Where-Object {
+        $className = ($_ -split '\.')[-2]
+        $classes -contains $className
+    })
+    if ($imageMethods.Count -ne 22) { throw 'Core image method baseline mismatch.' }
+    $filter = ($imageMethods | ForEach-Object { 'FullyQualifiedName=' + $_ }) -join '|'
+} elseif ($ImageOnly) {
     $classes = @(
         'OfflineImageResourceSetTests'
         'OfflineImagePackageTests'
@@ -161,7 +177,7 @@ foreach ($result in $report.SelectNodes("//*[local-name()='Results']/*[local-nam
             throw "Image test did not pass: $name"
         }
         $expectedImages[$name]++
-    } elseif ($ImageOnly) {
+    } elseif ($ImageOnly -or $ImageCoreOnly) {
         throw "Unexpected test in image-only result: $name"
     }
 }
@@ -170,7 +186,7 @@ foreach ($name in $imageMethods) {
         throw "Expected exactly one passing result for $name; found $($expectedImages[$name])"
     }
 }
-if ($ImageOnly -and $total -ne $imageMethods.Count) {
+if (($ImageOnly -or $ImageCoreOnly) -and $total -ne $imageMethods.Count) {
     throw "Image test total mismatch: expected $($imageMethods.Count), actual $total"
 }
 Write-Host "Verified image method baseline: $($imageMethods.Count)"
