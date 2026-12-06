@@ -20,7 +20,9 @@ namespace FireflyLite.Model.Objects
         /// <summary>连续三次贝塞尔曲线。</summary>
         Curve = 7,
         /// <summary>螺旋线。</summary>
-        Spiral = 8
+        Spiral = 8,
+        /// <summary>文字。</summary>
+        Text = 9
     }
 
     /// <summary>图形属性能力，只用于界面选择，不代表任何执行能力。</summary>

@@ -85,6 +85,11 @@
     <Compile Include="Objects\BezierSegment.cs" />
     <Compile Include="Objects\RegularPolygonSettings.cs" />
     <Compile Include="Objects\SpiralObject.cs" />
+    <Compile Include="Objects\Text\FontSettings.cs" />
+    <Compile Include="Objects\Text\TextLayoutSettings.cs" />
+    <Compile Include="Objects\Text\TextShapeSettings.cs" />
+    <Compile Include="Objects\Text\VariableTextSettings.cs" />
+    <Compile Include="Objects\Text\TextObject.cs" />
     <Compile Include="Projection\ProjectionIssue.cs" />
     <Compile Include="Projection\ProjectionIssueCode.cs" />
     <Compile Include="Projection\ProjectionParameter.cs" />

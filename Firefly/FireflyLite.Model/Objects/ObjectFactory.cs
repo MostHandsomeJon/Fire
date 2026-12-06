@@ -20,7 +20,8 @@ namespace FireflyLite.Model.Objects
                 GeometryObjectType.Ellipse,
                 GeometryObjectType.Polygon,
                 GeometryObjectType.Curve,
-                GeometryObjectType.Spiral });
+                GeometryObjectType.Spiral,
+                GeometryObjectType.Text });
 
         #endregion
 
@@ -50,6 +51,8 @@ namespace FireflyLite.Model.Objects
                     return new CurveObject();
                 case GeometryObjectType.Spiral:
                     return new SpiralObject();
+                case GeometryObjectType.Text:
+                    return new TextObject();
                 default:
                     throw new ArgumentOutOfRangeException(nameof(type));
             }
@@ -68,7 +71,8 @@ namespace FireflyLite.Model.Objects
                 item is EllipseObject ||
                 item is PolygonObject ||
                 item is CurveObject ||
-                item is SpiralObject;
+                item is SpiralObject ||
+                item is TextObject;
         }
 
         #endregion
