@@ -42,6 +42,8 @@
     <Compile Include="Workflow\ParameterApplyService.cs" />
     <Compile Include="Execution\IVisionOperatorExecutor.cs" />
     <Compile Include="Execution\OfflineWorkflowRunner.cs" />
+    <Compile Include="Execution\OperatorExecutorRegistry.cs" />
+    <Compile Include="Execution\VisionExecutionReport.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\FireflyLite.Model\FireflyLite.Model.csproj">
