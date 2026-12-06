@@ -1,0 +1,49 @@
+name: Offline image core regression
+on:
+  push:
+    branches: [feature/vision-framework]
+    paths:
+      - '.github/workflows/offline-image-core.yml'
+      - 'Firefly/FireflyLite.OfflineImage.Core.Tests/**'
+      - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/OfflineImage*.cs'
+      - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/ImageAssetStore.cs'
+      - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/ImagePreviewStatus.cs'
+      - 'Firefly/FireflyLite.Model/Objects/Image/ImageAssetReference.cs'
+      - 'Firefly/FireflyLite.Tests/ObjectProperties/OfflineImage*Tests.cs'
+      - 'Firefly/FireflyLite.Application.ProjectEditor/Run-OfflineEditorChecks.ps1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Restore test dependencies
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          nuget restore Firefly/FireflyLite.OfflineImage.Core.Tests/packages.config -PackagesDirectory Firefly/packages -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw 'NuGet restore failed.' }
+      - name: Build only standalone image core tests
+        shell: powershell
+        run: |
+          msbuild Firefly/FireflyLite.OfflineImage.Core.Tests/FireflyLite.OfflineImage.Core.Tests.csproj /t:Rebuild /p:Configuration=Release /p:Platform=x64 /nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Core test build failed.' }
+      - name: Run exact offline core baseline
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vsTest = & $vswhere -latest -products '*' -find 'Common7/IDE/Extensions/TestPlatform/vstest.console.exe' | Select-Object -First 1
+          if (-not $vsTest -or -not (Test-Path -LiteralPath $vsTest)) { throw 'VSTest not found.' }
+          & ./Firefly/FireflyLite.Application.ProjectEditor/Run-OfflineEditorChecks.ps1 -ImageCoreOnly -TestAssembly Firefly/FireflyLite.OfflineImage.Core.Tests/bin/x64/Release/FireflyLite.OfflineImage.Core.Tests.dll -VsTest $vsTest -ResultsDirectory offline-core-results
+      - name: Upload actual TRX
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-image-core-trx
+          path: offline-core-results/**/*.trx
+          if-no-files-found: warn
