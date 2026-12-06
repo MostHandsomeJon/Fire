@@ -57,6 +57,7 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Geometry\GeometryMathTests.cs" />
     <Compile Include="Vision\VisionWorkflowTests.cs" />
     <Compile Include="Vision\OperatorEditDraftTests.cs" />
     <Compile Include="Vision\VisionChoiceTests.cs" />
@@ -82,6 +83,10 @@
     <None Include="packages.config" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\FireflyLite.Geometry\FireflyLite.Geometry.csproj">
+      <Project>{C8555E28-2D5C-4C62-9EBD-1AA63EB4B973}</Project>
+      <Name>FireflyLite.Geometry</Name>
+    </ProjectReference>
     <ProjectReference Include="..\FireflyLite.Vision\FireflyLite.Vision.csproj">
       <Project>{6C9B61F5-332B-4EAB-A680-8F5E71F4A3C2}</Project>
       <Name>FireflyLite.Vision</Name>
