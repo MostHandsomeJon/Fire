@@ -133,12 +133,11 @@ namespace FireflyLite.Application.UI.Controls
             asset=null;duplicate=false;
             var current=Session.Current;
             if(current==null)return ImagePreviewStatus.NoAsset;
-            if(!ImageAssetImporter.TryFormat(path,out var format)||
-                ImageAssetReference.GetKind(format)!=ImageSourceKind.Raster)
+            if(!OfflineImageRaster.TryFormat(path,out _))
                 return ImagePreviewStatus.AdapterUnavailable;
              using(var temporary=new ImageAssetStore())
             {
-                var result=new ImageAssetImporter(temporary).ImportFile(path,out var candidate);
+                var result=OfflineImageRaster.ImportFile(path,temporary,out var candidate);
                 if(result!=ImagePreviewStatus.Ready)return result;
                 var added=OfflineImageResourceSet.Capture(current.Info,new[]{candidate},temporary).Resources.Single();
                 var resources=current.Resources.ToList();

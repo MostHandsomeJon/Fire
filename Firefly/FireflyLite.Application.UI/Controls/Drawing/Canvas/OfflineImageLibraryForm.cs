@@ -260,7 +260,7 @@ namespace FireflyLite.Application.UI.Controls
                 "资源 ID："+r.ResourceId.ToString("N"),
                 "内容版本："+r.ContentVersion.ToString("N"),
                 "SHA-256："+resource.Sha256,
-                status==ImagePreviewStatus.Drawn?"静态图片预览":ImagePreviewService.Describe(status)
+                status==ImagePreviewStatus.Drawn?"静态图片预览":OfflineImageRaster.Describe(status)
             });
         }
 
@@ -439,7 +439,7 @@ namespace FireflyLite.Application.UI.Controls
             if(failed>0||duplicates>0)
             {
                 var details=results.Where(r=>r.IsDuplicate||r.Status!=ImagePreviewStatus.Ready)
-                    .Select(r=>r.FileName+"："+(r.IsDuplicate?"重复内容，已跳过":ImagePreviewService.Describe(r.Status)));
+                    .Select(r=>r.FileName+"："+(r.IsDuplicate?"重复内容，已跳过":OfflineImageRaster.Describe(r.Status)));
                 using(var report=new Form{Text="批量导入结果",StartPosition=FormStartPosition.CenterParent,
                     ClientSize=new Size(520,320),MinimizeBox=false,MaximizeBox=false})
                 {

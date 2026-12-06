@@ -19,6 +19,8 @@
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
     <Reference Include="Microsoft.VisualStudio.TestPlatform.TestFramework">
       <HintPath>..\packages\MSTest.TestFramework.2.2.10\lib\net45\Microsoft.VisualStudio.TestPlatform.TestFramework.dll</HintPath>
       <Private>True</Private>
@@ -43,6 +45,13 @@
     <Compile Include="..\FireflyLite.Tests\ObjectProperties\OfflineImageDocumentSessionTests.cs"><Link>OfflineImageDocumentSessionTests.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\Controls\Drawing\Canvas\OfflineDocument.cs"><Link>OfflineDocument.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Tests\ObjectProperties\OfflineDocumentTests.cs"><Link>OfflineDocumentTests.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Controls\Drawing\Canvas\OfflineImageLibrary.cs"><Link>OfflineImageLibrary.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Controls\Drawing\Canvas\OfflineImageLibraryForm.cs"><Link>OfflineImageLibraryForm.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Controls\Drawing\Canvas\OfflineImageThumbnail.cs"><Link>OfflineImageThumbnail.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Controls\Drawing\Canvas\OfflineImageRaster.cs"><Link>OfflineImageRaster.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Controls\Drawing\Canvas\TgaScreenReader.cs"><Link>TgaScreenReader.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Tests\ObjectProperties\OfflineImageLibraryTests.cs"><Link>OfflineImageLibraryTests.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Tests\ObjectProperties\OfflineImageThumbnailTests.cs"><Link>OfflineImageThumbnailTests.cs</Link></Compile>
     <None Include="packages.config" />
   </ItemGroup>
   <Target Name="EnsureOfflineTestPackages" BeforeTargets="PrepareForBuild">

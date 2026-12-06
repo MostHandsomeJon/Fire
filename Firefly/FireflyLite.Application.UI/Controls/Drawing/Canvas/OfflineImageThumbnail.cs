@@ -23,10 +23,8 @@ namespace FireflyLite.Application.UI.Controls
             Bitmap candidate=null;
             try
             {
-                var item=new ImageObject();
-                item.ReplaceAsset(resource.Reference);
                 using(var stream=resource.OpenRead())
-                using(var image=RasterImageScreenDecoder.Open(stream,new ImagePreviewRequest(item),out var status))
+                using(var image=OfflineImageRaster.Open(stream,resource.Reference.Format,out var status))
                 {
                     if(image==null)return status;
                     double scale=Math.Min(1d,(double)maxSide/Math.Max(image.Width,image.Height));
