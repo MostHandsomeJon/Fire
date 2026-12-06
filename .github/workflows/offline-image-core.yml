@@ -6,13 +6,13 @@ on:
       - '.github/workflows/offline-image-core.yml'
       - 'Firefly/FireflyLite.OfflineImage.Core.Tests/**'
       - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/OfflineImage*.cs'
-      - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/OfflineDocument.cs'
+      - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/OfflineDocument*.cs'
       - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/ImageAssetStore.cs'
       - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/ImagePreviewStatus.cs'
       - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/TgaScreenReader.cs'
       - 'Firefly/FireflyLite.Model/Objects/Image/ImageAssetReference.cs'
       - 'Firefly/FireflyLite.Tests/ObjectProperties/OfflineImage*Tests.cs'
-      - 'Firefly/FireflyLite.Tests/ObjectProperties/OfflineDocumentTests.cs'
+      - 'Firefly/FireflyLite.Tests/ObjectProperties/OfflineDocument*Tests.cs'
       - 'Firefly/FireflyLite.Application.ProjectEditor/Run-OfflineEditorChecks.ps1'
   workflow_dispatch:
 permissions:

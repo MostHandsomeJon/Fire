@@ -47,6 +47,7 @@ $classes = @(
     'OfflineImageDocumentSessionTests'
     'OfflineImageLibraryTests'
     'OfflineImageThumbnailTests'
+    'OfflineDocumentEditorTests'
     'ProjectEditorIntegrationTests'
 )
 # Explicit method baseline for the standalone image module at this revision.
@@ -85,6 +86,11 @@ $imageMethods = @(
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentTests.ValidOuterDigestDoesNotAcceptMalformedInnerFields'
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentTests.ChunkedNonSeekableStreamRoundTripsAndRejectsTruncation'
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentTests.LockedDocumentSavePreservesDraftAndSavedBaseline'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorTests.TextDraftApplyAndDiscardAreSeparateFromSavedState'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorTests.InvalidDraftDoesNotPublishOrLoseInput'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorTests.ImageDraftAndTextSaveTogether'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorTests.FailedSaveAndOpenKeepDraftAndOriginalPath'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorTests.ExternalConflictPreservesDraftUntilExplicitReload'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.NewAndCloseRequireExplicitDiscard'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.SaveAsAndReplaceSnapshotTrackSavedState'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.FailedOpenAndSavePreserveState'
@@ -131,7 +137,8 @@ if ($ImageCoreOnly) {
         'OfflineImageLibraryTests'
         'OfflineImageThumbnailTests'
     )
-    if ($imageMethods.Count -ne 54) { throw 'Standalone image method baseline mismatch.' }
+    $classes += 'OfflineDocumentEditorTests'
+    if ($imageMethods.Count -ne 59) { throw 'Standalone image method baseline mismatch.' }
     $filter = ($imageMethods | ForEach-Object { 'FullyQualifiedName=' + $_ }) -join '|'
 } else {
     $filter = ($classes | ForEach-Object {
