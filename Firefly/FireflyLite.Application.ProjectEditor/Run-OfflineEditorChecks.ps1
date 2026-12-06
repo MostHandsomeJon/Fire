@@ -48,6 +48,7 @@ $classes = @(
     'OfflineImageLibraryTests'
     'OfflineImageThumbnailTests'
     'OfflineDocumentEditorTests'
+    'OfflineDocumentEditorFormTests'
     'ProjectEditorIntegrationTests'
 )
 # Explicit method baseline for the standalone image module at this revision.
@@ -91,6 +92,9 @@ $imageMethods = @(
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorTests.ImageDraftAndTextSaveTogether'
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorTests.FailedSaveAndOpenKeepDraftAndOriginalPath'
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorTests.ExternalConflictPreservesDraftUntilExplicitReload'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.WindowStartsDisabledAndBindsTextDraft'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.WindowSaveFailurePreservesFieldsAndSuccessResetsState'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.WindowImportPreviewAndDiscardReleaseSelection'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.NewAndCloseRequireExplicitDiscard'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.SaveAsAndReplaceSnapshotTrackSavedState'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.FailedOpenAndSavePreserveState'
@@ -137,8 +141,8 @@ if ($ImageCoreOnly) {
         'OfflineImageLibraryTests'
         'OfflineImageThumbnailTests'
     )
-    $classes += 'OfflineDocumentEditorTests'
-    if ($imageMethods.Count -ne 59) { throw 'Standalone image method baseline mismatch.' }
+    $classes += @('OfflineDocumentEditorTests','OfflineDocumentEditorFormTests')
+    if ($imageMethods.Count -ne 62) { throw 'Standalone image method baseline mismatch.' }
     $filter = ($imageMethods | ForEach-Object { 'FullyQualifiedName=' + $_ }) -join '|'
 } else {
     $filter = ($classes | ForEach-Object {

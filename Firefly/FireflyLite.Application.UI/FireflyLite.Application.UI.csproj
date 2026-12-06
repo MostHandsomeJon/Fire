@@ -232,6 +232,7 @@
     <Compile Include="Controls\Drawing\Canvas\OfflineImagePackageFile.cs" />
     <Compile Include="Controls\Drawing\Canvas\OfflineDocument.cs" />
     <Compile Include="Controls\Drawing\Canvas\OfflineDocumentEditor.cs" />
+    <Compile Include="Controls\Drawing\Canvas\OfflineDocumentEditorForm.cs" />
     <Compile Include="Controls\Drawing\Canvas\OfflineImageDocumentSession.cs" />
     <Compile Include="Controls\Drawing\Canvas\OfflineImageLibrary.cs" />
     <Compile Include="Controls\Drawing\Canvas\OfflineImageLibraryForm.cs" />
