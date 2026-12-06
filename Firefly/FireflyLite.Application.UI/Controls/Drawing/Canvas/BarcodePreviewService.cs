@@ -67,7 +67,7 @@ namespace FireflyLite.Application.UI.Controls
         }
     }
 
-    /// <summary>单个码制的离线屏幕编码适配契约；本阶段没有具体实现。</summary>
+    /// <summary>单个码制的离线屏幕编码适配契约。</summary>
     public interface IBarcodeScreenEncoder
     {
         /// <summary>检查内容与全部适用配置，不修改请求，不访问外部数据。</summary>
@@ -149,12 +149,20 @@ namespace FireflyLite.Application.UI.Controls
         {
             if (graphics == null) throw new ArgumentNullException(nameof(graphics));
             if (frame == null) throw new ArgumentNullException(nameof(frame));
-            var status = Check(request);
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            if (request.Content.Length == 0) return BarcodePreviewStatus.EmptyContent;
+            if (request.Content.Length > MaxPreviewCharacters) return BarcodePreviewStatus.InputLimitExceeded;
+            if (!_encoders.TryGetValue(request.Encoding.Symbology, out var encoder))
+                return BarcodePreviewStatus.AdapterUnavailable;
+            // 内置编码器的 Draw 已完整预检并创建位图；外部适配器仍保留先 Check 的契约。
+            bool builtIn = encoder is LinearBarcodeScreenEncoder || encoder is QrBarcodeScreenEncoder ||
+                encoder is MatrixStackedBarcodeScreenEncoder;
+            var status = builtIn ? BarcodePreviewStatus.Ready : Check(request);
             if (status != BarcodePreviewStatus.Ready) return status;
             var state = graphics.Save();
             try
             {
-                status = _encoders[request.Encoding.Symbology].Draw(graphics, request, frame);
+                status = encoder.Draw(graphics, request, frame);
                 return status == BarcodePreviewStatus.Ready ||
                     !Enum.IsDefined(typeof(BarcodePreviewStatus), status)
                     ? BarcodePreviewStatus.Failed : status;

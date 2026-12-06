@@ -16,10 +16,8 @@ namespace FireflyLite.Application.UI.Controls
     {
         #region 常量
 
-        /// <summary>屏幕预览请求尺寸（像素），与实际对象尺寸无关。</summary>
-        private const int PreviewSize = 240;
-        private const int PdfWidth = 400;
-        private const int PdfHeight = 160;
+        // 最小编码位图的资源上限；PDF417 原生行高比例由编码器保留。
+        private const int MaxBitmapDimension = 1600;
 
         /// <summary>屏幕预览 UTF-8 输入资源限制，不代表具体码制容量。</summary>
         private const int MaxBytes = 2048;
@@ -37,7 +35,7 @@ namespace FireflyLite.Application.UI.Controls
                 return status;
         }
 
-        /// <summary>仅在当前视图完整显示固定像素位图，不修改原稿。</summary>
+        /// <summary>仅在当前视图完整显示按视图量化的位图，不修改原稿。</summary>
         /// <param name="graphics">调用方持有的屏幕绘图上下文。</param>
         /// <param name="request">冻结的预览请求。</param>
         /// <param name="frame">当前屏幕显示帧。</param>
@@ -88,7 +86,7 @@ namespace FireflyLite.Application.UI.Controls
                 };
                 var bitmap = writer.Write(request.Content);
                 if (bitmap == null || bitmap.Width <= 0 || bitmap.Height <= 0 ||
-                    bitmap.Width > 1600 || bitmap.Height > 1600)
+                    bitmap.Width > MaxBitmapDimension || bitmap.Height > MaxBitmapDimension)
                 {
                     bitmap?.Dispose();
                     status = BarcodePreviewStatus.ViewUnavailable;
@@ -128,7 +126,7 @@ namespace FireflyLite.Application.UI.Controls
             var pdf = request.Encoding.Pdf417;
             if ((dm != null && (dm.Rows.HasValue || dm.Columns.HasValue)) ||
                 (pdf != null && (pdf.Rows.HasValue || pdf.Columns.HasValue ||
-                    pdf.ErrorCorrection.HasValue || pdf.Compact)) )
+                    pdf.ErrorCorrection.HasValue || pdf.Compact)))
                 return BarcodePreviewStatus.UnsupportedOptions;
 
             return BarcodePreviewStatus.Ready;

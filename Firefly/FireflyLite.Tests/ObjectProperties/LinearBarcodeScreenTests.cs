@@ -79,7 +79,7 @@ namespace FireflyLite.Tests.ObjectProperties
             var request=Request(scene);
             var service=BarcodePreviewService.CreateScreenPreview();
             Assert.AreEqual(BarcodePreviewStatus.Ready,service.Check(request));
-            using(var bitmap=new Bitmap(1000,600))
+            using(var bitmap=new Bitmap(1800,800))
             using(var g=Graphics.FromImage(bitmap))
             {
                 g.Clear(Color.White);

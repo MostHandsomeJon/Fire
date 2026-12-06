@@ -107,16 +107,15 @@ namespace FireflyLite.Application.UI.Controls
                         if (text.Layout.Alignment == TextAlignment.Center) tx += (width - tw) / 2;
                         if (text.Layout.Alignment == TextAlignment.Right) tx += width - tw;
                         tx += text.OffsetX * scale;
-                        double ty = bottomY - th - text.OffsetY * scale;
+                        double ty = bottomY + 2 - text.OffsetY * scale;
+                        // 附属文字不得覆盖条码及静区，也不反向移动条码本体。
+                        if (ty < bottomY) return BarcodePreviewStatus.ViewUnavailable;
                         if (!Fits(tx, ty, tw, th, frame.Size)) return BarcodePreviewStatus.ViewUnavailable;
                         textBox = new RectangleF((float)tx, (float)ty, (float)tw, (float)th);
-                        // 文字独立区域；向上偏移时仍保留至少 2px 的条码静区外间隔。
-                        bottomY = Math.Min(bottomY, ty - 2);
                     }
                     double y = bottomY - height;
                     if (!Fits(x, y, width, height, frame.Size)) return BarcodePreviewStatus.ViewUnavailable;
 
-                    int contentW = image.Width * module;
                     int extraX = width - unitsW * module;
                     int extraY = height - barHeight - (top + bottom) * module;
                     int startX = (int)x + left * module + extraX / 2;

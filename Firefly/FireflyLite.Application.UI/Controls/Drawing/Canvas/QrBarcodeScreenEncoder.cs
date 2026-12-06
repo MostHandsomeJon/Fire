@@ -17,7 +17,7 @@ namespace FireflyLite.Application.UI.Controls
     {
         #region 常量
 
-        /// <summary>屏幕预览请求尺寸（像素），与实际对象尺寸无关。</summary>
+        /// <summary>最小编码位图的资源尺寸上限。</summary>
         private const int PreviewSize = 240;
 
         /// <summary>屏幕预览 UTF-8 输入资源限制，不代表 QR 码制容量。</summary>
@@ -36,7 +36,7 @@ namespace FireflyLite.Application.UI.Controls
                 return status;
         }
 
-        /// <summary>仅在当前视图完整显示固定像素位图，不修改原稿。</summary>
+        /// <summary>仅在当前视图完整显示按视图量化的位图，不修改原稿。</summary>
         /// <param name="graphics">调用方持有的屏幕绘图上下文。</param>
         /// <param name="request">冻结的预览请求。</param>
         /// <param name="frame">当前屏幕显示帧。</param>

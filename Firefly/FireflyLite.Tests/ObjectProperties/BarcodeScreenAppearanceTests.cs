@@ -69,6 +69,45 @@ namespace FireflyLite.Tests.ObjectProperties
                 BarcodePreviewService.CreateScreenPreview().Check(new BarcodePreviewRequest(item)));
         }
 
+        [TestMethod]
+        public void HumanReadableTextDoesNotMoveBarcode()
+        {
+            var item = Create(BarcodeSymbology.QrCode,
+                new BarcodeAppearanceSettings(new BarcodeSizeSettings(moduleSize:1)));
+            using (var without = Render(item,5))
+            {
+                item.SetBarcodeProperties(item.Content,item.Encoding,item.Appearance,
+                    new HumanReadableTextSettings(true,new FontSettings(TextFontKind.TrueType,"Arial"),
+                        new TextLayoutSettings(2), offsetY:-3, customText:"DISPLAY"),item.Variables);
+                using (var with = Render(item,5))
+                {
+                    for (int y = 247; y < 392; y++)
+                        for (int x = 608; x < 753; x++)
+                            Assert.AreEqual(without.GetPixel(x,y).ToArgb(),with.GetPixel(x,y).ToArgb());
+                    bool painted = false;
+                    for (int y = 409; y < 450; y++)
+                        for (int x = 608; x < 750; x++)
+                            if (with.GetPixel(x,y).ToArgb() != Color.Gray.ToArgb()) painted = true;
+                    Assert.IsTrue(painted);
+                }
+            }
+        }
+
+        [TestMethod]
+        public void TextOverlapRejectedBeforeDrawing()
+        {
+            var item = Create(BarcodeSymbology.QrCode,
+                new BarcodeAppearanceSettings(new BarcodeSizeSettings()));
+            item.SetBarcodeProperties(item.Content,item.Encoding,item.Appearance,
+                new HumanReadableTextSettings(true,new FontSettings(TextFontKind.TrueType,"Arial"),
+                    new TextLayoutSettings(2),offsetY:5),item.Variables);
+            using (var bitmap = new Bitmap(1200,800))
+            {
+                Assert.AreEqual(BarcodePreviewStatus.ViewUnavailable,Draw(item,bitmap,5));
+                Assert.AreEqual(Color.Gray.ToArgb(),bitmap.GetPixel(608,391).ToArgb());
+            }
+        }
+
         private static BarcodeObject Create(BarcodeSymbology kind, BarcodeAppearanceSettings appearance)
         {
             var item = new BarcodeObject();

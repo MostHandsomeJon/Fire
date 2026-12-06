@@ -14,8 +14,6 @@ namespace FireflyLite.Application.UI.Controls
 
         /// <summary>限制单个屏幕预览的输入及位图大小。</summary>
         private const int MaxContentLength = 80;
-        private const int PreviewWidth = 320;
-        private const int PreviewHeight = 80;
         private const int MaxBitmapWidth = 1600;
         private const string Code39Characters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%";
 
@@ -30,7 +28,7 @@ namespace FireflyLite.Application.UI.Controls
                 return status;
         }
 
-        /// <summary>仅在当前客户区内原尺寸显示临时位图，释放后不保留像素数据。</summary>
+        /// <summary>仅在当前客户区内按视图比例显示临时位图，释放后不保留像素数据。</summary>
         public BarcodePreviewStatus Draw(Graphics graphics, BarcodePreviewRequest request, CanvasRenderFrame frame)
         {
             if (graphics == null) throw new ArgumentNullException(nameof(graphics));

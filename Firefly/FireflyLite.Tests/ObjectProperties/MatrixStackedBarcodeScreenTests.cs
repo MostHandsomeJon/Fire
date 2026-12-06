@@ -25,7 +25,7 @@ namespace FireflyLite.Tests.ObjectProperties
                 items.Add(Create(kind, content));
                 var scene = CanvasScene.Capture(items);
                 var service = BarcodePreviewService.CreateScreenPreview();
-                using (var bitmap = new Bitmap(1200, 800))
+                using (var bitmap = new Bitmap(1800,1000))
                 using (var g = Graphics.FromImage(bitmap))
                 {
                     g.Clear(Color.White);
@@ -98,7 +98,7 @@ namespace FireflyLite.Tests.ObjectProperties
                 using (var g = Graphics.FromImage(bitmap))
                     Assert.AreEqual(BarcodePreviewStatus.ViewUnavailable, service.Draw(g, Request(scene),
                         new CanvasRenderFrame(scene, new CanvasViewport(), bitmap.Size, null)));
-                using (var bitmap = new Bitmap(1200,800))
+                using (var bitmap = new Bitmap(1800,1000))
                 using (var g = Graphics.FromImage(bitmap))
                     Assert.AreEqual(BarcodePreviewStatus.Failed, service.Draw(g, Request(scene),
                         new CanvasRenderFrame(CanvasScene.Capture(items), new CanvasViewport(), bitmap.Size, null)));
