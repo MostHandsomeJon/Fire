@@ -9,6 +9,10 @@
         private FireflyLite.Application.UI.ControlStyle.PageTabControl _tabControl;
         private System.Windows.Forms.TabPage _basicTab;
         private System.Windows.Forms.TabPage _transformTab;
+        private System.Windows.Forms.TabPage _specificTab;
+        private System.Windows.Forms.Button _specificCancel;
+        private RectangleCornersControl _rectangleCorners;
+        private ArcPropertiesControl _arcProperties;
         private System.Windows.Forms.TabPage _hatchTab;
         private System.Windows.Forms.TabPage _projectionTab;
         private System.Windows.Forms.TabPage _laserTab;
@@ -45,6 +49,10 @@
             this._tabControl = new FireflyLite.Application.UI.ControlStyle.PageTabControl();
             this._basicTab = new System.Windows.Forms.TabPage();
             this._transformTab = new System.Windows.Forms.TabPage();
+            this._specificTab = new System.Windows.Forms.TabPage();
+            this._specificCancel = new System.Windows.Forms.Button();
+            this._rectangleCorners = new RectangleCornersControl();
+            this._arcProperties = new ArcPropertiesControl();
             this._hatchTab = new System.Windows.Forms.TabPage();
             this._projectionTab = new System.Windows.Forms.TabPage();
             this._laserTab = new System.Windows.Forms.TabPage();
@@ -65,6 +73,7 @@
             this._tabControl.SuspendLayout();
             this._basicTab.SuspendLayout();
             this._transformTab.SuspendLayout();
+            this._specificTab.SuspendLayout();
             this._hatchTab.SuspendLayout();
             this._projectionTab.SuspendLayout();
             this._laserTab.SuspendLayout();
@@ -109,6 +118,7 @@
             // 
             this._tabControl.Controls.Add(this._basicTab);
             this._tabControl.Controls.Add(this._transformTab);
+            this._tabControl.Controls.Add(this._specificTab);
             this._tabControl.Controls.Add(this._hatchTab);
             this._tabControl.Controls.Add(this._projectionTab);
             this._tabControl.Controls.Add(this._laserTab);
@@ -142,6 +152,32 @@
             this._transformTab.TabIndex = 1;
             this._transformTab.Text = "变换";
             // 
+            // _specificTab
+            //
+            this._specificTab.BackColor = System.Drawing.Color.FromArgb(42, 44, 70);
+            this._specificTab.AutoScroll = true;
+            this._specificTab.Padding = new System.Windows.Forms.Padding(8);
+            this._specificTab.Name = "_specificTab";
+            this._specificTab.Text = "专属属性";
+            this._specificTab.Controls.Add(this._arcProperties);
+            this._specificTab.Controls.Add(this._rectangleCorners);
+            this._specificTab.Controls.Add(this._specificCancel);
+            this._specificCancel.Dock = System.Windows.Forms.DockStyle.Bottom;
+            this._specificCancel.Height = 32;
+            this._specificCancel.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this._specificCancel.ForeColor = System.Drawing.Color.White;
+            this._specificCancel.BackColor = System.Drawing.Color.FromArgb(50, 53, 82);
+            this._specificCancel.Name = "_specificCancel";
+            this._specificCancel.Text = "取消专属属性修改";
+            this._specificCancel.UseVisualStyleBackColor = false;
+            this._rectangleCorners.Dock = System.Windows.Forms.DockStyle.Top;
+            this._rectangleCorners.Height = 280;
+            this._rectangleCorners.Name = "_rectangleCorners";
+            this._arcProperties.Dock = System.Windows.Forms.DockStyle.Top;
+            this._arcProperties.Height = 210;
+            this._arcProperties.Name = "_arcProperties";
+            this._arcProperties.Visible = false;
+            //
             // _hatchTab
             // 
             this._hatchTab.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
@@ -341,6 +377,7 @@
             this._tabControl.ResumeLayout(false);
             this._basicTab.ResumeLayout(false);
             this._transformTab.ResumeLayout(false);
+            this._specificTab.ResumeLayout(false);
             this._hatchTab.ResumeLayout(false);
             this._projectionTab.ResumeLayout(false);
             this._laserTab.ResumeLayout(false);

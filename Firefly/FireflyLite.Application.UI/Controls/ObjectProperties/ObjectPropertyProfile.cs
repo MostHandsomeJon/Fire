@@ -94,8 +94,13 @@ namespace FireflyLite.Application.UI.Controls
             // 未知尺寸显示破折号，与已知无尺寸的点区分。
             bool hasSize = state.BoundsKind == PlacementBoundsKind.ReferenceOnly ||
                 state.Width.GetValueOrDefault() > 0 || state.Height.GetValueOrDefault() > 0;
-            return new ObjectPropertyProfile(caption,
-                ObjectPropertySections.Basic | ObjectPropertySections.PositionAndSize, hasSize);
+            var sections = ObjectPropertySections.Basic | ObjectPropertySections.PositionAndSize;
+            if (item is RectangleObject || item is CircleObject || item is EllipseObject)
+            {
+                sections |= ObjectPropertySections.Specific;
+            }
+
+            return new ObjectPropertyProfile(caption, sections, hasSize);
         }
     }
 }

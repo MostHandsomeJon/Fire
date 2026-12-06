@@ -21,7 +21,13 @@ namespace FireflyLite.Tests.ObjectProperties
             foreach (var type in ObjectFactory.SupportedTypes)
             {
                 var profile = ObjectPropertyProfiles.ForOffline(ObjectFactory.Create(type));
-                Assert.AreEqual(ObjectPropertySections.Basic | ObjectPropertySections.PositionAndSize, profile.Sections);
+                var expected = ObjectPropertySections.Basic | ObjectPropertySections.PositionAndSize;
+                if (type == GeometryObjectType.Rectangle || type == GeometryObjectType.Circle ||
+                    type == GeometryObjectType.Ellipse)
+                {
+                    expected |= ObjectPropertySections.Specific;
+                }
+                Assert.AreEqual(expected, profile.Sections);
                 Assert.IsFalse(string.IsNullOrWhiteSpace(profile.TypeCaption));
             }
         }

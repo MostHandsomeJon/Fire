@@ -38,5 +38,8 @@ namespace FireflyLite.Application.UI.Controls
         /// 「激光参数」页签。
         /// </summary>
         Laser = 16,
+
+        /// <summary>已接入的离线对象专属属性。</summary>
+        Specific = 32,
     }
 }

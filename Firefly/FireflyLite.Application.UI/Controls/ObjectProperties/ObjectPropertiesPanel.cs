@@ -37,6 +37,7 @@ namespace FireflyLite.Application.UI.Controls
 
             _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Basic, _basicTab));
             _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.PositionAndSize, _transformTab));
+            _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Specific, _specificTab));
             _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Hatch, _hatchTab));
             _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Projection, _projectionTab));
             _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Laser, _laserTab));
@@ -46,6 +47,7 @@ namespace FireflyLite.Application.UI.Controls
             _simulateBox.CheckedChanged += OnBasicInfoEdited;
             _basicApplyButton.Click += (sender, args) => BasicApplyRequested?.Invoke(this, EventArgs.Empty);
             _basicCancelButton.Click += (sender, args) => BasicCancelRequested?.Invoke(this, EventArgs.Empty);
+            _specificCancel.Click += (sender, args) => SpecificCancelRequested?.Invoke(this, EventArgs.Empty);
             ConfigureOfflineBasicEditing(false);
         }
 
@@ -256,6 +258,29 @@ namespace FireflyLite.Application.UI.Controls
             _simulateBox.Enabled = !enabled;
             _basicBody.RowStyles[3].Height = enabled ? 36F : 0F;
             _basicCard.Height = enabled ? 180 : 144;
+        }
+
+        /// <summary>复用现有矩形圆角控件。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public RectangleCornersControl RectangleCornersPanel => _rectangleCorners;
+
+        /// <summary>圆与椭圆的角度属性控件。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public ArcPropertiesControl ArcPanel => _arcProperties;
+
+        /// <summary>取消当前专属属性页的未提交输入。</summary>
+        public event EventHandler SpecificCancelRequested;
+
+        /// <summary>切换实际专属编辑控件，不根据继承 Visible 状态判断模型能力。</summary>
+        /// <param name="rectangle">是否显示矩形圆角。</param>
+        /// <param name="arc">是否显示角度属性。</param>
+        public void ConfigureSpecificEditing(bool rectangle, bool arc)
+        {
+            _rectangleCorners.Visible = rectangle;
+            _arcProperties.Visible = arc;
+            _specificCancel.Enabled = rectangle || arc;
         }
 
         private TabPage PageOf(ObjectPropertySections section)

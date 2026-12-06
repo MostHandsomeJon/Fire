@@ -62,6 +62,9 @@ namespace FireflyLite.Application.UI.Controls
             _panel.PositionPanel.ApplyRequested += OnPositionApply;
             _panel.PositionPanel.CancelRequested += OnPositionCancel;
             _panel.PositionPanel.AnchorChanged += OnAnchorChanged;
+            _panel.RectangleCornersPanel.ApplyRequested += OnCornersApply;
+            _panel.ArcPanel.ApplyRequested += OnArcApply;
+            _panel.SpecificCancelRequested += OnSpecificCancel;
             Bind(null);
         }
 
@@ -96,6 +99,7 @@ namespace FireflyLite.Application.UI.Controls
                 _panel.ObjectName = candidate == null ? string.Empty : candidate.Draft.Name;
                 _panel.ShowObject = candidate != null && candidate.Draft.Visible;
                 _panel.ParticipateInSimulation = false;
+                LoadSpecific(true);
                 if (candidate == null)
                 {
                     _panel.PositionPanel.HasSelection = false;
@@ -124,6 +128,9 @@ namespace FireflyLite.Application.UI.Controls
             _panel.PositionPanel.ApplyRequested -= OnPositionApply;
             _panel.PositionPanel.CancelRequested -= OnPositionCancel;
             _panel.PositionPanel.AnchorChanged -= OnAnchorChanged;
+            _panel.RectangleCornersPanel.ApplyRequested -= OnCornersApply;
+            _panel.ArcPanel.ApplyRequested -= OnArcApply;
+            _panel.SpecificCancelRequested -= OnSpecificCancel;
             Bind(null);
             _panel.ConfigureOfflineBasicEditing(false);
             _panel.PositionPanel.ConfigureOfflineEditing(true, true);
@@ -133,6 +140,153 @@ namespace FireflyLite.Application.UI.Controls
         #endregion
 
         #region 私有方法
+
+        /// <summary>装入当前对象的专属属性；普通提交不主动覆盖其他页草稿。</summary>
+        /// <param name="resetLink">切换对象时重置圆角联动编辑状态。</param>
+        private void LoadSpecific(bool resetLink = false)
+        {
+            var item = _session?.Draft;
+            _panel.ConfigureSpecificEditing(item is RectangleObject,
+                item is CircleObject || item is EllipseObject);
+            switch (item)
+            {
+                case RectangleObject r:
+                    if (resetLink) _panel.RectangleCornersPanel.LinkCorners = false;
+                    _panel.RectangleCornersPanel.SetCorners((decimal)r.TopLeftRoundness,
+                        (decimal)r.TopRightRoundness, (decimal)r.BottomLeftRoundness,
+                        (decimal)r.BottomRightRoundness);
+                    break;
+                case CircleObject c:
+                    _panel.ArcPanel.LoadAngles(false, 0, c.StartAngle, 360);
+                    break;
+                case EllipseObject ellipse:
+                    _panel.ArcPanel.LoadAngles(true, ellipse.RotationAngle, ellipse.StartAngle, ellipse.SweepAngle);
+                    break;
+            }
+        }
+
+        /// <summary>按旧圆角控件两位小数口径保留未修改角的原始精度。</summary>
+        /// <param name="original">原稿值。</param>
+        /// <param name="input">控件输入。</param>
+        /// <returns>实际候选值。</returns>
+        private static double CornerValue(double original, decimal input)
+        {
+            return Math.Round((decimal)original, 2, MidpointRounding.AwayFromZero) == input
+                ? original : (double)input;
+        }
+
+        /// <summary>提交矩形圆角，明确 UI 与模型的左右下角参数顺序差异。</summary>
+        private void OnCornersApply(object sender, RectangleCornersEventArgs e)
+        {
+            if (!CanEdit() || !(_session.Draft is RectangleObject r)) return;
+            try
+            {
+                var copy = (RectangleObject)r.CloneForEdit();
+                copy.SetRoundness(CornerValue(r.TopLeftRoundness, e.TopLeft),
+                    CornerValue(r.TopRightRoundness, e.TopRight),
+                    CornerValue(r.BottomRightRoundness, e.BottomRight),
+                    CornerValue(r.BottomLeftRoundness, e.BottomLeft));
+                if (copy.TopLeftRoundness == r.TopLeftRoundness &&
+                    copy.TopRightRoundness == r.TopRightRoundness &&
+                    copy.BottomLeftRoundness == r.BottomLeftRoundness &&
+                    copy.BottomRightRoundness == r.BottomRightRoundness)
+                {
+                    LoadSpecific();
+                    LastError = null;
+                    return;
+                }
+
+                if (!Commit(copy)) return;
+                LoadSpecific();
+            }
+            catch (ArgumentException ex)
+            {
+                Reject(ex.Message);
+                return;
+            }
+
+            ObjectChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>提交圆或椭圆角度；边界语义改变前先处理公共位置尺寸草稿。</summary>
+        private void OnArcApply(object sender, ArcPropertiesEventArgs e)
+        {
+            if (!CanEdit()) return;
+            try
+            {
+                IGeometryObject candidate;
+                bool reloadPosition = false;
+                AnchorPoint newAnchor = _anchor;
+                if (_session.Draft is CircleObject circle)
+                {
+                    var copy = (CircleObject)circle.CloneForEdit();
+                    copy.SetStartAngle(e.Start);
+                    if (copy.StartAngle == circle.StartAngle)
+                    {
+                        LoadSpecific();
+                        LastError = null;
+                        return;
+                    }
+                    candidate = copy;
+                }
+                else if (_session.Draft is EllipseObject ellipse)
+                {
+                    var copy = (EllipseObject)ellipse.CloneForEdit();
+                    copy.SetArc(e.Rotation, e.Start, e.Sweep);
+                    if (copy.RotationAngle == ellipse.RotationAngle &&
+                        copy.StartAngle == ellipse.StartAngle && copy.SweepAngle == ellipse.SweepAngle)
+                    {
+                        LoadSpecific();
+                        LastError = null;
+                        return;
+                    }
+
+                    var before = ObjectPlacementAdapter.Read(ellipse);
+                    var after = ObjectPlacementAdapter.Read(copy);
+                    reloadPosition = before.BoundsKind != after.BoundsKind;
+                    if (reloadPosition && _panel.PositionPanel.HasPending)
+                    {
+                        Reject("椭圆边界定义将改变，请先应用或取消位置尺寸草稿。");
+                        return;
+                    }
+
+                    if (reloadPosition)
+                    {
+                        newAnchor = after.HasAnchors ? _anchor : AnchorPoint.BottomLeft;
+                        ValidateDisplay(after, newAnchor);
+                    }
+                    candidate = copy;
+                }
+                else
+                {
+                    return;
+                }
+
+                if (!Commit(candidate)) return;
+                if (reloadPosition)
+                {
+                    _anchor = newAnchor;
+                    LoadPosition(true);
+                }
+                LoadSpecific();
+            }
+            catch (ArgumentException ex)
+            {
+                Reject(ex.Message);
+                return;
+            }
+
+            ObjectChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>取消专属属性输入；旧版本则统一重新绑定。</summary>
+        private void OnSpecificCancel(object sender, EventArgs e)
+        {
+            if (_loading || _session == null) return;
+            if (!ReloadIfStale()) return;
+            LoadSpecific();
+            LastError = null;
+        }
 
         /// <summary>将当前会话的离线位置读数装入已有控件。</summary>
         /// <param name="keep">是否保留当前页面的比例锁定状态。</param>
