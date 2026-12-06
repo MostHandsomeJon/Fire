@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Linq;
 using FireflyLite.Model.Objects;
 using System.Windows.Forms;
+using FireflyLite.Application.UI.Theming;
+using FireflyLite.Application.UI.ControlStyle;
 
 namespace FireflyLite.Application.UI.Controls
 {
@@ -11,14 +13,14 @@ namespace FireflyLite.Application.UI.Controls
     public sealed class OfflineImageLibraryForm : Form
     {
         private readonly OfflineImageLibrary _library=new OfflineImageLibrary();
-        private readonly ListView _list=new ListView();
-        private readonly TextBox _title=new TextBox();
-        private readonly TextBox _search=new TextBox();
-        private readonly CheckBox _skipDuplicates=new CheckBox{Text="跳过重复内容",Checked=true,AutoSize=true};
-        private readonly Label _summary=new Label();
-        private readonly Label _status=new Label();
-        private readonly ProgressBar _progress=new ProgressBar{Width=160,Minimum=0,Visible=false};
-        private readonly Button _cancelImport=new Button{Visible=false};
+        private readonly ListView _list=new DetailListView();
+        private readonly TextBox _title=new InputTextBox();
+        private readonly TextBox _search=new InputTextBox();
+        private readonly FlatCheckBox _skipDuplicates=new FlatCheckBox{Text="跳过重复内容",Checked=true,AutoSize=true};
+        private readonly Label _summary=new BodyLabel();
+        private readonly Label _status=new MutedLabel();
+        private readonly ProgressBar _progress=new TaskProgressBar{Width=160,Minimum=0,Visible=false};
+        private readonly Button _cancelImport=new SecondaryButton{Visible=false};
         private readonly Timer _importTimer=new Timer{Interval=30};
         private readonly Timer _previewTimer=new Timer{Interval=80};
         private OfflineImageSort _sort=OfflineImageSort.Name;
@@ -30,26 +32,33 @@ namespace FireflyLite.Application.UI.Controls
         private bool _disposing;
         private bool IsImporting => _batch!=null;
         private readonly PictureBox _preview=new PictureBox();
-        private readonly TextBox _details=new TextBox();
+        private readonly TextBox _details=new InputTextBox();
         private bool _refreshing;
         private Guid? _displayedDocument;
         private OfflineImageResource _previewed;
-        private readonly Button _new=new Button(),_open=new Button(),_close=new Button(),
-            _clearSearch=new Button(),_save=new Button(),_saveAs=new Button(),_add=new Button(),
-            _remove=new Button(),_rename=new Button();
+        private readonly Button _new=new SecondaryButton(),_open=new SecondaryButton(),_close=new SecondaryButton(),
+            _clearSearch=new SecondaryButton(),_save=new PrimaryButton(),_saveAs=new SecondaryButton(),_add=new SecondaryButton(),
+            _remove=new SecondaryButton(),_rename=new SecondaryButton();
         private const string Filter="图片资源包 (*.fimg)|*.fimg";
 
+        /// <summary>初始化独立图片资源窗口及主题。</summary>
         public OfflineImageLibraryForm()
         {
+            // 1、直接复用应用主题，不单独维护窗口配色与字体。
+            FireflyTheme.Apply(this);
+            BackColor=FireflyTheme.WindowBack;
+            AutoScaleMode=AutoScaleMode.Dpi;
+            _skipDuplicates.Font=FireflyTheme.UiFont;
             Text="离线图片资源管理";
             StartPosition=FormStartPosition.CenterParent;
             MinimumSize=new Size(700,380);
             ClientSize=new Size(1050,560);
-            var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(8)};
+            var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(8),BackColor=FireflyTheme.ContentBack};
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            // 2、构建文件工具栏和搜索区域，批次状态由原有定时器管理。
             var tools=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true};
             AddButton(tools,_new,"新建",NewDocument);
             AddButton(tools,_open,"打开",OpenDocument);
@@ -62,17 +71,18 @@ namespace FireflyLite.Application.UI.Controls
             AddButton(tools,_cancelImport,"取消导入",CancelImport);
             _importTimer.Tick+=OnImportTick;
             var metadata=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true};
-            metadata.Controls.Add(new Label{Text="文档名称",AutoSize=true,Margin=new Padding(3,8,3,3)});
+            metadata.Controls.Add(new BodyLabel{Text="文档名称",AutoSize=true,Margin=new Padding(3,8,3,3)});
             _title.Width=220;_title.MaxLength=255;
             metadata.Controls.Add(_title);
             AddButton(metadata,_rename,"应用名称",RenameDocument);
             _summary.AutoSize=true;_summary.Margin=new Padding(10,8,3,3);
             metadata.Controls.Add(_summary);
-            metadata.Controls.Add(new Label{Text="搜索",AutoSize=true,Margin=new Padding(3,8,3,3)});
+            metadata.Controls.Add(new BodyLabel{Text="搜索",AutoSize=true,Margin=new Padding(3,8,3,3)});
             _search.Width=180;_search.MaxLength=255;metadata.Controls.Add(_search);
             AddButton(metadata,_clearSearch,"清空搜索",()=>_search.Clear());
             metadata.Controls.Add(_skipDuplicates);
 
+            // 3、详情列表、预览和状态栏沿用现有控件，不改变资源选择行为。
             _list.Dock=DockStyle.Fill;_list.View=View.Details;_list.FullRowSelect=true;
             _list.MultiSelect=true;_list.HideSelection=false;
             _list.Columns.Add(ColumnNames[0],230);_list.Columns.Add(ColumnNames[1],75);
@@ -95,9 +105,9 @@ namespace FireflyLite.Application.UI.Controls
             detailsPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             detailsPanel.RowStyles.Add(new RowStyle(SizeType.Percent,60));
             detailsPanel.RowStyles.Add(new RowStyle(SizeType.Percent,40));
-            detailsPanel.Controls.Add(new Label{Text="图片预览与资源详情",AutoSize=true},0,0);
+            detailsPanel.Controls.Add(new BodyLabel{Text="图片预览与资源详情",AutoSize=true},0,0);
             _preview.Dock=DockStyle.Fill;_preview.SizeMode=PictureBoxSizeMode.Zoom;
-            _preview.BackColor=Color.WhiteSmoke;_preview.BorderStyle=BorderStyle.FixedSingle;
+            _preview.BackColor=FireflyTheme.ContentBack;_preview.BorderStyle=BorderStyle.FixedSingle;
             _details.Dock=DockStyle.Fill;_details.Multiline=true;_details.ReadOnly=true;
             _details.ScrollBars=ScrollBars.Vertical;_details.WordWrap=true;
             detailsPanel.Controls.Add(_preview,0,1);detailsPanel.Controls.Add(_details,0,2);
@@ -109,9 +119,16 @@ namespace FireflyLite.Application.UI.Controls
             RefreshView("请新建或打开图片资源包。");
         }
 
+        /// <summary>创建公共按钮并绑定回调。</summary>
+        /// <param name="panel">承载按钮的布局容器。</param>
+        /// <param name="button">需要配置的公共按钮。</param>
+        /// <param name="text">显示文字。</param>
+        /// <param name="action">点击时执行的回调。</param>
         private static void AddButton(FlowLayoutPanel panel,Button button,string text,Action action)
         {
-            button.Text=text;button.AutoSize=true;
+            // 测量公共字体下的中文文字宽度，避免固定宽度截断。
+            button.Text=text;button.AutoSize=false;
+            button.Size=new Size(Math.Max(72,TextRenderer.MeasureText(text,button.Font).Width+24),28);
             button.Click+=(s,e)=>action();
             panel.Controls.Add(button);
         }
@@ -122,6 +139,7 @@ namespace FireflyLite.Application.UI.Controls
         private bool HasTitleDraft => _library.Session.Current!=null&&
             !StringComparer.Ordinal.Equals(_title.Text,_library.Session.Current.Info.Title);
 
+        /// <summary>根据批次和文档状态更新控件可用性。</summary>
         private void UpdateButtons()
         {
             bool idle=!IsImporting;
@@ -137,6 +155,8 @@ namespace FireflyLite.Application.UI.Controls
             _progress.Visible=IsImporting;
         }
 
+        /// <summary>切换列排序规则。</summary>
+        /// <param name="index">列表列索引。</param>
         private void SortByColumn(int index)
         {
             if(IsImporting||index<0||index>=ColumnSorts.Length)return;
@@ -147,17 +167,26 @@ namespace FireflyLite.Application.UI.Controls
             RefreshView("资源排序已更新。",true);
         }
 
+        /// <summary>刷新列头排序标记。</summary>
         private void UpdateSortHeaders()
         {
             for(int i=0;i<ColumnNames.Length;i++)
                 _list.Columns[i].Text=ColumnNames[i]+(ColumnSorts[i]==_sort?(_descending?" ↓":" ↑"):"");
         }
 
+        /// <summary>生成资源身份与内容版本组合键。</summary>
+        /// <param name="reference">资源引用。</param>
+        /// <returns>资源身份与内容版本组合键。</returns>
         private static Tuple<Guid,Guid> Key(ImageAssetReference reference)=>
             Tuple.Create(reference.ResourceId,reference.ContentVersion);
 
+        /// <summary>刷新列表并保留有效选择、名称草稿及滚动位置。</summary>
+        /// <param name="message">状态栏反馈文字。</param>
+        /// <param name="preserveTitleDraft">是否保留同文档的未应用名称。</param>
+        /// <param name="preferred">优先恢复选择的资源引用。</param>
         private void RefreshView(string message,bool preserveTitleDraft=false,ImageAssetReference preferred=null)
         {
+            // 记录文档身份，仅同一文档可恢复选择和名称草稿。
             var current=_library.Session.Current;
             bool sameDocument=current!=null&&_displayedDocument==current.Info.DocumentId;
             var selected=new HashSet<Tuple<Guid,Guid>>();
@@ -172,6 +201,7 @@ namespace FireflyLite.Application.UI.Controls
             _previewTimer.Stop();
             bool keepTitle=preserveTitleDraft&&sameDocument&&HasTitleDraft;
             _refreshing=true;
+            // 暂停列表绘制，重建期间屏蔽事件。
             _list.BeginUpdate();
             try
             {
@@ -213,6 +243,7 @@ namespace FireflyLite.Application.UI.Controls
             RefreshPreview();
         }
 
+        /// <summary>更新资源计数及未保存标记。</summary>
         private void UpdateSummary()
         {
             var current=_library.Session.Current;
@@ -224,8 +255,10 @@ namespace FireflyLite.Application.UI.Controls
                     dirty?"未保存":"已保存");
         }
 
+        /// <summary>合并高频选择变化的预览请求。</summary>
         private void QueuePreview()
         {
+            // 先停止上次预览请求，再判断是否需要重新解码。
             _previewTimer.Stop();
             var resource=SelectedResource;
             if(resource==null){RefreshPreview();return;}
@@ -235,12 +268,16 @@ namespace FireflyLite.Application.UI.Controls
             _previewTimer.Start();
         }
 
+        /// <summary>处理延迟预览请求。</summary>
+        /// <param name="sender">事件发送者。</param>
+        /// <param name="e">事件参数。</param>
         private void OnPreviewTick(object sender,EventArgs e)
         {
             _previewTimer.Stop();
             if(!_disposing&&!IsImporting)RefreshPreview();
         }
 
+        /// <summary>生成单选静态缩略图和详情。</summary>
         private void RefreshPreview()
         {
             var resource=SelectedResource;
@@ -264,6 +301,7 @@ namespace FireflyLite.Application.UI.Controls
             });
         }
 
+        /// <summary>解除引用并释放旧缩略图。</summary>
         private void ReleasePreview()
         {
             var image=_preview.Image;
@@ -272,10 +310,13 @@ namespace FireflyLite.Application.UI.Controls
             _previewed=null;
         }
 
+        /// <summary>停止定时器并释放窗口资源。</summary>
+        /// <param name="disposing">是否释放托管资源。</param>
         protected override void Dispose(bool disposing)
         {
             if(disposing&&!_disposing)
             {
+                // 先停止定时器，避免窗口关闭后回调已释放控件。
                 _disposing=true;
                 _importTimer.Stop();
                 _importTimer.Tick-=OnImportTick;
@@ -289,12 +330,15 @@ namespace FireflyLite.Application.UI.Controls
             base.Dispose(disposing);
         }
 
+        /// <summary>应用名称草稿。</summary>
         private void RenameDocument()
         {
             if(IsImporting||!ApplyTitle())return;
             RefreshView("文档名称已更新。");
         }
 
+        /// <summary>校验并应用文档名称。</summary>
+        /// <returns>名称有效或无需更新时返回 true。</returns>
         private bool ApplyTitle()
         {
             if(!HasTitleDraft)return true;
@@ -302,6 +346,8 @@ namespace FireflyLite.Application.UI.Controls
             catch(ArgumentException){_status.Text="文档名称无效，请修改后再试。";return false;}
         }
 
+        /// <summary>检查批次及未保存状态。</summary>
+        /// <returns>允许离开时返回 true。</returns>
         private bool CanLeave()
         {
             if(IsImporting){_status.Text="请先完成或取消导入。";return false;}
@@ -312,6 +358,7 @@ namespace FireflyLite.Application.UI.Controls
             return choice==DialogResult.No||SaveDocument(false);
         }
 
+        /// <summary>新建图片文档。</summary>
         private void NewDocument()
         {
             if(!CanLeave())return;
@@ -319,6 +366,7 @@ namespace FireflyLite.Application.UI.Controls
             RefreshView("新文档已建立。");
         }
 
+        /// <summary>打开图片资源包。</summary>
         private void OpenDocument()
         {
             using(var dialog=new OpenFileDialog{Filter=Filter,CheckFileExists=true,RestoreDirectory=true})
@@ -330,6 +378,9 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        /// <summary>执行保存或另存为交互。</summary>
+        /// <param name="saveAs">是否强制选择另存为路径。</param>
+        /// <returns>实际保存成功时返回 true。</returns>
         private bool SaveDocument(bool saveAs)
         {
             if(IsImporting||_library.Session.Current==null)return false;
@@ -363,6 +414,7 @@ namespace FireflyLite.Application.UI.Controls
             return result==OfflineImageDocumentResult.Success;
         }
 
+        /// <summary>选择普通静态图片。</summary>
         private void ImportImage()
         {
             if(IsImporting||_library.Session.Current==null)return;
@@ -376,6 +428,8 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        /// <summary>建立批次并启动逐文件导入。</summary>
+        /// <param name="paths">待导入的文件路径。</param>
         private void StartImport(string[] paths)
         {
             if(IsImporting||_library.Session.Current==null)return;
@@ -388,6 +442,9 @@ namespace FireflyLite.Application.UI.Controls
             _importTimer.Start();
         }
 
+        /// <summary>推进单个文件并处理批次结束。</summary>
+        /// <param name="sender">事件发送者。</param>
+        /// <param name="e">事件参数。</param>
         private void OnImportTick(object sender,EventArgs e)
         {
             if(_disposing||!IsImporting)return;
@@ -415,6 +472,7 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        /// <summary>取消余下批次，保留成功项。</summary>
         private void CancelImport()
         {
             if(!IsImporting)return;
@@ -422,11 +480,13 @@ namespace FireflyLite.Application.UI.Controls
             FinishImport();
         }
 
+        /// <summary>结束批次并显示结果。</summary>
         private void FinishImport()
         {
             _importTimer.Stop();
             var batch=_batch;
             _batch=null;
+            // 只统计已处理文件，未处理项不计失败。
             var results=batch.Results;
             int added=results.Count(r=>r.Status==ImagePreviewStatus.Ready&&!r.IsDuplicate);
             int duplicates=results.Count(r=>r.IsDuplicate);
@@ -443,9 +503,11 @@ namespace FireflyLite.Application.UI.Controls
                 using(var report=new Form{Text="批量导入结果",StartPosition=FormStartPosition.CenterParent,
                     ClientSize=new Size(520,320),MinimizeBox=false,MaximizeBox=false})
                 {
-                    var body=new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,
+                    FireflyTheme.Apply(report);
+                    report.BackColor=FireflyTheme.WindowBack;
+                    var body=new InputTextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,
                         Text=summary+Environment.NewLine+string.Join(Environment.NewLine,details)};
-                    var ok=new Button{Text="关闭",Dock=DockStyle.Bottom,DialogResult=DialogResult.OK};
+                    var ok=new SecondaryButton{Text="关闭",Dock=DockStyle.Bottom,DialogResult=DialogResult.OK};
                     report.Controls.Add(body);report.Controls.Add(ok);
                     report.AcceptButton=ok;report.CancelButton=ok;
                     report.ShowDialog(this);
@@ -453,6 +515,7 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        /// <summary>确认并移除选中资源。</summary>
         private void RemoveImage()
         {
             if(IsImporting)return;
@@ -466,6 +529,7 @@ namespace FireflyLite.Application.UI.Controls
             RefreshView("已移除 "+removed+" 项资源。",true);
         }
 
+        /// <summary>选择所有当前可见资源。</summary>
         private void SelectVisibleResources()
         {
             if(IsImporting)return;
@@ -476,8 +540,13 @@ namespace FireflyLite.Application.UI.Controls
             UpdateButtons();QueuePreview();
         }
 
+        /// <summary>按批次和焦点分派快捷键。</summary>
+        /// <param name="msg">当前 Windows 消息。</param>
+        /// <param name="keyData">按键及修饰键。</param>
+        /// <returns>已处理时返回 true，否则返回基类结果。</returns>
         protected override bool ProcessCmdKey(ref Message msg,Keys keyData)
         {
+            // 批次运行中阻止会更改文档的快捷键，只允许取消。
             if(IsImporting)
             {
                 if(keyData==Keys.Escape){CancelImport();return true;}
@@ -507,12 +576,17 @@ namespace FireflyLite.Application.UI.Controls
             return base.ProcessCmdKey(ref msg,keyData);
         }
 
+        /// <summary>关闭前确认未保存内容。</summary>
+        /// <param name="e">事件参数。</param>
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             base.OnFormClosing(e);
             if(!e.Cancel&&!CanLeave())e.Cancel=true;
         }
 
+        /// <summary>转换文件操作状态为中文提示。</summary>
+        /// <param name="result">文件操作结果。</param>
+        /// <returns>对应中文状态提示。</returns>
         public static string Describe(OfflineImageDocumentResult result)
         {
             switch(result)
@@ -529,6 +603,7 @@ namespace FireflyLite.Application.UI.Controls
                 case OfflineImageDocumentResult.AccessDenied:return "文件访问被拒绝。";
                 case OfflineImageDocumentResult.UnsupportedOperation:return "文件操作不受支持。";
                 case OfflineImageDocumentResult.IoFailure:return "文件读写失败。";
+                case OfflineImageDocumentResult.ExternalChange:return "文件已被外部修改。";
                 default:return "未知文件操作结果。";
             }
         }

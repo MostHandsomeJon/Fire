@@ -63,6 +63,11 @@
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\ListBox\ItemListBox.cs"><Link>ItemListBox.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Label\BodyLabel.cs"><Link>BodyLabel.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Label\MutedLabel.cs"><Link>MutedLabel.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\ListView\DetailListView.cs"><Link>DetailListView.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\ProgressBar\TaskProgressBar.cs"><Link>TaskProgressBar.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\CheckBox\FlatCheckBox.cs"><Link>FlatCheckBox.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\CheckBox\FlatCheckBox.Designer.cs"><Link>FlatCheckBox.Designer.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\CheckBox\FlatCheckSurface.cs"><Link>FlatCheckSurface.cs</Link></Compile>
     <None Include="packages.config" />
   </ItemGroup>
   <Target Name="EnsureOfflineTestPackages" BeforeTargets="PrepareForBuild">

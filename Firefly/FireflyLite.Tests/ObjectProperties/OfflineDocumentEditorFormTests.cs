@@ -106,6 +106,32 @@ namespace FireflyLite.Tests.ObjectProperties
             });
         }
 
+        /// <summary>检查早期图片资源窗口是否直接复用公共主题及控件。</summary>
+        [TestMethod]
+        public void LibraryWindowReusesFireflyThemeAndSharedControls()
+        {
+            RunSta(unused=>
+            {
+                using(var form=new OfflineImageLibraryForm())
+                {
+                    // 1、检查实际窗体背景及公共字体。
+                    Assert.AreEqual(FireflyTheme.WindowBack,form.BackColor);
+                    Assert.AreEqual(FireflyTheme.UiFont.Name,form.Font.Name);
+                    // 2、检查实际控件类型，而非只比较颜色常量。
+                    foreach(var pair in new[]{
+                        Tuple.Create("_title",typeof(InputTextBox)),
+                        Tuple.Create("_list",typeof(DetailListView)),
+                        Tuple.Create("_save",typeof(PrimaryButton)),
+                        Tuple.Create("_skipDuplicates",typeof(FlatCheckBox)),
+                        Tuple.Create("_progress",typeof(TaskProgressBar))})
+                    {
+                        var control=typeof(OfflineImageLibraryForm).GetField(pair.Item1,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(form);
+                        Assert.IsInstanceOfType(control,pair.Item2);
+                    }
+                }
+            });
+        }
+
         private static T Field<T>(OfflineDocumentEditorForm form,string name)=>
             (T)typeof(OfflineDocumentEditorForm).GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(form);
         private static object Call(OfflineDocumentEditorForm form,string name,params object[] args)=>

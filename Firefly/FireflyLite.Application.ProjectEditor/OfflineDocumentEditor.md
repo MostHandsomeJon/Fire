@@ -17,3 +17,9 @@ c6a2d75 的 Windows CI（47717391049）已通过 59 项。新增 OfflineDocument
 b56be0a 的 62 项 Windows CI（47717797727）已通过。独立窗口直接采用现有 FireflyTheme、PrimaryButton、SecondaryButton、InputTextBox、ItemListBox、BodyLabel、MutedLabel；窗体背景为主题 WindowBack RGB(42,44,70)，内容区采用 ContentBack，共用字体 UiFont。中文按钮按文字测量设置宽度，保留原生窗口边框及系统文件对话框；DPI 模式配置不代表人工 DPI 验收。编辑器与窗口增加中文 XML 方法注释及关键步骤内注释，解释草稿发布、状态保护、事件屏蔽、资源释放与文件冲突。未修改旧格式及主应用。
 
 增加 1 项 STA 主题复用回归；独立测试项目直接链接 7 个已存在的公共样式源码，并将这些文件加入 CI 触发路径。完整独立白名单 63 项，纯核心 40 项不变。当前新提交实际 CI 状态以对应运行记录为准；未进行真实窗口截图比对或全应用样式验收。
+
+## 早期独立图片窗口样式回查
+
+60ba872 的 63 项 Windows CI（47718125918）成功。早期 OfflineImageLibraryForm 改用已有 FireflyTheme、DetailListView、InputTextBox、PrimaryButton、SecondaryButton、BodyLabel、MutedLabel、FlatCheckBox 和 TaskProgressBar；批次结果窗口也套用公共主题。增加中文方法及关键步骤注释。保留原生标题栏和系统文件对话框，系统进度条可能受 OS 视觉样式影响；未做人工 DPI 验收。
+
+新增早期窗口主题测试，完整白名单 64 项，纯核心 40 项不变。仅涉及独立普通文档和静态图片模块，不涉及设备控制或工程运行配置。
