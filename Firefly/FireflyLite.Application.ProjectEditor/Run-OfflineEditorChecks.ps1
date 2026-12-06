@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory=$true)][string]$TestAssembly,
     [Parameter(Mandatory=$true)][string]$VsTest,
     [string]$TestAdapterPath,
+    [switch]$ImageOnly,
     [string]$ResultsDirectory = (Join-Path $PSScriptRoot 'offline-results')
 )
 
@@ -43,9 +44,61 @@ $classes = @(
     'OfflineImageThumbnailTests'
     'ProjectEditorIntegrationTests'
 )
-$filter = ($classes | ForEach-Object {
-    'FullyQualifiedName~FireflyLite.Tests.ObjectProperties.' + $_ + '.'
-}) -join '|'
+# Explicit method baseline for the standalone image module at this revision.
+# Keep this list synchronized with source when adding image tests.
+$imageMethods = @(
+    'FireflyLite.Tests.ObjectProperties.OfflineImageResourceSetTests.CaptureDeduplicatesAndRetainsExactVersions'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageResourceSetTests.SnapshotSurvivesStoreDisposalAndRestoresIndependentBytes'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageResourceSetTests.MissingAndConflictingReferencesRejectWholeCapture'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageResourceSetTests.SameContentUsesStableOrderAndAllPersistedMetadata'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageResourceSetTests.EmptyDocumentAndInvalidIdentity'
+    'FireflyLite.Tests.ObjectProperties.OfflineImagePackageTests.RoundTripPreservesIdentityMetadataAndBytes'
+    'FireflyLite.Tests.ObjectProperties.OfflineImagePackageTests.TamperedContentAndUnknownVersionAreRejected'
+    'FireflyLite.Tests.ObjectProperties.OfflineImagePackageTests.TruncatedAndTrailingBytesAreRejected'
+    'FireflyLite.Tests.ObjectProperties.OfflineImagePackageTests.DuplicateResourceRecordAndInvalidDigestAreRejected'
+    'FireflyLite.Tests.ObjectProperties.OfflineImagePackageTests.InvalidCountAndResourceLengthAreRejected'
+    'FireflyLite.Tests.ObjectProperties.OfflineImagePackageTests.OversizedTitleRejectedBeforeAllocation'
+    'FireflyLite.Tests.ObjectProperties.OfflineImagePackageFileTests.NewSaveAndExplicitReplacement'
+    'FireflyLite.Tests.ObjectProperties.OfflineImagePackageFileTests.FailedEncodingLeavesOriginalAndRemovesTemporary'
+    'FireflyLite.Tests.ObjectProperties.OfflineImagePackageFileTests.LockedDestinationPreservesOriginalFileAndCleansTemporary'
+    'FireflyLite.Tests.ObjectProperties.OfflineImagePackageFileTests.MissingDirectoryAndCorruptFileAreRejected'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.NewAndCloseRequireExplicitDiscard'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.SaveAsAndReplaceSnapshotTrackSavedState'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.FailedOpenAndSavePreserveState'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.EquivalentSnapshotAndRevertedContentAreClean'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.FileResultClassifiesExpectedFailuresWithoutChangingSession'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.FileResultRequiresExplicitOverwriteAndSupportsRepeatSave'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.RejectsSnapshotFromAnotherDocument'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageLibraryTests.RenameAndRemovePreserveDocumentIdentityAndCleanState'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageLibraryTests.ImportAndRemoveOrdinaryPngRoundTrip'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageLibraryTests.BatchSkipsByteDuplicatesAndKeepsSuccessfulFiles'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageLibraryTests.RemoveBatchAffectsOnlyExplicitReferencesAndRecountsBytes'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageLibraryTests.OversizedBatchIsRejectedBeforeAnyImport'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageLibraryTests.SteppedBatchCancellationPreservesSuccessfulItems'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageLibraryTests.SteppedBatchStopsAfterExternalSnapshotChange'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageLibraryTests.EmptyAndCancelledBeforeStartDoNotModifyDocument'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageLibraryTests.SearchSortIsNumericStableAndDoesNotModifySavedSnapshot'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageLibraryTests.LibraryWindowBlocksMutationDuringBatchAndRetainsTitleDraftOnCancel'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageLibraryTests.SaveWithTitlePublishesCandidateOnlyAfterSuccessfulWrite'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageLibraryTests.RejectedImportDoesNotReplaceSnapshot'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageThumbnailTests.ThumbnailPreservesAspectAndOwnsIndependentBitmap'
+    'FireflyLite.Tests.ObjectProperties.OfflineImageThumbnailTests.ThumbnailRejectsUnsupportedAndInvalidResources'
+)
+if ($ImageOnly) {
+    $classes = @(
+        'OfflineImageResourceSetTests'
+        'OfflineImagePackageTests'
+        'OfflineImagePackageFileTests'
+        'OfflineImageDocumentSessionTests'
+        'OfflineImageLibraryTests'
+        'OfflineImageThumbnailTests'
+    )
+    $filter = ($imageMethods | ForEach-Object { 'FullyQualifiedName=' + $_ }) -join '|'
+} else {
+    $filter = ($classes | ForEach-Object {
+        'FullyQualifiedName~FireflyLite.Tests.ObjectProperties.' + $_ + '.'
+    }) -join '|'
+}
 $arguments = @(
     $assembly
     '/Platform:x64'
@@ -85,4 +138,40 @@ foreach ($class in $classes) {
 if ($exitCode -ne 0 -or $total -le 0 -or $executed -ne $total -or $passed -ne $total -or $failed -ne 0) {
     throw 'Offline regression incomplete or failed; inspect TRX.'
 }
+# A class may still be present even when individual tests are missing.
+# Join TRX test definitions to actual execution results by testId.
+$definitions = @{}
+foreach ($definition in $report.SelectNodes("//*[local-name()='TestDefinitions']/*[local-name()='UnitTest']")) {
+    $method = $definition.SelectSingleNode("*[local-name()='TestMethod']")
+    if ($null -eq $method) { continue }
+    $id = $definition.GetAttribute('id')
+    $className = $method.GetAttribute('className').Split(',')[0].Trim()
+    $definitions[$id] = $className + '.' + $method.GetAttribute('name')
+}
+$expectedImages = @{}
+foreach ($name in $imageMethods) { $expectedImages[$name] = 0 }
+foreach ($result in $report.SelectNodes("//*[local-name()='Results']/*[local-name()='UnitTestResult']")) {
+    $id = $result.GetAttribute('testId')
+    if (-not $definitions.ContainsKey($id)) {
+        throw "TRX result has no test definition: $id"
+    }
+    $name = $definitions[$id]
+    if ($expectedImages.ContainsKey($name)) {
+        if ($result.GetAttribute('outcome') -ne 'Passed') {
+            throw "Image test did not pass: $name"
+        }
+        $expectedImages[$name]++
+    } elseif ($ImageOnly) {
+        throw "Unexpected test in image-only result: $name"
+    }
+}
+foreach ($name in $imageMethods) {
+    if ($expectedImages[$name] -ne 1) {
+        throw "Expected exactly one passing result for $name; found $($expectedImages[$name])"
+    }
+}
+if ($ImageOnly -and $total -ne $imageMethods.Count) {
+    throw "Image test total mismatch: expected $($imageMethods.Count), actual $total"
+}
+Write-Host "Verified image method baseline: $($imageMethods.Count)"
 Write-Host 'Selected offline regression passed.'
