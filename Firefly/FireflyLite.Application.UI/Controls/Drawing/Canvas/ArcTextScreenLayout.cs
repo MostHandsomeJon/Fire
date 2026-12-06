@@ -54,7 +54,7 @@ namespace FireflyLite.Application.UI.Controls
         /// <returns>已完成屏幕显示为 true。</returns>
         internal static bool TryDraw(Graphics g, Font font, StringFormat format, Brush ink,
             string content, TextLayoutSettings layout, ArcTextSettings arc, PointF center,
-            double scale, out string reason)
+            double scale, out string reason, CanvasRenderFrame frame = null)
         {
             reason = Unsupported(content, layout);
             if (reason != null) return false;
@@ -118,6 +118,7 @@ namespace FireflyLite.Application.UI.Controls
                         if (arc.FlipVertical) g.ScaleTransform(1, -1);
                         g.DrawString(chars[i].ToString(), font, ink,
                             new PointF((float)-widths[i]/2, (float)-height), format);
+                        frame?.RecordTransformedBounds(g,new RectangleF((float)-widths[i]/2,(float)-height,(float)widths[i],(float)height));
                     }
                     finally { g.Restore(state); }
                 }

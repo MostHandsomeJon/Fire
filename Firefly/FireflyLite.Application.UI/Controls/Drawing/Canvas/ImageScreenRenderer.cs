@@ -24,10 +24,8 @@ namespace FireflyLite.Application.UI.Controls
             var box = frame.GetReferenceFrame(item);
             if (status == ImagePreviewStatus.Drawn)
             {
-                // 正常显示不叠加名称；选中时才绘制名义框，不改变命中规则。
-                if (frame.IsSelected(item))
-                    using (var pen = new Pen(Color.FromArgb(235,192,112),1))
-                        graphics.DrawRectangle(pen,box.X,box.Y,box.Width,box.Height);
+                // 图片按名义显示框选择，不按透明像素筛选。
+                frame.RecordBounds(box);
                 return;
             }
 

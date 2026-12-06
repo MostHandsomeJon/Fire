@@ -53,7 +53,7 @@ namespace FireflyLite.Application.UI.Controls
         /// <param name="reason">无法显示的原因。</param>
         /// <returns>绘制完成为 true，校验失败时未绘制任何文字。</returns>
         internal static bool TryDraw(Graphics g, Font font, StringFormat format, Brush ink,
-            string[] lines, TextLayoutSettings layout, PointF origin, double scale, out string reason)
+            string[] lines, TextLayoutSettings layout, PointF origin, double scale, out string reason, CanvasRenderFrame frame = null)
         {
             reason = "扩展文字屏幕范围或比例无效";
             double height = font.GetHeight(g);
@@ -155,18 +155,18 @@ namespace FireflyLite.Application.UI.Controls
                     {
                         string ch = row.Text[j].ToString();
                         double w = Measure(g, font, format, ch);
-                        Paint(g,font,format,ink,ch,row.X+(row.Width-w)/2,row.Y+j*height,1);
+                        Paint(g,font,format,ink,ch,row.X+(row.Width-w)/2,row.Y+j*height,1,frame);
                     }
                 }
                 else if (layout.FixedTextLength.HasValue)
-                    Paint(g,font,format,ink,row.Text,row.X,row.Y,row.Stretch);
+                    Paint(g,font,format,ink,row.Text,row.X,row.Y,row.Stretch,frame);
                 else
                 {
                     double x = row.X;
                     for (int j = 0; j < row.Text.Length; j++)
                     {
                         if (row.Text[j] != ' ')
-                            Paint(g,font,format,ink,row.Text[j].ToString(),x,row.Y,row.Stretches[j]);
+                            Paint(g,font,format,ink,row.Text[j].ToString(),x,row.Y,row.Stretches[j],frame);
                         x += row.Advances[j];
                     }
                 }
@@ -193,7 +193,7 @@ namespace FireflyLite.Application.UI.Controls
 
         /// <summary>局部屏幕横向拉伸，绘制完成后恢复 Graphics 状态。</summary>
         private static void Paint(Graphics g, Font font, StringFormat format, Brush ink,
-            string text, double x, double y, double stretch)
+            string text, double x, double y, double stretch, CanvasRenderFrame frame)
         {
             if (string.IsNullOrWhiteSpace(text)) return;
             var state = g.Save();
@@ -202,6 +202,7 @@ namespace FireflyLite.Application.UI.Controls
                 g.TranslateTransform((float)x,(float)y);
                 g.ScaleTransform((float)stretch,1);
                 g.DrawString(text,font,ink,PointF.Empty,format);
+                frame?.RecordTransformedBounds(g,new RectangleF(0,0,(float)Measure(g,font,format,text),font.GetHeight(g)));
             }
             finally { g.Restore(state); }
         }

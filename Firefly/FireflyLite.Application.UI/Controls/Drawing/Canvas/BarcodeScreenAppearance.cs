@@ -155,6 +155,8 @@ namespace FireflyLite.Application.UI.Controls
                             finally { graphics.Restore(state); }
                         }
                     }
+                    frame.RecordBounds(new RectangleF((float)x,(float)y,width,height));
+                    if(font!=null)frame.RecordBounds(textBox);
                     return BarcodePreviewStatus.Drawn;
                 }
                 finally { font?.Dispose(); }

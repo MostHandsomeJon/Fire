@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Linq;
 using FireflyLite.Model.Objects;
@@ -86,9 +87,14 @@ namespace FireflyLite.Application.UI.Controls
                 foreach (var s in _segments)
                     if (!Safe(Screen(frame, s.P0)) || !Safe(Screen(frame, s.P1)) ||
                         !Safe(Screen(frame, s.P2)) || !Safe(Screen(frame, s.P3))) return false;
-                foreach (var s in _segments)
-                    g.DrawBezier(pen, Screen(frame, s.P0), Screen(frame, s.P1),
-                        Screen(frame, s.P2), Screen(frame, s.P3));
+                foreach(var s in _segments)
+                using(var path=new GraphicsPath())
+                {
+                    path.AddBezier(Screen(frame,s.P0),Screen(frame,s.P1),
+                        Screen(frame,s.P2),Screen(frame,s.P3));
+                    g.DrawPath(pen,path);
+                    frame.RecordBounds(path.GetBounds());
+                }
                 return true;
             }
 
@@ -115,6 +121,7 @@ namespace FireflyLite.Application.UI.Controls
                 }
                 if (points.Any(p => !Safe(p))) return false;
                 g.DrawPolygon(pen, points);
+                frame.RecordBounds(RectangleF.FromLTRB(points.Min(p=>p.X),points.Min(p=>p.Y),points.Max(p=>p.X),points.Max(p=>p.Y)));
                 return true;
             }
 
@@ -126,6 +133,7 @@ namespace FireflyLite.Application.UI.Controls
                     !Safe(new PointF(box.Right, box.Bottom))) return false;
                 if (box.Width < 12 || box.Height < 12) return false;
                 DrawSpiralSymbol(g, box, pen, font);
+                frame.RecordBounds(box);
                 return true;
             }
             return false;

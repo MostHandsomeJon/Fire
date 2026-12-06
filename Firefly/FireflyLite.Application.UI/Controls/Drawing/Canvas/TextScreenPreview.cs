@@ -94,10 +94,10 @@ namespace FireflyLite.Application.UI.Controls
                     format.LineAlignment = StringAlignment.Near;
                     if (_shape.Kind == TextShapeKind.Arc)
                         return ArcTextScreenLayout.TryDraw(g, font, format, ink, _content,
-                            _layout, _shape.Arc, origin, frame.Scale, out reason);
+                            _layout, _shape.Arc, origin, frame.Scale, out reason, frame);
                     if (ExtendedTextScreenLayout.Required(_layout))
                         return ExtendedTextScreenLayout.TryDraw(g, font, format, ink, lines,
-                            _layout, origin, frame.Scale, out reason);
+                            _layout, origin, frame.Scale, out reason, frame);
                     double step = font.GetHeight(g) + extra;
                     var widths = new float[lines.Length];
                     // 3、预先检查所有行的显示范围，避免部分绘制后再降级。
@@ -119,8 +119,10 @@ namespace FireflyLite.Application.UI.Controls
                     for (int i = 0; i < lines.Length; i++)
                     {
                         if (lines[i].Length == 0) continue;
-                        g.DrawString(lines[i], font, ink,
-                            new PointF((float)LeftOf(origin.X, widths[i]), (float)(origin.Y + i * step)), format);
+                        var location=new PointF((float)LeftOf(origin.X,widths[i]),(float)(origin.Y+i*step));
+                        g.DrawString(lines[i],font,ink,location,format);
+                        frame.RecordTransformedBounds(g,new RectangleF(location,
+                            new SizeF(widths[i],font.GetHeight(g))));
                     }
                 }
                 finally { g.Restore(state); }

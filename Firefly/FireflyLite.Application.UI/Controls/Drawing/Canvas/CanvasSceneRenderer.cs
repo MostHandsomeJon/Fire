@@ -79,6 +79,7 @@ namespace FireflyLite.Application.UI.Controls
             if (frame == null) throw new ArgumentNullException(nameof(frame));
             if (font == null) throw new ArgumentNullException(nameof(font));
 
+            frame.BeginDrawing();
             // 1、不可见对象不进入任何对象渲染器。
             foreach (var item in frame.Scene.Items)
             {
@@ -87,8 +88,27 @@ namespace FireflyLite.Application.UI.Controls
 
                 // 2、隔离变换、裁剪及抗锯齿等 Graphics 状态；异常不伪造成功。
                 var state = graphics.Save();
-                try { renderer.Draw(graphics, item, frame, font); }
+                frame.BeginItem(item);
+                try { renderer.Draw(graphics, item, frame, font); frame.EndItem(item); }
                 finally { graphics.Restore(state); }
+            }
+            frame.CompleteDrawing();
+            // 选中框由同一显示记录生成，不参与命中；裁剪至客户区。
+            if(frame.SelectedId.HasValue&&frame.TryGetDisplayBounds(frame.SelectedId.Value,out var box))
+            {
+                box.Inflate(3,3);
+                var state=graphics.Save();
+                try
+                {
+                    graphics.SetClip(new Rectangle(0,0,frame.Size.Width,frame.Size.Height),
+                        System.Drawing.Drawing2D.CombineMode.Intersect);
+                    using(var pen=new Pen(Color.FromArgb(235,192,112),1))
+                    {
+                        pen.DashStyle=System.Drawing.Drawing2D.DashStyle.Dash;
+                        graphics.DrawRectangle(pen,box.X,box.Y,box.Width,box.Height);
+                    }
+                }
+                finally{graphics.Restore(state);}
             }
         }
 

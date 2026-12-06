@@ -1,5 +1,7 @@
 using System;
 using System.Drawing;
+using System.Collections.Generic;
+using System.Drawing.Drawing2D;
 
 namespace FireflyLite.Application.UI.Controls
 {
@@ -25,6 +27,12 @@ namespace FireflyLite.Application.UI.Controls
 
         /// <summary>当前显示缩放（像素/mm）。</summary>
         public double Scale => _viewport.Scale;
+
+        // 只保存本次屏幕绘制的矩形区域；不持有 Graphics 或路径对象。
+        private readonly Dictionary<Guid,List<RectangleF>> _display =
+            new Dictionary<Guid,List<RectangleF>>();
+        private Guid? _active;
+        private bool _complete;
 
         #endregion
 
@@ -60,6 +68,81 @@ namespace FireflyLite.Application.UI.Controls
 
         /// <summary>内部屏幕坐标映射，仅供屏幕渲染实现。</summary>
         internal PointF ToScreen(double x, double y) => _viewport.ToScreen(x, y, Size);
+
+        internal void BeginDrawing()
+        {
+            _complete=false;
+            _display.Clear();
+            _active=null;
+        }
+
+        internal void BeginItem(CanvasReference item) => _active=item.Id;
+
+        internal void EndItem(CanvasReference item)
+        {
+            if(!_display.ContainsKey(item.Id)) RecordBounds(GetReferenceFrame(item));
+            _active=null;
+        }
+
+        internal void CompleteDrawing() { _active=null; _complete=true; }
+
+        internal void RecordBounds(RectangleF bounds)
+        {
+            if(!_active.HasValue||!Finite(bounds.Left)||!Finite(bounds.Top)||
+                !Finite(bounds.Right)||!Finite(bounds.Bottom)||bounds.Width<0||bounds.Height<0)return;
+            if(!_display.TryGetValue(_active.Value,out var boxes))
+            {
+                boxes=new List<RectangleF>();_display.Add(_active.Value,boxes);
+            }
+            // 限制单对象区域数；超限时合并为保守外接框。
+            if(boxes.Count>=4096)
+            {
+                boxes[0]=RectangleF.Union(boxes[0],bounds);
+                return;
+            }
+            boxes.Add(bounds);
+        }
+
+        internal void RecordTransformedBounds(Graphics g,RectangleF bounds)
+        {
+            var p=new[]{new PointF(bounds.Left,bounds.Top),new PointF(bounds.Right,bounds.Top),
+                new PointF(bounds.Left,bounds.Bottom),new PointF(bounds.Right,bounds.Bottom)};
+            using(var m=g.Transform)m.TransformPoints(p);
+            float l=p[0].X,r=l,t=p[0].Y,b=t;
+            foreach(var v in p){l=Math.Min(l,v.X);r=Math.Max(r,v.X);t=Math.Min(t,v.Y);b=Math.Max(b,v.Y);}
+            RecordBounds(RectangleF.FromLTRB(l,t,r,b));
+        }
+
+        public bool TryGetDisplayBounds(Guid id,out RectangleF bounds)
+        {
+            bounds=RectangleF.Empty;
+            if(!_complete||!_display.TryGetValue(id,out var boxes)||boxes.Count==0)return false;
+            bounds=boxes[0];
+            foreach(var box in boxes)bounds=RectangleF.Union(bounds,box);
+            return true;
+        }
+
+        public Guid? HitTestDisplay(PointF point)
+        {
+            if(!_complete)return null;
+            for(int i=Scene.Items.Count-1;i>=0;i--)
+            {
+                var item=Scene.Items[i];
+                if(!item.Visible||!_display.TryGetValue(item.Id,out var boxes))continue;
+                foreach(var raw in boxes)
+                {
+                    var box=raw;box.Inflate(6,6);
+                    if(box.Contains(point))return item.Id;
+                }
+            }
+            return null;
+        }
+
+        internal bool Matches(CanvasScene scene,CanvasViewport view,Size size,Guid? selected) =>
+            _complete&&ReferenceEquals(Scene,scene)&&Size==size&&SelectedId==selected&&
+            _viewport.Scale==view.Scale&&_viewport.CenterX==view.CenterX&&_viewport.CenterY==view.CenterY;
+
+        private static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
 
         /// <summary>判断对象是否为本帧选中身份。</summary>
         /// <param name="item">正式参考对象。</param>

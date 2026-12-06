@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using FireflyLite.Model.Objects;
 
 namespace FireflyLite.Application.UI.Controls
@@ -87,6 +88,7 @@ namespace FireflyLite.Application.UI.Controls
             {
                 using (var brush = new SolidBrush(pen.Color))
                     g.FillEllipse(brush, p.X - 3, p.Y - 3, 6, 6);
+                frame.RecordBounds(new RectangleF(p.X-3,p.Y-3,6,6));
                 return true;
             }
 
@@ -96,6 +98,7 @@ namespace FireflyLite.Application.UI.Controls
                 var q = frame.ToScreen(_a, _b);
                 if (!Safe(q.X) || !Safe(q.Y)) return false;
                 g.DrawLine(pen, p, q);
+                frame.RecordBounds(RectangleF.FromLTRB(Math.Min(p.X,q.X),Math.Min(p.Y,q.Y),Math.Max(p.X,q.X),Math.Max(p.Y,q.Y)));
                 return true;
             }
 
@@ -107,7 +110,9 @@ namespace FireflyLite.Application.UI.Controls
             // 3、矩形沿用现有四角预览约定，绘制屏幕圆角。
             if (_kind == GeometryObjectType.Rectangle)
             {
-                DrawBox(g, pen, new RectangleF(p.X, p.Y - (float)h, (float)w, (float)h));
+                var bounds=new RectangleF(p.X,p.Y-(float)h,(float)w,(float)h);
+                DrawBox(g,pen,bounds);
+                frame.RecordBounds(bounds);
                 return true;
             }
 
@@ -119,8 +124,14 @@ namespace FireflyLite.Application.UI.Controls
                 g.TranslateTransform(p.X, p.Y);
                 g.RotateTransform((float)-_rotation);
                 var box = new RectangleF((float)-w, (float)-h, (float)(2*w), (float)(2*h));
-                if (_sweep == 360) g.DrawEllipse(pen, box);
-                else g.DrawArc(pen, box, (float)-_start, (float)-_sweep);
+                using(var path=new GraphicsPath())
+                {
+                    if(_sweep==360)path.AddEllipse(box);
+                    else path.AddArc(box,(float)-_start,(float)-_sweep);
+                    g.DrawPath(pen,path);
+                    using(var transform=g.Transform)
+                        frame.RecordBounds(path.GetBounds(transform));
+                }
             }
             finally { g.Restore(state); }
             return true;

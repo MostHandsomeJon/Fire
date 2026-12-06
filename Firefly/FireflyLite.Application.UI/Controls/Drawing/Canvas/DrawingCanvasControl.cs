@@ -16,6 +16,7 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>独立屏幕对象渲染分发器。</summary>
         private CanvasSceneRenderer _renderer;
         private CanvasScene _scene;
+        private CanvasRenderFrame _lastDisplay;
         private Guid? _selected;
         private bool _panning;
         private Point _lastMouse;
@@ -73,6 +74,7 @@ namespace FireflyLite.Application.UI.Controls
         {
             if (resolver == null) throw new ArgumentNullException(nameof(resolver));
             _renderer = CanvasSceneRenderer.CreateScreenPreview(resolver);
+            _lastDisplay=null;
             _surface.Invalidate();
         }
 
@@ -87,6 +89,7 @@ namespace FireflyLite.Application.UI.Controls
         public void ConfirmSelection(Guid? id)
         {
             _selected = id;
+            _lastDisplay=null;
             _surface.Invalidate();
         }
 
@@ -114,7 +117,7 @@ namespace FireflyLite.Application.UI.Controls
 
         #region 私有方法
 
-        /// <summary>左键请求参考框选择；中键仅平移视图。</summary>
+        /// <summary>左键请求当前屏幕显示区域选择；中键仅平移视图。</summary>
         private void OnMouseDown(object sender, MouseEventArgs e)
         {
             _surface.Focus();
@@ -124,7 +127,13 @@ namespace FireflyLite.Application.UI.Controls
                 _surface.Cursor = Cursors.SizeAll;
             }
             else if (e.Button == MouseButtons.Left)
-                RequestSelection(_scene?.HitTest(_view, _surface.ClientSize, e.Location));
+            {
+                if(_scene==null)return;
+                if(_lastDisplay==null||!_lastDisplay.Matches(_scene,_view,_surface.ClientSize,_selected))
+                    _surface.Refresh();
+                if(_lastDisplay!=null&&_lastDisplay.Matches(_scene,_view,_surface.ClientSize,_selected))
+                    RequestSelection(_lastDisplay.HitTestDisplay(e.Location));
+            }
         }
 
         /// <summary>更新光标世界坐标及视图平移，不写入任何对象属性。</summary>
@@ -175,7 +184,10 @@ namespace FireflyLite.Application.UI.Controls
             g.SmoothingMode = SmoothingMode.AntiAlias;
             DrawGrid(g, size);
             if (_scene == null) return;
-            _renderer.Draw(g, new CanvasRenderFrame(_scene, _view, size, _selected), Font);
+            _lastDisplay=null;
+            var frame=new CanvasRenderFrame(_scene,_view,size,_selected);
+            _renderer.Draw(g,frame,Font);
+            _lastDisplay=frame;
         }
 
         private static void DrawHorizontal(Graphics g, Pen pen, float left, float right, float y, Size size)

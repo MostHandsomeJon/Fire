@@ -18,6 +18,29 @@ namespace FireflyLite.Tests.ObjectProperties
 
         /// <summary>显示帧冻结视图和选择，不受后续平移、缩放影响。</summary>
         [TestMethod]
+        public void DisplayFrame_RecordsOnlyRenderedVisibleObjects()
+        {
+            var items=new ObjectCollection();
+            var point=new PointObject();
+            items.Add(point);
+            var scene=CanvasScene.Capture(items);
+            var view=new CanvasViewport();
+            using(var bitmap=new Bitmap(200,200))
+            using(var graphics=Graphics.FromImage(bitmap))
+            {
+                var frame=new CanvasRenderFrame(scene,view,bitmap.Size,null);
+                Assert.IsFalse(frame.TryGetDisplayBounds(point.Id,out var bounds));
+                CanvasSceneRenderer.CreateScreenPreview().Draw(graphics,frame,SystemFonts.DefaultFont);
+                Assert.IsTrue(frame.TryGetDisplayBounds(point.Id,out bounds));
+                Assert.AreEqual(6f,bounds.Width);
+                Assert.AreEqual(6f,bounds.Height);
+                Assert.AreEqual(point.Id,frame.HitTestDisplay(new PointF(bounds.X+3,bounds.Y+3)).Value);
+                Assert.IsNull(frame.HitTestDisplay(new PointF(0,0)));
+                Assert.AreEqual(1L,items.Revision);
+            }
+        }
+
+        [TestMethod]
         public void Frame_FreezesView()
         {
             var items = new ObjectCollection();
