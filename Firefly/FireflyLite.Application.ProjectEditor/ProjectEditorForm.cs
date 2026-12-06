@@ -20,6 +20,9 @@ namespace FireflyLite.Application.ProjectEditor
         /// <summary>本窗口独占的临时对象集合。</summary>
         private readonly ObjectCollection _collection = new ObjectCollection();
 
+        /// <summary>窗口独占原始图片资源；后续导入流程复用此仓库。</summary>
+        private readonly ImageAssetStore _imageAssets = new ImageAssetStore();
+
         /// <summary>统一对象列表及属性协调器。</summary>
         private ObjectListCoordinator _objects;
 
@@ -69,6 +72,7 @@ namespace FireflyLite.Application.ProjectEditor
             if (LicenseManager.UsageMode == LicenseUsageMode.Designtime) return;
 
             // 2、三个区域共享同一集合，属性绑定器仅由列表协调器创建。
+            drawingCanvas.UseImageAssets(_imageAssets);
             _objects = new ObjectListCoordinator(_collection, objectList, propertiesPanel);
             try { _canvasBridge = new CanvasSelectionCoordinator(drawingCanvas, _objects); }
             catch { _objects.Dispose(); throw; }
@@ -121,6 +125,7 @@ namespace FireflyLite.Application.ProjectEditor
             }
             _canvasBridge?.Dispose();
             _objects?.Dispose();
+            _imageAssets.Dispose();
             if (_visionForm != null && !_visionForm.IsDisposed) _visionForm.Dispose();
             _visionForm = null;
         }

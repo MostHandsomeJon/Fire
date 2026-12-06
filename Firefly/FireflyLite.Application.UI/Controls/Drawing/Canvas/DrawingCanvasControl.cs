@@ -14,7 +14,7 @@ namespace FireflyLite.Application.UI.Controls
 
         private readonly CanvasViewport _view = new CanvasViewport();
         /// <summary>独立屏幕对象渲染分发器。</summary>
-        private readonly CanvasSceneRenderer _renderer;
+        private CanvasSceneRenderer _renderer;
         private CanvasScene _scene;
         private Guid? _selected;
         private bool _panning;
@@ -67,6 +67,14 @@ namespace FireflyLite.Application.UI.Controls
         #endregion
 
         #region 公共方法
+
+        /// <summary>使用工程资源解析器创建内置渲染器；不拥有解析器。</summary>
+        public void UseImageAssets(IImageAssetResolver resolver)
+        {
+            if (resolver == null) throw new ArgumentNullException(nameof(resolver));
+            _renderer = CanvasSceneRenderer.CreateScreenPreview(resolver);
+            _surface.Invalidate();
+        }
 
         /// <summary>装入只读正式快照，不改变当前视图缩放或平移。</summary>
         public void LoadScene(CanvasScene scene, Guid? selected)

@@ -66,6 +66,29 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        /// <summary>创建当前内置的像素预览服务；其余格式仍返回 AdapterUnavailable。</summary>
+        public static ImagePreviewService CreateScreenPreview(IImageAssetResolver resolver)
+        {
+            var raster = new RasterImageScreenDecoder();
+            return new ImagePreviewService(resolver ?? new MissingAssetResolver(), new[]
+            {
+                new KeyValuePair<ImageAssetFormat,IImageScreenDecoder>(ImageAssetFormat.Png,raster),
+                new KeyValuePair<ImageAssetFormat,IImageScreenDecoder>(ImageAssetFormat.Jpeg,raster),
+                new KeyValuePair<ImageAssetFormat,IImageScreenDecoder>(ImageAssetFormat.Bmp,raster),
+                new KeyValuePair<ImageAssetFormat,IImageScreenDecoder>(ImageAssetFormat.Tiff,raster),
+                new KeyValuePair<ImageAssetFormat,IImageScreenDecoder>(ImageAssetFormat.Gif,raster)
+            });
+        }
+
+        private sealed class MissingAssetResolver : IImageAssetResolver
+        {
+            public ImagePreviewStatus TryOpen(ImageAssetReference asset,out Stream stream)
+            {
+                stream = null;
+                return ImagePreviewStatus.AssetNotFound;
+            }
+        }
+
         public ImagePreviewStatus Check(ImagePreviewRequest request)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
@@ -115,6 +138,9 @@ namespace FireflyLite.Application.UI.Controls
                 if (!_decoders.TryGetValue(request.Asset.Format, out var decoder))
                     return ImagePreviewStatus.AdapterUnavailable;
 
+                // 内置位图 Draw 自身完整验证并解码，避免每次重绘重复解析。
+                if (graphics != null && decoder is RasterImageScreenDecoder)
+                    return Normalize(decoder.Draw(stream,request,graphics,bounds),false,true);
                 status = Normalize(decoder.Check(stream, request), true, false);
                 if (status != ImagePreviewStatus.Ready || graphics == null) return status;
                 stream.Position = 0;

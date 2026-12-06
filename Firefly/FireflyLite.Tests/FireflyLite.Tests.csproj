@@ -83,6 +83,7 @@
     <Compile Include="ObjectProperties\BarcodeObjectTests.cs" />
     <Compile Include="ObjectProperties\ImageObjectTests.cs" />
     <Compile Include="ObjectProperties\ImagePreviewServiceTests.cs" />
+    <Compile Include="ObjectProperties\RasterImageScreenTests.cs" />
     <Compile Include="ObjectProperties\ObjectPlacementTests.cs" />
     <Compile Include="ObjectProperties\DisplayTransformTests.cs" />
     <Compile Include="ObjectProperties\ObjectVersionTests.cs" />
