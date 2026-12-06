@@ -24,7 +24,9 @@ namespace FireflyLite.Model.Objects
         /// <summary>文字。</summary>
         Text = 9,
         /// <summary>统一条码对象。</summary>
-        Barcode = 10
+        Barcode = 10,
+        /// <summary>统一图片对象。</summary>
+        Image = 11
     }
 
     /// <summary>图形属性能力，只用于界面选择，不代表任何执行能力。</summary>

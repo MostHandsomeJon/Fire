@@ -95,6 +95,10 @@
     <Compile Include="Objects\Barcode\BarcodeAppearanceSettings.cs" />
     <Compile Include="Objects\Barcode\HumanReadableTextSettings.cs" />
     <Compile Include="Objects\Barcode\BarcodeObject.cs" />
+    <Compile Include="Objects\Image\ImageAssetReference.cs" />
+    <Compile Include="Objects\Image\ImageDisplaySettings.cs" />
+    <Compile Include="Objects\Image\ImageAppearanceSettings.cs" />
+    <Compile Include="Objects\Image\ImageObject.cs" />
     <Compile Include="Projection\ProjectionIssue.cs" />
     <Compile Include="Projection\ProjectionIssueCode.cs" />
     <Compile Include="Projection\ProjectionParameter.cs" />

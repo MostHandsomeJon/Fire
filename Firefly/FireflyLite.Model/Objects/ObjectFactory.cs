@@ -22,7 +22,8 @@ namespace FireflyLite.Model.Objects
                 GeometryObjectType.Curve,
                 GeometryObjectType.Spiral,
                 GeometryObjectType.Text,
-                GeometryObjectType.Barcode });
+                GeometryObjectType.Barcode,
+                GeometryObjectType.Image });
 
         #endregion
 
@@ -56,6 +57,8 @@ namespace FireflyLite.Model.Objects
                     return new TextObject();
                 case GeometryObjectType.Barcode:
                     return new BarcodeObject();
+                case GeometryObjectType.Image:
+                    return new ImageObject();
                 default:
                     throw new ArgumentOutOfRangeException(nameof(type));
             }
@@ -76,7 +79,8 @@ namespace FireflyLite.Model.Objects
                 item is CurveObject ||
                 item is SpiralObject ||
                 item is TextObject ||
-                item is BarcodeObject;
+                item is BarcodeObject ||
+                item is ImageObject;
         }
 
         #endregion
