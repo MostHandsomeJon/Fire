@@ -226,6 +226,8 @@
     <Compile Include="Controls\Drawing\Canvas\MatrixStackedBarcodeScreenEncoder.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasSceneRenderer.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasScene.cs" />
+    <Compile Include="Controls\Drawing\Canvas\ImageAssetStore.cs" />
+    <Compile Include="Controls\Drawing\Canvas\ImagePreviewService.cs" />
     <Compile Include="Controls\Drawing\Canvas\CanvasSelectionCoordinator.cs" />
     <Compile Include="Controls\Drawing\Canvas\DrawingCanvasSurface.cs" />
     <Compile Include="Controls\Drawing\Canvas\DrawingCanvasControl.cs">

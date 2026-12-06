@@ -23,6 +23,8 @@ namespace FireflyLite.Application.UI.Controls
         internal TextScreenPreview TextPreview { get; }
         /// <summary>冻结的条码屏幕预览请求，不含编码结果。</summary>
         internal BarcodePreviewRequest BarcodePreview { get; }
+        /// <summary>冻结的图片预览请求，不包含资源字节或显示句柄。</summary>
+        internal ImagePreviewRequest ImagePreview { get; }
 
         /// <summary>读取正式对象的公共参考边界。</summary>
         internal CanvasReference(IGeometryObject item, ObjectVersionStamp version)
@@ -33,6 +35,7 @@ namespace FireflyLite.Application.UI.Controls
             ExtendedPreview = ExtendedShapePreview.Capture(item);
             TextPreview = item is TextObject text ? new TextScreenPreview(text) : null;
             BarcodePreview = item is BarcodeObject barcode ? new BarcodePreviewRequest(barcode) : null;
+            ImagePreview = item is ImageObject image ? new ImagePreviewRequest(image) : null;
         }
 
         /// <summary>获取屏幕参考框；未知边界及零尺寸对象使用原稿参考点。</summary>
