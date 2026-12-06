@@ -364,6 +364,95 @@ namespace FireflyLite.Tests.ObjectProperties
             });
         }
 
+
+        [TestMethod]
+        public void ValidOuterDigestDoesNotAcceptMalformedInnerFields()
+        {
+            // The outer digest is an integrity check, not a substitute for parsing the fields.
+            var bytes=Encode(Sample("a"));
+            const int payloadOffset=48;
+            var malformed=(byte[])bytes.Clone();
+            malformed[payloadOffset+4]=0xff; // invalid UTF-8 note
+            RefreshEnvelopeDigest(malformed);
+            using(var stream=new MemoryStream(malformed))
+                Assert.ThrowsException<InvalidDataException>(()=>OfflineDocumentCodec.Read(stream));
+            malformed=(byte[])bytes.Clone();
+            malformed[payloadOffset+5]=(byte)'X'; // invalid nested resource package magic
+            RefreshEnvelopeDigest(malformed);
+            using(var stream=new MemoryStream(malformed))
+                Assert.ThrowsException<InvalidDataException>(()=>OfflineDocumentCodec.Read(stream));
+        }
+
+        private static void RefreshEnvelopeDigest(byte[] bytes)
+        {
+            using(var sha=System.Security.Cryptography.SHA256.Create())
+                Array.Copy(sha.ComputeHash(bytes,48,bytes.Length-48),0,bytes,16,32);
+        }
+
+        [TestMethod]
+        public void ChunkedNonSeekableStreamRoundTripsAndRejectsTruncation()
+        {
+            var original=Sample(new string('界',OfflineDocument.MaxNotesBytes/3));
+            var bytes=Encode(original);
+            using(var source=new ChunkedReadStream(bytes))
+            {
+                Assert.IsTrue(original.HasSameContent(OfflineDocumentCodec.Read(source)));
+                Assert.IsTrue(source.CanRead);
+            }
+            using(var source=new ChunkedReadStream(bytes.Take(bytes.Length-1).ToArray()))
+                Assert.ThrowsException<EndOfStreamException>(()=>OfflineDocumentCodec.Read(source));
+        }
+
+        private sealed class ChunkedReadStream : Stream
+        {
+            private readonly MemoryStream _inner;
+            private bool _closed;
+            public ChunkedReadStream(byte[] bytes){_inner=new MemoryStream(bytes,false);}
+            public override bool CanRead=>!_closed;
+            public override bool CanSeek=>false;
+            public override bool CanWrite=>false;
+            public override long Length=>throw new NotSupportedException();
+            public override long Position{get=>throw new NotSupportedException();set=>throw new NotSupportedException();}
+            public override int Read(byte[] buffer,int offset,int count)=>_inner.Read(buffer,offset,Math.Min(7,count));
+            public override long Seek(long offset,SeekOrigin origin)=>throw new NotSupportedException();
+            public override void SetLength(long value)=>throw new NotSupportedException();
+            public override void Write(byte[] buffer,int offset,int count)=>throw new NotSupportedException();
+            public override void Flush(){}
+            protected override void Dispose(bool disposing)
+            {
+                if(disposing){_closed=true;_inner.Dispose();}
+                base.Dispose(disposing);
+            }
+        }
+
+        [TestMethod]
+        public void LockedDocumentSavePreservesDraftAndSavedBaseline()
+        {
+            InDirectory(dir=>
+            {
+                var session=new OfflineDocumentSession();var original=Sample("saved");
+                session.TryNew(original);
+                string path=Path.Combine(dir,"locked.odoc");
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.TrySaveAs(path));
+                var draft=new OfflineDocument(original.Images,"draft");
+                session.TryReplace(draft);
+                using(var held=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read))
+                {
+                    var result=session.TrySave(true);
+                    Assert.IsTrue(result==OfflineImageDocumentResult.IoFailure||
+                        result==OfflineImageDocumentResult.AccessDenied);
+                    Assert.AreSame(draft,session.Current);
+                    Assert.IsTrue(session.IsDirty);
+                    Assert.AreEqual(path,session.FilePath);
+                    Assert.IsTrue(original.HasSameContent(OfflineDocumentFile.Open(path)));
+                    Assert.AreEqual(1,Directory.GetFiles(dir).Length);
+                }
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.TryRevert(true));
+                Assert.AreSame(original,session.Current);
+                Assert.IsFalse(session.IsDirty);
+            });
+        }
+
         private static void InDirectory(Action<string> action)
         {
             string dir=Path.Combine(Path.GetTempPath(),"offline-session-"+Guid.NewGuid().ToString("N"));

@@ -81,6 +81,9 @@ $imageMethods = @(
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentTests.ExternalChangeBlocksSaveUntilExplicitlyAllowed'
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentTests.MissingOrCorruptTrackedFileDoesNotGetSilentlyRecreated'
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentTests.EquivalentExternalRewriteDoesNotConflict'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentTests.ValidOuterDigestDoesNotAcceptMalformedInnerFields'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentTests.ChunkedNonSeekableStreamRoundTripsAndRejectsTruncation'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentTests.LockedDocumentSavePreservesDraftAndSavedBaseline'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.NewAndCloseRequireExplicitDiscard'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.SaveAsAndReplaceSnapshotTrackSavedState'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.FailedOpenAndSavePreserveState'
@@ -115,7 +118,7 @@ if ($ImageCoreOnly) {
         $className = ($_ -split '\.')[-2]
         $classes -contains $className
     })
-    if ($imageMethods.Count -ne 37) { throw 'Core image method baseline mismatch.' }
+    if ($imageMethods.Count -ne 40) { throw 'Core image method baseline mismatch.' }
     $filter = ($imageMethods | ForEach-Object { 'FullyQualifiedName=' + $_ }) -join '|'
 } elseif ($ImageOnly) {
     $classes = @(
