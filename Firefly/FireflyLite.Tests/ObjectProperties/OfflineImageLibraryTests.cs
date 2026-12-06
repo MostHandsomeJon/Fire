@@ -84,6 +84,31 @@ namespace FireflyLite.Tests.ObjectProperties
         }
 
         [TestMethod]
+        public void RemoveBatchAffectsOnlyExplicitReferencesAndRecountsBytes()
+        {
+            var dir=Path.Combine(Path.GetTempPath(),"image-remove-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string a=Path.Combine(dir,"a.png"),b=Path.Combine(dir,"b.png");
+                using(var bitmap=new Bitmap(2,3))bitmap.Save(a,ImageFormat.Png);
+                File.Copy(a,b);
+                var library=new OfflineImageLibrary();library.New("batch");
+                var results=library.ImportBatch(new[]{a,b},false);
+                Assert.AreEqual(2,library.Session.Current.Resources.Count);
+                long bytes=library.Session.Current.TotalBytes;
+                var first=results[0].Asset;
+                Assert.AreEqual(1,library.RemoveBatch(new[]{first,first,null}));
+                Assert.AreEqual(bytes/2,library.Session.Current.TotalBytes);
+                Assert.AreEqual(results[1].Asset.ResourceId,library.Session.Current.Resources[0].Reference.ResourceId);
+                var unchanged=library.Session.Current;
+                Assert.AreEqual(0,library.RemoveBatch(new[]{first}));
+                Assert.AreSame(unchanged,library.Session.Current);
+            }
+            finally{Directory.Delete(dir,true);}
+        }
+
+        [TestMethod]
         public void OversizedBatchIsRejectedBeforeAnyImport()
         {
             var library=new OfflineImageLibrary();library.New("limit");

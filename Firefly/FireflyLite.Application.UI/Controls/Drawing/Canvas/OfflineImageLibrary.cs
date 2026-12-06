@@ -118,6 +118,23 @@ namespace FireflyLite.Application.UI.Controls
         private static bool Contains(string value,string term)=>
             value.IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0;
 
+        /// <summary>只删除显式提供的资源身份，作为一次快照更新；重复身份只计一次。</summary>
+        public int RemoveBatch(IEnumerable<ImageAssetReference> references)
+        {
+            if(references==null)throw new ArgumentNullException(nameof(references));
+            var current=Session.Current;
+            if(current==null)return 0;
+            var keys=new HashSet<Tuple<Guid,Guid>>(references.Where(r=>r!=null)
+                .Select(r=>Tuple.Create(r.ResourceId,r.ContentVersion)));
+            var resources=current.Resources.Where(r=>!keys.Contains(Tuple.Create(
+                r.Reference.ResourceId,r.Reference.ContentVersion))).ToList();
+            int removed=current.Resources.Count-resources.Count;
+            if(removed==0)return 0;
+            Session.ReplaceSnapshot(new OfflineImageResourceSet(current.Info,resources,
+                resources.Sum(r=>(long)r.ByteLength)));
+            return removed;
+        }
+
         public bool Remove(Guid id,Guid version)
         {
             var current=Session.Current;
