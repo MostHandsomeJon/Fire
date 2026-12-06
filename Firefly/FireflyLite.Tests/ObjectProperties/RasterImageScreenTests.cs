@@ -72,8 +72,8 @@ namespace FireflyLite.Tests.ObjectProperties
                 item.SetRaster(new RasterImageSettings(RasterPreviewMode.Binary));
                 var service = ImagePreviewService.CreateScreenPreview(store);
                 Assert.AreEqual(ImagePreviewStatus.Ready,service.Check(new ImagePreviewRequest(item)));
-                var svg = Register(store,ImageAssetFormat.Dxf,new byte[]{1});
-                Assert.AreEqual(ImagePreviewStatus.AdapterUnavailable,service.Check(new ImagePreviewRequest(svg)));
+                var unsupported = Register(store,ImageAssetFormat.Tga,new byte[]{1});
+                Assert.AreEqual(ImagePreviewStatus.AdapterUnavailable,service.Check(new ImagePreviewRequest(unsupported)));
             }
         }
 

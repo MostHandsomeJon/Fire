@@ -66,7 +66,7 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
-        /// <summary>创建当前内置的像素及 SVG 预览服务；其余格式仍返回 AdapterUnavailable。</summary>
+        /// <summary>创建当前内置的像素、SVG 及 DXF 预览服务；其余格式仍返回 AdapterUnavailable。</summary>
         public static ImagePreviewService CreateScreenPreview(IImageAssetResolver resolver)
         {
             var raster = new RasterImageScreenDecoder();
@@ -77,7 +77,8 @@ namespace FireflyLite.Application.UI.Controls
                 new KeyValuePair<ImageAssetFormat,IImageScreenDecoder>(ImageAssetFormat.Bmp,raster),
                 new KeyValuePair<ImageAssetFormat,IImageScreenDecoder>(ImageAssetFormat.Tiff,raster),
                 new KeyValuePair<ImageAssetFormat,IImageScreenDecoder>(ImageAssetFormat.Gif,raster),
-                new KeyValuePair<ImageAssetFormat,IImageScreenDecoder>(ImageAssetFormat.Svg,new SvgImageScreenDecoder())
+                new KeyValuePair<ImageAssetFormat,IImageScreenDecoder>(ImageAssetFormat.Svg,new SvgImageScreenDecoder()),
+                new KeyValuePair<ImageAssetFormat,IImageScreenDecoder>(ImageAssetFormat.Dxf,new DxfImageScreenDecoder())
             });
         }
 
@@ -140,7 +141,7 @@ namespace FireflyLite.Application.UI.Controls
                     return ImagePreviewStatus.AdapterUnavailable;
 
                 // 内置图片 Draw 自身完整验证并解析，避免每次重绘重复解析。
-                if (graphics != null && (decoder is RasterImageScreenDecoder || decoder is SvgImageScreenDecoder))
+                if (graphics != null && (decoder is RasterImageScreenDecoder || decoder is SvgImageScreenDecoder || decoder is DxfImageScreenDecoder))
                     return Normalize(decoder.Draw(stream,request,graphics,bounds),false,true);
                 status = Normalize(decoder.Check(stream, request), true, false);
                 if (status != ImagePreviewStatus.Ready || graphics == null) return status;
