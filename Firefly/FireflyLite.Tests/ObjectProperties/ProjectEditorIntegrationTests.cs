@@ -168,6 +168,36 @@ namespace FireflyLite.Tests.ObjectProperties
         }
 
         [TestMethod]
+        public void Editor_ViewAndToolChangesPreservePendingGesture()
+        {
+            using(var form=new ProjectEditorForm(message=>true))
+            {
+                var canvas=Field<DrawingCanvasControl>(form,"drawingCanvas");
+                var gesture=Field<CanvasEditGesture>(canvas,"_gesture");
+                var tools=Field<ComboBox>(canvas,"_editTool");
+                var view=Field<CanvasViewport>(canvas,"_view");
+                tools.SelectedIndex=(int)CanvasEditTool.Line;
+                view.Set(4,5,8);
+                gesture.Begin(CanvasEditTool.Line,canvas.SceneRevision.Value,null,new PlanarPoint(0,0));
+                Assert.IsTrue(gesture.Finish(new PlanarPoint(1,1)));
+                var pending=gesture.Pending;
+                Assert.IsFalse(canvas.FitAll());
+                Invoke(canvas,"ResetView");
+                tools.SelectedIndex=(int)CanvasEditTool.Rectangle;
+                Assert.AreEqual((int)CanvasEditTool.Line,tools.SelectedIndex);
+                Assert.AreEqual(8d,view.Scale);
+                Assert.AreEqual(4d,view.CenterX);
+                Assert.AreSame(pending,gesture.Pending);
+                canvas.DiscardCanvasEdit();
+                tools.SelectedIndex=(int)CanvasEditTool.Rectangle;
+                Assert.AreEqual((int)CanvasEditTool.Rectangle,tools.SelectedIndex);
+                Invoke(canvas,"ResetView");
+                Assert.AreEqual(5d,view.Scale);
+                Assert.AreEqual(0L,canvas.SceneRevision.Value);
+            }
+        }
+
+        [TestMethod]
         public void Editor_ZeroDragRestoresCanvasControlsAndDraftStatus()
         {
             using(var form=new ProjectEditorForm(message=>true))

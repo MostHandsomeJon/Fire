@@ -29,6 +29,8 @@ namespace FireflyLite.Application.UI.Controls
         private bool _canUndo,_canRedo;
         private CanvasReference _editReference;
         private double _handleOffsetX,_handleOffsetY;
+        private CanvasEditTool _acceptedTool;
+        private bool _restoringTool;
         public event EventHandler<CanvasEditRequest> EditRequested;
         public event EventHandler EditDraftChanged;
         public event EventHandler UndoRequested;
@@ -100,11 +102,18 @@ namespace FireflyLite.Application.UI.Controls
                 else if(args.KeyCode==Keys.Escape){if(_gesture.Phase!=CanvasEditPhase.Idle)CancelGesture();else{EndPan();RequestSelection(null);}args.Handled=true;args.SuppressKeyPress=true;}
                 else if(args.KeyCode==Keys.Enter&&_gesture.Phase==CanvasEditPhase.AwaitingConfirmation){ApplyGesture();args.Handled=true;args.SuppressKeyPress=true;}
             };
-            _surface.Resize += (sender, args) => {CancelGesture();_surface.Invalidate();};
+            _surface.Resize += (sender, args) =>
+            {
+                // 已确认拖动结束的草稿保存在世界坐标中，尺寸变化只重新显示。
+                // 拖动期间客户区坐标基准发生变化，必须结束尚未完成的手势。
+                if(_gesture.Phase==CanvasEditPhase.Dragging)CancelGesture();
+                _lastDisplay=null;
+                _surface.Invalidate();
+            };
             _zoomIn.Click += (sender, args) => Zoom(1.25, CenterPixel());
             _zoomOut.Click += (sender, args) => Zoom(0.8, CenterPixel());
             _fit.Click += (sender, args) => FitAll();
-            _reset.Click += (sender, args) => { CancelGesture();_view.Set(0, 0, 5); RefreshView(); };
+            _reset.Click += (sender, args) => ResetView();
             _grid.CheckedChanged += (sender, args) => _surface.Invalidate();
             RefreshView();
         }
@@ -142,7 +151,7 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>适配可见参考范围；无对象时保留视图。</summary>
         public bool FitAll()
         {
-            CancelGesture();
+            if(!AllowViewChange())return false;
             if (_scene == null || !_scene.FitVisible(_view, _surface.ClientSize)) return false;
             RefreshView();
             return true;
@@ -224,7 +233,21 @@ namespace FireflyLite.Application.UI.Controls
             _tools.Controls.SetChildIndex(_cancelGesture,2);
             _tools.Controls.SetChildIndex(_undoButton,3);
             _tools.Controls.SetChildIndex(_redoButton,4);
-            _editTool.SelectedIndexChanged+=(s,e)=>{CancelGesture();_surface.Invalidate();};
+            _acceptedTool=CurrentTool;
+            _editTool.SelectedIndexChanged+=(s,e)=>
+            {
+                if(_restoringTool)return;
+                if(HasPendingCanvasEdit)
+                {
+                    _restoringTool=true;
+                    try{_editTool.SelectedIndex=(int)_acceptedTool;}
+                    finally{_restoringTool=false;}
+                    _hint.Text="请先应用或取消画布草稿，再切换工具。";
+                    return;
+                }
+                _acceptedTool=CurrentTool;
+                _surface.Invalidate();
+            };
             _applyGesture.Click+=(s,e)=>ApplyGesture();
             _cancelGesture.Click+=(s,e)=>CancelGesture();
             _hint.Text="选择｜绘制或移动：拖动后应用 / Enter，Esc 取消；中键平移";
@@ -419,9 +442,23 @@ namespace FireflyLite.Application.UI.Controls
 
         private PointF CenterPixel() => new PointF(_surface.ClientSize.Width / 2f, _surface.ClientSize.Height / 2f);
 
+        private bool AllowViewChange()
+        {
+            if(!HasPendingCanvasEdit)return true;
+            _hint.Text="请先应用或取消画布草稿，再调整视图。";
+            return false;
+        }
+
+        private void ResetView()
+        {
+            if(!AllowViewChange())return;
+            _view.Set(0,0,5);
+            RefreshView();
+        }
+
         private void Zoom(double factor, PointF pivot)
         {
-            if(_gesture.Phase!=CanvasEditPhase.Idle)return;
+            if(!AllowViewChange())return;
             try { _view.Zoom(factor, pivot, _surface.ClientSize); RefreshView(); }
             catch (ArgumentOutOfRangeException) { /* 保留上一合法视图。 */ }
         }
