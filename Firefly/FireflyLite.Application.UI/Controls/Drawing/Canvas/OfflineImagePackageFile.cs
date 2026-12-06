@@ -19,6 +19,13 @@ namespace FireflyLite.Application.UI.Controls
         public static void Save(string path,OfflineImageResourceSet document,bool overwrite=false)
         {
             if(document==null)throw new ArgumentNullException(nameof(document));
+            SaveVerified(path,overwrite,stream=>OfflineImagePackage.Write(stream,document),
+                temporary=>document.HasSameContent(Open(temporary)));
+        }
+
+        internal static void SaveVerified(string path,bool overwrite,Action<Stream> write,
+            Func<string,bool> verify)
+        {
             string full=Normalize(path);
             string directory=Path.GetDirectoryName(full);
             if(!Directory.Exists(directory))throw new DirectoryNotFoundException(directory);
@@ -31,12 +38,11 @@ namespace FireflyLite.Application.UI.Controls
                 using(var stream=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None))
                 {
                     ownsTemporary=true;
-                    OfflineImagePackage.Write(stream,document);
+                    write(stream);
                     stream.Flush(true);
                 }
                 // 完整重新读取并比对快照身份、元数据和摘要，再提交文件。
-                var check=Open(temporary);
-                Verify(document,check);
+                if(!verify(temporary))throw new InvalidDataException("暂存文档内容验证失败。");
                 if(overwrite&&File.Exists(full))
                     File.Replace(temporary,full,null);
                 else
@@ -55,7 +61,7 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
-        private static string Normalize(string path)
+        internal static string Normalize(string path)
         {
             if(string.IsNullOrWhiteSpace(path))throw new ArgumentException("文件路径不能为空。",nameof(path));
             string full=Path.GetFullPath(path);
@@ -64,10 +70,5 @@ namespace FireflyLite.Application.UI.Controls
             return full;
         }
 
-        private static void Verify(OfflineImageResourceSet expected,OfflineImageResourceSet actual)
-        {
-            if(!expected.HasSameContent(actual))
-                throw new InvalidDataException("暂存文档内容验证失败。");
-        }
     }
 }

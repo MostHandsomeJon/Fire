@@ -125,3 +125,9 @@
 新增 -ImageCoreOnly 验收模式，与 -ImageOnly 互斥；只接收独立核心测试 DLL，并检查 22 个白名单方法恰好各通过一次。原 -ImageOnly 仍检查完整 36 项；两种模式均不可替代实际测试报告。
 
 独立项目仅需要 Windows .NET Framework 4.8.1 开发包、MSBuild、现有 MSTest 包和 VSTest，不依赖 ZXing 或图形窗口。可在 Windows 环境单独构建该项目，再对其输出的 FireflyLite.OfflineImage.Core.Tests.dll 使用 -ImageCoreOnly。当前未执行编译、依赖还原及测试；22 项是已有测试的独立执行范围，不是新增测试或通过数量。
+
+## 普通离线文档整体文件契约 v1
+
+新增 OfflineDocument / OfflineDocumentCodec / OfflineDocumentFile。文档由已有图片资源快照及普通文字说明组成；不含工程运行配置、对象加工坐标或设备参数，不连接主应用。独立格式采用 8 字节 ODOC0001、Int32 版本、Int32 载荷长度、32 字节 SHA-256、载荷（Int32 文字字节数、UTF-8 文字、现有 FIMGPKG1 图片资源包）。整体载荷最多 70 MiB，说明最多 64 KiB；拒绝未知版本、超限、摘要不匹配、截断和尾部字节。完整载荷摘要不认证来源。文件保存复用同目录暂存、回读验证及显式覆盖机制。内存缓冲用于完整载荷校验，峰值内存尚待测量。
+
+新增 4 项文档测试并链接独立核心项目，核心白名单为 26 项，完整图片与普通文档白名单为 40 项（原 36 + 新 4）。GitHub Actions 只构建并运行独立核心测试，不启动主程序。实际编译与测试结果以对应提交的 CI 和 TRX 为准。

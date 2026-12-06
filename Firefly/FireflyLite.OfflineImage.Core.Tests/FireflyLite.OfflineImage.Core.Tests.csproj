@@ -41,6 +41,8 @@
     <Compile Include="..\FireflyLite.Tests\ObjectProperties\OfflineImagePackageTests.cs"><Link>OfflineImagePackageTests.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Tests\ObjectProperties\OfflineImagePackageFileTests.cs"><Link>OfflineImagePackageFileTests.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Tests\ObjectProperties\OfflineImageDocumentSessionTests.cs"><Link>OfflineImageDocumentSessionTests.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Controls\Drawing\Canvas\OfflineDocument.cs"><Link>OfflineDocument.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Tests\ObjectProperties\OfflineDocumentTests.cs"><Link>OfflineDocumentTests.cs</Link></Compile>
     <None Include="packages.config" />
   </ItemGroup>
   <Target Name="EnsureOfflineTestPackages" BeforeTargets="PrepareForBuild">
