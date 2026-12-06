@@ -3,6 +3,10 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Runtime.ExceptionServices;
+using System.Windows.Forms;
 using FireflyLite.Application.UI.Controls;
 using FireflyLite.Model.Objects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -216,6 +220,52 @@ namespace FireflyLite.Tests.ObjectProperties
             }
             finally{Directory.Delete(dir,true);}
         }
+
+        [TestMethod]
+        public void LibraryWindowBlocksMutationDuringBatchAndRetainsTitleDraftOnCancel()
+        {
+            Exception error=null;
+            var thread=new Thread(()=>
+            {
+                try
+                {
+                    using(var form=new OfflineImageLibraryForm())
+                    {
+                        var library=Field<OfflineImageLibrary>(form,"_library");
+                        library.New("original");
+                        Invoke(form,"RefreshView","test",false,null);
+                        var title=Field<TextBox>(form,"_title");
+                        title.Text="draft";
+                        Invoke(form,"StartImport",new object[]{new[]{"missing.png"}});
+                        Assert.IsFalse(Field<Button>(form,"_save").Enabled);
+                        Assert.IsFalse(Field<Button>(form,"_new").Enabled);
+                        Assert.IsTrue(Field<System.Windows.Forms.Timer>(form,"_importTimer").Enabled);
+                        var batch=Field<OfflineImageImportBatch>(form,"_batch");
+                        Assert.AreEqual(0,batch.Processed);
+                        Invoke(form,"CancelImport");
+                        Assert.IsTrue(batch.IsCancelled);
+                        Assert.IsNull(Field<OfflineImageImportBatch>(form,"_batch"));
+                        Assert.IsFalse(Field<System.Windows.Forms.Timer>(form,"_importTimer").Enabled);
+                        Assert.IsTrue(Field<Button>(form,"_save").Enabled);
+                        Assert.AreEqual("draft",title.Text);
+                        Assert.AreEqual("original",library.Session.Current.Info.Title);
+                        Assert.AreEqual(0,library.Session.Current.Resources.Count);
+                    }
+                }
+                catch(Exception ex){error=ex;}
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground=true;
+            thread.Start();
+            Assert.IsTrue(thread.Join(10000),"窗口测试未结束。");
+            if(error!=null)ExceptionDispatchInfo.Capture(error).Throw();
+        }
+
+        private static T Field<T>(object owner,string name)=>(T)owner.GetType()
+            .GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(owner);
+
+        private static void Invoke(object owner,string name,params object[] args)=>
+            owner.GetType().GetMethod(name,BindingFlags.Instance|BindingFlags.NonPublic).Invoke(owner,args);
 
         [TestMethod]
         public void RejectedImportDoesNotReplaceSnapshot()

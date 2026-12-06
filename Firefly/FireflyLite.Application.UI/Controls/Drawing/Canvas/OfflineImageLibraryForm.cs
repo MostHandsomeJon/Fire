@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Collections.Generic;
 using System.Linq;
 using FireflyLite.Model.Objects;
 using System.Windows.Forms;
@@ -19,6 +20,12 @@ namespace FireflyLite.Application.UI.Controls
         private readonly ProgressBar _progress=new ProgressBar{Width=160,Minimum=0,Visible=false};
         private readonly Button _cancelImport=new Button{Visible=false};
         private readonly Timer _importTimer=new Timer{Interval=30};
+        private readonly Timer _previewTimer=new Timer{Interval=80};
+        private OfflineImageSort _sort=OfflineImageSort.Name;
+        private bool _descending;
+        private static readonly string[] ColumnNames={"文件名称","格式","字节数","内容版本"};
+        private static readonly OfflineImageSort[] ColumnSorts={OfflineImageSort.Name,OfflineImageSort.Format,
+            OfflineImageSort.ByteLength,OfflineImageSort.ContentVersion};
         private OfflineImageImportBatch _batch;
         private bool _disposing;
         private bool IsImporting => _batch!=null;
@@ -68,13 +75,16 @@ namespace FireflyLite.Application.UI.Controls
 
             _list.Dock=DockStyle.Fill;_list.View=View.Details;_list.FullRowSelect=true;
             _list.MultiSelect=true;_list.HideSelection=false;
-            _list.Columns.Add("文件名称",230);_list.Columns.Add("格式",75);
-            _list.Columns.Add("字节数",105);_list.Columns.Add("内容版本",260);
+            _list.Columns.Add(ColumnNames[0],230);_list.Columns.Add(ColumnNames[1],75);
+            _list.Columns.Add(ColumnNames[2],105);_list.Columns.Add(ColumnNames[3],260);
+            _list.ColumnClick+=(s,e)=>SortByColumn(e.Column);
+            _previewTimer.Tick+=OnPreviewTick;
+            UpdateSortHeaders();
             _list.SelectedIndexChanged+=(s,e)=>
             {
                 if(_refreshing||_disposing)return;
                 UpdateButtons();
-                RefreshPreview();
+                QueuePreview();
             };
             _status.Dock=DockStyle.Fill;_status.AutoSize=true;_status.Padding=new Padding(4);
             root.Controls.Add(tools,0,0);root.Controls.Add(metadata,0,1);
@@ -127,14 +137,39 @@ namespace FireflyLite.Application.UI.Controls
             _progress.Visible=IsImporting;
         }
 
+        private void SortByColumn(int index)
+        {
+            if(IsImporting||index<0||index>=ColumnSorts.Length)return;
+            var next=ColumnSorts[index];
+            _descending=next==_sort&&!_descending;
+            _sort=next;
+            UpdateSortHeaders();
+            RefreshView("资源排序已更新。",true);
+        }
+
+        private void UpdateSortHeaders()
+        {
+            for(int i=0;i<ColumnNames.Length;i++)
+                _list.Columns[i].Text=ColumnNames[i]+(ColumnSorts[i]==_sort?(_descending?" ↓":" ↑"):"");
+        }
+
+        private static Tuple<Guid,Guid> Key(ImageAssetReference reference)=>
+            Tuple.Create(reference.ResourceId,reference.ContentVersion);
+
         private void RefreshView(string message,bool preserveTitleDraft=false,ImageAssetReference preferred=null)
         {
             var current=_library.Session.Current;
             bool sameDocument=current!=null&&_displayedDocument==current.Info.DocumentId;
-            var selected=sameDocument?_list.SelectedItems.Cast<ListViewItem>()
-                .Select(row=>((OfflineImageResource)row.Tag).Reference).ToArray():
-                new ImageAssetReference[0];
-            if(preferred!=null)selected=new[]{preferred};
+            var selected=new HashSet<Tuple<Guid,Guid>>();
+            if(sameDocument)
+                foreach(ListViewItem row in _list.SelectedItems)
+                    selected.Add(Key(((OfflineImageResource)row.Tag).Reference));
+            if(preferred!=null){selected.Clear();selected.Add(Key(preferred));}
+            Tuple<Guid,Guid> top=null;
+            if(sameDocument&&preferred==null&&_list.IsHandleCreated&&_list.Items.Count>0&&
+                _list.TopItem?.Tag is OfflineImageResource topResource)
+                top=Key(topResource.Reference);
+            _previewTimer.Stop();
             bool keepTitle=preserveTitleDraft&&sameDocument&&HasTitleDraft;
             _refreshing=true;
             _list.BeginUpdate();
@@ -142,19 +177,33 @@ namespace FireflyLite.Application.UI.Controls
             {
                 if(!keepTitle)_title.Text=current?.Info.Title??string.Empty;
                 if(!sameDocument||preferred!=null)_search.Clear();
-                _list.Items.Clear();
+                var rows=new List<ListViewItem>();
+                ListViewItem topRow=null,focusRow=null;
                 if(current!=null)
-                    foreach(var resource in _library.Search(_search.Text))
+                    foreach(var resource in _library.Search(_search.Text,_sort,_descending))
                     {
                         var reference=resource.Reference;
                         var row=new ListViewItem(reference.FileName){Tag=resource};
                         row.SubItems.Add(reference.Format.ToString());
                         row.SubItems.Add(resource.ByteLength.ToString("N0"));
                         row.SubItems.Add(reference.ContentVersion.ToString("N"));
-                        _list.Items.Add(row);
-                        if(selected.Any(a=>reference.ResourceId==a.ResourceId&&reference.ContentVersion==a.ContentVersion))
-                        {row.Selected=true;row.Focused=true;}
+                        rows.Add(row);
+                        if(top!=null&&top.Equals(Key(reference)))topRow=row;
                     }
+                _list.Items.Clear();
+                _list.Items.AddRange(rows.ToArray());
+                foreach(var row in rows)
+                    if(selected.Contains(Key(((OfflineImageResource)row.Tag).Reference)))
+                    {
+                        row.Selected=true;
+                        if(focusRow==null)focusRow=row;
+                    }
+                if(focusRow!=null)focusRow.Focused=true;
+                if(_list.IsHandleCreated)
+                {
+                    if(preferred!=null&&focusRow!=null)focusRow.EnsureVisible();
+                    else if(topRow!=null)_list.TopItem=topRow;
+                }
             }
             finally{_list.EndUpdate();_refreshing=false;}
             _displayedDocument=current?.Info.DocumentId;
@@ -173,6 +222,23 @@ namespace FireflyLite.Application.UI.Controls
             _summary.Text=current==null?"无文档":
                 string.Format("显示 {0}/{1} 项 · {2:N0} 字节 · {3}",_list.Items.Count,current.Resources.Count,current.TotalBytes,
                     dirty?"未保存":"已保存");
+        }
+
+        private void QueuePreview()
+        {
+            _previewTimer.Stop();
+            var resource=SelectedResource;
+            if(resource==null){RefreshPreview();return;}
+            if(ReferenceEquals(resource,_previewed))return;
+            ReleasePreview();
+            _details.Text="正在更新图片预览。";
+            _previewTimer.Start();
+        }
+
+        private void OnPreviewTick(object sender,EventArgs e)
+        {
+            _previewTimer.Stop();
+            if(!_disposing&&!IsImporting)RefreshPreview();
         }
 
         private void RefreshPreview()
@@ -214,6 +280,9 @@ namespace FireflyLite.Application.UI.Controls
                 _importTimer.Stop();
                 _importTimer.Tick-=OnImportTick;
                 _importTimer.Dispose();
+                _previewTimer.Stop();
+                _previewTimer.Tick-=OnPreviewTick;
+                _previewTimer.Dispose();
                 _batch?.Cancel();_batch=null;
                 ReleasePreview();
             }
@@ -306,6 +375,7 @@ namespace FireflyLite.Application.UI.Controls
             if(IsImporting||_library.Session.Current==null)return;
             _batch=_library.BeginImportBatch(paths,_skipDuplicates.Checked);
             if(_batch.IsFinished){FinishImport();return;}
+            _previewTimer.Stop();
             _progress.Maximum=_batch.Total;_progress.Value=0;
             _status.Text="准备导入 0 / "+_batch.Total+" 项。";
             UpdateButtons();
@@ -388,6 +458,47 @@ namespace FireflyLite.Application.UI.Controls
             {_status.Text="已取消移除。";return;}
             int removed=_library.RemoveBatch(assets);
             RefreshView("已移除 "+removed+" 项资源。",true);
+        }
+
+        private void SelectVisibleResources()
+        {
+            if(IsImporting)return;
+            _refreshing=true;
+            _list.BeginUpdate();
+            try{foreach(ListViewItem row in _list.Items)row.Selected=true;}
+            finally{_list.EndUpdate();_refreshing=false;}
+            UpdateButtons();QueuePreview();
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg,Keys keyData)
+        {
+            if(IsImporting)
+            {
+                if(keyData==Keys.Escape){CancelImport();return true;}
+                if(keyData==(Keys.Control|Keys.N)||keyData==(Keys.Control|Keys.O)||
+                    keyData==(Keys.Control|Keys.S)||keyData==(Keys.Control|Keys.Shift|Keys.S)||
+                    keyData==(Keys.Control|Keys.I)||keyData==(Keys.Control|Keys.F)||
+                    keyData==(Keys.Control|Keys.A)||keyData==Keys.Delete)return true;
+                return base.ProcessCmdKey(ref msg,keyData);
+            }
+            switch(keyData)
+            {
+                case Keys.Control|Keys.N: NewDocument();return true;
+                case Keys.Control|Keys.O: OpenDocument();return true;
+                case Keys.Control|Keys.S: SaveDocument(false);return true;
+                case Keys.Control|Keys.Shift|Keys.S: SaveDocument(true);return true;
+                case Keys.Control|Keys.I: ImportImage();return true;
+                case Keys.Control|Keys.F:
+                    if(_search.Enabled){_search.Focus();_search.SelectAll();}
+                    return true;
+                case Keys.Control|Keys.A:
+                    if(_list.Focused){SelectVisibleResources();return true;}
+                    break;
+                case Keys.Delete:
+                    if(_list.Focused){RemoveImage();return true;}
+                    break;
+            }
+            return base.ProcessCmdKey(ref msg,keyData);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
