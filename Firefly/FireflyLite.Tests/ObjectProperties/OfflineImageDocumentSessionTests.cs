@@ -116,6 +116,53 @@ namespace FireflyLite.Tests.ObjectProperties
         }
 
         [TestMethod]
+        public void FileResultClassifiesExpectedFailuresWithoutChangingSession()
+        {
+            InDirectory(dir=>
+            {
+                var session=new OfflineImageDocumentSession();
+                Assert.AreEqual(OfflineImageDocumentResult.NoDocument,session.TrySave());
+                var original=Sample(Guid.NewGuid(),"original");
+                session.New(original);
+                Assert.AreEqual(OfflineImageDocumentResult.SavePathRequired,session.TrySave());
+                Assert.AreEqual(OfflineImageDocumentResult.UnsavedChanges,session.TryOpen("missing.fimg"));
+                Assert.AreEqual(OfflineImageDocumentResult.InvalidPath,session.TrySaveAs(""));
+                string missing=Path.Combine(dir,"missing.fimg");
+                Assert.AreEqual(OfflineImageDocumentResult.FileNotFound,session.TryOpen(missing,true));
+                string broken=Path.Combine(dir,"broken.fimg");
+                File.WriteAllBytes(broken,new byte[]{1});
+                Assert.AreEqual(OfflineImageDocumentResult.InvalidContent,session.TryOpen(broken,true));
+                Assert.AreEqual(OfflineImageDocumentResult.DirectoryNotFound,
+                    session.TrySaveAs(Path.Combine(dir,"absent","a.fimg")));
+                Assert.AreSame(original,session.Current);
+                Assert.IsNull(session.FilePath);
+                Assert.IsTrue(session.IsDirty);
+            });
+        }
+
+        [TestMethod]
+        public void FileResultRequiresExplicitOverwriteAndSupportsRepeatSave()
+        {
+            InDirectory(dir=>
+            {
+                var session=new OfflineImageDocumentSession();var id=Guid.NewGuid();
+                session.New(Sample(id,"first"));
+                string path=Path.Combine(dir,"a.fimg");
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.TrySaveAs(path));
+                session.ReplaceSnapshot(Sample(id,"second"));
+                Assert.AreEqual(OfflineImageDocumentResult.DestinationExists,session.TrySave());
+                Assert.IsTrue(session.IsDirty);
+                Assert.AreEqual("first",OfflineImagePackageFile.Open(path).Info.Title);
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.TrySave(true));
+                Assert.IsFalse(session.IsDirty);
+                Assert.AreEqual("second",OfflineImagePackageFile.Open(path).Info.Title);
+                session.Close();
+                Assert.AreEqual(OfflineImageDocumentResult.Success,session.TryOpen(path));
+                Assert.IsFalse(session.IsDirty);
+            });
+        }
+
+        [TestMethod]
         public void RejectsSnapshotFromAnotherDocument()
         {
             var session=new OfflineImageDocumentSession();

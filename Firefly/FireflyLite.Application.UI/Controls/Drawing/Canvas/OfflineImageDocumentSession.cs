@@ -1,8 +1,18 @@
 using System;
 using System.IO;
+using System.Security;
+using System.Text;
 
 namespace FireflyLite.Application.UI.Controls
 {
+    /// <summary>供离线文档界面显示的稳定结果，不暴露异常堆栈或本地路径。</summary>
+    public enum OfflineImageDocumentResult
+    {
+        Success, NoDocument, SavePathRequired, UnsavedChanges, DestinationExists,
+        InvalidPath, FileNotFound, DirectoryNotFound, InvalidContent, AccessDenied,
+        UnsupportedOperation, IoFailure
+    }
+
     /// <summary>独立普通图片文档的会话状态，不绑定工程窗口或设备。
     /// 单线程使用；文件操作成功后才发布路径和已保存状态。</summary>
     public sealed class OfflineImageDocumentSession
@@ -60,6 +70,55 @@ namespace FireflyLite.Application.UI.Controls
         {
             RequireReplaceAllowed(discardUnsaved);
             Current=null;_saved=null;FilePath=null;
+        }
+
+        /// <summary>文件操作的非异常结果入口；保留原有严格 API。
+        /// 不吞掉意外编程错误；预期的路径、内容及文件系统错误转换为状态。</summary>
+        public OfflineImageDocumentResult TryOpen(string path,bool discardUnsaved=false)
+        {
+            if(IsDirty&&!discardUnsaved)return OfflineImageDocumentResult.UnsavedChanges;
+            return ExecuteFileOperation(()=>
+            {
+                Open(path,discardUnsaved);
+                return OfflineImageDocumentResult.Success;
+            });
+        }
+
+        public OfflineImageDocumentResult TrySaveAs(string path,bool overwrite=false)
+        {
+            if(Current==null)return OfflineImageDocumentResult.NoDocument;
+            return ExecuteFileOperation(()=>
+            {
+                if(string.IsNullOrWhiteSpace(path))return OfflineImageDocumentResult.InvalidPath;
+                string full=Path.GetFullPath(path);
+                if(!overwrite&&File.Exists(full))return OfflineImageDocumentResult.DestinationExists;
+                SaveAs(full,overwrite);
+                return OfflineImageDocumentResult.Success;
+            });
+        }
+
+        public OfflineImageDocumentResult TrySave(bool overwrite=false)
+        {
+            if(Current==null)return OfflineImageDocumentResult.NoDocument;
+            if(FilePath==null)return OfflineImageDocumentResult.SavePathRequired;
+            return TrySaveAs(FilePath,overwrite);
+        }
+
+        private static OfflineImageDocumentResult ExecuteFileOperation(Func<OfflineImageDocumentResult> operation)
+        {
+            try{return operation();}
+            catch(EndOfStreamException){return OfflineImageDocumentResult.InvalidContent;}
+            catch(InvalidDataException){return OfflineImageDocumentResult.InvalidContent;}
+            catch(EncoderFallbackException){return OfflineImageDocumentResult.InvalidContent;}
+            catch(DecoderFallbackException){return OfflineImageDocumentResult.InvalidContent;}
+            catch(PathTooLongException){return OfflineImageDocumentResult.InvalidPath;}
+            catch(ArgumentException){return OfflineImageDocumentResult.InvalidPath;}
+            catch(FileNotFoundException){return OfflineImageDocumentResult.FileNotFound;}
+            catch(DirectoryNotFoundException){return OfflineImageDocumentResult.DirectoryNotFound;}
+            catch(UnauthorizedAccessException){return OfflineImageDocumentResult.AccessDenied;}
+            catch(SecurityException){return OfflineImageDocumentResult.AccessDenied;}
+            catch(NotSupportedException){return OfflineImageDocumentResult.UnsupportedOperation;}
+            catch(IOException){return OfflineImageDocumentResult.IoFailure;}
         }
 
         private void RequireReplaceAllowed(bool discard)
