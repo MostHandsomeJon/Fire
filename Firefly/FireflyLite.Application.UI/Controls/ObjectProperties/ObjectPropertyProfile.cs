@@ -68,14 +68,13 @@ namespace FireflyLite.Application.UI.Controls
         /// </summary>
         public static readonly ObjectPropertyProfile Rectangle = new ObjectPropertyProfile("矩形", All, true);
 
-        /// <summary>按实际离线绑定能力选择公共页签，不改变旧版静态 Profile。</summary>
-        /// <param name="item">选中的对象原稿。</param>
-        /// <returns>基本信息及位置尺寸能力描述。</returns>
-        public static ObjectPropertyProfile ForOffline(IGeometryObject item)
+        /// <summary>返回稳定对象类别的中文名称，不依赖图形边界。</summary>
+        /// <param name="type">对象类型。</param>
+        /// <returns>用于列表和属性栏的统一名称。</returns>
+        public static string CaptionFor(GeometryObjectType type)
         {
-            var state = ObjectPlacementAdapter.Read(item);
             string caption;
-            switch (item.ObjectType)
+            switch (type)
             {
                 case GeometryObjectType.Point: caption = "点"; break;
                 case GeometryObjectType.Line: caption = "直线"; break;
@@ -88,8 +87,18 @@ namespace FireflyLite.Application.UI.Controls
                 case GeometryObjectType.Text: caption = "文字"; break;
                 case GeometryObjectType.Barcode: caption = "条码"; break;
                 case GeometryObjectType.Image: caption = "图片"; break;
-                default: throw new ArgumentOutOfRangeException(nameof(item));
+                default: throw new ArgumentOutOfRangeException(nameof(type));
             }
+            return caption;
+        }
+
+        /// <summary>按实际离线绑定能力选择公共页签，不改变旧版静态 Profile。</summary>
+        /// <param name="item">选中的对象原稿。</param>
+        /// <returns>基本信息及位置尺寸能力描述。</returns>
+        public static ObjectPropertyProfile ForOffline(IGeometryObject item)
+        {
+            var state = ObjectPlacementAdapter.Read(item);
+            string caption = CaptionFor(item.ObjectType);
 
             // 未知尺寸显示破折号，与已知无尺寸的点区分。
             bool hasSize = state.BoundsKind == PlacementBoundsKind.ReferenceOnly ||

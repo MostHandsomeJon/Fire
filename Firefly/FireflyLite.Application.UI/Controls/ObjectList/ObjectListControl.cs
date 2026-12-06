@@ -1,0 +1,223 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+using FireflyLite.Model.Objects;
+
+namespace FireflyLite.Application.UI.Controls
+{
+    /// <summary>公共对象列表。仅展示只读行、发布选择及操作意图，不直接修改集合。</summary>
+    [ToolboxItem(true)]
+    public partial class ObjectListControl : UserControl
+    {
+        #region 字段与属性
+
+        /// <summary>最近一次由协调器确认的选中身份。</summary>
+        private Guid? _selected;
+
+        /// <summary>刷新行及恢复选中时抑制用户选择事件。</summary>
+        private bool _updating;
+
+        /// <summary>独占列表的协调器。</summary>
+        private object _owner;
+
+        /// <summary>保留图标原始位图至 ImageList 释放，兼容延迟创建原生句柄。</summary>
+        private readonly List<Bitmap> _ownedIcons = new List<Bitmap>();
+
+        /// <summary>当前正式行的独立数组。</summary>
+        private ObjectListRow[] _rows = new ObjectListRow[0];
+
+        /// <summary>正式选中身份，不依赖列表行索引。</summary>
+        [Browsable(false)]
+        public Guid? SelectedId => _selected;
+
+        /// <summary>当前显示行数。</summary>
+        [Browsable(false)]
+        public int ObjectCount => _rows.Length;
+
+        /// <summary>用户选择意图。</summary>
+        public event EventHandler<ObjectListSelectionEventArgs> SelectionRequested;
+
+        /// <summary>工具栏操作意图。</summary>
+        public event EventHandler<ObjectListActionEventArgs> ActionRequested;
+
+        #endregion
+
+        #region 构造函数
+
+        /// <summary>初始化设计器布局、类型图标及事件连接。</summary>
+        public ObjectListControl()
+        {
+            InitializeComponent();
+            foreach (var type in ObjectFactory.SupportedTypes)
+            {
+                _type.Items.Add(type);
+                var icon = CreateTypeIcon(type);
+                _ownedIcons.Add(icon);
+                _icons.Images.Add(type.ToString(), icon);
+            }
+            _type.FormattingEnabled = true;
+            _type.Format += (sender, args) =>
+            {
+                if (args.ListItem is GeometryObjectType type)
+                    args.Value = ObjectPropertyProfiles.CaptionFor(type);
+            };
+            if (_type.Items.Count > 0) _type.SelectedIndex = 0;
+            _list.ItemSelectionChanged += OnItemSelectionChanged;
+            _list.MouseUp += (sender, args) => ConfirmSelection(_selected);
+            _list.KeyUp += (sender, args) => ConfirmSelection(_selected);
+            _add.Click += (sender, args) => Request(ObjectListAction.Add);
+            _duplicate.Click += (sender, args) => Request(ObjectListAction.Duplicate);
+            _remove.Click += (sender, args) => Request(ObjectListAction.Remove);
+            _up.Click += (sender, args) => Request(ObjectListAction.Up);
+            _down.Click += (sender, args) => Request(ObjectListAction.Down);
+            _top.Click += (sender, args) => Request(ObjectListAction.Top);
+            _bottom.Click += (sender, args) => Request(ObjectListAction.Bottom);
+            _visibility.Click += (sender, args) => Request(ObjectListAction.ToggleVisibility);
+            _clear.Click += (sender, args) => Request(ObjectListAction.ClearSelection);
+            UpdateButtons();
+        }
+
+        #endregion
+
+        #region 公共方法
+
+        /// <summary>取得列表独占权，避免重复事件订阅。</summary>
+        internal void AcquireCoordinator(object owner)
+        {
+            if (_owner != null) throw new InvalidOperationException("对象列表已经存在协调器。");
+            _owner = owner;
+        }
+
+        /// <summary>释放所属协调器的独占权。</summary>
+        internal void ReleaseCoordinator(object owner)
+        {
+            if (ReferenceEquals(_owner, owner)) _owner = null;
+        }
+
+        /// <summary>读取当前显示行的只读快照。</summary>
+        public IReadOnlyList<ObjectListRow> GetRows() => Array.AsReadOnly((ObjectListRow[])_rows.Clone());
+
+        /// <summary>由协调器整体刷新正式行和选择，不触发用户操作。</summary>
+        /// <param name="rows">有序正式行。</param>
+        /// <param name="selected">正式选中身份。</param>
+        internal void LoadRows(IEnumerable<ObjectListRow> rows, Guid? selected)
+        {
+            _rows = rows.ToArray();
+            _updating = true;
+            _list.BeginUpdate();
+            try
+            {
+                _list.Items.Clear();
+                for (int i = 0; i < _rows.Length; i++)
+                {
+                    var row = _rows[i];
+                    var entry = new ListViewItem((i + 1).ToString()) { Tag = row.Id, ImageKey = row.Type.ToString() };
+                    entry.SubItems.Add(row.Name);
+                    entry.SubItems.Add(ObjectPropertyProfiles.CaptionFor(row.Type));
+                    entry.SubItems.Add(row.Visible ? "显示" : "隐藏");
+                    entry.SubItems.Add("V" + row.Version.Version);
+                    _list.Items.Add(entry);
+                }
+                SetSelectionCore(selected);
+            }
+            finally
+            {
+                _list.EndUpdate();
+                _updating = false;
+            }
+            UpdateButtons();
+        }
+
+        /// <summary>恢复或确认选择，不重新构造列表。</summary>
+        internal void ConfirmSelection(Guid? id)
+        {
+            _updating = true;
+            try { SetSelectionCore(id); }
+            finally { _updating = false; }
+            UpdateButtons();
+        }
+
+        /// <summary>统一非阻塞状态提示。</summary>
+        internal void SetStatus(string error)
+        {
+            _status.Text = string.IsNullOrEmpty(error) ? "对象数量：" + _rows.Length : error;
+        }
+
+        #endregion
+
+        #region 私有方法
+
+        /// <summary>选择请求返回前恢复旧选择，由协调器明确确认新选择。</summary>
+        private void OnItemSelectionChanged(object sender, ListViewItemSelectionChangedEventArgs e)
+        {
+            if (_updating || !e.IsSelected || !(e.Item.Tag is Guid id) || id == _selected) return;
+            SelectionRequested?.Invoke(this, new ObjectListSelectionEventArgs(id));
+            // 未接入宿主或拒绝时仍恢复确认过的身份。
+            ConfirmSelection(_selected);
+        }
+
+        /// <summary>只按 ID 更新列表的显示选择。</summary>
+        private void SetSelectionCore(Guid? id)
+        {
+            _selected = id.HasValue && _rows.Any(r => r.Id == id.Value) ? id : null;
+            foreach (ListViewItem entry in _list.Items)
+                entry.Selected = _selected.HasValue && (Guid)entry.Tag == _selected.Value;
+        }
+
+        /// <summary>发送当前工具栏意图。</summary>
+        private void Request(ObjectListAction action)
+        {
+            var type = _type.SelectedItem is GeometryObjectType selected ? (GeometryObjectType?)selected : null;
+            ActionRequested?.Invoke(this, new ObjectListActionEventArgs(action, _selected, type));
+        }
+
+        /// <summary>根据正式选择及位置更新按钮可用状态。</summary>
+        private void UpdateButtons()
+        {
+            int index = Array.FindIndex(_rows, r => r.Id == _selected);
+            bool selected = index >= 0;
+            _duplicate.Enabled = _remove.Enabled = _visibility.Enabled = _clear.Enabled = selected;
+            _up.Enabled = _top.Enabled = selected && index > 0;
+            _down.Enabled = _bottom.Enabled = selected && index < _rows.Length - 1;
+        }
+
+        /// <summary>绘制仅用于列表分类的小图标，不代表实际对象轮廓。</summary>
+        private static Bitmap CreateTypeIcon(GeometryObjectType type)
+        {
+            var image = new Bitmap(18, 18);
+            using (var g = Graphics.FromImage(image))
+            using (var pen = new Pen(Color.FromArgb(153, 197, 227), 1.5f))
+            using (var brush = new SolidBrush(pen.Color))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                switch (type)
+                {
+                    case GeometryObjectType.Point: g.FillEllipse(brush, 7, 7, 4, 4); break;
+                    case GeometryObjectType.Line: g.DrawLine(pen, 3, 14, 15, 4); break;
+                    case GeometryObjectType.Rectangle: g.DrawRectangle(pen, 3, 4, 12, 10); break;
+                    case GeometryObjectType.Circle: g.DrawEllipse(pen, 3, 3, 12, 12); break;
+                    case GeometryObjectType.Ellipse: g.DrawEllipse(pen, 2, 5, 14, 8); break;
+                    case GeometryObjectType.Polygon:
+                        g.DrawPolygon(pen, new[] { new Point(9,2), new Point(15,6), new Point(13,15), new Point(5,15), new Point(2,6) }); break;
+                    case GeometryObjectType.Curve: g.DrawBezier(pen, 2, 14, 5, 0, 13, 18, 16, 4); break;
+                    case GeometryObjectType.Spiral:
+                        g.DrawArc(pen, 2, 2, 14, 14, 0, 300);
+                        g.DrawArc(pen, 5, 5, 8, 8, 0, 280); break;
+                    case GeometryObjectType.Text:
+                        g.DrawLine(pen, 3, 3, 15, 3); g.DrawLine(pen, 9, 3, 9, 15); break;
+                    case GeometryObjectType.Barcode:
+                        for (int x = 3; x <= 15; x += 3) g.DrawLine(pen, x, 3, x, 14); break;
+                    case GeometryObjectType.Image:
+                        g.DrawRectangle(pen, 2, 3, 14, 12);
+                        g.DrawLines(pen, new[] { new Point(3,13), new Point(7,7), new Point(11,12), new Point(14,9) }); break;
+                }
+            }
+            return image;
+        }
+
+        #endregion
+    }
+}

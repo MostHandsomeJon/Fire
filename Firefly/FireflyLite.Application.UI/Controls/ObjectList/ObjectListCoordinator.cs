@@ -1,0 +1,313 @@
+using System;
+using System.Linq;
+using FireflyLite.Model.Objects;
+
+namespace FireflyLite.Application.UI.Controls
+{
+    /// <summary>
+    /// 协调同一离线对象集合、列表及属性栏。限定同一 UI 线程；
+    /// 宿主通过本类修改集合，外部修改后必须显式刷新。尚无撤销历史。
+    /// </summary>
+    public sealed class ObjectListCoordinator : IDisposable
+    {
+        #region 字段与属性
+
+        private readonly ObjectCollection _collection;
+        private readonly ObjectListControl _list;
+        private readonly ObjectPropertiesPanel _panel;
+        private long _displayedRevision;
+        private bool _disposed;
+
+        /// <summary>独占的统一属性绑定器，供宿主接入资源服务。</summary>
+        public ObjectPropertyBinder Properties { get; }
+
+        /// <summary>当前正式选中身份。</summary>
+        public Guid? SelectedId => Properties.ObjectId;
+
+        /// <summary>最近一次拒绝原因。</summary>
+        public string LastError { get; private set; }
+
+        /// <summary>正式选择改变后发出通知。</summary>
+        public event EventHandler<ObjectListSelectionEventArgs> SelectionChanged;
+
+        /// <summary>集合操作或属性提交成功后发出通知。</summary>
+        public event EventHandler<ObjectListChangedEventArgs> CollectionChanged;
+
+        /// <summary>请求被拒绝；宿主可读取 LastError。</summary>
+        public event EventHandler EditRejected;
+
+        #endregion
+
+        #region 构造函数
+
+        /// <summary>创建统一协调器，初始不选中对象。</summary>
+        /// <param name="collection">正式对象集合。</param>
+        /// <param name="list">公共对象列表。</param>
+        /// <param name="panel">统一属性栏。</param>
+        public ObjectListCoordinator(ObjectCollection collection, ObjectListControl list, ObjectPropertiesPanel panel)
+        {
+            _collection = collection ?? throw new ArgumentNullException(nameof(collection));
+            _list = list ?? throw new ArgumentNullException(nameof(list));
+            _panel = panel ?? throw new ArgumentNullException(nameof(panel));
+            if (_list.IsDisposed) throw new ObjectDisposedException(nameof(list));
+            _list.AcquireCoordinator(this);
+            try { Properties = new ObjectPropertyBinder(_panel, _collection); }
+            catch { _list.ReleaseCoordinator(this); throw; }
+            _list.SelectionRequested += OnSelectionRequested;
+            _list.ActionRequested += OnActionRequested;
+            _list.Disposed += OnViewDisposed;
+            _panel.Disposed += OnViewDisposed;
+            Properties.ObjectEditCommitted += OnPropertyCommitted;
+            Properties.EditRejected += OnPropertyRejected;
+            ReloadRows();
+        }
+
+        #endregion
+
+        #region 公共方法
+
+        /// <summary>保护草稿的统一选择入口；列表或未来画布均可调用。</summary>
+        public bool TrySelect(Guid? id, bool discardPending = false)
+        {
+            EnsureAlive();
+            if (!CheckRevision()) return false;
+            return SelectCore(id, discardPending);
+        }
+
+        /// <summary>外部变更后的明确刷新；同一对象草稿不受其他对象修改影响。</summary>
+        /// <param name="discardPending">显式允许放弃过期草稿。</param>
+        public bool TryRefresh(bool discardPending = false)
+        {
+            EnsureAlive();
+            Guid? old = SelectedId;
+            Guid? next = old.HasValue && _collection.TryGetVersion(old.Value, out var stamp) ? old : null;
+            if (!Properties.TryBind(next, discardPending))
+                return Reject(Properties.LastError);
+            ReloadRows();
+            NotifySelection(old);
+            return true;
+        }
+
+        /// <summary>添加默认对象并选择新身份；有草稿时不修改集合。</summary>
+        public bool TryAdd(GeometryObjectType type, bool discardPending = false)
+        {
+            EnsureAlive();
+            if (!CheckRevision() || !AllowReplacement(discardPending)) return false;
+            if (!ObjectFactory.SupportedTypes.Contains(type)) return Reject("不支持该对象类型。");
+            var item = ObjectFactory.Create(type);
+            var old = SelectedId;
+            _collection.Add(item);
+            FinishMutation(old, item.Id);
+            return true;
+        }
+
+        /// <summary>复制选中对象；由集合生成新身份，保留源原稿。</summary>
+        public bool TryDuplicate(bool discardPending = false)
+        {
+            EnsureAlive();
+            if (!CheckRevision() || !RequireSelection() || !AllowReplacement(discardPending)) return false;
+            var old = SelectedId;
+            Guid id = _collection.Duplicate(old.Value);
+            FinishMutation(old, id);
+            return true;
+        }
+
+        /// <summary>删除正式选中对象；宿主必须明确确认删除。</summary>
+        /// <param name="expected">宿主确认时的对象版本凭据。</param>
+        /// <param name="confirmed">宿主已确认删除时为 true。</param>
+        /// <param name="discardPending">明确允许丢弃未应用草稿。</param>
+        public bool TryRemove(ObjectVersionStamp expected, bool confirmed, bool discardPending = false)
+        {
+            EnsureAlive();
+            if (!confirmed) return false;
+            if (expected == null || SelectedId != expected.ObjectId || !_collection.IsCurrent(expected))
+                return Reject("待删除对象或版本已变化，请重新确认。");
+            if (!CheckRevision() || !RequireSelection() || !AllowReplacement(discardPending)) return false;
+            var old = SelectedId;
+            if (!_collection.Remove(old.Value)) return Reject("对象已不存在。");
+            // 删除后清除选择，不隐式选择可能无法装入的其他对象。
+            FinishMutation(old, null);
+            return true;
+        }
+
+        /// <summary>按最终零基索引排序；只修改列表结构，不丢弃当前属性草稿。</summary>
+        public bool TryMove(int index)
+        {
+            EnsureAlive();
+            if (!CheckRevision() || !RequireSelection()) return false;
+            if (index < 0 || index >= _collection.Count) return Reject("目标位置超出列表范围。");
+            if (!_collection.Move(SelectedId.Value, index)) return true;
+            ReloadRows();
+            PublishChange();
+            return true;
+        }
+
+        /// <summary>切换选中对象的正式可见性，不覆盖其他属性草稿。</summary>
+        public bool TryToggleVisibility()
+        {
+            EnsureAlive();
+            if (!CheckRevision() || !RequireSelection() || !AllowReplacement(false)) return false;
+            var edit = _collection.BeginEdit(SelectedId.Value);
+            edit.Draft.SetVisible(!edit.Draft.Visible);
+            if (!_collection.TryApply(edit)) return Reject("对象版本冲突。");
+            FinishMutation(SelectedId, SelectedId);
+            return true;
+        }
+
+        /// <summary>释放事件连接及本协调器拥有的属性绑定器，不销毁宿主控件。</summary>
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _list.SelectionRequested -= OnSelectionRequested;
+            _list.ActionRequested -= OnActionRequested;
+            _list.Disposed -= OnViewDisposed;
+            _panel.Disposed -= OnViewDisposed;
+            Properties.ObjectEditCommitted -= OnPropertyCommitted;
+            Properties.EditRejected -= OnPropertyRejected;
+            Properties.Dispose();
+            _list.ReleaseCoordinator(this);
+        }
+
+        #endregion
+
+        #region 私有方法
+
+        /// <summary>统一处理来自列表的选择意图。</summary>
+        private void OnSelectionRequested(object sender, ObjectListSelectionEventArgs e) => TrySelect(e.ObjectId);
+
+        /// <summary>将工具栏意图转换为集合操作；删除先通过宿主确认请求。</summary>
+        private void OnActionRequested(object sender, ObjectListActionEventArgs e)
+        {
+            if (e.ObjectId != SelectedId) { Reject("列表选择已变化。"); return; }
+            switch (e.Action)
+            {
+                case ObjectListAction.Add: if (e.Type.HasValue) TryAdd(e.Type.Value); break;
+                case ObjectListAction.Duplicate: TryDuplicate(); break;
+                case ObjectListAction.Remove:
+                    if (RequireSelection() && CheckRevision() && AllowReplacement(false))
+                    {
+                        if (RemoveRequested == null) Reject("删除确认尚未接入宿主。");
+                        else if (_collection.TryGetVersion(SelectedId.Value, out var version))
+                            RemoveRequested.Invoke(this, new ObjectListRemoveEventArgs(version));
+                    }
+                    break;
+                case ObjectListAction.ToggleVisibility: TryToggleVisibility(); break;
+                case ObjectListAction.ClearSelection: TrySelect(null); break;
+                default:
+                    int index = Array.FindIndex(_list.GetRows().ToArray(), row => row.Id == SelectedId);
+                    if (index < 0) return;
+                    if (e.Action == ObjectListAction.Up) TryMove(index - 1);
+                    else if (e.Action == ObjectListAction.Down) TryMove(index + 1);
+                    else if (e.Action == ObjectListAction.Top) TryMove(0);
+                    else if (e.Action == ObjectListAction.Bottom) TryMove(_collection.Count - 1);
+                    break;
+            }
+        }
+
+        /// <summary>通知宿主确认删除；无订阅者时不删除任何对象。</summary>
+        public event EventHandler<ObjectListRemoveEventArgs> RemoveRequested;
+
+        /// <summary>处理已提交的属性变更，保留当前选择并同步正式名称和可见性。</summary>
+        private void OnPropertyCommitted(object sender, ObjectPropertyCommittedEventArgs e)
+        {
+            ReloadRows();
+            CollectionChanged?.Invoke(this, new ObjectListChangedEventArgs(e.Change, SelectedId, e));
+        }
+
+        /// <summary>属性栏错误同步至列表状态，不重复发布属性栏错误。</summary>
+        private void OnPropertyRejected(object sender, EventArgs e)
+        {
+            LastError = Properties.LastError;
+            _list.SetStatus(LastError);
+        }
+
+        /// <summary>面板或列表销毁时自动解除协调。</summary>
+        private void OnViewDisposed(object sender, EventArgs e) => Dispose();
+
+        /// <summary>通过绑定器保护选择；拒绝时恢复正式选中 ID。</summary>
+        private bool SelectCore(Guid? id, bool discard)
+        {
+            var old = SelectedId;
+            if (!Properties.TryBind(id, discard))
+            {
+                _list.ConfirmSelection(old);
+                return Reject(Properties.LastError);
+            }
+            _list.ConfirmSelection(SelectedId);
+            LastError = null;
+            _list.SetStatus(null);
+            NotifySelection(old);
+            return true;
+        }
+
+        /// <summary>集合已发生修改后尽力选择目标；失败时清除选择而非回滚已完成操作。</summary>
+        private void FinishMutation(Guid? old, Guid? desired)
+        {
+            string error = null;
+            if (!Properties.TryBind(desired, true))
+            {
+                error = Properties.LastError;
+                Properties.Bind(null);
+            }
+            ReloadRows();
+            if (error != null) Reject(error);
+            var notice = new ObjectListChangedEventArgs(_collection.LastChange, SelectedId);
+            NotifySelection(old);
+            CollectionChanged?.Invoke(this, notice);
+        }
+
+        /// <summary>同步正式快照和版本；不使用未应用的属性输入。</summary>
+        private void ReloadRows()
+        {
+            var rows = _collection.GetSnapshot().Select(item =>
+            {
+                _collection.TryGetVersion(item.Id, out var version);
+                return new ObjectListRow(item, version);
+            }).ToArray();
+            _list.LoadRows(rows, SelectedId);
+            _displayedRevision = _collection.Revision;
+            LastError = null;
+            _list.SetStatus(null);
+        }
+
+        /// <summary>当前列表是否仍对应集合修订号。</summary>
+        private bool CheckRevision() => _displayedRevision == _collection.Revision ||
+            Reject("对象集合已在外部修改，请先刷新列表。");
+
+        /// <summary>检查选中对象是否存在。</summary>
+        private bool RequireSelection() => SelectedId.HasValue ||
+            Reject("请先选择对象。");
+
+        /// <summary>会替换当前编辑会话的操作必须先处理草稿。</summary>
+        private bool AllowReplacement(bool discard) => discard || !Properties.HasPendingEdits ||
+            Reject("存在未应用属性，请先应用、取消或明确放弃草稿。");
+
+        /// <summary>记录非阻塞拒绝原因。</summary>
+        private bool Reject(string message)
+        {
+            LastError = message;
+            _list.SetStatus(message);
+            EditRejected?.Invoke(this, EventArgs.Empty);
+            return false;
+        }
+
+        /// <summary>仅真实选择变化才通知宿主。</summary>
+        private void NotifySelection(Guid? old)
+        {
+            if (old != SelectedId) SelectionChanged?.Invoke(this, new ObjectListSelectionEventArgs(SelectedId));
+        }
+
+        /// <summary>发布一次正式集合操作记录。</summary>
+        private void PublishChange() =>
+            CollectionChanged?.Invoke(this, new ObjectListChangedEventArgs(_collection.LastChange, SelectedId));
+
+        /// <summary>禁止使用已释放协调器。</summary>
+        private void EnsureAlive()
+        {
+            if (_disposed) throw new ObjectDisposedException(nameof(ObjectListCoordinator));
+        }
+
+        #endregion
+    }
+}
