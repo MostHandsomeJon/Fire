@@ -1266,6 +1266,63 @@ namespace FireflyLite.Tests.ObjectProperties
             }));
         }
 
+        /// <summary>核对普通静态图片导入异常与预览异常的独立显示语义。</summary>
+        [TestMethod]
+        public void Presentation_ImageImportAndPreviewFeedbackStayDistinct()
+        {
+            InDirectory(dir=>RunSta(form=>
+            {
+                // 1、无文档时的导入结果仅说明会话缺失，不读取图片或虚构保留内容。
+                var status=Field<Label>(form,"_status");
+                var details=Field<Label>(form,"_details");
+                var tip=Field<ToolTip>(form,"_feedbackTip");
+                Assert.AreEqual(ImagePreviewStatus.NoAsset,Call(form,"ImportPath",Path.Combine(dir,"sample.png")));
+                StringAssert.Contains(status.Text,"尚未打开文档");
+                Assert.IsFalse(status.Text.Contains("当前内容已保留"));
+                Assert.AreEqual(status.Text,tip.GetToolTip(status));
+
+                // 2、人工预览状态只验证显示映射，不伪造实际图片解码或绘制结果。
+                var describe=typeof(OfflineDocumentEditorForm).GetMethod("DescribeImagePreviewResult",
+                    BindingFlags.Static|BindingFlags.NonPublic);
+                Assert.IsNotNull(describe);
+                Assert.AreEqual("2 × 3",describe.Invoke(null,new object[]{ImagePreviewStatus.Drawn,new Size(2,3)}));
+                Assert.AreEqual("静态图片尚未绘制。",describe.Invoke(null,new object[]{ImagePreviewStatus.Ready,Size.Empty}));
+                Assert.AreEqual("静态图片预览失败。",describe.Invoke(null,new object[]{ImagePreviewStatus.Failed,Size.Empty}));
+                var previewMessage=(string)describe.Invoke(null,new object[]{ImagePreviewStatus.InvalidContent,Size.Empty});
+                StringAssert.StartsWith(previewMessage,"静态图片未显示：");
+                Assert.IsFalse(previewMessage.Contains("导入"));
+                StringAssert.Contains((string)Call(form,"DescribeImageImportFailure",ImagePreviewStatus.Drawn),"图片导入未完成");
+                StringAssert.Contains((string)Call(form,"DescribeImageImportFailure",(ImagePreviewStatus)(-1)),"图片导入未完成");
+
+                // 3、实际导入一张普通静态图片；随后导入空文件失败。
+                //    保留旧图片详情、预览引用和选择，不用错误提示替换已显示的资源信息。
+                var editor=Field<OfflineDocumentEditor>(form,"_editor");
+                editor.TryNew("普通文档");Call(form,"RefreshView","new");
+                string png=Path.Combine(dir,"sample.png");
+                using(var bitmap=new Bitmap(2,3))bitmap.Save(png,ImageFormat.Png);
+                Assert.AreEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",png));
+                var preview=Field<PictureBox>(form,"_preview");
+                var list=Field<ListBox>(form,"_images");
+                var image=preview.Image;
+                var selected=list.SelectedItem;
+                string prior=details.Text;
+                Assert.IsNotNull(image);
+                string empty=Path.Combine(dir,"empty.png");
+                File.WriteAllBytes(empty,new byte[0]);
+                Assert.AreEqual(ImagePreviewStatus.InvalidContent,Call(form,"ImportPath",empty));
+                StringAssert.Contains(status.Text,"图片内容无效");
+                StringAssert.Contains(status.Text,"当前内容已保留");
+                Assert.AreEqual(status.Text,tip.GetToolTip(status));
+                Assert.AreEqual(status.Text,status.AccessibleDescription);
+                Assert.AreEqual(prior,details.Text);
+                Assert.AreEqual(prior,tip.GetToolTip(details));
+                Assert.AreSame(image,preview.Image);
+                Assert.AreSame(selected,list.SelectedItem);
+                Assert.AreEqual(1,list.Items.Count);
+                Assert.IsTrue(File.Exists(png));
+            }));
+        }
+
         /// <summary>核对普通文档窗口的原生文件选择器配置，不打开系统对话框。</summary>
         private static void VerifyFileDialogOptions()
         {
