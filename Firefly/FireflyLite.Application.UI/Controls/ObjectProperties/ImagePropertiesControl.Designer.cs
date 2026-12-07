@@ -11,6 +11,7 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>公共深色属性页签容器；保留原有动态页签显示规则。</summary>
         private TabControl _tabs;
         private TableLayoutPanel _root;
+        /// <summary>底部只读属性反馈；完整消息通过悬停和辅助访问说明读取。</summary>
         private Label _status;
         /// <summary>公共主操作按钮，原有点击事件保持不变。</summary>
         private Button _apply;
@@ -46,16 +47,46 @@ namespace FireflyLite.Application.UI.Controls
         private Label _layerHint;
         private DataGridView _layers;
 
+        /// <summary>释放本面板拥有的提示组件、动态子页和普通控件树。</summary>
+        /// <param name="disposing">是否显式释放托管资源。</param>
         protected override void Dispose(bool disposing)
         {
-            if (disposing)
+            try
             {
-                // 动态移除的子页不再由 TabControl 自动释放。
-                if (_rasterTab != null && _rasterTab.Parent == null) _rasterTab.Dispose();
-                if (_vectorTab != null && _vectorTab.Parent == null) _vectorTab.Dispose();
-                if (components != null) components.Dispose();
+                if (disposing)
+                {
+                    // 1、先解除动态反馈监听，再释放提示所属组件容器。
+                    DetachDisplayFeedback();
+                    var ownedComponents = components;
+                    components = null;
+
+                    // 2、提示组件与动态移出的子页分别属于本面板。
+                    //    即使组件释放发生异常，也继续执行子页及基类清理。
+                    try
+                    {
+                        ownedComponents?.Dispose();
+                    }
+                    finally
+                    {
+                        // 动态移除的子页不再由 TabControl 自动释放。
+                        try
+                        {
+                            if (_rasterTab != null && _rasterTab.Parent == null && !_rasterTab.IsDisposed)
+                                _rasterTab.Dispose();
+                        }
+                        finally
+                        {
+                            if (_vectorTab != null && _vectorTab.Parent == null && !_vectorTab.IsDisposed)
+                                _vectorTab.Dispose();
+                        }
+                    }
+                }
             }
-            base.Dispose(disposing);
+            finally
+            {
+                // 3、附着的子页及普通子控件交由基类释放；共享主题字体不由本面板释放。
+                base.Dispose(disposing);
+            }
         }
 
         #region 组件设计器生成的代码
@@ -332,7 +363,10 @@ namespace FireflyLite.Application.UI.Controls
             this._layerName.HeaderText = "图层逻辑名称";
             this._layerName.SortMode = DataGridViewColumnSortMode.NotSortable;
             this._layers.Columns.Add(this._layerName);
+            // 长反馈保持原有状态颜色；显示空间不足时允许省略，完整原文由提示组件提供。
             this._status.Dock = DockStyle.Fill;
+            this._status.AutoEllipsis = true;
+            this._status.AccessibleName = "图片属性反馈";
             this._status.ForeColor = Color.FromArgb(225, 182, 118);
             this._apply.Dock = DockStyle.Fill;
             this._apply.Text = "应用图片属性";
