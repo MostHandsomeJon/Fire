@@ -22,10 +22,11 @@ namespace FireflyLite.Application.UI.Controls
         private readonly ListBox _images=new ItemListBox{Dock=DockStyle.Fill,AccessibleName="图片资源列表"};
         private readonly PictureBox _preview=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BackColor=FireflyTheme.ContentBack,BorderStyle=BorderStyle.FixedSingle};
         /// <summary>图片详情，长文件名只在当前列宽内显示，完整信息保留在工具提示中。</summary>
-        private readonly Label _details=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24};
+        private readonly Label _details=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24,AccessibleName="图片详情",TabStop=false};
         /// <summary>底部操作反馈，固定为一行，避免长错误消息挤压编辑区域。</summary>
-        private readonly Label _status=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24};
-        private readonly Label _state=new BodyLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24};
+        private readonly Label _status=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24,AccessibleName="文档操作反馈",TabStop=false};
+        /// <summary>当前普通文档状态的只读显示，不维护独立会话状态。</summary>
+        private readonly Label _state=new BodyLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24,AccessibleName="文档状态",TabStop=false};
         /// <summary>窗口拥有的完整文本提示；随窗口释放。</summary>
         private readonly ToolTip _feedbackTip=new ToolTip();
         /// <summary>只读文件路径反馈；显示已成功打开或保存的路径，不允许直接编辑会话路径。</summary>
@@ -33,7 +34,7 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>上次显示的文档身份；仅同一文档允许恢复图片选择及文字选区。</summary>
         private Guid? _displayedDocument;
         /// <summary>文字草稿的实时 UTF-8 长度及校验反馈；不参与正式文档保存。</summary>
-        private readonly Label _textFeedback=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24};
+        private readonly Label _textFeedback=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24,AccessibleName="文字说明反馈",TabStop=false};
         /// <summary>防止重复释放位图以及窗口释放后继续处理预览事件。</summary>
         private bool _disposing;
         private readonly Button _save=new PrimaryButton(),_saveAs=new SecondaryButton(),_apply=new PrimaryButton(),_discard=new SecondaryButton(),
@@ -78,6 +79,7 @@ namespace FireflyLite.Application.UI.Controls
             root.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var tools=CreateActionRow();
+            tools.AccessibleName="文档工具栏";
             AddButton(tools,new SecondaryButton(),"新建",NewDocument);
             AddButton(tools,new SecondaryButton(),"打开",OpenDocument);
             AddButton(tools,new SecondaryButton(),"导入旧资源包",ImportLegacy);
@@ -107,6 +109,7 @@ namespace FireflyLite.Application.UI.Controls
             left.Controls.Add(new BodyLabel{Text="文档名称",AutoSize=true},0,0);left.Controls.Add(_title,0,1);
             left.Controls.Add(new BodyLabel{Text="文字说明（UTF-8 最大 64 KiB）",AutoSize=true},0,2);left.Controls.Add(_notes,0,3);
             var edits=CreateActionRow();
+            edits.AccessibleName="文字编辑工具栏";
             AddButton(edits,_apply,"应用草稿",()=>ShowResult(_editor.TryApplyDraft()));
             AddButton(edits,_discard,"放弃草稿",DiscardDraft);
             left.Controls.Add(_textFeedback,0,4);
@@ -115,6 +118,7 @@ namespace FireflyLite.Application.UI.Controls
             right.RowStyles.Add(new RowStyle(SizeType.AutoSize));right.RowStyles.Add(new RowStyle(SizeType.Percent,45));
             right.RowStyles.Add(new RowStyle(SizeType.Percent,55));right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var imageTools=CreateActionRow();
+            imageTools.AccessibleName="图片资源工具栏";
             AddButton(imageTools,_import,"导入图片",ImportImages);
             AddButton(imageTools,_remove,"移除选中",RemoveImage);
             right.Controls.Add(imageTools,0,0);right.Controls.Add(_images,0,1);right.Controls.Add(_preview,0,2);
@@ -126,10 +130,13 @@ namespace FireflyLite.Application.UI.Controls
             {
                 label.TextAlign=ContentAlignment.MiddleLeft;
                 label.TextChanged+=FeedbackTextChanged;
+                // 同步初始空白或已有文字，辅助访问与悬停保持相同原文。
+                FeedbackTextChanged(label,EventArgs.Empty);
             }
             // 路径提示与状态标签共用窗口的 ToolTip；只读路径仍支持选择和复制。
             // 通过同一事件同步完整路径，不改变路径框宽度，也不读取磁盘。
             _filePath.TextChanged+=FeedbackTextChanged;
+            FeedbackTextChanged(_filePath,EventArgs.Empty);
             // 5、所有文本及选择事件都只更新编辑服务和当前窗口状态。
             _title.TextChanged+=(s,e)=>TextEdited();
             _notes.TextChanged+=(s,e)=>TextEdited();
@@ -137,7 +144,7 @@ namespace FireflyLite.Application.UI.Controls
             RefreshView("请新建或打开普通离线文档。");
         }
 
-        /// <summary>同步状态标签及只读路径的完整文字到悬停提示，不改变当前文档或布局尺寸。</summary>
+        /// <summary>同步状态标签及只读路径的完整文字到悬停提示和辅助访问说明，不改变当前文档或布局尺寸。</summary>
         /// <param name="sender">发生文字变化的已绑定状态标签或只读路径框。</param>
         /// <param name="e">文本变化事件参数。</param>
         private void FeedbackTextChanged(object sender,EventArgs e)
@@ -146,8 +153,13 @@ namespace FireflyLite.Application.UI.Controls
             if(_disposing)return;
             // 2、只处理明确支持的反馈控件；普通可编辑文字不加入悬停提示。
             //    文档关闭时路径清空，对应提示也随 TextChanged 一起清除。
-            if(sender is Control control&&(control is Label||ReferenceEquals(control,_filePath)))
+            if(sender is Control control&&(ReferenceEquals(control,_state)||ReferenceEquals(control,_status)||
+                ReferenceEquals(control,_details)||ReferenceEquals(control,_textFeedback)||ReferenceEquals(control,_filePath)))
+            {
+                // 3、同一原文同时提供悬停和辅助访问说明；清空时两者均不保留历史文字。
                 _feedbackTip.SetToolTip(control,control.Text);
+                control.AccessibleDescription=control.Text;
+            }
         }
 
         /// <summary>创建普通文档窗口的公共操作行，统一内容区背景及换行布局。</summary>
@@ -176,6 +188,8 @@ namespace FireflyLite.Application.UI.Controls
         {
             // 1、沿用公共按钮自身的字体、绘制及交互状态，不覆盖主题样式。
             button.Text=text;
+            // 操作按钮的辅助访问名称沿用可见文字，不改变按钮命令及焦点顺序。
+            button.AccessibleName=text;
             button.AutoSize=false;
 
             // 2、按实际公共字体测量文字宽高，保留原有 72×28 最小尺寸。
@@ -741,6 +755,11 @@ namespace FireflyLite.Application.UI.Controls
                 _disposing=true;
                 try
                 {
+                    // 先解除显示反馈监听，保持原有窗口清理顺序，不触发任何额外操作。
+                    foreach(var label in new[]{_state,_status,_details,_textFeedback})
+                        label.TextChanged-=FeedbackTextChanged;
+                    _filePath.TextChanged-=FeedbackTextChanged;
+
                     // 2、先解除 PictureBox 对位图的引用，再清理列表持有的原始资源。
                     ReleasePreview();
                     _images.Items.Clear();
