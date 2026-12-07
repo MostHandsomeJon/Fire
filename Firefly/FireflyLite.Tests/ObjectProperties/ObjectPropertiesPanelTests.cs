@@ -631,5 +631,69 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual("暂存名称", panel.ObjectName);
             }
         }
+
+        /// <summary>公共分区默认保持展开；折叠和恢复保留子控件、文字和更新后的展开高度。</summary>
+        [TestMethod]
+        public void SectionPanel_CollapsePreservesContentAndHeight()
+        {
+            using (var section = new FireflyLite.Application.UI.ControlStyle.Panel.SectionPanel { Height = 220 })
+            using (var form = ShowOffscreen(section, 360, 300))
+            {
+                section.Dock = DockStyle.Top;
+                section.Height = 220;
+                var input = new TextBox { Text = "暂存内容" };
+                section.Controls.Add(input);
+                Assert.AreSame(section.ContentPanel, input.Parent);
+                Assert.IsFalse(section.Collapsible);
+                section.Collapsed = true;
+                Assert.IsFalse(section.Collapsed);
+                section.Collapsible = true;
+                int changes = 0;
+                section.CollapsedChanged += (sender, args) => changes++;
+                section.Collapsed = true;
+                Assert.IsTrue(section.Collapsed);
+                Assert.AreEqual(section.HeaderHeight + section.Padding.Vertical, section.Height);
+                Assert.IsFalse(input.Visible);
+                section.ExpandedHeight = 180;
+                Assert.IsTrue(section.Collapsed);
+                Assert.AreEqual(section.HeaderHeight + section.Padding.Vertical, section.Height);
+                section.Collapsed = false;
+                Assert.AreEqual(180, section.Height);
+                Assert.IsTrue(input.Visible);
+                Assert.AreEqual("暂存内容", input.Text);
+                Assert.AreSame(section.ContentPanel, input.Parent);
+                Assert.AreEqual(2, changes);
+            }
+        }
+
+        /// <summary>正式基本属性卡片折叠不发布编辑、提交或取消事件，切换编辑模式不强制展开。</summary>
+        [TestMethod]
+        public void SectionPanel_BasicCardRetainsDraftAndEvents()
+        {
+            using (var panel = new ObjectPropertiesPanel())
+            using (var form = ShowOffscreen(panel, 460, 560))
+            {
+                panel.Profile = ObjectPropertyProfiles.Rectangle;
+                panel.ConfigureOfflineBasicEditing(true);
+                panel.ObjectName = "暂存草稿";
+                var card = Field<FireflyLite.Application.UI.ControlStyle.Panel.SectionPanel>(panel, "_basicCard");
+                var body = Field<TableLayoutPanel>(panel, "_basicBody");
+                int applied = 0, cancelled = 0;
+                panel.BasicApplyRequested += (sender, args) => applied++;
+                panel.BasicCancelRequested += (sender, args) => cancelled++;
+                Assert.IsTrue(card.Collapsible);
+                Assert.AreSame(card.ContentPanel, body.Parent);
+                card.Collapsed = true;
+                Assert.IsFalse(body.Visible);
+                panel.ConfigureOfflineBasicEditing(false);
+                Assert.IsTrue(card.Collapsed);
+                card.Collapsed = false;
+                Assert.AreEqual(146, card.Height);
+                Assert.IsTrue(body.Visible);
+                Assert.AreEqual("暂存草稿", panel.ObjectName);
+                Assert.AreEqual(0, applied);
+                Assert.AreEqual(0, cancelled);
+            }
+        }
     }
 }

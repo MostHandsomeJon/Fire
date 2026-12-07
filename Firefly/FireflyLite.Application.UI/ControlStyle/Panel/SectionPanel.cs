@@ -1,4 +1,5 @@
-﻿using System.ComponentModel;
+﻿using System;
+using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Theming;
@@ -19,7 +20,11 @@ namespace FireflyLite.Application.UI.ControlStyle.Panel
         private SectionIconKind _iconKind = SectionIconKind.File;
         private Color _iconColor = FireflyTheme.MutedText;
         private int _iconSize = 16;
+        private bool _collapsible;
+        private bool _collapsed;
+        private int _expandedHeight = 200;
 
+        /// <summary>建立原有设计器骨架和可选折叠入口。</summary>
         public SectionPanel()
         {
             InitializeComponent();
@@ -27,6 +32,8 @@ namespace FireflyLite.Application.UI.ControlStyle.Panel
             ApplyBorder();
             ApplyIconKind();
             ApplyIconAppearance();
+            _toggle.Click += (sender, args) => Collapsed = !Collapsed;
+            RefreshCollapseAppearance();
         }
 
         /// <summary>
@@ -46,7 +53,7 @@ namespace FireflyLite.Application.UI.ControlStyle.Panel
         public string Title
         {
             get { return _titleLabel.Text; }
-            set { _titleLabel.Text = value ?? string.Empty; }
+            set { _titleLabel.Text = value ?? string.Empty; RefreshCollapseAppearance(); }
         }
 
         /// <summary>
@@ -138,6 +145,8 @@ namespace FireflyLite.Application.UI.ControlStyle.Panel
                     _headerPanel.Visible = next > 0;
                     _headerPanel.Height = next;
                 }
+                if (_collapsed) Height = CollapsedHeight;
+                RefreshCollapseAppearance();
                 PerformLayout();
             }
         }
@@ -209,12 +218,91 @@ namespace FireflyLite.Application.UI.ControlStyle.Panel
             }
         }
 
+        /// <summary>允许标题栏折叠。默认关闭，兼容原有固定分区；适用于 Top 或 None 停靠。</summary>
+        [Category("分区")]
+        [DefaultValue(false)]
+        public bool Collapsible
+        {
+            get { return _collapsible; }
+            set
+            {
+                if (_collapsible == value) return;
+                _collapsible = value;
+                if (!value && _collapsed) Collapsed = false;
+                RefreshCollapseAppearance();
+            }
+        }
+
+        /// <summary>运行时折叠状态，不序列化到设计器；折叠不移除或释放内容控件。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public bool Collapsed
+        {
+            get { return _collapsed; }
+            set
+            {
+                if (_collapsed == value || (value && (!_collapsible || HeaderHeight == 0))) return;
+                if (LicenseManager.UsageMode == LicenseUsageMode.Designtime || DesignMode) return;
+                // 1、记录展开高度；状态先于高度和可见性更新，供滚动宿主同步测量。
+                if (value) _expandedHeight = Math.Max(CollapsedHeight, Height);
+                _collapsed = value;
+                SuspendLayout();
+                try
+                {
+                    _contentPanel.Visible = !value;
+                    Height = value ? CollapsedHeight : Math.Max(CollapsedHeight, _expandedHeight);
+                    RefreshCollapseAppearance();
+                }
+                finally { ResumeLayout(true); }
+                // 2、仅发布视觉状态变化，不调用任何属性提交或取消事件。
+                CollapsedChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        /// <summary>展开时所需总高度，折叠时更新此值不展开内容。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public int ExpandedHeight
+        {
+            get { return _collapsed ? _expandedHeight : Height; }
+            set
+            {
+                _expandedHeight = Math.Max(CollapsedHeight, value);
+                if (!_collapsed) Height = _expandedHeight;
+            }
+        }
+
+        /// <summary>折叠后的标题和边框高度。</summary>
+        private int CollapsedHeight => HeaderHeight + Padding.Vertical;
+
+        /// <summary>展开或折叠完成后通知纯显示宿主。</summary>
+        public event EventHandler CollapsedChanged;
+
+        /// <summary>复用内部标题供同程序集宿主提供完整文字提示，不创建第二个标题。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        internal Label TitleLabel => _titleLabel;
+
+        /// <summary>同步折叠按钮、可访问名称及列宽；未启用时不占用标题空间。</summary>
+        private void RefreshCollapseAppearance()
+        {
+            if (_toggle == null || _headerLayout == null) return;
+            bool show = _collapsible && HeaderHeight > 0;
+            _toggle.Visible = show;
+            _toggle.TabStop = show;
+            _toggle.Text = _collapsed ? "▸" : "▾";
+            _toggle.AccessibleName = (_collapsed ? "展开 " : "折叠 ") + Title;
+            _headerLayout.ColumnStyles[2].Width = show ? Math.Max(28, HeaderHeight - 4) : 0;
+        }
+
+        /// <summary>应用公共外框颜色。</summary>
         private void ApplyBorder()
         {
             BackColor = _borderColor;
             Padding = new Padding(1);
         }
 
+        /// <summary>绘制已有相机分类图标，保持原有图形语义。</summary>
         private void PaintCameraIcon(object sender, PaintEventArgs e)
         {
             if (_iconKind != SectionIconKind.Camera) return;
@@ -233,6 +321,7 @@ namespace FireflyLite.Application.UI.ControlStyle.Panel
             e.Graphics.Restore(state);
         }
 
+        /// <summary>切换已有标题分类图标及对应列宽。</summary>
         private void ApplyIconKind()
         {
             bool show = _iconKind != SectionIconKind.None;
@@ -243,6 +332,7 @@ namespace FireflyLite.Application.UI.ControlStyle.Panel
             UpdateIconColumnWidth();
         }
 
+        /// <summary>同步原有图标尺寸与颜色。</summary>
         private void ApplyIconAppearance()
         {
             Size size = new Size(_iconSize, _iconSize);
@@ -253,6 +343,7 @@ namespace FireflyLite.Application.UI.ControlStyle.Panel
             _settingsIcon.IconColor = _iconColor;
         }
 
+        /// <summary>计算原有标题图标列占位。</summary>
         private void UpdateIconColumnWidth()
         {
             if (_iconKind == SectionIconKind.None)
@@ -273,6 +364,8 @@ namespace FireflyLite.Application.UI.ControlStyle.Panel
         /// </summary>
         public override System.Drawing.Size GetPreferredSize(System.Drawing.Size proposedSize)
         {
+            if (_collapsed)
+                return new Size(proposedSize.Width > 0 ? proposedSize.Width : Width, CollapsedHeight);
             if (!AutoSize || _contentPanel == null)
                 return base.GetPreferredSize(proposedSize);
 
@@ -282,6 +375,7 @@ namespace FireflyLite.Application.UI.ControlStyle.Panel
                 HeaderHeight + content.Height + Padding.Vertical);
         }
 
+        /// <summary>同步内部骨架与客户区，不移动内容中的业务控件。</summary>
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
@@ -324,6 +418,7 @@ namespace FireflyLite.Application.UI.ControlStyle.Panel
             CenterIcon(_settingsIcon, hostW, hostH);
         }
 
+        /// <summary>在标题图标承载区居中定位。</summary>
         private static void CenterIcon(Control icon, int hostW, int hostH)
         {
             if (icon == null)

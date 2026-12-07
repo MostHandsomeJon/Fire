@@ -275,7 +275,8 @@ namespace FireflyLite.Application.UI.Controls
             _basicCancelButton.Visible = enabled;
             _simulateBox.Enabled = !enabled;
             _basicBody.RowStyles[3].Height = enabled ? 36F : 0F;
-            _basicCard.Height = enabled ? 180 : 144;
+            // 保留折叠状态，只更新恢复后的所需高度；正文行与原绑定行为不变。
+            _basicCard.ExpandedHeight = enabled ? 182 : 146;
         }
 
         /// <summary>复用现有矩形圆角控件。</summary>

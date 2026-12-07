@@ -38,9 +38,9 @@
         private System.Windows.Forms.TabPage _hatchTab;
         private System.Windows.Forms.TabPage _projectionTab;
         private System.Windows.Forms.TabPage _laserTab;
-        private System.Windows.Forms.Panel _basicCard;
+        private FireflyLite.Application.UI.ControlStyle.Panel.SectionPanel _basicCard;
         private System.Windows.Forms.TableLayoutPanel _basicBody;
-        private FireflyLite.Application.UI.ControlStyle.BodyLabel _basicHeader;
+        private System.Windows.Forms.Label _basicHeader;
         private FireflyLite.Application.UI.ControlStyle.MutedLabel _nameLabel;
         private FireflyLite.Application.UI.ControlStyle.InputTextBox _nameBox;
         private FireflyLite.Application.UI.ControlStyle.FlatCheckBox _showBox;
@@ -128,9 +128,9 @@
             this._hatchTab = new System.Windows.Forms.TabPage();
             this._projectionTab = new System.Windows.Forms.TabPage();
             this._laserTab = new System.Windows.Forms.TabPage();
-            this._basicCard = new System.Windows.Forms.Panel();
+            this._basicCard = new FireflyLite.Application.UI.ControlStyle.Panel.SectionPanel();
             this._basicBody = new System.Windows.Forms.TableLayoutPanel();
-            this._basicHeader = new FireflyLite.Application.UI.ControlStyle.BodyLabel();
+            this._basicHeader = this._basicCard.TitleLabel;
             this._nameLabel = new FireflyLite.Application.UI.ControlStyle.MutedLabel();
             this._nameBox = new FireflyLite.Application.UI.ControlStyle.InputTextBox();
             this._showBox = new FireflyLite.Application.UI.ControlStyle.FlatCheckBox();
@@ -315,9 +315,14 @@
             // _basicCard
             // 
             // 4、基本信息卡片沿用主题的层级底色，标题区与类型标签使用同一组颜色。
-            this._basicCard.BackColor = FireflyTheme.GridRowAlt;
-            this._basicCard.Controls.Add(this._basicBody);
-            this._basicCard.Controls.Add(this._basicHeader);
+            this._basicCard.HeaderBackColor = FireflyTheme.GridHeaderBack;
+            this._basicCard.ContentBackColor = FireflyTheme.GridRowAlt;
+            this._basicCard.ContentPadding = System.Windows.Forms.Padding.Empty;
+            this._basicCard.HeaderHeight = 34;
+            this._basicCard.IconKind = SectionIconKind.None;
+            this._basicCard.Title = "基本信息";
+            this._basicCard.Collapsible = true;
+            this._basicCard.ContentPanel.Controls.Add(this._basicBody);
             this._basicCard.Dock = System.Windows.Forms.DockStyle.Top;
             this._basicCard.Location = new System.Drawing.Point(12, 12);
             this._basicCard.Name = "_basicCard";
@@ -330,16 +335,11 @@
             this._basicHeader.AutoEllipsis = true;
             this._basicHeader.TabStop = false;
             this._basicHeader.BackColor = FireflyTheme.GridHeaderBack;
-            this._basicHeader.Dock = System.Windows.Forms.DockStyle.Top;
             // 卡片标题字体同样由本属性栏独占，释放时不影响公共主题字体。
             this._ownedBasicHeaderFont = new System.Drawing.Font("Microsoft YaHei UI", 9F, System.Drawing.FontStyle.Bold);
             this._basicHeader.Font = this._ownedBasicHeaderFont;
-            this._basicHeader.Location = new System.Drawing.Point(0, 0);
-            this._basicHeader.Name = "_basicHeader";
-            this._basicHeader.Padding = new System.Windows.Forms.Padding(12, 0, 0, 0);
-            this._basicHeader.Size = new System.Drawing.Size(428, 34);
+            this._basicHeader.Padding = new System.Windows.Forms.Padding(4, 0, 0, 0);
             this._basicHeader.TabIndex = 1;
-            this._basicHeader.Text = "▾ 基本信息";
             this._basicHeader.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // _basicBody

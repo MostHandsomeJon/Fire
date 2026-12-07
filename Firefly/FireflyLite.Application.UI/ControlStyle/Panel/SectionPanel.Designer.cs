@@ -25,6 +25,7 @@ namespace FireflyLite.Application.UI.ControlStyle.Panel
             this._fileIcon = new FireflyLite.Application.UI.ControlStyle.FileIcon();
             this._settingsIcon = new FireflyLite.Application.UI.ControlStyle.SettingsIcon();
             this._titleLabel = new System.Windows.Forms.Label();
+            this._toggle = new FireflyLite.Application.UI.ControlStyle.SecondaryButton();
             this._headerLine = new System.Windows.Forms.Panel();
             this._rootLayout.SuspendLayout();
             this._headerPanel.SuspendLayout();
@@ -69,11 +70,13 @@ namespace FireflyLite.Application.UI.ControlStyle.Panel
             // _headerLayout
             // 
             this._headerLayout.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
-            this._headerLayout.ColumnCount = 2;
+            this._headerLayout.ColumnCount = 3;
             this._headerLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 28F));
             this._headerLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this._headerLayout.Controls.Add(this._iconHost, 0, 0);
+            this._headerLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 0F));
             this._headerLayout.Controls.Add(this._titleLabel, 1, 0);
+            this._headerLayout.Controls.Add(this._toggle, 2, 0);
             this._headerLayout.Dock = System.Windows.Forms.DockStyle.Fill;
             this._headerLayout.Location = new System.Drawing.Point(0, 0);
             this._headerLayout.Margin = new System.Windows.Forms.Padding(0);
@@ -130,8 +133,19 @@ namespace FireflyLite.Application.UI.ControlStyle.Panel
             this._titleLabel.Size = new System.Drawing.Size(274, 35);
             this._titleLabel.TabIndex = 1;
             this._titleLabel.Text = "标题";
+            this._titleLabel.AutoEllipsis = true;
+            this._titleLabel.UseMnemonic = false;
+            this._titleLabel.TabStop = false;
             this._titleLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
+            // _toggle：仅为可选折叠入口，不参与业务验证或提交。
+            this._toggle.Name = "_toggle";
+            this._toggle.Dock = System.Windows.Forms.DockStyle.Fill;
+            this._toggle.Margin = new System.Windows.Forms.Padding(2);
+            this._toggle.Text = "▾";
+            this._toggle.CausesValidation = false;
+            this._toggle.TabStop = false;
+            this._toggle.Visible = false;
             // _headerLine
             // 
             this._headerLine.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(70)))), ((int)(((byte)(74)))), ((int)(((byte)(100)))));
@@ -168,6 +182,7 @@ namespace FireflyLite.Application.UI.ControlStyle.Panel
         private FireflyLite.Application.UI.ControlStyle.FileIcon _fileIcon;
         private FireflyLite.Application.UI.ControlStyle.SettingsIcon _settingsIcon;
         private System.Windows.Forms.Label _titleLabel;
+        private FireflyLite.Application.UI.ControlStyle.SecondaryButton _toggle;
         private System.Windows.Forms.Panel _headerLine;
         private System.Windows.Forms.Panel _contentPanel;
     }
