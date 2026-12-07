@@ -468,6 +468,54 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>公共提示仅负责显示，完整辅助访问文字及空值处理不依赖业务。</summary>
+        [TestMethod]
+        public void EmptyState_MessageAndAccessibility()
+        {
+            using (var empty = new EmptyStateControl())
+            {
+                Assert.AreEqual(FireflyTheme.ContentBack, empty.BackColor);
+                Assert.IsFalse(empty.TabStop);
+                empty.SetMessage("没有结果", "完整说明");
+                Assert.AreEqual("没有结果", empty.Heading);
+                Assert.AreEqual("完整说明", empty.Detail);
+                Assert.AreEqual(empty.Heading, empty.AccessibleName);
+                Assert.AreEqual(empty.Detail, empty.AccessibleDescription);
+                empty.SetMessage(null, null);
+                Assert.AreEqual(string.Empty, empty.Heading);
+                Assert.AreEqual(string.Empty, empty.Detail);
+            }
+        }
+
+        /// <summary>真实列表从空到有对象再回到空，保留列表身份和正式选择。</summary>
+        [TestMethod]
+        public void EmptyState_ListTracksCommittedRows()
+        {
+            using (var form = new Form { ClientSize = new Size(420, 500), ShowInTaskbar = false })
+            using (var view = new ObjectListControl { Dock = DockStyle.Fill })
+            using (var panel = new ObjectPropertiesPanel())
+            using (var coordinator = new ObjectListCoordinator(new ObjectCollection(), view, panel))
+            {
+                form.Controls.Add(view);
+                form.Show();
+                var empty = PresentationField<EmptyStateControl>(view, "_emptyState");
+                var list = PresentationField<DetailListView>(view, "_list");
+                Assert.IsTrue(empty.Visible);
+                Assert.IsFalse(list.Visible);
+                Assert.AreEqual("暂无对象", empty.Heading);
+                Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Rectangle));
+                Assert.IsFalse(empty.Visible);
+                Assert.IsTrue(list.Visible);
+                Assert.AreEqual(coordinator.SelectedId, view.SelectedId);
+                Assert.AreSame(list, PresentationField<DetailListView>(view, "_list"));
+                Assert.IsTrue(coordinator.TryRemove(view.GetRows()[0].Version, true));
+                Assert.IsTrue(empty.Visible);
+                Assert.IsFalse(list.Visible);
+                Assert.AreEqual(0, view.ObjectCount);
+                Assert.IsFalse(view.SelectedId.HasValue);
+            }
+        }
+
         #region 私有方法
 
         /// <summary>读取指定显示控件字段，仅用于界面属性回归核查。</summary>

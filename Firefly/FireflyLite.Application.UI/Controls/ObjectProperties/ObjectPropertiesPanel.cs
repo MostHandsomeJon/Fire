@@ -417,13 +417,18 @@ namespace FireflyLite.Application.UI.Controls
                 _tabControl.ResumeLayout(true);
             }
 
-            // 3、类型标签。没有对象或没有类型文字时不显示。
+            // 3、依据正式能力切换空状态，不能以输入框中的暂存名称判断选择。
+            _tabControl.Visible = profile != null;
+            _emptyState.Visible = profile == null;
+            if (profile == null) _emptyState.BringToFront();
+
+            // 4、类型标签。没有对象或没有类型文字时不显示。
             string caption = profile == null ? string.Empty : profile.TypeCaption;
             _typeBadge.Text = caption;
             _typeBadge.Visible = caption.Length > 0;
             UpdateHeaderTitle();
 
-            // 4、位置与尺寸面板知道对象有没有尺寸。
+            // 5、位置与尺寸面板知道对象有没有尺寸。
             if (profile != null)
             {
                 _position.HasSize = profile.HasSize;

@@ -20,6 +20,8 @@
         /// <summary>对象类别的只读显示标签，不参与选择或属性处理。</summary>
         private System.Windows.Forms.Label _typeBadge;
         private FireflyLite.Application.UI.ControlStyle.PageTabControl _tabControl;
+        private System.Windows.Forms.Panel _propertyHost;
+        private EmptyStateControl _emptyState;
         /// <summary>离线属性面板只读反馈，完整文字由面板独占提示组件提供。</summary>
         private System.Windows.Forms.Label _offlineStatus;
         private System.Windows.Forms.TabPage _basicTab;
@@ -110,6 +112,8 @@
             this._title = new FireflyLite.Application.UI.ControlStyle.BodyLabel();
             this._typeBadge = new System.Windows.Forms.Label();
             this._tabControl = new FireflyLite.Application.UI.ControlStyle.PageTabControl();
+            this._propertyHost = new System.Windows.Forms.Panel();
+            this._emptyState = new EmptyStateControl();
             this._basicTab = new System.Windows.Forms.TabPage();
             this._transformTab = new System.Windows.Forms.TabPage();
             this._specificTab = new System.Windows.Forms.TabPage();
@@ -482,7 +486,18 @@
             this._offlineStatus.Padding = new System.Windows.Forms.Padding(6);
             this._offlineStatus.Name = "_offlineStatus";
             this._offlineStatus.Visible = false;
-            this.Controls.Add(this._tabControl);
+            // 空提示不占用页签集合；设计器默认保留所有示例属性页。
+            this._propertyHost.Name = "_propertyHost";
+            this._propertyHost.Dock = System.Windows.Forms.DockStyle.Fill;
+            this._propertyHost.BackColor = FireflyTheme.ContentBack;
+            this._emptyState.Name = "_emptyState";
+            this._emptyState.Dock = System.Windows.Forms.DockStyle.Fill;
+            this._emptyState.Heading = "未选择对象";
+            this._emptyState.Detail = "请在对象列表或二维画布中选择需要编辑的对象。";
+            this._emptyState.Visible = false;
+            this._propertyHost.Controls.Add(this._emptyState);
+            this._propertyHost.Controls.Add(this._tabControl);
+            this.Controls.Add(this._propertyHost);
             this.Controls.Add(this._offlineStatus);
             this.Controls.Add(this._header);
             // 5、外壳使用共享字体；保留原有局部标题字号层级和布局尺寸。

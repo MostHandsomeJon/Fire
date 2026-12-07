@@ -604,5 +604,32 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(0, raised);
             }
         }
+
+        /// <summary>真实属性栏空状态随正式能力变化，提示不替换原页签或写回名称。</summary>
+        [TestMethod]
+        public void EmptyState_PropertyTracksProfileNotDraftName()
+        {
+            using (var panel = new ObjectPropertiesPanel())
+            using (var form = ShowOffscreen(panel, 460, 560))
+            {
+                var empty = Field<EmptyStateControl>(panel, "_emptyState");
+                var tabs = Field<PageTabControl>(panel, "_tabControl");
+                Assert.IsTrue(empty.Visible);
+                Assert.IsFalse(tabs.Visible);
+                Assert.AreEqual(0, tabs.TabPages.Count);
+                panel.ObjectName = "暂存名称";
+                Assert.IsTrue(empty.Visible);
+                panel.Profile = ObjectPropertyProfiles.Rectangle;
+                Assert.IsFalse(empty.Visible);
+                Assert.IsTrue(tabs.Visible);
+                Assert.IsTrue(tabs.TabPages.Count > 0);
+                Assert.AreSame(tabs, Field<PageTabControl>(panel, "_tabControl"));
+                panel.Profile = null;
+                Assert.IsTrue(empty.Visible);
+                Assert.IsFalse(tabs.Visible);
+                Assert.AreEqual(0, tabs.TabPages.Count);
+                Assert.AreEqual("暂存名称", panel.ObjectName);
+            }
+        }
     }
 }

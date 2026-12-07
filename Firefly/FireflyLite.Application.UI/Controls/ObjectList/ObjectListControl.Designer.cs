@@ -15,6 +15,8 @@ namespace FireflyLite.Application.UI.Controls
         private DarkComboBox _type;
         /// <summary>复用已有公共详情列表，公共控件负责显示，原生列表负责选择。</summary>
         private DetailListView _list;
+        private System.Windows.Forms.Panel _listHost;
+        private EmptyStateControl _emptyState;
         private ImageList _icons;
         private ColumnHeader _number;
         private ColumnHeader _name;
@@ -67,6 +69,8 @@ namespace FireflyLite.Application.UI.Controls
             this._tools = new ResponsiveToolPanel();
             this._type = new DarkComboBox();
             this._list = new DetailListView();
+            this._listHost = new System.Windows.Forms.Panel();
+            this._emptyState = new EmptyStateControl();
             this._icons = new ImageList(this.components);
             this._number = new ColumnHeader();
             this._name = new ColumnHeader();
@@ -97,7 +101,19 @@ namespace FireflyLite.Application.UI.Controls
             this._layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             this._layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44F));
             this._layout.Controls.Add(this._tools, 0, 0);
-            this._layout.Controls.Add(this._list, 0, 1);
+            // 空提示与列表共享内容区；列表实例和列配置保持原样。
+            this._listHost.Name = "_listHost";
+            this._listHost.Dock = DockStyle.Fill;
+            this._listHost.BackColor = FireflyTheme.ContentBack;
+            this._listHost.Margin = Padding.Empty;
+            this._emptyState.Name = "_emptyState";
+            this._emptyState.Dock = DockStyle.Fill;
+            this._emptyState.Heading = "暂无对象";
+            this._emptyState.Detail = "请选择对象类型，再点击添加。";
+            this._emptyState.Visible = false;
+            this._listHost.Controls.Add(this._emptyState);
+            this._listHost.Controls.Add(this._list);
+            this._layout.Controls.Add(this._listHost, 0, 1);
             this._layout.Controls.Add(this._status, 0, 2);
             this._tools.Dock = DockStyle.Fill;
             this._tools.BackColor = FireflyTheme.ContentBack;

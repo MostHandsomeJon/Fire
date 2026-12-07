@@ -77,6 +77,7 @@ namespace FireflyLite.Application.UI.Controls
             _bottom.Click += (sender, args) => Request(ObjectListAction.Bottom);
             _visibility.Click += (sender, args) => Request(ObjectListAction.ToggleVisibility);
             _clear.Click += (sender, args) => Request(ObjectListAction.ClearSelection);
+            if (LicenseManager.UsageMode != LicenseUsageMode.Designtime && !DesignMode) UpdateEmptyState();
             UpdateButtons();
         }
 
@@ -124,6 +125,8 @@ namespace FireflyLite.Application.UI.Controls
                     entry.SubItems.Add("V" + row.Version.Version);
                     _list.Items.Add(entry);
                 }
+                // 刷新完成后先恢复内容区，再同步正式选中身份，整个过程禁止用户事件。
+                UpdateEmptyState();
                 SetSelectionCore(selected);
             }
             finally
@@ -152,6 +155,15 @@ namespace FireflyLite.Application.UI.Controls
         #endregion
 
         #region 私有方法
+
+        /// <summary>仅依据正式行数切换视图，不清除选择或发布业务操作。</summary>
+        private void UpdateEmptyState()
+        {
+            bool empty = _rows.Length == 0;
+            _list.Visible = !empty;
+            _emptyState.Visible = empty;
+            if (empty) _emptyState.BringToFront();
+        }
 
         /// <summary>选择请求返回前恢复旧选择，由协调器明确确认新选择。</summary>
         private void OnItemSelectionChanged(object sender, ListViewItemSelectionChangedEventArgs e)
