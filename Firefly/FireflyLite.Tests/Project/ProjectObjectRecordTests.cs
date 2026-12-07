@@ -1398,5 +1398,118 @@ namespace FireflyLite.Tests.Project
             CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(doc));
         }
 
+        /// <summary>全部十种已映射离线类别在同一文档中保持顺序与原稿。</summary>
+        [TestMethod]
+        public void MixedCodec_AllSupportedTypesRoundTrip()
+        {
+            var curve = new CurveObject();
+            var text = new TextObject();
+            text.SetTextProperties("示例 😀", text.Font, text.Layout,
+                TextShapeSettings.AlongCurve(new CurveTextSettings(curve.Id)), text.Variables);
+            var image = new ImageObject();
+            image.ReplaceAsset(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "样例.svg", ImageAssetFormat.Svg));
+            var original = new IGeometryObject[] { text, new RectangleObject(), new LineObject(),
+                new CircleObject(), new EllipseObject(), new PolygonObject(), curve, new SpiralObject(),
+                new BarcodeObject(), image };
+            // 比较全体记录及二次编码，不依赖实际字体、文件或预览。
+            var bytes = ProjectObjectCodec.Encode(new ProjectObjectDocument(original));
+            var restored = ProjectObjectCodec.Decode(bytes);
+            CollectionAssert.AreEqual(original.Select(x => x.Id).ToArray(), restored.GetSnapshot().Select(x => x.Id).ToArray());
+            CollectionAssert.AreEqual(original.Select(x => x.ObjectType).ToArray(), restored.GetSnapshot().Select(x => x.ObjectType).ToArray());
+            Assert.AreEqual(0, ProjectObjectAudit.Inspect(restored).Count);
+            CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(restored));
+        }
+
+        /// <summary>缺失参考对象阻止正式原稿编码与恢复，不修改原始文档。</summary>
+        [TestMethod]
+        public void MixedCodec_RejectsDanglingReference()
+        {
+            var text = new TextObject();
+            var curve = new CurveObject();
+            text.SetTextProperties("原稿", text.Font, text.Layout,
+                TextShapeSettings.AlongCurve(new CurveTextSettings(curve.Id)), text.Variables);
+            var incomplete = new ProjectObjectDocument(new[] { text });
+            var issue = ProjectObjectAudit.Inspect(incomplete).Single();
+            Assert.AreEqual(ProjectObjectIssueKind.MissingReference, issue.Kind);
+            Assert.AreEqual(text.Id, issue.ObjectId);
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectObjectCodec.Encode(incomplete));
+            var complete = new ProjectObjectDocument(new IGeometryObject[] { text, curve });
+            var json = System.Text.Encoding.UTF8.GetString(ProjectObjectCodec.Encode(complete));
+            var missing = json.Replace("\"referenceObjectId\":\"" + curve.Id.ToString("N") + "\"",
+                "\"referenceObjectId\":\"" + Guid.NewGuid().ToString("N") + "\"");
+            Assert.AreNotEqual(json, missing);
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectObjectCodec.Decode(System.Text.Encoding.UTF8.GetBytes(missing)));
+            Assert.AreEqual(1, incomplete.Count);
+            Assert.AreEqual(2, complete.Count);
+        }
+
+        /// <summary>尚未确认的参考类型仍保留原始身份及诊断，不自动改写。</summary>
+        [TestMethod]
+        public void MixedCodec_PreservesReferenceTypeWarning()
+        {
+            var text = new TextObject();
+            var circle = new CircleObject();
+            text.SetTextProperties("示例", text.Font, text.Layout,
+                TextShapeSettings.AlongCurve(new CurveTextSettings(circle.Id)), text.Variables);
+            var bytes = ProjectObjectCodec.Encode(new ProjectObjectDocument(new IGeometryObject[] { text, circle }));
+            var restored = ProjectObjectCodec.Decode(bytes);
+            var issue = ProjectObjectAudit.Inspect(restored).Single();
+            Assert.AreEqual(ProjectObjectIssueKind.UnconfirmedReferenceType, issue.Kind);
+            Assert.AreEqual(circle.Id, issue.ReferenceId.Value);
+            CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(restored));
+        }
+
+        /// <summary>点对象仍以准确身份报告不支持，不进行部分原稿写入。</summary>
+        [TestMethod]
+        public void MixedCodec_UnsupportedPointIsExplicit()
+        {
+            var point = new PointObject();
+            var doc = new ProjectObjectDocument(new IGeometryObject[] { new TextObject(), point });
+            var issue = ProjectObjectAudit.Inspect(doc).Single();
+            Assert.AreEqual(ProjectObjectIssueKind.RecordNotSupported, issue.Kind);
+            Assert.AreEqual(point.Id, issue.ObjectId);
+            Assert.ThrowsException<NotSupportedException>(() => ProjectObjectCodec.Encode(doc));
+            Assert.AreEqual(2, doc.Count);
+        }
+
+        /// <summary>标准 JSON 词法检查拒绝常见宽松语法和非法代理字符。</summary>
+        [TestMethod]
+        public void MixedCodec_RejectsNonstandardJsonSyntax()
+        {
+            // 使用真实编解码入口，覆盖格式、描述与对象共同解析边界。
+            foreach (var invalid in new[] {
+                "{'objects':[]}", "{\"objects\":[],}", "{/*注释*/\"objects\":[]}",
+                "{\"objects\":[,]}", "{objects:[]}", "{\"objects\":[]}\u00a0",
+                "{\"objects\":[01]}", "{\"objects\":[+1]}", "{\"objects\":[.5]}",
+                "{\"objects\":[1.]}", "{\"objects\":[1e]}", "{\"objects\":[NaN]}",
+                "{\"objects\":[\"\\uD800\"]}", "{\"objects\":[\"\\uDC00\"]}" })
+                Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectObjectCodec.Decode(System.Text.Encoding.UTF8.GetBytes(invalid)));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectDescriptionCodec.ValidateFormat(
+                System.Text.Encoding.UTF8.GetBytes("{\"formatId\":\"firefly.offline-project\",\"schemaRevision\":01}")));
+            var project = FireflyProject.CreateNew("工程");
+            var json = System.Text.Encoding.UTF8.GetString(ProjectDescriptionCodec.EncodeDescription(
+                new ProjectDescriptionSnapshot(project.Info, project.Workpiece, project.Workspace)));
+            var invalidText = json.Replace("\"description\":\"\"", "\"description\":\"\\uD800\"");
+            Assert.AreNotEqual(json, invalidText);
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectDescriptionCodec.DecodeDescription(
+                System.Text.Encoding.UTF8.GetBytes(invalidText)));
+        }
+
+        /// <summary>合法空白、指数数字及代理字符对仍能正常读取。</summary>
+        [TestMethod]
+        public void MixedCodec_AcceptsStandardJsonVariations()
+        {
+            var text = new TextObject();
+            text.SetTextProperties("示例 😀", text.Font, text.Layout, text.Shape, text.Variables);
+            var circle = new CircleObject(new PlanarPoint(1, 2), 0, 9);
+            var bytes = ProjectObjectCodec.Encode(new ProjectObjectDocument(new IGeometryObject[] { text, circle }));
+            var json = System.Text.Encoding.UTF8.GetString(bytes);
+            var changed = " \t\r\n" + json.Replace("😀", "\\uD83D\\uDE00").Replace("\"Radius\":9.0", "\"Radius\":9e0") + "\r\n";
+            var restored = ProjectObjectCodec.Decode(System.Text.Encoding.UTF8.GetBytes(changed));
+            Assert.AreEqual("示例 😀", ((TextObject)restored.GetSnapshot()[0]).Content);
+            CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(restored));
+        }
+
     }
 }

@@ -28,6 +28,8 @@ namespace FireflyLite.Model.Project
             // 1、先检查完整类型范围，避免为未适配对象生成部分数据或空专属属性。
             var objects = document.GetSnapshot();
             foreach (var item in objects) RequireSupported(item.ObjectType);
+            // 正式原稿转换前检查完整文档引用；未确认类型仍保留诊断。
+            ValidateReferences(document);
 
             // 2、复用原稿记录的规范字段和身份校验；保持对象顺序。
             var records = ProjectObjectRecord.CaptureDocument(document);
@@ -120,7 +122,9 @@ namespace FireflyLite.Model.Project
                 }
 
                 // 5、全部转换成功才返回文档；不修改任何原文档或编辑集合。
-                return ProjectObjectRecord.RestoreDocument(records);
+                var document = ProjectObjectRecord.RestoreDocument(records);
+                ValidateReferences(document);
+                return document;
             }
             catch (ArgumentException ex)
             {
@@ -138,6 +142,19 @@ namespace FireflyLite.Model.Project
             {
                 throw new InvalidDataException("当前离线对象类型尚未支持 JSON 恢复。", ex);
             }
+        }
+
+        /// <summary>核对正式离线文档引用，不重绑、不删除对象。</summary>
+        /// <param name="document">完整文档候选。</param>
+        private static void ValidateReferences(ProjectObjectDocument document)
+        {
+            // 先由统一审查建立完整身份索引，避免误拒绝前向引用。
+            // 未确认类型沿用原有警告语义；缺失及自身引用阻止正式转换。
+            var issue = ProjectObjectAudit.Inspect(document).FirstOrDefault(item =>
+                item.Kind == ProjectObjectIssueKind.MissingReference || item.Kind == ProjectObjectIssueKind.SelfReference);
+            if (issue != null)
+                throw new InvalidDataException("离线对象引用无效：" + issue.ObjectId.ToString("N") +
+                    " / " + issue.Kind + " / " + issue.ReferenceId);
         }
 
         /// <summary>限制本阶段支持的完整原稿类别。</summary>

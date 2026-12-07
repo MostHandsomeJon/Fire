@@ -185,6 +185,8 @@ namespace FireflyLite.Model.Project
                 // 1、严格解码，无 BOM；禁用日期字符串自动转换，设置有限解析深度。
                 var text = Utf8.GetString(bytes);
                 if (text[0] == '\uFEFF') throw new InvalidDataException("工程 JSON 不允许 BOM。");
+                // 先检查标准语法和 Unicode 转义，再交给 JSON 库构造对象树。
+                ProjectJsonSyntax.Validate(text, 8);
                 using (var reader = new StringReader(text))
                 using (var json = new JsonTextReader(reader)
                 {
