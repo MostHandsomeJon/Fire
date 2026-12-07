@@ -44,7 +44,10 @@ namespace FireflyLite.Application.UI.Controls
         private OfflineImageResource _previewed;
         /// <summary>显式检查当前已保存文件；不自动保存或重新加载草稿。</summary>
         private readonly Button _checkFile=new SecondaryButton();
+        /// <summary>普通文档、旧图片资源包及静态图片的原生文件选择器过滤条件。</summary>
         private const string DocumentFilter="普通离线文档 (*.odoc)|*.odoc";
+        private const string LegacyImageFilter="图片资源包 (*.fimg)|*.fimg";
+        private const string StaticImageFilter="静态图片|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.tga";
 
         private sealed class ResourceItem
         {
@@ -443,10 +446,51 @@ namespace FireflyLite.Application.UI.Controls
             if(CanLeave())ShowResult(_editor.TryNew("未命名文档",true));
         }
 
+        /// <summary>创建用于读取文档或导入资源的统一原生文件选择器。</summary>
+        /// <param name="filter">当前入口允许显示的文件类型过滤条件。</param>
+        /// <returns>由调用方使用 using 释放的单文件打开对话框。</returns>
+        private static OpenFileDialog CreateOpenDialog(string filter)
+        {
+            // 1、不同导入入口只传入自己的过滤条件；实际文件内容仍由原有服务校验，
+            //    不能仅凭扩展名或原生对话框的存在性检查接受文件。
+            // 2、明确限制为单文件并要求文件及目录存在。
+            //    RestoreDirectory 请求原生对话框在关闭后恢复工作目录，
+            //    避免浏览其他目录影响宿主随后使用相对路径的操作。
+            return new OpenFileDialog
+            {
+                Filter=filter,
+                CheckFileExists=true,
+                CheckPathExists=true,
+                Multiselect=false,
+                RestoreDirectory=true
+            };
+        }
+
+        /// <summary>创建普通文档另存为对话框，保留统一覆盖确认逻辑。</summary>
+        /// <returns>由调用方使用 using 释放的保存对话框。</returns>
+        private static SaveFileDialog CreateSaveDialog()
+        {
+            // 1、使用现有文档过滤条件及默认扩展名，不改变文件契约。
+            //    仅要求目标目录存在，不要求目标文件已经存在。
+            // 2、与打开对话框统一请求恢复工作目录；覆盖确认仍由 SaveDocument
+            //    负责，避免原生确认与现有确认重复弹出或绕过业务检查。
+            return new SaveFileDialog
+            {
+                Filter=DocumentFilter,
+                DefaultExt="odoc",
+                AddExtension=true,
+                CheckPathExists=true,
+                CheckFileExists=false,
+                RestoreDirectory=true,
+                OverwritePrompt=false
+            };
+        }
+
         /// <summary>选择并打开已有文档，失败时保留原会话。</summary>
         private void OpenDocument()
         {
-            using(var dialog=new OpenFileDialog{Filter=DocumentFilter,CheckFileExists=true})
+            // 取消选择时不触发未保存确认，也不改变现有会话。
+            using(var dialog=CreateOpenDialog(DocumentFilter))
                 if(dialog.ShowDialog(this)==DialogResult.OK&&CanLeave())
                     ShowResult(_editor.TryOpen(dialog.FileName,true));
         }
@@ -454,7 +498,8 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>显式导入旧资源包为未保存的新文档。</summary>
         private void ImportLegacy()
         {
-            using(var dialog=new OpenFileDialog{Filter="图片资源包 (*.fimg)|*.fimg",CheckFileExists=true})
+            // 只有确认选中文件并允许离开当前会话后，才交给原有资源导入服务。
+            using(var dialog=CreateOpenDialog(LegacyImageFilter))
                 if(dialog.ShowDialog(this)==DialogResult.OK&&CanLeave())
                     ShowResult(_editor.TryImportImagePackage(dialog.FileName,true));
         }
@@ -473,7 +518,7 @@ namespace FireflyLite.Application.UI.Controls
             if(!_editor.HasDocument)return false;
             // 1、已有路径的直接保存仍通过底层冲突检测，不强制覆盖外部修改。
             if(!saveAs&&_editor.FilePath!=null)return SaveToPath(_editor.FilePath,true);
-            using(var dialog=new SaveFileDialog{Filter=DocumentFilter,DefaultExt="odoc",AddExtension=true,OverwritePrompt=false})
+            using(var dialog=CreateSaveDialog())
             {
                 if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
                 // 2、另存为时独立确认目标覆盖；取消不更改当前路径或草稿。
@@ -525,7 +570,8 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>选择一个受支持的普通静态图片文件。</summary>
         private void ImportImages()
         {
-            using(var dialog=new OpenFileDialog{Filter="静态图片|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.tga",CheckFileExists=true})
+            // 文件选择取消不创建草稿资源；通过同一静态图片导入入口校验内容。
+            using(var dialog=CreateOpenDialog(StaticImageFilter))
                 if(dialog.ShowDialog(this)==DialogResult.OK)ImportPath(dialog.FileName);
         }
 
