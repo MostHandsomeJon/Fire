@@ -14,9 +14,12 @@ namespace FireflyLite.Application.UI.Controls
     {
         /// <summary>窗口唯一编辑服务；所有文件操作和草稿状态均由该服务维护。</summary>
         private readonly OfflineDocumentEditor _editor=new OfflineDocumentEditor();
-        private readonly TextBox _title=new InputTextBox{Dock=DockStyle.Fill,MaxLength=255};
-        private readonly TextBox _notes=new InputTextBox{Dock=DockStyle.Fill,Multiline=true,ScrollBars=ScrollBars.Vertical,MaxLength=OfflineDocument.MaxNotesBytes};
-        private readonly ListBox _images=new ItemListBox{Dock=DockStyle.Fill};
+        /// <summary>普通文档名称输入框；辅助访问名称不依赖相邻标签顺序。</summary>
+        private readonly TextBox _title=new InputTextBox{Dock=DockStyle.Fill,MaxLength=255,AccessibleName="文档名称"};
+        /// <summary>普通文字说明输入框；草稿及字节上限仍由编辑服务校验。</summary>
+        private readonly TextBox _notes=new InputTextBox{Dock=DockStyle.Fill,Multiline=true,ScrollBars=ScrollBars.Vertical,MaxLength=OfflineDocument.MaxNotesBytes,AccessibleName="文字说明"};
+        /// <summary>静态图片资源列表；仅显示当前文档草稿中的资源。</summary>
+        private readonly ListBox _images=new ItemListBox{Dock=DockStyle.Fill,AccessibleName="图片资源列表"};
         private readonly PictureBox _preview=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BackColor=FireflyTheme.ContentBack,BorderStyle=BorderStyle.FixedSingle};
         /// <summary>图片详情，长文件名只在当前列宽内显示，完整信息保留在工具提示中。</summary>
         private readonly Label _details=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24};
@@ -86,7 +89,7 @@ namespace FireflyLite.Application.UI.Controls
             var pathRow=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,AutoSize=true};
             pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            pathRow.Controls.Add(new BodyLabel{Text="文档路径",Anchor=AnchorStyles.Left},0,0);
+            pathRow.Controls.Add(new BodyLabel{Text="文档路径",AutoSize=true,Anchor=AnchorStyles.Left},0,0);
             pathRow.Controls.Add(_filePath,1,0);
             root.Controls.Add(pathRow,0,2);
             // 3、左侧编辑文字，右侧维护静态图片列表及预览；不直接读写文件。
@@ -121,6 +124,9 @@ namespace FireflyLite.Application.UI.Controls
                 label.TextAlign=ContentAlignment.MiddleLeft;
                 label.TextChanged+=FeedbackTextChanged;
             }
+            // 路径提示与状态标签共用窗口的 ToolTip；只读路径仍支持选择和复制。
+            // 通过同一事件同步完整路径，不改变路径框宽度，也不读取磁盘。
+            _filePath.TextChanged+=FeedbackTextChanged;
             // 5、所有文本及选择事件都只更新编辑服务和当前窗口状态。
             _title.TextChanged+=(s,e)=>TextEdited();
             _notes.TextChanged+=(s,e)=>TextEdited();
@@ -128,15 +134,17 @@ namespace FireflyLite.Application.UI.Controls
             RefreshView("请新建或打开普通离线文档。");
         }
 
-        /// <summary>同步状态标签完整文字到悬停提示，不改变当前文档或布局尺寸。</summary>
-        /// <param name="sender">发生文字变化的状态标签。</param>
+        /// <summary>同步状态标签及只读路径的完整文字到悬停提示，不改变当前文档或布局尺寸。</summary>
+        /// <param name="sender">发生文字变化的已绑定状态标签或只读路径框。</param>
         /// <param name="e">文本变化事件参数。</param>
         private void FeedbackTextChanged(object sender,EventArgs e)
         {
-            // 窗口释放时不再访问 ToolTip；只对明确绑定的标签更新提示。
+            // 1、释放阶段禁止再访问窗口拥有的 ToolTip。
             if(_disposing)return;
-            if(sender is Label label)
-                _feedbackTip.SetToolTip(label,label.Text);
+            // 2、只处理明确支持的反馈控件；普通可编辑文字不加入悬停提示。
+            //    文档关闭时路径清空，对应提示也随 TextChanged 一起清除。
+            if(sender is Control control&&(control is Label||ReferenceEquals(control,_filePath)))
+                _feedbackTip.SetToolTip(control,control.Text);
         }
 
         /// <summary>创建操作按钮并绑定指定回调，尺寸随中文文字长度调整。</summary>
