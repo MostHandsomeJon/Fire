@@ -123,8 +123,9 @@ namespace FireflyLite.Application.UI.Controls
             {
                 if (disposing)
                 {
-                    // 1、固定说明没有额外事件订阅；清除提示字段和组件容器引用。
+                    // 1、固定说明没有额外事件订阅；动态反馈必须先解除监听。
                     //    提示归组件容器所有，不单独再次释放 ToolTip。
+                    DetachStatusFeedback();
                     _captionTip = null;
                     var ownedComponents = components;
                     components = null;
