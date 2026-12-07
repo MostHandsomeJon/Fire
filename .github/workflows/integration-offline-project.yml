@@ -74,6 +74,22 @@ jobs:
           $vsTest = & $vswhere -latest -products '*' -find 'Common7/IDE/Extensions/TestPlatform/vstest.console.exe' | Select-Object -First 1
           if (-not $vsTest -or -not (Test-Path -LiteralPath $vsTest)) { throw 'VSTest not found.' }
           & ./Firefly/FireflyLite.ProjectModel.Tests/Run-ProjectEditorWindowChecks.ps1 -VsTest $vsTest -ResultsDirectory project-editor-window-results
+      - name: Build formal main view and run offline project selection tests
+        if: github.ref == 'refs/heads/integration/firefly-project-ui-int063'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vsTest = & $vswhere -latest -products '*' -find 'Common7/IDE/Extensions/TestPlatform/vstest.console.exe' | Select-Object -First 1
+          if (-not $vsTest -or -not (Test-Path -LiteralPath $vsTest)) { throw 'VSTest not found.' }
+          & ./Firefly/FireflyLite.ProjectModel.Tests/Run-MainProjectViewChecks.ps1 -VsTest $vsTest -ResultsDirectory main-project-view-results
+      - name: Upload main project view TRX
+        if: always() && github.ref == 'refs/heads/integration/firefly-project-ui-int063'
+        uses: actions/upload-artifact@v4
+        with:
+          name: main-project-view-trx
+          path: main-project-view-results/**/*.trx
+          if-no-files-found: warn
       - name: Upload project editor window TRX
         if: always() && github.ref == 'refs/heads/integration/firefly-project-ui-int063'
         uses: actions/upload-artifact@v4

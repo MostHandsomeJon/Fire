@@ -115,6 +115,7 @@
     <Compile Include="ObjectProperties\ObjectListCoordinatorTests.cs" />
     <Compile Include="ObjectProperties\CanvasFoundationTests.cs" />
     <Compile Include="ObjectProperties\ProjectEditorIntegrationTests.cs" />
+    <Compile Include="ObjectProperties\MainProjectViewTests.cs" />
     <Compile Include="ObjectProperties\CanvasRenderingTests.cs" />
     <Compile Include="ObjectProperties\CanvasEditGestureTests.cs" />
     <Compile Include="ObjectProperties\BasicShapePreviewTests.cs" />
@@ -162,6 +163,10 @@
     <ProjectReference Include="..\FireflyLite.Application.Settings\FireflyLite.Application.Settings.csproj">
       <Project>{2E977205-6C7E-4C95-891C-D26A6B230B64}</Project>
       <Name>FireflyLite.Application.Settings</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Application.Main\FireflyLite.Application.Main.csproj">
+      <Project>{EE405669-7E07-45AE-B790-875F1EE56C67}</Project>
+      <Name>FireflyLite.Application.Main</Name>
     </ProjectReference>
     <ProjectReference Include="..\FireflyLite.Application.ProjectEditor\FireflyLite.Application.ProjectEditor.csproj">
       <Project>{8D7F9C8E-ED86-41F2-BC42-275AF320B3F4}</Project>
