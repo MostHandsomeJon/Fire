@@ -520,5 +520,180 @@ namespace FireflyLite.Tests.Project
             Assert.IsNull(result);
         }
 
+        /// <summary>登记隔离输入数组，独立只读流不暴露内部缓冲区。</summary>
+        [TestMethod]
+        public void ResourceStore_IsolatesBytesAndReadPositions()
+        {
+            // 1、登记纯内存示例字节后修改输入，验证原始快照不变。
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(
+                Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var bytes = new byte[] { 1, 2, 3 };
+            using (var store = new ProjectResourceStore())
+            {
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.Register(descriptor, bytes));
+                bytes[0] = 99;
+
+                // 2、两个流各有独立位置，均不可写且不公开底层缓冲区。
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.TryOpen(descriptor, out var first));
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.TryOpen(descriptor, out var second));
+                using (first)
+                using (second)
+                {
+                    Assert.IsTrue(first.CanRead);
+                    Assert.IsTrue(first.CanSeek);
+                    Assert.IsFalse(first.CanWrite);
+                    Assert.AreEqual(1, first.ReadByte());
+                    Assert.AreEqual(0L, second.Position);
+                    Assert.AreEqual(1, second.ReadByte());
+                    Assert.ThrowsException<NotSupportedException>(() => first.WriteByte(5));
+                    Assert.IsFalse(((System.IO.MemoryStream)first).TryGetBuffer(out var ignored));
+                }
+                Assert.AreEqual(3L, store.TotalBytes);
+                Assert.AreEqual(1, store.VersionCount);
+            }
+        }
+
+        /// <summary>同一资源的不同内容版本独立读取，重复登记不覆盖。</summary>
+        [TestMethod]
+        public void ResourceStore_PreservesExactVersions()
+        {
+            // 同名资源的两个版本独立登记；冲突写入不得改变已有内容。
+            var id = Guid.NewGuid();
+            var a = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var b = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            using (var store = new ProjectResourceStore())
+            {
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.Register(a, new byte[] { 1 }));
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.Register(b, new byte[] { 2 }));
+                Assert.AreEqual(ProjectResourceStoreStatus.VersionConflict, store.Register(a, new byte[] { 9 }));
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.TryOpen(a, out var first));
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.TryOpen(b, out var second));
+                using (first)
+                using (second)
+                {
+                    Assert.AreEqual(1, first.ReadByte());
+                    Assert.AreEqual(2, second.ReadByte());
+                }
+                Assert.AreEqual(2L, store.TotalBytes);
+                Assert.AreEqual(2, store.VersionCount);
+            }
+        }
+
+        /// <summary>读取失败时区分身份、版本、类别及元数据问题。</summary>
+        [TestMethod]
+        public void ResourceStore_ReportsExactLookupFailures()
+        {
+            // 构造相同身份不同版本、同版本不同元数据及跨类别候选。
+            var id = Guid.NewGuid();
+            var version = Guid.NewGuid();
+            var a = new ProjectResourceDescriptor(new ImageAssetReference(id, version, "a.png", ImageAssetFormat.Png));
+            var missing = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), version, "a.png", ImageAssetFormat.Png));
+            var otherVersion = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var conflict = new ProjectResourceDescriptor(new ImageAssetReference(id, version, "b.png", ImageAssetFormat.Png));
+            var otherKind = new ProjectResourceDescriptor(new ProjectReferenceModel(id, Guid.NewGuid(), "a.stl"));
+            using (var store = new ProjectResourceStore())
+            {
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.Register(a, new byte[] { 1 }));
+                Assert.AreEqual(ProjectResourceStoreStatus.NotFound, store.TryOpen(missing, out var stream));
+                Assert.IsNull(stream);
+                Assert.AreEqual(ProjectResourceStoreStatus.VersionNotFound, store.TryOpen(otherVersion, out stream));
+                Assert.IsNull(stream);
+                Assert.AreEqual(ProjectResourceStoreStatus.MetadataMismatch, store.TryOpen(conflict, out stream));
+                Assert.IsNull(stream);
+                Assert.AreEqual(ProjectResourceStoreStatus.KindConflict, store.TryOpen(otherKind, out stream));
+                Assert.IsNull(stream);
+                Assert.AreEqual(ProjectResourceStoreStatus.KindConflict, store.Register(otherKind, new byte[] { 1 }));
+                Assert.AreEqual(1, store.VersionCount);
+            }
+        }
+
+        /// <summary>单项、总字节及版本容量均在复制前检查，失败不改变计数。</summary>
+        [TestMethod]
+        public void ResourceStore_EnforcesAllCapacityLimits()
+        {
+            // 使用小容量策略覆盖边界，不需要分配大文件。
+            var a = new ProjectResourceDescriptor(new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "a.stl"));
+            var b = new ProjectResourceDescriptor(new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "b.stl"));
+            var c = new ProjectResourceDescriptor(new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "c.stl"));
+            using (var store = new ProjectResourceStore(new ProjectResourceLimits(4, 6, 2)))
+            {
+                Assert.AreEqual(ProjectResourceStoreStatus.LimitExceeded, store.Register(a, new byte[5]));
+                Assert.AreEqual(0L, store.TotalBytes);
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.Register(a, new byte[4]));
+                Assert.AreEqual(ProjectResourceStoreStatus.LimitExceeded, store.Register(b, new byte[3]));
+                Assert.AreEqual(4L, store.TotalBytes);
+                Assert.AreEqual(1, store.VersionCount);
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.Register(b, new byte[1]));
+                Assert.AreEqual(ProjectResourceStoreStatus.LimitExceeded, store.Register(c, new byte[1]));
+                Assert.AreEqual(5L, store.TotalBytes);
+                Assert.AreEqual(2, store.VersionCount);
+            }
+        }
+
+        /// <summary>无效输入与无效容量策略明确拒绝，不生成占位内容。</summary>
+        [TestMethod]
+        public void ResourceStore_RejectsInvalidInputs()
+        {
+            var a = new ProjectResourceDescriptor(new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "a.stl"));
+            // 1、非法策略不允许构造。
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => new ProjectResourceLimits(0, 10, 1));
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => new ProjectResourceLimits(5, 4, 1));
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => new ProjectResourceLimits(5, 5, 0));
+            using (var store = new ProjectResourceStore())
+            {
+                // 2、空字节和空元数据不得进入仓库。
+                Assert.AreEqual(ProjectResourceStoreStatus.InvalidContent, store.Register(a, null));
+                Assert.AreEqual(ProjectResourceStoreStatus.InvalidContent, store.Register(a, new byte[0]));
+                Assert.ThrowsException<ArgumentNullException>(() => store.Register(null, new byte[] { 1 }));
+                Assert.ThrowsException<ArgumentNullException>(() => store.TryOpen(null, out var ignored));
+                Assert.AreEqual(0, store.VersionCount);
+                Assert.AreEqual(0L, store.TotalBytes);
+            }
+        }
+
+        /// <summary>释放后拒绝访问，已打开的独立流仍可读取。</summary>
+        [TestMethod]
+        public void ResourceStore_DisposalPreservesExistingReadStream()
+        {
+            // 1、取得流后释放仓库，重复释放不得抛出异常。
+            var descriptor = new ProjectResourceDescriptor(new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "a.stl"));
+            var store = new ProjectResourceStore();
+            Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.Register(descriptor, new byte[] { 7, 8 }));
+            Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.TryOpen(descriptor, out var stream));
+            store.Dispose();
+            store.Dispose();
+
+            // 2、旧流的生命周期由调用者独立管理；仓库不能继续访问。
+            using (stream)
+            {
+                Assert.AreEqual(7, stream.ReadByte());
+                Assert.AreEqual(8, stream.ReadByte());
+            }
+            Assert.ThrowsException<ObjectDisposedException>(() => store.Register(descriptor, new byte[] { 9 }));
+            Assert.ThrowsException<ObjectDisposedException>(() => store.TryOpen(descriptor, out var ignored));
+            Assert.ThrowsException<ObjectDisposedException>(() => { var ignored = store.TotalBytes; });
+            Assert.ThrowsException<ObjectDisposedException>(() => { var ignored = store.VersionCount; });
+        }
+
+        /// <summary>并发重复登记只能有一次成功，容量统计保持一致。</summary>
+        [TestMethod]
+        public void ResourceStore_ConcurrentRegistrationHasSingleWinner()
+        {
+            // 并发任务使用同一个不可变输入内容，避免测试自身产生数组竞争。
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(
+                Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var results = new ProjectResourceStoreStatus[16];
+            var bytes = new byte[] { 1, 2 };
+            using (var store = new ProjectResourceStore())
+            {
+                System.Threading.Tasks.Parallel.For(0, results.Length, index =>
+                    results[index] = store.Register(descriptor, bytes));
+                Assert.AreEqual(1, results.Count(item => item == ProjectResourceStoreStatus.Ready));
+                Assert.AreEqual(15, results.Count(item => item == ProjectResourceStoreStatus.VersionConflict));
+                Assert.AreEqual(2L, store.TotalBytes);
+                Assert.AreEqual(1, store.VersionCount);
+            }
+        }
+
     }
 }
