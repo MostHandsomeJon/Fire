@@ -170,3 +170,34 @@ WINDOW_LIFECYCLE_SAMPLE Iterations=24 ElapsedMs=257 PrivateBefore=306470912 Priv
 私有内存增量 8,192 字节（8 KiB），工作集增量 77,824 字节（76 KiB）；257 ms 为循环计时，286.4461 ms 为整个测试方法耗时。共享测试进程单次短周期采样不建立长期性能阈值，也不能证明没有内存泄漏。此前未取得采样值及未独立复算哈希的记录至此补齐。真实 Windows 桌面 DPI、键鼠、系统对话框、长期运行、跨进程竞争及完整解决方案构建仍待验证。
 
 本次仅补充独立普通文档交付证据，不改生产代码、测试、公共主题或 .firefly 工程接入，不新增开发阶段。
+
+
+## G12.4：文件及图片异常修正后的独立回归基线（2026-12-07）
+
+本节记录 G12.1–G12.3 修改后的实际独立模块回归，取代 G11 作为当前自动化交付基线。保留历史验收记录，不将独立普通文档（.odoc）与主程序 .firefly 工程文件混同。
+
+| 项目 | 实际结果 |
+| --- | --- |
+| 验证源码及测试提交 | de7e7189c6679c5c37622babeb24d8306ff7b24f |
+| Windows CI | [47731713313](https://github.com/MostHandsomeJon/Fire/actions/runs/47731713313)，completed / success |
+| Job | [146342364752](https://github.com/MostHandsomeJon/Fire/actions/runs/47731713313/job/146342364752) |
+| 独立测试及宿主构建 | 均 Build succeeded，各 0 Error(s) |
+| 共享生产源码一致性 | 通过 |
+| 精确回归 | Total=75 Executed=75 Passed=75 Failed=0 ExitCode=0 |
+| 方法白名单 | 75 |
+| 独立 EXE 启动冒烟 | ExitCode=0 |
+| 独立程序 ZIP | [16021667660](https://github.com/MostHandsomeJon/Fire/actions/runs/47731713313/artifacts/16021667660)，48,021 字节 |
+| TRX ZIP | [16022210507](https://github.com/MostHandsomeJon/Fire/actions/runs/47731713313/artifacts/16022210507)，15,460 字节 |
+| 产物保留期限 | 2027-03-07 01:51:26 UTC，查询时均未过期 |
+
+| 修正阶段 | 提交及实测回归 |
+| --- | --- |
+| G12.1 | f163cd5 / cbed949，CI 47730437666 成功；WindowShortcutsUseExistingActionsAndProtectTextKeys 在最终 CI 通过，38 ms |
+| G12.2 | c401c84 / 4f6c32b，CI 47730661162 成功；WindowFileCheckPreservesDraftAndSelectionOnExternalChange 在最终 CI 通过，41 ms |
+| G12.3 | 8abdbed / de7e718，最终 CI 成功；WindowImportSelectsExactResourceAndFailurePreservesPreview 通过，14 ms |
+
+耗时为整个测试方法耗时，非独立文件操作基准。G12.1 只检查原生对话框选项，不声称实际桌面 RestoreDirectory 行为已经验收。G12.2 与 G12.3 使用真实 FileShare.None 文件独占锁及文件样本，验证失败后保留草稿、正式快照、资源身份、路径、选区及预览，解除锁后恢复操作；同一测试进程内文件共享限制不替代独立进程间竞争验证。
+
+GitHub Actions 元数据登记 ZIP SHA-256：程序 d6c84836cda1b24ef2b545b5ae6d773e7bc61aa5d2074d2cf6b2457c054070a8；TRX 4c55557318d5ac981bd07df22572acc6697110587c96b1f2e2ba61f2424c0282。此处仅转录服务端摘要，未下载解包独立复算新 ZIP 或 EXE 哈希；交付时仍需按包内 BuildInfo.txt 核对 Commit 与 SHA256，不沿用 G11 旧产物哈希。
+
+G12 自动化回归闭环完成。实际系统对话框及工作目录恢复、DPI、真实键鼠、长期内存、跨进程竞争、完整解决方案 Debug/x64 和 Release/x64 构建均未由本次独立 CI 验证。后续按真实缺陷或新增需求开展，不为增加阶段编号重复修改。此次只维护独立模块验收记录，不修改生产代码、测试、公共主题、工程接入或设备业务。
