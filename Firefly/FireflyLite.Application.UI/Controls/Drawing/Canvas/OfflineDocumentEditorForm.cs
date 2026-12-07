@@ -409,13 +409,32 @@ namespace FireflyLite.Application.UI.Controls
         /// <returns>允许离开当前文档时返回 true。</returns>
         private bool CanLeave()
         {
-            // 无修改直接离开；存在修改时将决定交给操作人。
+            // 1、无修改时直接允许离开，不弹出不必要的确认窗口。
             if(!_editor.IsDirty)return true;
+
+            // 2、存在修改时必须由用户明确决定。默认焦点落在“取消”，
+            //    避免误按 Enter 时触发保存或离开，继续使用 Windows 原生对话框。
             var choice=MessageBox.Show(this,"文档存在未保存内容。是否保存？","未保存文档",
-                MessageBoxButtons.YesNoCancel,MessageBoxIcon.Warning);
-            if(choice==DialogResult.Cancel)return false;
-            // 否表示明确放弃；是必须等到文件实际保存成功才允许离开。
-            return choice==DialogResult.No||SaveDocument(false);
+                MessageBoxButtons.YesNoCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button3);
+            return ResolveLeaveChoice(choice);
+        }
+
+        /// <summary>根据未保存文档确认结果判断是否允许离开当前会话。</summary>
+        /// <param name="choice">原生确认对话框返回的用户选择。</param>
+        /// <returns>明确放弃或实际保存成功时返回 true，其余结果均阻止离开。</returns>
+        private bool ResolveLeaveChoice(DialogResult choice)
+        {
+            // 1、只有明确选择“否”才允许后续操作放弃当前内容。
+            //    此处不主动清空草稿；目标文档打开失败时仍保留原会话。
+            if(choice==DialogResult.No)return true;
+
+            // 2、明确选择“是”时复用统一保存入口。
+            //    文件对话框取消、内容校验失败、磁盘冲突或保存失败均返回 false。
+            if(choice==DialogResult.Yes)return SaveDocument(false);
+
+            // 3、取消、关闭及任何未识别结果一律阻止离开，
+            //    不调用保存、不改变路径或正式文档与草稿。
+            return false;
         }
 
         /// <summary>确认可离开当前文档后新建普通文档。</summary>
@@ -460,7 +479,7 @@ namespace FireflyLite.Application.UI.Controls
                 // 2、另存为时独立确认目标覆盖；取消不更改当前路径或草稿。
                 bool exists=File.Exists(dialog.FileName);
                 if(exists&&MessageBox.Show(this,"是否覆盖选定文件？","覆盖确认",MessageBoxButtons.YesNo,
-                    MessageBoxIcon.Warning)!=DialogResult.Yes)return false;
+                    MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return false;
                 return SaveToPath(dialog.FileName,exists);
             }
         }
@@ -471,7 +490,7 @@ namespace FireflyLite.Application.UI.Controls
         {
             // 先确认放弃，再由会话执行恢复；文件读取失败不会清除草稿。
             if(_editor.IsDirty&&MessageBox.Show(this,"此操作将放弃当前未保存内容。是否继续？","恢复确认",
-                MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
+                MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             ShowResult(reload?_editor.TryReload(true):_editor.TryRevert(true));
         }
 
@@ -480,7 +499,7 @@ namespace FireflyLite.Application.UI.Controls
         {
             if(!_editor.HasDraft)return;
             if(MessageBox.Show(this,"是否放弃当前编辑草稿？已应用的内存内容不受影响。","草稿确认",
-                MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes)
+                MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
                 ShowResult(_editor.TryDiscardDraft());
         }
 
@@ -516,7 +535,7 @@ namespace FireflyLite.Application.UI.Controls
             var resource=SelectedResource;
             if(resource==null)return;
             if(MessageBox.Show(this,"是否从当前草稿移除此图片？原始文件不会删除。","移除图片",
-                MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+                MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             RemoveConfirmedResource(resource);
         }
 
