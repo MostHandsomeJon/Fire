@@ -264,6 +264,63 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证图片只读资源说明的初始状态、布局及长文本显示配置。</summary>
+        [TestMethod]
+        public void Presentation_ResourceInformationKeepsReadableText()
+        {
+            using (var control = new ImagePropertiesControl())
+            {
+                // 1、核对资源信息标题及各控件的显示位置。
+                //    不装入对象、不选择资源、不读取真实文件。
+                var layout = Field<TableLayoutPanel>(control, "_resourceLayout");
+                var caption = Field<Label>(control, "_resourceCaption");
+                var resource = Field<TextBox>(control, "_resource");
+                Assert.AreEqual(6, layout.RowCount);
+                Assert.AreEqual(0, layout.GetRow(caption));
+                Assert.AreEqual(1, layout.GetRow(resource));
+                Assert.AreEqual(2, layout.GetRow(Field<Button>(control, "_select")));
+                Assert.AreEqual(3, layout.GetRow(Field<Button>(control, "_clear")));
+                Assert.AreEqual(4, layout.GetRow(Field<Label>(control, "_hint")));
+                Assert.AreEqual(5, layout.GetRow(Field<TextBox>(control, "_opacity")));
+                Assert.IsInstanceOfType(caption, typeof(MutedLabel));
+                Assert.AreEqual(FireflyTheme.MutedText, caption.ForeColor);
+                Assert.AreEqual(caption.Text, caption.AccessibleName);
+                Assert.AreEqual(caption.Text, resource.AccessibleName);
+                Assert.AreEqual("尚未选择资源", resource.Text);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(resource.AccessibleDescription));
+
+                // 2、仅写入人工显示样本，模拟较长名称及多行资源说明。
+                //    检查完整文字保留，不将文件后缀或显示文本当作真实格式验证结果。
+                string description = new string('名', 120) + ".png" + Environment.NewLine +
+                    "格式：PNG（人工样本）" + Environment.NewLine + "原始宽高比：未知";
+                resource.Text = description;
+                Assert.AreEqual(description, resource.Text);
+                Assert.IsTrue(resource.ReadOnly);
+                Assert.IsTrue(resource.Multiline);
+                Assert.IsTrue(resource.WordWrap);
+                Assert.AreEqual(ScrollBars.Vertical, resource.ScrollBars);
+                Assert.AreEqual(FireflyTheme.PrimaryButton, resource.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, resource.ForeColor);
+
+                // 3、固定说明采用共享次要文字颜色，缩窄面板时保留原始显示内容。
+                //    此处仅核对显示属性，实际换行、滚动及 DPI 效果需桌面验收。
+                foreach (string name in new[] { "_hint", "_layerHint" })
+                {
+                    var hint = Field<Label>(control, name);
+                    Assert.AreEqual(FireflyTheme.MutedText, hint.ForeColor);
+                    Assert.IsTrue(hint.AutoEllipsis);
+                    Assert.AreEqual(hint.Text, hint.AccessibleName);
+                }
+                foreach (int width in new[] { 320, 460 })
+                {
+                    control.Width = width;
+                    control.PerformLayout();
+                    Assert.AreEqual(description, resource.Text);
+                    Assert.IsTrue(resource.ReadOnly);
+                }
+            }
+        }
+
         #endregion
 
         #region 私有方法
