@@ -1197,6 +1197,75 @@ namespace FireflyLite.Tests.ObjectProperties
             });
         }
 
+        /// <summary>验证普通文档实际文件失败后的操作说明、文本选区、资源选择及路径显示。</summary>
+        [TestMethod]
+        public void Presentation_FileFailurePreservesEditorDisplay()
+        {
+            InDirectory(dir=>RunSta(form=>
+            {
+                // 1、准备独立普通文档和临时静态图片，并建立已保存路径。
+                var editor=Field<OfflineDocumentEditor>(form,"_editor");
+                editor.TryNew("普通文档");Call(form,"RefreshView","new");
+                string png=Path.Combine(dir,"sample.png");
+                using(var bitmap=new Bitmap(2,3))bitmap.Save(png,ImageFormat.Png);
+                Assert.AreEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",png));
+                string path=Path.Combine(dir,"sample.odoc");
+                Assert.AreEqual(true,Call(form,"SaveToPath",path,false));
+                var notes=Field<TextBox>(form,"_notes");
+                notes.Text="abcdef";notes.Select(1,3);
+                var list=Field<ListBox>(form,"_images");
+                var preview=Field<PictureBox>(form,"_preview");
+                var status=Field<Label>(form,"_status");
+                var tip=Field<ToolTip>(form,"_feedbackTip");
+                var pathBox=Field<TextBox>(form,"_filePath");
+                var current=editor.Current;
+                var selected=list.SelectedItem;
+                var image=preview.Image;
+                Assert.IsNotNull(selected);
+                Assert.IsNotNull(image);
+
+                // 2、实际打开缺失文件失败；通过生产显示入口呈现结果，不打开系统对话框。
+                var failedOpen=editor.TryOpen(Path.Combine(dir,"missing.odoc"),true);
+                Assert.AreEqual(OfflineImageDocumentResult.FileNotFound,failedOpen);
+                Assert.AreEqual(false,Call(form,"ShowFileResult",failedOpen,"打开文档"));
+                StringAssert.StartsWith(status.Text,"打开文档失败：");
+                StringAssert.Contains(status.Text,"文件不存在");
+                Assert.AreEqual(status.Text,tip.GetToolTip(status));
+                Assert.AreEqual(status.Text,status.AccessibleDescription);
+
+                // 3、实际另存为现有文件失败，不允许覆盖；确认反馈已替换而不是累积。
+                Assert.AreEqual(false,Call(form,"SaveToPath",path,false));
+                StringAssert.StartsWith(status.Text,"保存文档失败：");
+                StringAssert.Contains(status.Text,"目标文件已存在");
+                StringAssert.Contains(status.Text,"当前内容已保留");
+                Assert.IsFalse(status.Text.Contains("打开文档失败"));
+                Assert.AreEqual(status.Text,tip.GetToolTip(status));
+                Assert.AreEqual(status.Text,status.AccessibleDescription);
+
+                // 4、失败后保留原有正式文档、草稿、文字选区和静态图片显示。
+                Assert.AreSame(current,editor.Current);
+                Assert.AreEqual("abcdef",notes.Text);
+                Assert.AreEqual(1,notes.SelectionStart);
+                Assert.AreEqual(3,notes.SelectionLength);
+                Assert.AreSame(selected,list.SelectedItem);
+                Assert.AreSame(image,preview.Image);
+                Assert.AreEqual(path,editor.FilePath);
+                Assert.AreEqual(path,pathBox.Text);
+                Assert.AreEqual(path,tip.GetToolTip(pathBox));
+                Assert.IsTrue(editor.IsDirty);
+                Assert.IsTrue(File.Exists(png));
+
+                // 5、后续明确保存到新的临时文件，成功后旧失败提示不再保留。
+                string second=Path.Combine(dir,"second.odoc");
+                Assert.AreEqual(true,Call(form,"SaveToPath",second,false));
+                Assert.AreEqual("操作成功。",status.Text);
+                Assert.AreEqual(status.Text,tip.GetToolTip(status));
+                Assert.AreEqual(status.Text,status.AccessibleDescription);
+                Assert.AreEqual(second,pathBox.Text);
+                Assert.IsFalse(editor.IsDirty);
+            }));
+        }
+
         /// <summary>核对普通文档窗口的原生文件选择器配置，不打开系统对话框。</summary>
         private static void VerifyFileDialogOptions()
         {
