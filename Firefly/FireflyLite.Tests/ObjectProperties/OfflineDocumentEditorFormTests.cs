@@ -1323,6 +1323,82 @@ namespace FireflyLite.Tests.ObjectProperties
             }));
         }
 
+        /// <summary>验证多个独立普通文档窗口的异常显示隔离及重复释放后的提示清理。</summary>
+        [TestMethod]
+        public void Presentation_FailedWindowsDetachAndDisposeIndependently()
+        {
+            InDirectory(dir=>RunSta(first=>
+            {
+                using(var second=new OfflineDocumentEditorForm())
+                {
+                    // 1、分别建立独立的普通文字文档，不共享会话或显示组件。
+                    var firstEditor=Field<OfflineDocumentEditor>(first,"_editor");
+                    var secondEditor=Field<OfflineDocumentEditor>(second,"_editor");
+                    firstEditor.TryNew("普通文档一");Call(first,"RefreshView","new");
+                    secondEditor.TryNew("普通文档二");Call(second,"RefreshView","new");
+                    var firstStatus=Field<Label>(first,"_status");
+                    var secondStatus=Field<Label>(second,"_status");
+                    var firstTip=Field<ToolTip>(first,"_feedbackTip");
+                    var secondTip=Field<ToolTip>(second,"_feedbackTip");
+                    Assert.AreNotSame(firstTip,secondTip);
+                    Assert.AreNotSame(firstEditor.Current,secondEditor.Current);
+
+                    // 2、分别触发真实的普通文件读取失败和空静态图片导入失败。
+                    //    所有样本均位于测试临时目录，不访问用户文档。
+                    var missing=firstEditor.TryOpen(Path.Combine(dir,"missing.odoc"),true);
+                    Assert.AreEqual(OfflineImageDocumentResult.FileNotFound,missing);
+                    Assert.AreEqual(false,Call(first,"ShowFileResult",missing,"打开文档"));
+                    string empty=Path.Combine(dir,"empty.png");
+                    File.WriteAllBytes(empty,new byte[0]);
+                    Assert.AreEqual(ImagePreviewStatus.InvalidContent,Call(second,"ImportPath",empty));
+                    string firstMessage=firstStatus.Text,secondMessage=secondStatus.Text;
+                    StringAssert.Contains(firstMessage,"打开文档失败");
+                    StringAssert.Contains(secondMessage,"图片内容无效");
+                    Assert.AreEqual(firstMessage,firstTip.GetToolTip(firstStatus));
+                    Assert.AreEqual(secondMessage,secondTip.GetToolTip(secondStatus));
+
+                    // 3、解绑第一个窗口的五类反馈，旧提示与辅助访问说明必须清空。
+                    //    显示原文不改变；重复解绑也不会触碰另一窗口的提示。
+                    var controls=(Control[])Call(first,"GetFeedbackControls");
+                    Call(first,"DetachFeedbackPresentation");
+                    Call(first,"DetachFeedbackPresentation");
+                    Assert.AreEqual(firstMessage,firstStatus.Text);
+                    foreach(var control in controls)
+                    {
+                        Assert.AreEqual(string.Empty,firstTip.GetToolTip(control));
+                        Assert.AreEqual(string.Empty,control.AccessibleDescription);
+                        control.Text="解绑后人工显示";
+                        Assert.AreEqual(string.Empty,firstTip.GetToolTip(control));
+                        Assert.AreEqual(string.Empty,control.AccessibleDescription);
+                    }
+                    Assert.AreEqual(secondMessage,secondTip.GetToolTip(secondStatus));
+
+                    // 4、重复释放首个窗口，剩余窗口的文档、反馈及独占组件仍可用。
+                    first.Dispose();
+                    first.Dispose();
+                    Assert.IsTrue(first.IsDisposed);
+                    Assert.IsNull(Field<ToolTip>(first,"_feedbackTip"));
+                    Assert.IsFalse(firstEditor.HasDocument);
+                    Assert.IsFalse(second.IsDisposed);
+                    Assert.IsTrue(secondEditor.HasDocument);
+                    Assert.AreSame(secondTip,Field<ToolTip>(second,"_feedbackTip"));
+                    Assert.AreEqual(secondMessage,secondTip.GetToolTip(secondStatus));
+                    Assert.AreEqual(secondMessage,secondStatus.AccessibleDescription);
+                    secondStatus.Text="独立窗口后续说明";
+                    Assert.AreEqual(secondStatus.Text,secondTip.GetToolTip(secondStatus));
+
+                    // 5、最终关闭第二窗口并确认公共字体仍有效。
+                    //    该短周期断言不代表长期内存或真实桌面关闭验收。
+                    second.Dispose();
+                    second.Dispose();
+                    Assert.IsTrue(second.IsDisposed);
+                    Assert.IsNull(Field<ToolTip>(second,"_feedbackTip"));
+                    Assert.IsFalse(secondEditor.HasDocument);
+                    Assert.IsTrue(TextRenderer.MeasureText("普通说明",FireflyTheme.UiFont).Width>0);
+                }
+            }));
+        }
+
         /// <summary>核对普通文档窗口的原生文件选择器配置，不打开系统对话框。</summary>
         private static void VerifyFileDialogOptions()
         {
