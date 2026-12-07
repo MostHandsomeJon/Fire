@@ -512,22 +512,27 @@ namespace FireflyLite.Tests.ObjectProperties
 
         // ---------- 属性页：基本信息 ----------
 
+        /// <summary>已选中对象的程序化基本信息赋值同步标题，不发布用户编辑事件。</summary>
         [TestMethod]
         public void BasicInfo_ReadsAndWritesWithoutRaisingEvent()
         {
-            ObjectPropertiesPanel panel = new ObjectPropertiesPanel();
-            int raised = 0;
-            panel.BasicInfoChanged += (s, e) => raised++;
+            using (var panel = new ObjectPropertiesPanel())
+            {
+                // 正式绑定器先建立对象能力，再写入名称；空选择不显示对象标题。
+                panel.Profile = ObjectPropertyProfiles.Point;
+                int raised = 0;
+                panel.BasicInfoChanged += (s, e) => raised++;
 
-            panel.ObjectName = "点_7";
-            panel.ShowObject = false;
-            panel.ParticipateInSimulation = false;
+                panel.ObjectName = "点_7";
+                panel.ShowObject = false;
+                panel.ParticipateInSimulation = false;
 
-            Assert.AreEqual("点_7", panel.ObjectName);
-            Assert.AreEqual("点_7", Field<Control>(panel, "_title").Text, "顶部名称跟着变");
-            Assert.IsFalse(panel.ShowObject);
-            Assert.IsFalse(panel.ParticipateInSimulation);
-            Assert.AreEqual(0, raised, "代码赋值不应触发事件");
+                Assert.AreEqual("点_7", panel.ObjectName);
+                Assert.AreEqual("点_7", Field<Control>(panel, "_title").Text, "顶部名称跟着变");
+                Assert.IsFalse(panel.ShowObject);
+                Assert.IsFalse(panel.ParticipateInSimulation);
+                Assert.AreEqual(0, raised, "代码赋值不应触发事件");
+            }
         }
 
         [TestMethod]
@@ -539,20 +544,65 @@ namespace FireflyLite.Tests.ObjectProperties
             Assert.IsTrue(panel.ParticipateInSimulation);
         }
 
+        /// <summary>已选中对象的输入修改更新完整标题，并保留原用户编辑事件语义。</summary>
         [TestMethod]
         public void BasicInfo_UserEditRaisesEventAndUpdatesTitle()
         {
-            ObjectPropertiesPanel panel = new ObjectPropertiesPanel();
-            int raised = 0;
-            panel.BasicInfoChanged += (s, e) => raised++;
+            using (var panel = new ObjectPropertiesPanel())
+            {
+                // 先明确存在选中对象，再模拟当前属性输入控件的用户变化。
+                panel.Profile = ObjectPropertyProfiles.Point;
+                int raised = 0;
+                panel.BasicInfoChanged += (s, e) => raised++;
 
-            Field<TextBox>(panel, "_nameBox").Text = "我的点";
-            Field<FlatCheckBox>(panel, "_showBox").Checked = false;
-            Field<FlatCheckBox>(panel, "_simulateBox").Checked = false;
+                Field<TextBox>(panel, "_nameBox").Text = "我的点";
+                Field<FlatCheckBox>(panel, "_showBox").Checked = false;
+                Field<FlatCheckBox>(panel, "_simulateBox").Checked = false;
 
-            Assert.AreEqual(3, raised);
-            Assert.AreEqual("我的点", Field<Control>(panel, "_title").Text);
-            Assert.AreEqual("我的点", panel.ObjectName);
+                Assert.AreEqual(3, raised);
+                Assert.AreEqual("我的点", Field<Control>(panel, "_title").Text);
+                Assert.AreEqual("我的点", panel.ObjectName);
+            }
+        }
+
+        /// <summary>空选择标题不泄露暂存名称；重新选择后标题与完整提示随输入恢复。</summary>
+        [TestMethod]
+        public void BasicInfo_EmptySelectionKeepsPlaceholderUntilProfileAssigned()
+        {
+            using (var panel = new ObjectPropertiesPanel())
+            {
+                var title = Field<Label>(panel, "_title");
+                var tip = Field<ToolTip>(panel, "_headerTip");
+                int raised = 0;
+                panel.BasicInfoChanged += (s, e) => raised++;
+
+                // 1、初始化及尚未建立选择的名称赋值只改变输入，不冒充选中对象。
+                Assert.IsNull(panel.Profile);
+                Assert.AreEqual("未选择对象", title.Text);
+                Assert.AreEqual(string.Empty, panel.ObjectName);
+                panel.ObjectName = "暂存名称";
+                Assert.AreEqual("暂存名称", panel.ObjectName);
+                Assert.AreEqual("未选择对象", title.Text);
+                Assert.AreEqual(title.Text, tip.GetToolTip(title));
+                Assert.AreEqual(title.Text, title.AccessibleDescription);
+                Assert.AreEqual(ObjectPropertySections.None, panel.SelectedSection);
+
+                // 2、建立对象能力后，完整名称进入标题和反馈，不发布用户编辑事件。
+                panel.Profile = ObjectPropertyProfiles.Point;
+                Assert.AreEqual("暂存名称", title.Text);
+                Assert.AreEqual(title.Text, tip.GetToolTip(title));
+                Assert.AreEqual(title.Text, title.AccessibleDescription);
+
+                // 3、正式取消选择按绑定器的顺序清理能力和名称，恢复空选择契约。
+                panel.Profile = null;
+                panel.ObjectName = string.Empty;
+                Assert.AreEqual("未选择对象", title.Text);
+                Assert.AreEqual(title.Text, tip.GetToolTip(title));
+                Assert.AreEqual(title.Text, title.AccessibleDescription);
+                Assert.AreEqual(string.Empty, panel.ObjectName);
+                Assert.AreEqual(ObjectPropertySections.None, panel.SelectedSection);
+                Assert.AreEqual(0, raised);
+            }
         }
     }
 }
