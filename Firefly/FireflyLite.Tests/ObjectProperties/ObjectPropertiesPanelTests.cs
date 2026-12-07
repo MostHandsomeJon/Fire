@@ -413,7 +413,7 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
-        /// <summary>验证四个只读说明标签的文字反馈、稳定名称与释放隔离。</summary>
+        /// <summary>验证五个只读说明标签的文字反馈、稳定名称与释放隔离。</summary>
         [TestMethod]
         public void Presentation_AllHeaderLabelsKeepCurrentFeedback()
         {
@@ -423,7 +423,7 @@ namespace FireflyLite.Tests.ObjectProperties
                 // 1、仅检查独立显示反馈，不绑定任何对象，也不调用属性提交接口。
                 var tip = Field<ToolTip>(first, "_headerTip");
                 var secondTip = Field<ToolTip>(second, "_headerTip");
-                string[] fields = { "_title", "_typeBadge", "_basicHeader", "_nameLabel" };
+                string[] fields = { "_title", "_typeBadge", "_basicHeader", "_nameLabel", "_offlineStatus" };
                 Assert.AreNotSame(tip, secondTip);
                 string originalInput = Field<TextBox>(first, "_nameBox").Text;
                 foreach (string field in fields)
@@ -438,8 +438,8 @@ namespace FireflyLite.Tests.ObjectProperties
                     Assert.AreEqual(label.Text, tip.GetToolTip(label), field);
 
                     // 2、检查变化后的完整原文与空文字，不依赖原生悬停窗口绘制。
-                    //    标题和类别保持稳定名称，固定说明使用当前文字。
-                    bool stableName = field == "_title" || field == "_typeBadge";
+                    //    标题、类别及离线状态保持稳定名称，固定说明使用当前文字。
+                    bool stableName = field == "_title" || field == "_typeBadge" || field == "_offlineStatus";
                     string sample = "只读显示样本：" + new string('字', 120) + "\r\n第二行";
                     foreach (string value in new[] { sample, string.Empty, "更新后的说明" })
                     {
@@ -464,6 +464,49 @@ namespace FireflyLite.Tests.ObjectProperties
                     Assert.AreEqual(other.Text, secondTip.GetToolTip(other), field);
                     Assert.AreEqual(other.Text, other.AccessibleDescription, field);
                 }
+            }
+        }
+
+        /// <summary>检查离线状态标签的纯显示配置及长文字反馈，不执行任何对象操作。</summary>
+        [TestMethod]
+        public void Presentation_OfflineStatusUsesSharedThemeAndFullFeedback()
+        {
+            using (var panel = new ObjectPropertiesPanel())
+            {
+                // 1、只读取独立显示区域；原有初始隐藏状态和名称输入值保持不变。
+                var status = Field<Label>(panel, "_offlineStatus");
+                var tip = Field<ToolTip>(panel, "_headerTip");
+                string originalName = Field<TextBox>(panel, "_nameBox").Text;
+                Assert.IsFalse(status.Visible);
+                Assert.AreEqual(FireflyTheme.PrimaryButton, status.BackColor);
+                Assert.AreEqual(DockStyle.Bottom, status.Dock);
+                Assert.AreEqual(AccessibleRole.StaticText, status.AccessibleRole);
+                Assert.AreEqual("离线属性状态", status.AccessibleName);
+                Assert.AreEqual(ContentAlignment.MiddleLeft, status.TextAlign);
+                Assert.IsTrue(status.AutoEllipsis);
+                Assert.IsFalse(status.AutoSize);
+                Assert.IsFalse(status.TabStop);
+
+                // 2、模拟普通只读文字，验证不同宽度下完整原文及辅助访问反馈保留。
+                //    此处不调用业务接口，也不以属性断言代替真实窗口绘制测试。
+                string sample = "离线显示样本：" + new string('字', 160) + "\r\n第二行说明";
+                status.Text = sample;
+                foreach (int width in new[] { 320, 460 })
+                {
+                    panel.Width = width;
+                    panel.PerformLayout();
+                    Assert.AreEqual(sample, status.Text);
+                    Assert.AreEqual(sample, tip.GetToolTip(status));
+                    Assert.AreEqual(sample, status.AccessibleDescription);
+                    Assert.IsFalse(status.Visible);
+                }
+
+                // 3、清空状态文字只清理显示反馈，不修改名称输入或面板可见性。
+                status.Text = string.Empty;
+                Assert.AreEqual(string.Empty, tip.GetToolTip(status));
+                Assert.AreEqual(string.Empty, status.AccessibleDescription);
+                Assert.AreEqual(originalName, Field<TextBox>(panel, "_nameBox").Text);
+                Assert.IsFalse(status.Visible);
             }
         }
 
