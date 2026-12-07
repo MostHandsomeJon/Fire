@@ -49,6 +49,7 @@ namespace FireflyLite.Application.Main.Views
             // 只同步显示反馈，选择身份及意图事件仍由原有路径处理。
             darkComboBox1.SelectedIndexChanged += OnProjectPresentationChanged;
             foreach (var label in ProjectSummaryLabels()) label.TextChanged += OnProjectPresentationChanged;
+            foreach (var button in ProjectActionButtons()) button.TextChanged += OnProjectPresentationChanged;
             _editProjectButton.Click += (s, e) => EditProjectRequested?.Invoke(this, e);
             _settingsButton.Click += (s, e) => SettingsRequested?.Invoke(this, e);
             foreach (var tab in CameraTabs)
@@ -146,6 +147,12 @@ namespace FireflyLite.Application.Main.Views
             return new[] { currentProjectValue, modelSourceValue, workpieceSizeValue, objectCountValue };
         }
 
+        /// <summary>取得已有普通工程按钮；不包括任何其他操作区域。</summary>
+        private Control[] ProjectActionButtons()
+        {
+            return new Control[] { newProjectButton, iconButton1, _editProjectButton };
+        }
+
         /// <summary>普通工程显示文本或选择变化后同步完整提示，不发送业务意图。</summary>
         private void OnProjectPresentationChanged(object sender, EventArgs e)
         {
@@ -167,6 +174,9 @@ namespace FireflyLite.Application.Main.Views
             string path = SelectedProjectPath ?? string.Empty;
             darkComboBox1.AccessibleDescription = path.Length == 0 ? "尚未选择工程" : path;
             _projectTips.SetToolTip(darkComboBox1, darkComboBox1.AccessibleDescription);
+            // 紧凑显示不改 Text，提示保留完整操作名称；浏览按钮补充文件语义。
+            foreach (var button in ProjectActionButtons())
+                _projectTips.SetToolTip(button, ReferenceEquals(button, iconButton1) ? button.AccessibleName : button.Text);
         }
 
         /// <summary>解除普通工程显示事件，防止组件释放过程中重新访问提示。</summary>
@@ -175,6 +185,8 @@ namespace FireflyLite.Application.Main.Views
             if (darkComboBox1 != null) darkComboBox1.SelectedIndexChanged -= OnProjectPresentationChanged;
             foreach (var label in ProjectSummaryLabels())
                 if (label != null) label.TextChanged -= OnProjectPresentationChanged;
+            foreach (var button in ProjectActionButtons())
+                if (button != null) button.TextChanged -= OnProjectPresentationChanged;
         }
 
         /// <summary>

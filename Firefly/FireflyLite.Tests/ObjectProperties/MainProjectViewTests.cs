@@ -163,6 +163,51 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>真实普通工程按钮等宽分组、紧凑显示保留文字和提示，不触发业务意图。</summary>
+        [TestMethod]
+        public void MainProject_EqualActionLayoutAndCompactText()
+        {
+            using (var view = new MainView())
+            {
+                var actions = Field<TableLayoutPanel>(view, "_projectActions");
+                var create = Field<IconButton>(view, "newProjectButton");
+                var edit = Field<IconButton>(view, "_editProjectButton");
+                var browse = Field<IconButton>(view, "iconButton1");
+                var tips = Field<ToolTip>(view, "_projectTips");
+                Assert.AreSame(actions, create.Parent);
+                Assert.AreSame(actions, edit.Parent);
+                Assert.AreSame(Field<TableLayoutPanel>(view, "tableLayoutPanel1"), browse.Parent);
+                Assert.AreEqual(50F, actions.ColumnStyles[0].Width);
+                Assert.AreEqual(50F, actions.ColumnStyles[1].Width);
+                Assert.IsTrue(create.CompactTextWhenNarrow && edit.CompactTextWhenNarrow && browse.CompactTextWhenNarrow);
+                Assert.IsNotNull(create.Icon);
+                Assert.IsNotNull(edit.Icon);
+                int intents = 0;
+                view.NewProjectRequested += (sender, args) => intents++;
+                view.EditProjectRequested += (sender, args) => intents++;
+                view.OpenProjectRequested += (sender, args) => intents++;
+                string original = create.Text;
+                actions.SuspendLayout();
+                try
+                {
+                    // 使用真实按钮宽度，避免顶层桌面约束影响紧凑状态断言。
+                    double scale = create.DeviceDpi / 96d;
+                    create.Width = (int)Math.Round(70 * scale);
+                    Assert.IsFalse(create.IsIconTextVisible);
+                    Assert.AreEqual(original, create.Text);
+                    Assert.AreEqual(original, tips.GetToolTip(create));
+                    create.Width = (int)Math.Round(160 * scale);
+                    Assert.IsTrue(create.IsIconTextVisible);
+                    Assert.AreEqual(original, create.Text);
+                }
+                finally { actions.ResumeLayout(true); }
+                Assert.IsFalse(edit.Enabled);
+                Assert.AreEqual(0, intents);
+                using (var textOnly = new IconButton { Text = "普通按钮", CompactTextWhenNarrow = true, Width = 60 })
+                    Assert.IsTrue(textOnly.IsIconTextVisible, "没有图标时不能隐藏唯一文字");
+            }
+        }
+
         /// <summary>真实主界面及编辑窗通过正式 Presenter 完成新建、连续保存和摘要同步。</summary>
         [TestMethod]
         public void MainProject_RealEditorSaveRefreshesMainView()

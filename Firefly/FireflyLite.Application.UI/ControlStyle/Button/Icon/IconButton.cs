@@ -96,6 +96,34 @@ namespace FireflyLite.Application.UI.ControlStyle
             AccessibleRole = AccessibleRole.PushButton;
         }
 
+        private bool _compactTextWhenNarrow;
+
+        /// <summary>可选紧凑绘制：窄于 100 逻辑像素时仅显示已有图标，原始 Text 始终保留。</summary>
+        [Category("图标按钮 - 图标")]
+        [DefaultValue(false)]
+        public bool CompactTextWhenNarrow
+        {
+            get { return _compactTextWhenNarrow; }
+            set
+            {
+                if (_compactTextWhenNarrow == value) return;
+                _compactTextWhenNarrow = value;
+                Invalidate();
+            }
+        }
+
+        /// <summary>当前宽度是否允许绘制文字；无图标时不隐藏唯一的操作名称。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public bool IsIconTextVisible
+        {
+            get
+            {
+                return !_compactTextWhenNarrow || _icon == null ||
+                    ClientSize.Width >= Math.Round(100 * DeviceDpi / 96d);
+            }
+        }
+
         #region 图标来源（三者互斥）
 
         /// <summary>
@@ -1119,7 +1147,8 @@ namespace FireflyLite.Application.UI.ControlStyle
 
             // 2、按当前 DPI 计算图标和间距，再根据实际空间收缩。
             bool vertical = _iconLayout == IconButtonLayout.Vertical;
-            string text = Text ?? String.Empty;
+            // 紧凑模式只影响绘制，不修改 Text、辅助访问名称或原有点击事件。
+            string text = IsIconTextVisible ? (Text ?? String.Empty) : String.Empty;
             bool hasText = text.Length > 0;
             int iconSize = _icon == null ? 0 :
                 ScaleLogical(_iconSize, graphics.DpiX, Math.Min(inner.Width, inner.Height));

@@ -72,6 +72,7 @@
             this.stopMarkButton = new FireflyLite.Application.UI.ControlStyle.IconButton();
             this._projectPanel = new FireflyLite.Application.UI.ControlStyle.Panel.SectionPanel();
             this.tableLayoutPanel1 = new System.Windows.Forms.TableLayoutPanel();
+            this._projectActions = new System.Windows.Forms.TableLayoutPanel();
             this.darkComboBox1 = new FireflyLite.Application.UI.ControlStyle.DarkComboBox();
             this.iconButton1 = new FireflyLite.Application.UI.ControlStyle.IconButton();
             this.currentProjectCaption = new System.Windows.Forms.Label();
@@ -112,6 +113,7 @@
             this.deviceActionsLayout.SuspendLayout();
             this._projectPanel.ContentPanel.SuspendLayout();
             this.tableLayoutPanel1.SuspendLayout();
+            this._projectActions.SuspendLayout();
             this.sectionPanel1.ContentPanel.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this._image)).BeginInit();
             this._status.SuspendLayout();
@@ -963,12 +965,12 @@
             this.deviceActionsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 16.66667F));
             this.deviceActionsLayout.Controls.Add(this.deviceConnectionLabel, 0, 0);
             this.deviceActionsLayout.Controls.Add(this.markingActionsLabel, 0, 2);
-            this.tableLayoutPanel1.Controls.Add(this.newProjectButton, 0, 5);
+            this._projectActions.Controls.Add(this.newProjectButton, 0, 0);
             this.deviceActionsLayout.Controls.Add(this._settingsButton, 4, 1);
             this.deviceActionsLayout.Controls.Add(this.connectButton, 0, 1);
             this.deviceActionsLayout.Controls.Add(this.disconnectButton, 2, 1);
             this.deviceActionsLayout.Controls.Add(this.captureButton, 0, 3);
-            this.tableLayoutPanel1.Controls.Add(this._editProjectButton, 2, 5);
+            this._projectActions.Controls.Add(this._editProjectButton, 1, 0);
             this.deviceActionsLayout.Controls.Add(this.startMarkButton, 0, 4);
             this.deviceActionsLayout.Controls.Add(this.stopMarkButton, 3, 4);
             this.deviceActionsLayout.Dock = System.Windows.Forms.DockStyle.Top;
@@ -1026,7 +1028,7 @@
             this.newProjectButton.BackColor = System.Drawing.Color.Transparent;
             this.newProjectButton.BorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(70)))), ((int)(((byte)(72)))), ((int)(((byte)(99)))));
             this.newProjectButton.ButtonBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(47)))), ((int)(((byte)(52)))), ((int)(((byte)(78)))));
-            this.tableLayoutPanel1.SetColumnSpan(this.newProjectButton, 2);
+            this.newProjectButton.Margin = new System.Windows.Forms.Padding(0, 3, 3, 3);
             this.newProjectButton.Cursor = System.Windows.Forms.Cursors.Hand;
             this.newProjectButton.DangerBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(61)))), ((int)(((byte)(48)))), ((int)(((byte)(73)))));
             this.newProjectButton.DangerBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(112)))), ((int)(((byte)(73)))), ((int)(((byte)(99)))));
@@ -1038,8 +1040,9 @@
             this.newProjectButton.DisabledBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(64)))), ((int)(((byte)(67)))), ((int)(((byte)(88)))));
             this.newProjectButton.DisabledTextColor = System.Drawing.Color.FromArgb(((int)(((byte)(119)))), ((int)(((byte)(126)))), ((int)(((byte)(150)))));
             this.newProjectButton.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.newProjectButton.CompactTextWhenNarrow = true;
             this.newProjectButton.FocusBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(91)))), ((int)(((byte)(181)))), ((int)(((byte)(218)))));
-            this.newProjectButton.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+            this.newProjectButton.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
             this.newProjectButton.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(232)))), ((int)(((byte)(237)))), ((int)(((byte)(248)))));
             this.newProjectButton.IconColor = System.Drawing.Color.Empty;
             this.newProjectButton.IconImage = ((System.Drawing.Image)(resources.GetObject("newProjectButton.IconImage")));
@@ -1241,7 +1244,7 @@
             this._editProjectButton.BackColor = System.Drawing.Color.Transparent;
             this._editProjectButton.BorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(70)))), ((int)(((byte)(72)))), ((int)(((byte)(99)))));
             this._editProjectButton.ButtonBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(47)))), ((int)(((byte)(52)))), ((int)(((byte)(78)))));
-            this.tableLayoutPanel1.SetColumnSpan(this._editProjectButton, 1);
+            this._editProjectButton.Margin = new System.Windows.Forms.Padding(3, 3, 0, 3);
             this._editProjectButton.Cursor = System.Windows.Forms.Cursors.Hand;
             this._editProjectButton.DangerBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(61)))), ((int)(((byte)(48)))), ((int)(((byte)(73)))));
             this._editProjectButton.DangerBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(112)))), ((int)(((byte)(73)))), ((int)(((byte)(99)))));
@@ -1253,8 +1256,9 @@
             this._editProjectButton.DisabledBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(64)))), ((int)(((byte)(67)))), ((int)(((byte)(88)))));
             this._editProjectButton.DisabledTextColor = System.Drawing.Color.FromArgb(((int)(((byte)(119)))), ((int)(((byte)(126)))), ((int)(((byte)(150)))));
             this._editProjectButton.Dock = System.Windows.Forms.DockStyle.Fill;
+            this._editProjectButton.CompactTextWhenNarrow = true;
             this._editProjectButton.FocusBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(91)))), ((int)(((byte)(181)))), ((int)(((byte)(218)))));
-            this._editProjectButton.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+            this._editProjectButton.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
             this._editProjectButton.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(232)))), ((int)(((byte)(237)))), ((int)(((byte)(248)))));
             this._editProjectButton.IconColor = System.Drawing.Color.Empty;
             this._editProjectButton.IconImage = ((System.Drawing.Image)(resources.GetObject("_editProjectButton.IconImage")));
@@ -1268,7 +1272,7 @@
             this._editProjectButton.NormalHoverBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(112)))), ((int)(((byte)(130)))), ((int)(((byte)(166)))));
             this._editProjectButton.NormalPressedBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(37)))), ((int)(((byte)(43)))), ((int)(((byte)(66)))));
             this._editProjectButton.Size = new System.Drawing.Size(130, 40);
-            this._editProjectButton.TabIndex = 6;
+            this._editProjectButton.TabIndex = 1;
             this._editProjectButton.Text = "编辑工程";
             this._editProjectButton.TextColor = System.Drawing.Color.FromArgb(((int)(((byte)(232)))), ((int)(((byte)(237)))), ((int)(((byte)(248)))));
             // 
@@ -1415,6 +1419,18 @@
             this.tableLayoutPanel1.Controls.Add(this.workpieceSizeValue, 1, 3);
             this.tableLayoutPanel1.Controls.Add(this.objectCountCaption, 0, 4);
             this.tableLayoutPanel1.Controls.Add(this.objectCountValue, 1, 4);
+            // 两个普通编辑入口等宽，不再由摘要列宽间接决定按钮宽度。
+            this._projectActions.Name = "_projectActions";
+            this._projectActions.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
+            this._projectActions.Dock = System.Windows.Forms.DockStyle.Fill;
+            this._projectActions.Margin = System.Windows.Forms.Padding.Empty;
+            this._projectActions.ColumnCount = 2;
+            this._projectActions.RowCount = 1;
+            this._projectActions.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
+            this._projectActions.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
+            this._projectActions.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.tableLayoutPanel1.Controls.Add(this._projectActions, 0, 5);
+            this.tableLayoutPanel1.SetColumnSpan(this._projectActions, 3);
             this.tableLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Top;
             this.tableLayoutPanel1.Location = new System.Drawing.Point(12, 10);
             this.tableLayoutPanel1.Margin = new System.Windows.Forms.Padding(0);
@@ -1477,8 +1493,9 @@
             this.iconButton1.DisabledBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(64)))), ((int)(((byte)(67)))), ((int)(((byte)(88)))));
             this.iconButton1.DisabledTextColor = System.Drawing.Color.FromArgb(((int)(((byte)(119)))), ((int)(((byte)(126)))), ((int)(((byte)(150)))));
             this.iconButton1.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.iconButton1.CompactTextWhenNarrow = true;
             this.iconButton1.FocusBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(91)))), ((int)(((byte)(181)))), ((int)(((byte)(218)))));
-            this.iconButton1.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
+            this.iconButton1.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
             this.iconButton1.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(232)))), ((int)(((byte)(237)))), ((int)(((byte)(248)))));
             this.iconButton1.IconColor = System.Drawing.Color.Empty;
             this.iconButton1.IconImage = ((System.Drawing.Image)(resources.GetObject("iconButton1.IconImage")));
@@ -1963,6 +1980,7 @@
             this.deviceActionsLayout.ResumeLayout(false);
             this._projectPanel.ContentPanel.ResumeLayout(false);
             this._projectPanel.ContentPanel.PerformLayout();
+            this._projectActions.ResumeLayout(false);
             this.tableLayoutPanel1.ResumeLayout(false);
             this.tableLayoutPanel1.PerformLayout();
             this.sectionPanel1.ContentPanel.ResumeLayout(false);
@@ -2027,6 +2045,8 @@
         private FireflyLite.Application.UI.ControlStyle.IconButton stopMarkButton;
         private UI.ControlStyle.Panel.SectionPanel _projectPanel;
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel1;
+        /// <summary>普通工程等宽操作区。</summary>
+        private System.Windows.Forms.TableLayoutPanel _projectActions;
         private System.Windows.Forms.Label currentProjectCaption;
         private System.Windows.Forms.Label currentProjectValue;
         private System.Windows.Forms.Label modelSourceCaption;
