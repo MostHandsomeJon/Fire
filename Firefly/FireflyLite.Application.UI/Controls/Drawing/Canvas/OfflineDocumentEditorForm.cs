@@ -183,7 +183,11 @@ namespace FireflyLite.Application.UI.Controls
             foreach(var control in GetFeedbackControls())
             {
                 control.TextChanged-=FeedbackTextChanged;
-                if(!control.IsDisposed)control.AccessibleDescription=string.Empty;
+                // 2、仅清理仍有效的显示控件，避免解绑后留下历史悬停提示。
+                //    原有显示文字保持不变；其他窗口拥有自己的提示组件。
+                if(control.IsDisposed)continue;
+                _feedbackTip?.SetToolTip(control,string.Empty);
+                control.AccessibleDescription=string.Empty;
             }
         }
 
