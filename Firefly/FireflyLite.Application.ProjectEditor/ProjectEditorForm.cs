@@ -168,6 +168,12 @@ namespace FireflyLite.Application.ProjectEditor
             if (LicenseManager.UsageMode == LicenseUsageMode.Designtime || DesignMode) return;
             // 仅运行时调整列宽；设计器仍可直接编辑原三栏布局。
             editorLayout.SizeChanged += OnEditorLayoutSizeChanged;
+            // 运行时状态文字保留完整提示；设计器继续显示静态示例。
+            foreach (var label in new[] { notice, sessionStatus, actionStatus })
+            {
+                label.TextChanged += OnStatusTextChanged;
+                OnStatusTextChanged(label, EventArgs.Empty);
+            }
             UpdateEditorColumns();
             // 设计器始终保留完整普通工程布局；旧独立入口在运行时隐藏会话专属控件。
             if (_session == null)
@@ -447,7 +453,7 @@ namespace FireflyLite.Application.ProjectEditor
             RefreshInformationFeedback();
             if (!TryReadWorkpiece(out var description))
             {
-                UpdateStatus("工件描述尺寸须为空或有限正数（mm）。");
+                UpdateErrorStatus("工件描述尺寸须为空或有限正数（mm）。");
                 return;
             }
             _presenter.UpdateWorkpieceDescription(description);
@@ -466,7 +472,7 @@ namespace FireflyLite.Application.ProjectEditor
             RefreshInformationFeedback();
             if (string.IsNullOrWhiteSpace(_projectNameInput.Text))
             {
-                UpdateStatus("工程名称不能为空。");
+                UpdateErrorStatus("工程名称不能为空。");
                 return;
             }
             // 规范化及身份约束统一由草稿模型实现，不直接修改正式快照。
@@ -503,14 +509,14 @@ namespace FireflyLite.Application.ProjectEditor
 
                 if (_projectNameInput != null && string.IsNullOrWhiteSpace(_projectNameInput.Text))
                 {
-                    UpdateStatus("工程名称不能为空。");
+                    UpdateErrorStatus("工程名称不能为空。");
                     if (_infoTabs != null) _infoTabs.SelectedIndex = 0;
                     _projectNameInput.Focus();
                     return false;
                 }
                 if (_workpieceInputs != null && !TryReadWorkpiece(out var description))
                 {
-                    UpdateStatus("工件描述尺寸须为空或有限正数（mm）。");
+                    UpdateErrorStatus("工件描述尺寸须为空或有限正数（mm）。");
                     RefreshInformationFeedback();
                     FocusFirstInvalidDimension();
                     return false;
@@ -564,7 +570,7 @@ namespace FireflyLite.Application.ProjectEditor
                 var result = _presenter.Save(path, out var validation);
                 if (result != ProjectEditorApplyResult.Applied)
                 {
-                    UpdateStatus(result == ProjectEditorApplyResult.PendingEdits
+                    UpdateErrorStatus(result == ProjectEditorApplyResult.PendingEdits
                         ? "请先应用或放弃未提交的属性及画布输入。"
                         : validation == null ? "当前工程编辑已失效。"
                         : string.Join("；", validation.Issues.Where(x => x.Severity == ProjectValidationSeverity.Error)
@@ -575,7 +581,7 @@ namespace FireflyLite.Application.ProjectEditor
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
                 ex is ArgumentException || ex is InvalidOperationException)
             {
-                UpdateStatus("工程保存失败：" + ex.Message);
+                UpdateErrorStatus("工程保存失败：" + ex.Message);
                 return false;
             }
 
@@ -694,6 +700,8 @@ namespace FireflyLite.Application.ProjectEditor
             _released = true;
             ProjectSaved = null;
             if (editorLayout != null) editorLayout.SizeChanged -= OnEditorLayoutSizeChanged;
+            foreach (var label in new[] { notice, sessionStatus, actionStatus })
+                if (label != null) label.TextChanged -= OnStatusTextChanged;
             // 先解除工程级输入通知，再结束草稿；允许部分初始化失败时安全释放。
             if (_projectNameInput != null) _projectNameInput.TextChanged -= OnProjectInfoChanged;
             if (_projectDescriptionInput != null) _projectDescriptionInput.TextChanged -= OnProjectInfoChanged;
@@ -862,19 +870,64 @@ namespace FireflyLite.Application.ProjectEditor
                 _objects.Properties.LastError : _objects.LastError);
         }
 
-        /// <summary>底栏只显示会话状态，不暗示已经保存工程。</summary>
+        /// <summary>将状态原文同步至独立提示组件及辅助访问描述，不影响业务状态。</summary>
+        private void OnStatusTextChanged(object sender, EventArgs e)
+        {
+            if (_released || IsDisposed || Disposing || statusTips == null || !(sender is Label label)) return;
+            if (!ReferenceEquals(label, notice) && !ReferenceEquals(label, sessionStatus) &&
+                !ReferenceEquals(label, actionStatus)) return;
+            statusTips.SetToolTip(label, label.Text);
+            label.AccessibleDescription = label.Text;
+        }
+
+        /// <summary>明确的校验或保存错误使用公共错误色；不解析提示字符串推断严重度。</summary>
+        private void UpdateErrorStatus(string message)
+        {
+            RefreshStatus(message, true);
+        }
+
+        /// <summary>刷新普通操作反馈和会话摘要；保留原事件入口。</summary>
         private void UpdateStatus(string message)
         {
-            if (_released || IsDisposed) return;
+            RefreshStatus(message, false);
+        }
+
+        /// <summary>独立展示选中状态、编辑状态与操作反馈，不更改会话或草稿。</summary>
+        private void RefreshStatus(string message, bool error)
+        {
+            if (_released || IsDisposed || Disposing) return;
+
+            // 1、选择由协调器确认；不从输入中的暂存名称推断正式选择。
+            string selection = _objects != null && _objects.SelectedId.HasValue ? "已选中对象" : "未选择对象";
+            string pending = HasPendingEdits ? "  |  存在未应用编辑" : string.Empty;
             sessionStatus.Text = "对象：" + _collection.Count +
                 "  |  正式修订：" + _collection.Revision +
                 "  |  撤销：" + _collection.UndoCount + " / 重做：" + _collection.RedoCount +
+                "  |  " + selection +
                 "  |  " + (_session == null
                     ? (HasUnsavedWork ? "存在未保存内容" : "临时空工程")
-                    : (_applied ? "工程已保存" : _session.FilePath == null ? "尚未首次保存" : HasUnsavedWork ? "存在未保存编辑" : "工程草稿无修改"));
-            actionStatus.Text = string.IsNullOrEmpty(message)
-                ? (_session == null ? "离线参考编辑；工程保存尚未接入。" : "工程保存成功后更新正式数据。")
-                : message;
+                    : (_applied ? "工程已保存" : _session.FilePath == null ? "尚未首次保存" : HasUnsavedWork ? "存在未保存编辑" : "工程草稿无修改")) + pending;
+
+            // 2、持续无效的工程字段优先于普通说明；即使其他区域刷新也不能显示为正常。
+            string validation = null;
+            if (_workpieceInputs != null)
+            {
+                if (string.IsNullOrWhiteSpace(_projectNameInput.Text)) validation = "工程名称不能为空。";
+                else if (!TryReadWorkpiece(out var ignored)) validation = "工件描述尺寸须为空或有限正数（mm）。";
+            }
+
+            if (!error && string.IsNullOrEmpty(message) && validation != null)
+            {
+                message = validation;
+                error = true;
+            }
+            bool waiting = !error && string.IsNullOrEmpty(message) && HasPendingEdits;
+            // 3、明确错误、未应用状态、普通说明分层显示；保留调用方原文。
+            actionStatus.ForeColor = error ? FireflyTheme.InputInvalidText :
+                waiting ? FireflyTheme.ReferenceHintText : FireflyTheme.MutedText;
+            actionStatus.Text = !string.IsNullOrEmpty(message) ? message :
+                waiting ? "存在尚未应用的属性或画布编辑。" :
+                (_session == null ? "离线参考编辑；工程保存尚未接入。" : "工程保存成功后更新正式数据。");
         }
 
         #endregion

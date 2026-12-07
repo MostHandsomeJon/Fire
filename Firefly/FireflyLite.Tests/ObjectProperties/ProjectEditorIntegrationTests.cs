@@ -523,6 +523,42 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>状态文字原文、空选择与校验错误反馈均独立于工程数据。</summary>
+        [TestMethod]
+        public void Editor_StatusFeedbackRetainsValidationAndFullText()
+        {
+            using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("状态验收"))
+            using (var form = new ProjectEditorForm(session, message => false))
+            {
+                form.Show();
+                var original = session.Current;
+                var summary = Field<Label>(form, "sessionStatus");
+                var action = Field<Label>(form, "actionStatus");
+                var tips = Field<ToolTip>(form, "statusTips");
+                var name = Field<TextBox>(form, "_projectNameInput");
+                Assert.IsTrue(summary.Text.Contains("未选择对象"));
+                Assert.IsTrue(summary.Text.Contains("尚未首次保存"));
+
+                name.Text = "";
+                Assert.AreEqual(FireflyTheme.InputInvalidText, action.ForeColor);
+                Invoke(form, "UpdateStatus", new object[] { null });
+                Assert.AreEqual(FireflyTheme.InputInvalidText, action.ForeColor);
+                Assert.IsTrue(action.Text.Contains("不能为空"));
+                name.Text = "状态验收";
+                Assert.AreEqual(FireflyTheme.MutedText, action.ForeColor);
+
+                string longMessage = "普通反馈：" + new string('字', 160);
+                Invoke(form, "UpdateStatus", longMessage);
+                Assert.AreEqual(longMessage, action.Text);
+                Assert.AreEqual(longMessage, tips.GetToolTip(action));
+                Assert.AreEqual(longMessage, action.AccessibleDescription);
+                Assert.IsTrue(action.AutoEllipsis);
+                Assert.AreEqual(tips.GetToolTip(summary), summary.Text);
+                Assert.AreSame(original, session.Current);
+                Assert.IsFalse(session.HasDraftChanges);
+            }
+        }
+
         /// <summary>共享主题及页签内容保持一致；切换页签不产生工程草稿。</summary>
         [TestMethod]
         public void Editor_InfoTabsUseThemeAndKeepInputsReachable()

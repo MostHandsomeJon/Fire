@@ -42,6 +42,8 @@ namespace FireflyLite.Application.ProjectEditor
         private Label workpieceNameLabel, workpieceMaterialLabel, workpieceColorLabel;
         private Label workpieceLengthLabel, workpieceWidthLabel, workpieceHeightLabel, workpieceReferenceLabel;
         private ToolTip informationTips;
+        /// <summary>窗口独占的完整状态提示，随组件容器释放。</summary>
+        private ToolTip statusTips;
         private Label notice;
         private Label sessionStatus;
         private Label actionStatus;
@@ -69,6 +71,7 @@ namespace FireflyLite.Application.ProjectEditor
         {
             this.components = new System.ComponentModel.Container();
             this.informationTips = new ToolTip(this.components);
+            this.statusTips = new ToolTip(this.components);
             this.rootLayout = new TableLayoutPanel();
             this.editorLayout = new TableLayoutPanel();
             this.statusLayout = new TableLayoutPanel();
@@ -412,8 +415,14 @@ namespace FireflyLite.Application.ProjectEditor
             this.workpieceInfoPanel.Controls.Add(this.workpieceReferenceInput, 1, 2);
             this.workpieceInfoPanel.SetColumnSpan(this.workpieceReferenceInput, 5);
             this.notice.Dock = DockStyle.Fill;
+            this.notice.Name = "notice";
+            this.notice.AutoSize = false;
+            this.notice.TabStop = false;
+            this.notice.AccessibleName = "工程说明";
+            this.notice.AccessibleRole = AccessibleRole.StaticText;
+            this.notice.TextAlign = ContentAlignment.MiddleLeft;
             this.notice.Padding = new Padding(6, 4, 6, 0);
-            this.notice.ForeColor = Color.FromArgb(215, 190, 144);
+            this.notice.ForeColor = FireflyTheme.ReferenceHintText;
             this.notice.Text = "临时离线工程｜对象原稿仅在本窗口保留；中央视图为离线屏幕预览，尚未接入工程文件。";
 
             this.editorLayout.Name = "editorLayout";
@@ -450,11 +459,23 @@ namespace FireflyLite.Application.ProjectEditor
             this.actionStatus.AutoEllipsis = true;
             this.notice.AutoEllipsis = true;
             this.sessionStatus.Dock = DockStyle.Fill;
+            this.sessionStatus.Name = "sessionStatus";
+            this.sessionStatus.AutoSize = false;
+            this.sessionStatus.TabStop = false;
+            this.sessionStatus.AccessibleName = "工程会话状态";
+            this.sessionStatus.AccessibleRole = AccessibleRole.StaticText;
+            this.sessionStatus.TextAlign = ContentAlignment.MiddleLeft;
             this.sessionStatus.Padding = new Padding(6, 3, 6, 0);
             this.sessionStatus.Text = "对象：0";
             this.actionStatus.Dock = DockStyle.Fill;
+            this.actionStatus.Name = "actionStatus";
+            this.actionStatus.AutoSize = false;
+            this.actionStatus.TabStop = false;
+            this.actionStatus.AccessibleName = "编辑操作反馈";
+            this.actionStatus.AccessibleRole = AccessibleRole.StaticText;
+            this.actionStatus.TextAlign = ContentAlignment.MiddleLeft;
             this.actionStatus.Padding = new Padding(6, 3, 6, 0);
-            this.actionStatus.ForeColor = Color.FromArgb(215, 190, 144);
+            this.actionStatus.ForeColor = FireflyTheme.MutedText;
             this.actionStatus.Text = "离线参考编辑；工程保存尚未接入。";
             this.statusLayout.Controls.Add(this.sessionStatus, 0, 0);
             this.statusLayout.Controls.Add(this.actionStatus, 0, 1);
