@@ -334,6 +334,75 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>核对普通多行内容、只读人工示例及完整状态反馈的显示契约。</summary>
+        [TestMethod]
+        public void Presentation_ReadOnlySampleAndStatusFeedback()
+        {
+            using (var control = new BarcodePropertiesControl())
+            {
+                // 1、核对新增可见说明的布局位置及辅助访问名称。
+                //    不构造业务对象，不触发编码计算或属性提交。
+                var layout = Field<TableLayoutPanel>(control, "_contentLayout");
+                var contentCaption = Field<Label>(control, "_contentCaption");
+                var sampleCaption = Field<Label>(control, "_sampleCaption");
+                var content = Field<TextBox>(control, "_content");
+                var sample = Field<TextBox>(control, "_sample");
+                var tip = Field<ToolTip>(control, "_captionTip");
+                Assert.AreEqual(5, layout.RowCount);
+                Assert.AreEqual(0, layout.GetRow(contentCaption));
+                Assert.AreEqual(1, layout.GetRow(content));
+                Assert.AreEqual(2, layout.GetRow(sampleCaption));
+                Assert.AreEqual(3, layout.GetRow(sample));
+                Assert.AreEqual(contentCaption.Text, content.AccessibleName);
+                Assert.AreEqual(sampleCaption.Text, sample.AccessibleName);
+                Assert.AreEqual(contentCaption.Text, tip.GetToolTip(contentCaption));
+                Assert.AreEqual(sampleCaption.Text, tip.GetToolTip(sampleCaption));
+
+                // 2、使用普通人工显示样本，检查前后空格、空白行及只读显示属性。
+                const string displayText = " 第一行\r\n\r\n第二行 ";
+                content.Text = displayText;
+                sample.Text = displayText;
+                Assert.IsFalse(content.ReadOnly);
+                Assert.IsTrue(sample.ReadOnly);
+                foreach (var box in new[] { content, sample })
+                {
+                    Assert.AreEqual(displayText, box.Text);
+                    Assert.IsTrue(box.Multiline);
+                    Assert.AreEqual(ScrollBars.Vertical, box.ScrollBars);
+                    Assert.AreEqual(FireflyTheme.PrimaryButton, box.BackColor);
+                    Assert.AreEqual(FireflyTheme.Text, box.ForeColor);
+                    Assert.AreEqual(BorderStyle.FixedSingle, box.BorderStyle);
+                }
+
+                // 3、向两个状态标签写入人工反馈，检查完整提示和辅助访问描述。
+                //    清空其中一个状态时，不影响另一个标签或普通输入内容。
+                var status = Field<Label>(control, "_status");
+                var fontStatus = Field<Label>(control, "_fontStatus");
+                string feedback = "显示反馈：" + new string('字', 120);
+                status.Text = feedback;
+                fontStatus.Text = "字体状态样本";
+                Assert.IsTrue(status.AutoEllipsis);
+                Assert.AreEqual(feedback, tip.GetToolTip(status));
+                Assert.AreEqual(feedback, status.AccessibleDescription);
+                Assert.AreEqual(fontStatus.Text, tip.GetToolTip(fontStatus));
+                Assert.AreEqual(FireflyTheme.MutedText, fontStatus.ForeColor);
+                status.Text = string.Empty;
+                Assert.AreEqual(string.Empty, tip.GetToolTip(status));
+                Assert.AreEqual(string.Empty, status.AccessibleDescription);
+                Assert.AreEqual(fontStatus.Text, tip.GetToolTip(fontStatus));
+                Assert.AreEqual(displayText, content.Text);
+                Assert.AreEqual(displayText, sample.Text);
+
+                // 4、重复释放后检查提示及组件容器引用已清理。
+                //    实际悬停绘制及长期内存表现仍需桌面验收。
+                control.Dispose();
+                control.Dispose();
+                Assert.IsTrue(control.IsDisposed);
+                Assert.IsNull(Field<ToolTip>(control, "_captionTip"));
+                Assert.IsNull(Field<System.ComponentModel.IContainer>(control, "components"));
+            }
+        }
+
         #endregion
 
         #region 私有方法
