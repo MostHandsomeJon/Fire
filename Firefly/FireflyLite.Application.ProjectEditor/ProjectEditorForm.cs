@@ -4,6 +4,8 @@ using System.ComponentModel;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Controls;
 using FireflyLite.Application.UI.Theming;
+using FireflyLite.Application.UI.Forms;
+using FireflyLite.Application.UI.ControlStyle;
 using FireflyLite.Model.Objects;
 using FireflyLite.Model.Project;
 using System.IO;
@@ -17,7 +19,7 @@ namespace FireflyLite.Application.ProjectEditor
     /// 非模态离线工程编辑窗，承载对象列表、二维参考视图及统一属性栏。
     /// 支持旧独立离线入口及宿主会话入口；不直接写入工程文件或连接设备。
     /// </summary>
-    public sealed partial class ProjectEditorForm : Form, IProjectEditorView
+    public sealed partial class ProjectEditorForm : FireflyForm, IProjectEditorView
     {
         #region 字段与属性
 
@@ -38,28 +40,12 @@ namespace FireflyLite.Application.ProjectEditor
         private bool _loadedShowAxes;
         /// <summary>装载时的正式基础信息；ID 不进入可编辑输入。</summary>
         private ProjectInfo _loadedInfo;
-        /// <summary>工程级信息面板，与对象属性面板相互独立。</summary>
-        private TableLayoutPanel _projectInfoPanel;
-        /// <summary>工程显示名称输入。</summary>
-        private TextBox _projectNameInput;
-        /// <summary>只读工程稳定标识。</summary>
-        private TextBox _projectIdInput;
-        /// <summary>工程说明输入。</summary>
-        private TextBox _projectDescriptionInput;
-        /// <summary>当前已保存归档路径。</summary>
-        private TextBox _projectPathInput;
         /// <summary>装载后界面实际显示的说明原文，用于避免换行规范化误判。</summary>
         private string _loadedDescriptionText;
         /// <summary>工件描述装载基线，仅用于离线文档信息。</summary>
         private WorkpieceInfo _loadedWorkpiece;
-        /// <summary>工程级信息页签，保持原三栏编辑区。</summary>
-        private TabControl _infoTabs;
         /// <summary>依次为名称、材质、颜色、长、宽、高的描述输入。</summary>
         private TextBox[] _workpieceInputs;
-        /// <summary>会话模式的应用并关闭按钮。</summary>
-        private Button _applyProjectButton;
-        /// <summary>将当前工程另存至新文件的入口。</summary>
-        private Button _saveAsButton;
         /// <summary>保存对话框及磁盘事务防重入状态。</summary>
         private bool _saving;
         /// <summary>测试或旧入口提供的二选一关闭确认策略。</summary>
@@ -177,6 +163,14 @@ namespace FireflyLite.Application.ProjectEditor
             Font = FireflyTheme.UiFont;
             _confirm = confirm ?? new Func<string, bool>(ConfirmWithDialog);
             if (LicenseManager.UsageMode == LicenseUsageMode.Designtime) return;
+            // 设计器始终保留完整普通工程布局；旧独立入口在运行时隐藏会话专属控件。
+            if (_session == null)
+            {
+                _infoTabs.Visible = false;
+                rootLayout.RowStyles[2].Height = 0;
+                _applyProjectButton.Visible = false;
+                _saveAsButton.Visible = false;
+            }
 
             try
             {
@@ -220,7 +214,7 @@ namespace FireflyLite.Application.ProjectEditor
             _objects.Properties.ImageAssetDraftChanged += OnImageAssetDraftChanged;
             visionButton.Click += OnOpenVision;
             discardButton.Click += OnDiscardDraft;
-            closeButton.Click += OnCloseRequested;
+            editorCloseButton.Click += OnCloseRequested;
             UpdateStatus(null);
         }
 
@@ -269,33 +263,9 @@ namespace FireflyLite.Application.ProjectEditor
         /// <summary>会话模式增加明确应用入口，沿用现有工具栏样式及三栏布局。</summary>
         private void ConfigureSessionToolbar()
         {
-            _applyProjectButton = new Button
-            {
-                Name = "applyProjectButton",
-                Text = "保存工程",
-                AutoSize = true,
-                FlatStyle = closeButton.FlatStyle,
-                BackColor = closeButton.BackColor,
-                ForeColor = closeButton.ForeColor,
-                UseVisualStyleBackColor = false
-            };
+            // 按钮由设计器创建，运行时仅连接事件，不重新创建或覆盖设计器外观。
             _applyProjectButton.Click += OnApplyProject;
-            toolbar.Controls.Add(_applyProjectButton);
-            toolbar.Controls.SetChildIndex(_applyProjectButton, toolbar.Controls.GetChildIndex(closeButton));
-
-            _saveAsButton = new Button
-            {
-                Name = "saveAsProjectButton",
-                Text = "另存为",
-                AutoSize = true,
-                FlatStyle = closeButton.FlatStyle,
-                BackColor = closeButton.BackColor,
-                ForeColor = closeButton.ForeColor,
-                UseVisualStyleBackColor = false
-            };
             _saveAsButton.Click += OnSaveAsProject;
-            toolbar.Controls.Add(_saveAsButton);
-            toolbar.Controls.SetChildIndex(_saveAsButton, toolbar.Controls.GetChildIndex(closeButton));
             // 当前正式工程尚无视觉配置存储契约，避免用户误认为独立示例已经随工程保存。
             visionButton.Enabled = false;
             notice.Text = "工程会话｜保存后可继续编辑；视觉配置尚未接入。";
@@ -304,106 +274,25 @@ namespace FireflyLite.Application.ProjectEditor
         /// <summary>建立工程级基础信息区；沿用共享主题，不改变原三栏编辑布局。</summary>
         private void ConfigureProjectInfoPanel()
         {
-            // 1、仅正式会话窗口建立此区域。先创建并装载输入，再订阅变更事件。
-            _projectInfoPanel = new TableLayoutPanel
-            {
-                Name = "projectInfoPanel", Dock = DockStyle.Fill,
-                BackColor = FireflyTheme.ContentBack, Padding = new Padding(8, 4, 8, 4),
-                ColumnCount = 4, RowCount = 3, Margin = new Padding(0)
-            };
-            _projectInfoPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82F));
-            _projectInfoPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            _projectInfoPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82F));
-            _projectInfoPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            _projectInfoPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
-            _projectInfoPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
-            _projectInfoPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-            _projectNameInput = CreateInfoInput("projectNameInput", _loadedInfo.Name, false);
-            _projectIdInput = CreateInfoInput("projectIdInput", _loadedInfo.Id.ToString("D"), true);
-            _projectPathInput = CreateInfoInput("projectPathInput", _session.FilePath ?? "尚未保存", true);
-            // 先启用多行，再装入原始说明；避免单行控件提前规范化换行。
-            _projectDescriptionInput = CreateInfoInput("projectDescriptionInput", string.Empty, false);
-            _projectDescriptionInput.Multiline = true;
+            // 1、设计器负责创建全部输入和页签；这里只装入正式普通工程数据。
+            _projectNameInput.Text = _loadedInfo.Name;
+            _projectIdInput.Text = _loadedInfo.Id.ToString("D");
+            _projectPathInput.Text = _session.FilePath ?? "尚未保存";
             _projectDescriptionInput.Text = _loadedInfo.Description ?? string.Empty;
-            _projectDescriptionInput.ScrollBars = ScrollBars.Vertical;
-            _projectDescriptionInput.Dock = DockStyle.Fill;
-            // 多行控件可能规范化换行；未改动时仍向模型交付原始说明。
             _loadedDescriptionText = _projectDescriptionInput.Text;
-            _projectInfoPanel.Controls.Add(CreateInfoLabel("工程名称"), 0, 0);
-            _projectInfoPanel.Controls.Add(_projectNameInput, 1, 0);
-            _projectInfoPanel.Controls.Add(CreateInfoLabel("工程 ID"), 2, 0);
-            _projectInfoPanel.Controls.Add(_projectIdInput, 3, 0);
-            _projectInfoPanel.Controls.Add(CreateInfoLabel("文件路径"), 0, 1);
-            _projectInfoPanel.Controls.Add(_projectPathInput, 1, 1);
-            _projectInfoPanel.SetColumnSpan(_projectPathInput, 3);
-            _projectInfoPanel.Controls.Add(CreateInfoLabel("工程描述"), 0, 2);
-            _projectInfoPanel.Controls.Add(_projectDescriptionInput, 1, 2);
-            _projectInfoPanel.SetColumnSpan(_projectDescriptionInput, 3);
-
-            // 2、基础信息及工件描述共用一块区域，避免重复占用画布高度。
-            _infoTabs = new TabControl { Name = "projectInformationTabs", Dock = DockStyle.Fill };
-            var projectPage = new TabPage("工程信息") { BackColor = FireflyTheme.ContentBack };
-            projectPage.Controls.Add(_projectInfoPanel);
-            _infoTabs.TabPages.Add(projectPage);
-            _infoTabs.TabPages.Add(CreateWorkpiecePage());
-            // 在原提示行与三栏编辑区之间插入信息区，不移动对象控件内部结构。
-            rootLayout.SuspendLayout();
-            try
-            {
-                rootLayout.RowCount = 5;
-                // 为页签标题、两行字段和多行说明保留空间，避免说明仅剩单行高度。
-                rootLayout.RowStyles.Insert(2, new RowStyle(SizeType.Absolute, 192F));
-                rootLayout.SetRow(statusLayout, 4);
-                rootLayout.SetRow(editorLayout, 3);
-                rootLayout.Controls.Add(_infoTabs, 0, 2);
-            }
-            finally { rootLayout.ResumeLayout(true); }
-
-            // 3、完成装载后才监听输入，避免产生虚假修改。
-            _projectNameInput.TextChanged += OnProjectInfoChanged;
-            _projectDescriptionInput.TextChanged += OnProjectInfoChanged;
-        }
-
-        /// <summary>创建普通工件描述页；已有参考文件仅显示，不读取文件内容。</summary>
-        private TabPage CreateWorkpiecePage()
-        {
-            var page = new TabPage("工件信息") { BackColor = FireflyTheme.ContentBack };
-            var layout = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill, Padding = new Padding(8, 4, 8, 4),
-                ColumnCount = 6, RowCount = 3, BackColor = FireflyTheme.ContentBack
-            };
-            for (int i = 0; i < 3; i++)
-            {
-                layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82F));
-                layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / 3F));
-                layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 29F));
-            }
-            // 1、尺寸是可选的人工描述，不根据参考文件或设备推算。
-            var labels = new[] { "工件名称", "工件材质", "工件颜色", "长度 (mm)", "宽度 (mm)", "高度 (mm)" };
-            var names = new[] { "workpieceName", "workpieceMaterial", "workpieceColor", "workpieceLength", "workpieceWidth", "workpieceHeight" };
+            _workpieceInputs = new TextBox[] { workpieceNameInput, workpieceMaterialInput,
+                workpieceColorInput, workpieceLengthInput, workpieceWidthInput, workpieceHeightInput };
             var values = new[] { _loadedWorkpiece.Name, _loadedWorkpiece.Material, _loadedWorkpiece.Color,
                 FormatDescriptionDimension(_loadedWorkpiece.LengthMm), FormatDescriptionDimension(_loadedWorkpiece.WidthMm),
                 FormatDescriptionDimension(_loadedWorkpiece.HeightMm) };
-            _workpieceInputs = new TextBox[6];
-            for (int i = 0; i < labels.Length; i++)
-            {
-                var input = CreateInfoInput(names[i], values[i], false);
-                _workpieceInputs[i] = input;
-                layout.Controls.Add(CreateInfoLabel(labels[i]), (i % 3) * 2, i / 3);
-                layout.Controls.Add(input, (i % 3) * 2 + 1, i / 3);
-                input.TextChanged += OnWorkpieceChanged;
-            }
-            // 2、展示已登记的参考资料名称；不把显示名称当作路径或实际加载状态。
+            // 2、先装载所有字段，再监听；加载和页签选择均不修改工程草稿。
+            for (int i = 0; i < _workpieceInputs.Length; i++)
+                _workpieceInputs[i].Text = values[i] ?? string.Empty;
             var reference = _loadedWorkpiece.ReferenceModel;
-            var referenceInput = CreateInfoInput("workpieceReferenceInfo",
-                reference == null ? "未登记参考资料" : reference.FileName + "（已登记引用）", true);
-            layout.Controls.Add(CreateInfoLabel("参考资料"), 0, 2);
-            layout.Controls.Add(referenceInput, 1, 2);
-            layout.SetColumnSpan(referenceInput, 5);
-            page.Controls.Add(layout);
-            return page;
+            workpieceReferenceInput.Text = reference == null ? "未登记参考资料" : reference.FileName + "（已登记引用）";
+            _projectNameInput.TextChanged += OnProjectInfoChanged;
+            _projectDescriptionInput.TextChanged += OnProjectInfoChanged;
+            foreach (var input in _workpieceInputs) input.TextChanged += OnWorkpieceChanged;
         }
 
         /// <summary>使用当前界面区域设置无损显示可空描述值。</summary>
@@ -445,22 +334,6 @@ namespace FireflyLite.Application.ProjectEditor
             _presenter.UpdateWorkpieceDescription(description);
             UpdateStatus(null);
         }
-
-        /// <summary>创建使用统一主题的工程字段标签。</summary>
-        private static Label CreateInfoLabel(string text) => new Label
-        {
-            Text = text, Dock = DockStyle.Fill, ForeColor = FireflyTheme.MutedText,
-            TextAlign = System.Drawing.ContentAlignment.MiddleLeft
-        };
-
-        /// <summary>创建工程信息输入；只读字段允许选择复制，不允许修改。</summary>
-        private static TextBox CreateInfoInput(string name, string text, bool readOnly) => new TextBox
-        {
-            Name = name, Text = text ?? string.Empty, ReadOnly = readOnly,
-            Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle,
-            BackColor = readOnly ? FireflyTheme.ContentBack : FireflyTheme.PrimaryButton,
-            ForeColor = FireflyTheme.Text, TabStop = !readOnly
-        };
 
         /// <summary>未修改说明时保留归档原文，避免控件换行规范化改变内容。</summary>
         private string GetProjectDescription() =>

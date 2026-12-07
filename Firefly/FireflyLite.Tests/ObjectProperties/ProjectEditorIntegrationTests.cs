@@ -2,6 +2,8 @@ using System;
 using System.Reflection;
 using System.Drawing;
 using FireflyLite.Application.UI.Theming;
+using FireflyLite.Application.UI.Forms;
+using FireflyLite.Application.UI.ControlStyle;
 using System.Windows.Forms;
 using FireflyLite.Application.ProjectEditor;
 using FireflyLite.Application.UI.Controls;
@@ -296,6 +298,30 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(0, list.ObjectCount);
                 Assert.AreEqual(0L, canvas.SceneRevision.Value);
                 Assert.IsFalse(form.HasUnsavedWork);
+            }
+        }
+
+        /// <summary>普通工程窗口必须复用无边框基类、公共按钮、页签及输入控件。</summary>
+        [TestMethod]
+        public void Editor_UsesSharedWindowAndDesignerControls()
+        {
+            using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("样式验收"))
+            using (var form = new ProjectEditorForm(session, message => false))
+            {
+                form.Show();
+                Assert.IsInstanceOfType(form, typeof(FireflyForm));
+                Assert.AreEqual(FormBorderStyle.None, form.FormBorderStyle);
+                Assert.AreEqual("contentHost", Field<TableLayoutPanel>(form, "rootLayout").Parent.Name);
+                Assert.IsInstanceOfType(Field<Button>(form, "_applyProjectButton"), typeof(PrimaryButton));
+                Assert.IsInstanceOfType(Field<Button>(form, "_saveAsButton"), typeof(SecondaryButton));
+                Assert.IsInstanceOfType(Field<Button>(form, "editorCloseButton"), typeof(SecondaryButton));
+                Assert.IsInstanceOfType(Field<TabControl>(form, "_infoTabs"), typeof(PageTabControl));
+                Assert.IsInstanceOfType(Field<TextBox>(form, "_projectNameInput"), typeof(InputTextBox));
+                foreach (var input in Field<TextBox[]>(form, "_workpieceInputs"))
+                    Assert.IsInstanceOfType(input, typeof(InputTextBox));
+                Assert.AreEqual(2, Field<TabControl>(form, "_infoTabs").TabCount);
+                Assert.IsFalse(form.HasEditorChanges);
+                Assert.IsFalse(form.HasPendingEdits);
             }
         }
 

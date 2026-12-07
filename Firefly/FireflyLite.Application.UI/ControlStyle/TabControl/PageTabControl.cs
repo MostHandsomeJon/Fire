@@ -82,6 +82,14 @@ namespace FireflyLite.Application.UI.ControlStyle
             using (var g = CreateGraphics())
             using (var brush = new SolidBrush(FireflyTheme.ContentBack))
             {
+                // 没有可见页签时，原生 TabControl 会绘制大块系统白底。
+                // 整块空内容统一为公共背景；有页签时仍使用既有绘制逻辑。
+                if (TabCount == 0)
+                {
+                    g.FillRectangle(brush, ClientRectangle);
+                    return;
+                }
+
                 // 1、页签条整行（含页签右侧空白）刷成深色。
                 var headerHeight = Math.Max(0, DisplayRectangle.Top);
                 if (headerHeight > 0)
