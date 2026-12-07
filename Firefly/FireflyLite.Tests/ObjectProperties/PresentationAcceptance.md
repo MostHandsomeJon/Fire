@@ -430,3 +430,33 @@ G21 五个计划子阶段的资料已提交；不将文档提交完成等同全�
 ### 当前证据边界
 
 独立程序 84 项回归、CI 启动冒烟、最新归档及 EXE 字节完整性与 PE 文件头均有实际证据。19 项 Windows 桌面人工验收仍未执行；数字签名、长期内存、真实 DPI、屏幕阅读器、全解决方案构建及未执行公共属性面板回归不得据此判为通过。当前只提交验收资料，不修改生产代码、文件格式、公共主题或其他分支，不执行合并或变基。G22.2 继续复查实际执行范围及遗漏。
+
+
+## G22.2：独立普通文档自动化执行范围及遗漏审查（2026-12-07）
+
+审查源码提交 f23016636462f628b1a8e9199d5d324a4b33dcd4。实际运行仍为 dd2172986205c4049505aac5328ba7fe0c5dddd1 对应 Run 47744389539、job 146382739877。本轮仅审查独立普通文字、静态图片及文件编辑测试范围，不扩大至主应用。
+
+读取 FireflyLite.OfflineImage.Core.Tests.csproj 的九个链接测试源文件，逐一提取带 TestMethod 标记的 public void 方法；与 Run-OfflineEditorChecks.ps1 中显式完整限定名白名单比对。检查范围内未发现 DataTestMethod、DataRow 或 Ignore 标记及带参数的 TestMethod 标记。84 个白名单名称均唯一，无缺失登记或陈旧名称。CI 实际日志中 84 条 Passed 方法名也均唯一，与白名单方法短名集合相同。
+
+| 独立测试类 | 源码方法数 | 白名单数 | TRX 实际通过数 |
+| --- | ---: | ---: | ---: |
+| OfflineImageResourceSetTests | 5 | 5 | 5 |
+| OfflineImagePackageTests | 6 | 6 | 6 |
+| OfflineImagePackageFileTests | 4 | 4 | 4 |
+| OfflineImageDocumentSessionTests | 7 | 7 | 7 |
+| OfflineDocumentTests | 18 | 18 | 18 |
+| OfflineImageLibraryTests | 12 | 12 | 12 |
+| OfflineImageThumbnailTests | 2 | 2 | 2 |
+| OfflineDocumentEditorTests | 6 | 6 | 6 |
+| OfflineDocumentEditorFormTests | 24 | 24 | 24 |
+| 合计 | 84 | 84 | 84 |
+
+本轮实际读取本地已下载 TRX ZIP（Artifact 16027132839），18099 字节，SHA-256 f7aeb474426c785be0224dc78eb2df77741cac31cbd46bc866b83f13cc2591e0，与 GitHub 元数据一致，ZIP CRC 检查无错误。解析 84 个测试定义，以 testId 关联 84 个 UnitTestResult；84 个唯一完整方法名，所有 outcome 均为 Passed，按类计数如上。Counters total=84、executed=84、passed=84、failed=0、notExecuted=0、error=0、timeout=0、aborted=0。
+
+实际 CI 使用 ImageStandalone 模式、Release/x64 独立测试程序集；脚本按完整限定名过滤，并检查每个登记方法恰有一个通过结果、无额外方法和总数一致。ImageOnly 分支共享相同 84 项白名单但使用另一测试程序集；本次没有单独运行该分支。ImageCoreOnly 按五类筛选 40 项，属于当前完整独立白名单的子集；本次没有单独运行该模式，不能另计 40 项。默认类过滤模式没有在本次运行。启动冒烟独立于 84 项测试。
+
+### 未验证范围
+
+检查独立 csproj 的链接文件可确认公共属性与对象列表专项测试源文件未纳入该独立项目。此前 G13—G18 的公共面板测试仍需独立证据，不能依据本轮 84 项通过关闭；本轮不扩展测试执行范围、不修改其他业务代码。19 项 Windows 人工验收仍未执行；源码测试方法完整登记不等同于所有行为路径、全解决方案或真实桌面均通过，也不是代码覆盖率统计。
+
+仅更新验收文档，不修改生产代码、测试方法或白名单，不修改其他分支，不执行合并或变基。下一项为历史验收证据与交付资料一致性复查。
