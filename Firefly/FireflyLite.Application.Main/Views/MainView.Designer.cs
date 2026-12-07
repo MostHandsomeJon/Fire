@@ -75,6 +75,10 @@
             this._projectActions = new System.Windows.Forms.TableLayoutPanel();
             this.darkComboBox1 = new FireflyLite.Application.UI.ControlStyle.DarkComboBox();
             this.iconButton1 = new FireflyLite.Application.UI.ControlStyle.IconButton();
+            this.projectNameCaption = new System.Windows.Forms.Label();
+            this.projectNameValue = new System.Windows.Forms.Label();
+            this.projectPathCaption = new System.Windows.Forms.Label();
+            this.projectPathValue = new System.Windows.Forms.Label();
             this.currentProjectCaption = new System.Windows.Forms.Label();
             this.currentProjectValue = new System.Windows.Forms.Label();
             this.modelSourceCaption = new System.Windows.Forms.Label();
@@ -1382,7 +1386,7 @@
             this._projectPanel.ContentPanel.Margin = new System.Windows.Forms.Padding(0);
             this._projectPanel.ContentPanel.Name = "ContentPanel";
             this._projectPanel.ContentPanel.Padding = new System.Windows.Forms.Padding(12, 10, 12, 12);
-            this._projectPanel.ContentPanel.Size = new System.Drawing.Size(428, 182);
+            this._projectPanel.ContentPanel.Size = new System.Drawing.Size(428, 238);
             this._projectPanel.ContentPanel.TabIndex = 1;
             this._projectPanel.Dock = System.Windows.Forms.DockStyle.Fill;
             this._projectPanel.HeaderBackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
@@ -1393,7 +1397,7 @@
             this._projectPanel.Margin = new System.Windows.Forms.Padding(3, 4, 3, 4);
             this._projectPanel.Name = "_projectPanel";
             this._projectPanel.Padding = new System.Windows.Forms.Padding(1);
-            this._projectPanel.Size = new System.Drawing.Size(430, 224);
+            this._projectPanel.Size = new System.Drawing.Size(430, 280);
             this._projectPanel.TabIndex = 6;
             this._projectPanel.Title = "当前工程";
             // 标题字体由公共主题持有，仅用于标题，不触发整块内容字体缩放。
@@ -1411,14 +1415,18 @@
             this.tableLayoutPanel1.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 112F));
             this.tableLayoutPanel1.Controls.Add(this.darkComboBox1, 0, 0);
             this.tableLayoutPanel1.Controls.Add(this.iconButton1, 2, 0);
-            this.tableLayoutPanel1.Controls.Add(this.currentProjectCaption, 0, 1);
-            this.tableLayoutPanel1.Controls.Add(this.currentProjectValue, 1, 1);
-            this.tableLayoutPanel1.Controls.Add(this.modelSourceCaption, 0, 2);
-            this.tableLayoutPanel1.Controls.Add(this.modelSourceValue, 1, 2);
-            this.tableLayoutPanel1.Controls.Add(this.workpieceSizeCaption, 0, 3);
-            this.tableLayoutPanel1.Controls.Add(this.workpieceSizeValue, 1, 3);
-            this.tableLayoutPanel1.Controls.Add(this.objectCountCaption, 0, 4);
-            this.tableLayoutPanel1.Controls.Add(this.objectCountValue, 1, 4);
+            this.tableLayoutPanel1.Controls.Add(this.projectNameCaption, 0, 1);
+            this.tableLayoutPanel1.Controls.Add(this.projectNameValue, 1, 1);
+            this.tableLayoutPanel1.Controls.Add(this.projectPathCaption, 0, 2);
+            this.tableLayoutPanel1.Controls.Add(this.projectPathValue, 1, 2);
+            this.tableLayoutPanel1.Controls.Add(this.currentProjectCaption, 0, 3);
+            this.tableLayoutPanel1.Controls.Add(this.currentProjectValue, 1, 3);
+            this.tableLayoutPanel1.Controls.Add(this.modelSourceCaption, 0, 4);
+            this.tableLayoutPanel1.Controls.Add(this.modelSourceValue, 1, 4);
+            this.tableLayoutPanel1.Controls.Add(this.workpieceSizeCaption, 0, 5);
+            this.tableLayoutPanel1.Controls.Add(this.workpieceSizeValue, 1, 5);
+            this.tableLayoutPanel1.Controls.Add(this.objectCountCaption, 0, 6);
+            this.tableLayoutPanel1.Controls.Add(this.objectCountValue, 1, 6);
             // 两个普通编辑入口等宽，不再由摘要列宽间接决定按钮宽度。
             this._projectActions.Name = "_projectActions";
             this._projectActions.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
@@ -1429,20 +1437,22 @@
             this._projectActions.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
             this._projectActions.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
             this._projectActions.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tableLayoutPanel1.Controls.Add(this._projectActions, 0, 5);
+            this.tableLayoutPanel1.Controls.Add(this._projectActions, 0, 7);
             this.tableLayoutPanel1.SetColumnSpan(this._projectActions, 3);
             this.tableLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Top;
             this.tableLayoutPanel1.Location = new System.Drawing.Point(12, 10);
             this.tableLayoutPanel1.Margin = new System.Windows.Forms.Padding(0);
             this.tableLayoutPanel1.Name = "tableLayoutPanel1";
-            this.tableLayoutPanel1.RowCount = 6;
+            this.tableLayoutPanel1.RowCount = 8;
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 48F));
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 46F));
-            this.tableLayoutPanel1.Size = new System.Drawing.Size(404, 206);
+            this.tableLayoutPanel1.Size = new System.Drawing.Size(404, 262);
             this.tableLayoutPanel1.TabIndex = 3;
             // 
             // darkComboBox1
@@ -1516,13 +1526,85 @@
             this.iconButton1.Text = "浏览";
             this.iconButton1.TextColor = System.Drawing.Color.FromArgb(((int)(((byte)(232)))), ((int)(((byte)(237)))), ((int)(((byte)(248)))));
             // 
+            // projectNameCaption
+            // 
+            this.projectNameCaption.AutoSize = true;
+            this.projectNameCaption.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.projectNameCaption.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
+            this.projectNameCaption.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.MutedText;
+            this.projectNameCaption.Location = new System.Drawing.Point(0, 48);
+            this.projectNameCaption.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
+            this.projectNameCaption.Name = "projectNameCaption";
+            this.projectNameCaption.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
+            this.projectNameCaption.Size = new System.Drawing.Size(80, 28);
+            this.projectNameCaption.TabIndex = 3;
+            this.projectNameCaption.Text = "工程名称";
+            this.projectNameCaption.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            // 
+            // projectNameValue
+            // 
+            // 摘要长文本不反向拉伸卡片；完整原文由独占提示提供。
+            this.projectNameValue.AutoSize = false;
+            this.projectNameValue.AutoEllipsis = true;
+            this.projectNameValue.TabStop = false;
+            this.projectNameValue.AccessibleName = "工程名称";
+            this.projectNameValue.AccessibleRole = System.Windows.Forms.AccessibleRole.StaticText;
+            this.tableLayoutPanel1.SetColumnSpan(this.projectNameValue, 2);
+            this.projectNameValue.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.projectNameValue.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
+            this.projectNameValue.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.Text;
+            this.projectNameValue.Location = new System.Drawing.Point(88, 48);
+            this.projectNameValue.Margin = new System.Windows.Forms.Padding(0);
+            this.projectNameValue.Name = "projectNameValue";
+            this.projectNameValue.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
+            this.projectNameValue.Size = new System.Drawing.Size(316, 28);
+            this.projectNameValue.TabIndex = 4;
+            this.projectNameValue.Text = "—";
+            this.projectNameValue.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            // 
+            // projectPathCaption
+            // 
+            this.projectPathCaption.AutoSize = true;
+            this.projectPathCaption.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.projectPathCaption.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
+            this.projectPathCaption.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.MutedText;
+            this.projectPathCaption.Location = new System.Drawing.Point(0, 76);
+            this.projectPathCaption.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
+            this.projectPathCaption.Name = "projectPathCaption";
+            this.projectPathCaption.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
+            this.projectPathCaption.Size = new System.Drawing.Size(80, 28);
+            this.projectPathCaption.TabIndex = 3;
+            this.projectPathCaption.Text = "工程路径";
+            this.projectPathCaption.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            // 
+            // projectPathValue
+            // 
+            // 摘要长文本不反向拉伸卡片；完整原文由独占提示提供。
+            this.projectPathValue.AutoSize = false;
+            this.projectPathValue.AutoEllipsis = true;
+            this.projectPathValue.TabStop = false;
+            this.projectPathValue.AccessibleName = "工程路径";
+            this.projectPathValue.AccessibleRole = System.Windows.Forms.AccessibleRole.StaticText;
+            this.tableLayoutPanel1.SetColumnSpan(this.projectPathValue, 2);
+            this.projectPathValue.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.projectPathValue.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
+            this.projectPathValue.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.Text;
+            this.projectPathValue.Location = new System.Drawing.Point(88, 76);
+            this.projectPathValue.Margin = new System.Windows.Forms.Padding(0);
+            this.projectPathValue.Name = "projectPathValue";
+            this.projectPathValue.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
+            this.projectPathValue.Size = new System.Drawing.Size(316, 28);
+            this.projectPathValue.TabIndex = 4;
+            this.projectPathValue.Text = "—";
+            this.projectPathValue.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            // 
             // currentProjectCaption
             // 
             this.currentProjectCaption.AutoSize = true;
             this.currentProjectCaption.Dock = System.Windows.Forms.DockStyle.Fill;
             this.currentProjectCaption.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
             this.currentProjectCaption.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.MutedText;
-            this.currentProjectCaption.Location = new System.Drawing.Point(0, 48);
+            this.currentProjectCaption.Location = new System.Drawing.Point(0, 104);
             this.currentProjectCaption.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
             this.currentProjectCaption.Name = "currentProjectCaption";
             this.currentProjectCaption.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
@@ -1543,7 +1625,7 @@
             this.currentProjectValue.Dock = System.Windows.Forms.DockStyle.Fill;
             this.currentProjectValue.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
             this.currentProjectValue.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.Text;
-            this.currentProjectValue.Location = new System.Drawing.Point(88, 48);
+            this.currentProjectValue.Location = new System.Drawing.Point(88, 104);
             this.currentProjectValue.Margin = new System.Windows.Forms.Padding(0);
             this.currentProjectValue.Name = "currentProjectValue";
             this.currentProjectValue.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
@@ -1558,7 +1640,7 @@
             this.modelSourceCaption.Dock = System.Windows.Forms.DockStyle.Fill;
             this.modelSourceCaption.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
             this.modelSourceCaption.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.MutedText;
-            this.modelSourceCaption.Location = new System.Drawing.Point(0, 76);
+            this.modelSourceCaption.Location = new System.Drawing.Point(0, 132);
             this.modelSourceCaption.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
             this.modelSourceCaption.Name = "modelSourceCaption";
             this.modelSourceCaption.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
@@ -1579,7 +1661,7 @@
             this.modelSourceValue.Dock = System.Windows.Forms.DockStyle.Fill;
             this.modelSourceValue.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
             this.modelSourceValue.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.Text;
-            this.modelSourceValue.Location = new System.Drawing.Point(88, 76);
+            this.modelSourceValue.Location = new System.Drawing.Point(88, 132);
             this.modelSourceValue.Margin = new System.Windows.Forms.Padding(0);
             this.modelSourceValue.Name = "modelSourceValue";
             this.modelSourceValue.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
@@ -1594,7 +1676,7 @@
             this.workpieceSizeCaption.Dock = System.Windows.Forms.DockStyle.Fill;
             this.workpieceSizeCaption.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
             this.workpieceSizeCaption.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.MutedText;
-            this.workpieceSizeCaption.Location = new System.Drawing.Point(0, 104);
+            this.workpieceSizeCaption.Location = new System.Drawing.Point(0, 160);
             this.workpieceSizeCaption.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
             this.workpieceSizeCaption.Name = "workpieceSizeCaption";
             this.workpieceSizeCaption.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
@@ -1615,7 +1697,7 @@
             this.workpieceSizeValue.Dock = System.Windows.Forms.DockStyle.Fill;
             this.workpieceSizeValue.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
             this.workpieceSizeValue.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.Text;
-            this.workpieceSizeValue.Location = new System.Drawing.Point(88, 104);
+            this.workpieceSizeValue.Location = new System.Drawing.Point(88, 160);
             this.workpieceSizeValue.Margin = new System.Windows.Forms.Padding(0);
             this.workpieceSizeValue.Name = "workpieceSizeValue";
             this.workpieceSizeValue.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
@@ -1630,7 +1712,7 @@
             this.objectCountCaption.Dock = System.Windows.Forms.DockStyle.Fill;
             this.objectCountCaption.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
             this.objectCountCaption.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.MutedText;
-            this.objectCountCaption.Location = new System.Drawing.Point(0, 132);
+            this.objectCountCaption.Location = new System.Drawing.Point(0, 188);
             this.objectCountCaption.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
             this.objectCountCaption.Name = "objectCountCaption";
             this.objectCountCaption.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
@@ -1651,7 +1733,7 @@
             this.objectCountValue.Dock = System.Windows.Forms.DockStyle.Fill;
             this.objectCountValue.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
             this.objectCountValue.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.Text;
-            this.objectCountValue.Location = new System.Drawing.Point(88, 132);
+            this.objectCountValue.Location = new System.Drawing.Point(88, 188);
             this.objectCountValue.Margin = new System.Windows.Forms.Padding(0);
             this.objectCountValue.Name = "objectCountValue";
             this.objectCountValue.Padding = new System.Windows.Forms.Padding(0, 4, 0, 4);
@@ -2047,6 +2129,12 @@
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel1;
         /// <summary>普通工程等宽操作区。</summary>
         private System.Windows.Forms.TableLayoutPanel _projectActions;
+        /// <summary>正式工程名称标题及只读值。</summary>
+        private System.Windows.Forms.Label projectNameCaption;
+        private System.Windows.Forms.Label projectNameValue;
+        /// <summary>正式工程路径标题及只读值。</summary>
+        private System.Windows.Forms.Label projectPathCaption;
+        private System.Windows.Forms.Label projectPathValue;
         private System.Windows.Forms.Label currentProjectCaption;
         private System.Windows.Forms.Label currentProjectValue;
         private System.Windows.Forms.Label modelSourceCaption;

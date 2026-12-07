@@ -208,6 +208,55 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>正式工程名称与路径独立展示，临时选择不会覆盖正式摘要，空值可恢复。</summary>
+        [TestMethod]
+        public void MainProject_FormalSummaryNamePathAndMissingValues()
+        {
+            using (var view = new MainView())
+            {
+                var name = Field<Label>(view, "projectNameValue");
+                var path = Field<Label>(view, "projectPathValue");
+                var choices = Field<DarkComboBox>(view, "darkComboBox1");
+                var tips = Field<ToolTip>(view, "_projectTips");
+                Assert.AreEqual("—", name.Text);
+                Assert.AreEqual("—", path.Text);
+                string first = @"C:\Examples\" + new string('a', 180) + ".firefly";
+                const string second = @"C:\Examples\B.firefly";
+                string title = "正式工程" + new string('字', 100);
+                var entries = new[] { new KeyValuePair<string, string>(first, title),
+                    new KeyValuePair<string, string>(second, "B") };
+                // 1、正式路径只能来自 Presenter 确认，完整原文保留于标签及提示。
+                view.SetProjectChoices(entries, first);
+                view.SetProject(title, null, " ", null, 0);
+                Assert.AreEqual(title, name.Text);
+                Assert.AreEqual(first, path.Text);
+                Assert.IsTrue(name.AutoEllipsis && path.AutoEllipsis);
+                Assert.AreEqual(title, tips.GetToolTip(name));
+                Assert.AreEqual(first, tips.GetToolTip(path));
+                Assert.AreEqual(first, path.AccessibleDescription);
+                Assert.AreEqual("—", Field<Label>(view, "currentProjectValue").Text);
+                Assert.AreEqual("—", Field<Label>(view, "modelSourceValue").Text);
+                Assert.AreEqual("—", Field<Label>(view, "workpieceSizeValue").Text);
+                // 2、临时下拉选择只改变请求目标，不更新正式名称或路径。
+                choices.SelectedIndex = 1;
+                Assert.AreEqual(second, view.SelectedProjectPath);
+                Assert.AreEqual(first, path.Text);
+                Assert.AreEqual(title, name.Text);
+                // 3、确认切换才更新正式信息；清空摘要仍保留工程索引。
+                view.SetProject("B", "样品", "蓝色", "— × 8 × — mm", 2);
+                view.SetProjectChoices(entries, second);
+                Assert.AreEqual("B", name.Text);
+                Assert.AreEqual(second, path.Text);
+                Assert.AreEqual("— × 8 × — mm", Field<Label>(view, "workpieceSizeValue").Text);
+                view.SetProject(null, "旧材质", "旧颜色", "旧尺寸", 9);
+                Assert.AreEqual("—", name.Text);
+                Assert.AreEqual("—", path.Text);
+                Assert.AreEqual("—", Field<Label>(view, "currentProjectValue").Text);
+                Assert.AreEqual("0 个", Field<Label>(view, "objectCountValue").Text);
+                Assert.AreEqual(2, choices.Items.Count);
+            }
+        }
+
         /// <summary>真实主界面及编辑窗通过正式 Presenter 完成新建、连续保存和摘要同步。</summary>
         [TestMethod]
         public void MainProject_RealEditorSaveRefreshesMainView()
@@ -233,6 +282,8 @@ namespace FireflyLite.Tests.ObjectProperties
                     Assert.IsTrue(SaveEditor(editor, target));
                     Assert.AreSame(editor, windows.Editor);
                     Assert.AreEqual(target, view.SelectedProjectPath);
+                    Assert.AreEqual("普通文档 A", Field<Label>(view, "projectNameValue").Text);
+                    Assert.AreEqual(target, Field<Label>(view, "projectPathValue").Text);
                     Assert.AreEqual("样品材质", Field<Label>(view, "currentProjectValue").Text);
                     Assert.AreEqual("蓝色", Field<Label>(view, "modelSourceValue").Text);
                     Assert.IsFalse(editor.HasUnsavedWork);
@@ -240,7 +291,11 @@ namespace FireflyLite.Tests.ObjectProperties
                     // 2、第二次保存不重建窗口，主界面立即更新正式摘要。
                     name.Text = "普通文档 A 修订";
                     description[2].Text = "绿色";
+                    // 编辑尚未提交时仍显示上一份正式工程。
+                    Assert.AreEqual("普通文档 A", Field<Label>(view, "projectNameValue").Text);
+                    Assert.AreEqual("蓝色", Field<Label>(view, "modelSourceValue").Text);
                     Assert.IsTrue(SaveEditor(editor, null));
+                    Assert.AreEqual("普通文档 A 修订", Field<Label>(view, "projectNameValue").Text);
                     Assert.AreEqual("普通文档 A 修订", Field<DarkComboBox>(view, "darkComboBox1").SelectedItem.ToString());
                     Assert.AreEqual("绿色", Field<Label>(view, "modelSourceValue").Text);
                     Assert.IsTrue(windows.CloseProjectEditor());

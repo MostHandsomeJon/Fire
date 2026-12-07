@@ -21,6 +21,12 @@ namespace FireflyLite.Application.Main.Views
         /// <summary>程序同步列表时忽略控件选择通知。</summary>
         private bool _updatingProjectChoices;
 
+        /// <summary>Presenter 最后确认的正式工程路径，不能由下拉框临时选择推断。</summary>
+        private string _formalProjectPath;
+
+        /// <summary>当前摘要是否属于已加载或已保存的正式工程。</summary>
+        private bool _hasFormalProject;
+
         /// <summary>下拉项使用路径识别，显示文字不承担文件身份。</summary>
         private sealed class ProjectChoice
         {
@@ -110,6 +116,8 @@ namespace FireflyLite.Application.Main.Views
         /// <summary>同步已登记工程列表，并按正式路径恢复选中项。</summary>
         public void SetProjectChoices(IReadOnlyList<KeyValuePair<string, string>> projects, string currentPath)
         {
+            // 先保存 Presenter 确认的路径；用户随后改变下拉选择不会修改正式摘要。
+            _formalProjectPath = currentPath;
             _updatingProjectChoices = true;
             try
             {
@@ -127,24 +135,37 @@ namespace FireflyLite.Application.Main.Views
                 }
             }
             finally { _updatingProjectChoices = false; }
+            projectPathValue.Text = _hasFormalProject ? DisplayProjectText(_formalProjectPath) : "—";
             RefreshProjectPresentation();
         }
 
         /// <summary>刷新工程摘要，不清空已登记列表；无工程时禁用编辑。</summary>
         public void SetProject(string name, string material, string color, string size, int count)
         {
-            currentProjectValue.Text = material;
-            modelSourceValue.Text = color;
-            workpieceSizeValue.Text = size;
-            objectCountValue.Text = count + " 个";
-            _editProjectButton.Enabled = name != null;
+            // 1、只展示正式快照，空工程时清除所有描述，不把旧值或编辑草稿留在界面。
+            _hasFormalProject = name != null;
+            projectNameValue.Text = DisplayProjectText(name);
+            projectPathValue.Text = _hasFormalProject ? DisplayProjectText(_formalProjectPath) : "—";
+            currentProjectValue.Text = _hasFormalProject ? DisplayProjectText(material) : "—";
+            modelSourceValue.Text = _hasFormalProject ? DisplayProjectText(color) : "—";
+            workpieceSizeValue.Text = _hasFormalProject ? DisplayProjectText(size) : "—";
+            objectCountValue.Text = (_hasFormalProject ? count : 0) + " 个";
+
+            // 2、保持原有编辑入口规则；更新摘要不改变选择列表或触发切换意图。
+            _editProjectButton.Enabled = _hasFormalProject;
             RefreshProjectPresentation();
+        }
+
+        /// <summary>统一只读摘要的缺失值显示，保留非空原文用于提示及辅助访问。</summary>
+        private static string DisplayProjectText(string value)
+        {
+            return string.IsNullOrWhiteSpace(value) ? "—" : value;
         }
 
         /// <summary>返回当前页面拥有的普通工程摘要标签，不包含其他区域。</summary>
         private Label[] ProjectSummaryLabels()
         {
-            return new[] { currentProjectValue, modelSourceValue, workpieceSizeValue, objectCountValue };
+            return new[] { projectNameValue, projectPathValue, currentProjectValue, modelSourceValue, workpieceSizeValue, objectCountValue };
         }
 
         /// <summary>取得已有普通工程按钮；不包括任何其他操作区域。</summary>
@@ -170,7 +191,7 @@ namespace FireflyLite.Application.Main.Views
                 label.AccessibleDescription = label.Text;
             }
 
-            // 2、选择身份仍为正式路径。仅将已选路径用于只读提示，不从名称构造路径。
+            // 2、下拉提示跟随选择意图，独立正式路径标签只由 Presenter 同步，不从名称构造路径。
             string path = SelectedProjectPath ?? string.Empty;
             darkComboBox1.AccessibleDescription = path.Length == 0 ? "尚未选择工程" : path;
             _projectTips.SetToolTip(darkComboBox1, darkComboBox1.AccessibleDescription);
