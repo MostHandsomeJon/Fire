@@ -1,7 +1,7 @@
 name: Integration offline project regression
 on:
   push:
-    branches: [integration/firefly-project-ui]
+    branches: [integration/firefly-project-ui, fix/firefly-common-ui]
   workflow_dispatch:
 permissions:
   contents: read
