@@ -129,19 +129,12 @@ namespace FireflyLite.Model.Project
                         if (source.CanSeek && (source.Position != 0 || source.Length != resource.Digest.ByteLength))
                             throw new InvalidDataException("资源流起点或长度无效：" + resource.EntryName);
 
-                        // 3、已完成单项及合计容量检查；只分配声明长度，循环允许合法短读取。
-                        // 最后额外读取一个字节，拒绝实际内容超出声明的情况。
-                        var bytes = new byte[checked((int)resource.Digest.ByteLength)];
-                        int offset = 0;
-                        while (offset < bytes.Length)
-                        {
-                            int requested = Math.Min(BufferSize, bytes.Length - offset);
-                            offset += ReadChunk(source, bytes, offset, requested, resource);
-                        }
-                        if (source.ReadByte() != -1)
-                            throw new InvalidDataException("资源条目存在额外字节：" + resource.EntryName);
+                        // 3、统一顺序流实际长度和增量摘要验证，拒绝截断、额外字节及异常计数。
+                        var status = ProjectResourceStreamIntegrity.ReadVerified(source, resource.Digest,
+                            limits.MaxResourceBytes, out var bytes);
+                        RequireReady(status, resource);
 
-                        // 4、复用仓库的独占副本及摘要登记边界，禁止未经验证的内容进入候选。
+                        // 4、仓库仍对其独占副本进行独立摘要验证，不因上游已验证而跳过登记边界。
                         RequireReady(candidate.RegisterVerified(resource.Descriptor, bytes, resource.Digest), resource);
                     }
                 }

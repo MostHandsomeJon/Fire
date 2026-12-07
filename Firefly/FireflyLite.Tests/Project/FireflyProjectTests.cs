@@ -1633,5 +1633,184 @@ namespace FireflyLite.Tests.Project
                 entry => new ProjectPackageEntry(entry.EntryName, entry.Digest.ByteLength))));
         }
 
+        /// <summary>顺序流使用合法短读取完成增量摘要核验，验证不负责关闭源流。</summary>
+        [TestMethod]
+        public void ResourceStreamIntegrity_VerifiesShortSequentialReads()
+        {
+            var bytes = new byte[70003];
+            for (int i = 0; i < bytes.Length; i++) bytes[i] = (byte)(i % 251);
+            using (var stream = new SequentialIntegrityStream(bytes, 137))
+            {
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready,
+                    ProjectResourceStreamIntegrity.Verify(stream, ProjectResourceDigest.Compute(bytes)));
+                Assert.AreEqual(bytes.Length, stream.BytesRead);
+                Assert.IsTrue(stream.CanRead);
+                Assert.IsTrue(stream.ReadCalls > 1);
+            }
+        }
+
+        /// <summary>顺序流区分实际长度错误和同长度摘要错误，并限制末尾探测。</summary>
+        [TestMethod]
+        public void ResourceStreamIntegrity_DistinguishesContentErrors()
+        {
+            var digest = ProjectResourceDigest.Compute(new byte[] { 1, 2, 3 });
+            using (var truncated = new SequentialIntegrityStream(new byte[] { 1, 2 }, 1))
+                Assert.AreEqual(ProjectResourceStoreStatus.ContentLengthMismatch,
+                    ProjectResourceStreamIntegrity.Verify(truncated, digest));
+            using (var extra = new SequentialIntegrityStream(new byte[] { 1, 2, 3, 4, 5 }, 2))
+            {
+                Assert.AreEqual(ProjectResourceStoreStatus.ContentLengthMismatch,
+                    ProjectResourceStreamIntegrity.Verify(extra, digest));
+                Assert.AreEqual(4, extra.BytesRead);
+            }
+            using (var different = new SequentialIntegrityStream(new byte[] { 1, 9, 3 }, 2))
+                Assert.AreEqual(ProjectResourceStoreStatus.ContentDigestMismatch,
+                    ProjectResourceStreamIntegrity.Verify(different, digest));
+        }
+
+        /// <summary>容量及参数错误在读取前拦截，不按超大声明分配。</summary>
+        [TestMethod]
+        public void ResourceStreamIntegrity_RejectsBeforeReading()
+        {
+            var digest = new ProjectResourceDigest(long.MaxValue, new string('a', 64));
+            using (var stream = new SequentialIntegrityStream(new byte[] { 1 }, 1))
+            {
+                Assert.AreEqual(ProjectResourceStoreStatus.LimitExceeded,
+                    ProjectResourceStreamIntegrity.Verify(stream, digest, 8));
+                Assert.AreEqual(0, stream.ReadCalls);
+                Assert.ThrowsException<ArgumentOutOfRangeException>(() => ProjectResourceStreamIntegrity.Verify(stream, digest, 0));
+                Assert.ThrowsException<ArgumentNullException>(() => ProjectResourceStreamIntegrity.Verify(stream, null));
+                Assert.AreEqual(0, stream.ReadCalls);
+            }
+        }
+
+        /// <summary>可定位流的错误起点及非法返回计数不得通过。</summary>
+        [TestMethod]
+        public void ResourceStreamIntegrity_RejectsBrokenStreamContracts()
+        {
+            var digest = ProjectResourceDigest.Compute(new byte[] { 1, 2 });
+            using (var stream = new System.IO.MemoryStream(new byte[] { 1, 2 }))
+            {
+                stream.Position = 1;
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectResourceStreamIntegrity.Verify(stream, digest));
+            }
+            foreach (int mode in new[] { 1, 2, 3 })
+                using (var stream = new SequentialIntegrityStream(new byte[] { 1, 2 }, 2, mode))
+                    Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectResourceStreamIntegrity.Verify(stream, digest));
+        }
+
+        /// <summary>资源恢复接入顺序流验证，成功时释放源流并保留原始内容。</summary>
+        [TestMethod]
+        public void ResourceStreamIntegrity_IntegratedSequentialRestore()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(
+                Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var bytes = new byte[] { 1, 2, 3, 4 };
+            var resource = new ProjectPackageResource(descriptor, ProjectResourceDigest.Compute(bytes));
+            var resources = new ProjectPackageResources(new[] { resource });
+            var stream = new SequentialIntegrityStream(bytes, 1);
+            using (var restored = ProjectPackageResourceContent.ReadEntries(resources,
+                ResourceContentDirectory(resources), name => stream))
+            {
+                Assert.AreEqual(1, restored.VersionCount);
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, restored.VerifyContent(descriptor, resource.Digest));
+            }
+            Assert.IsFalse(stream.CanRead);
+        }
+
+        /// <summary>顺序流恢复失败时释放流，不返回部分候选。</summary>
+        [TestMethod]
+        public void ResourceStreamIntegrity_IntegratedFailureReleasesStream()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(
+                Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var resource = new ProjectPackageResource(descriptor, ProjectResourceDigest.Compute(new byte[] { 1, 2 }));
+            var resources = new ProjectPackageResources(new[] { resource });
+            foreach (var bytes in new[] { new byte[] { 1 }, new byte[] { 1, 2, 3 }, new byte[] { 1, 9 } })
+            {
+                var stream = new SequentialIntegrityStream(bytes, 1);
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageResourceContent.ReadEntries(
+                    resources, ResourceContentDirectory(resources), name => stream));
+                Assert.IsFalse(stream.CanRead);
+            }
+        }
+
+        /// <summary>独立的测试顺序流，可模拟短读取及违反读取契约的行为。</summary>
+        private sealed class SequentialIntegrityStream : System.IO.Stream
+        {
+            /// <summary>实际内容及游标。</summary>
+            private readonly System.IO.MemoryStream _inner;
+            /// <summary>单次读取最大长度。</summary>
+            private readonly int _chunk;
+            /// <summary>测试异常模式，0 为正常。</summary>
+            private readonly int _mode;
+            /// <summary>是否已经释放。</summary>
+            private bool _disposed;
+            /// <summary>实际读取次数。</summary>
+            public int ReadCalls { get; private set; }
+            /// <summary>累计读取字节。</summary>
+            public int BytesRead { get; private set; }
+
+            /// <summary>构造独立的测试输入。</summary>
+            /// <param name="bytes">测试字节。</param>
+            /// <param name="chunk">单次读取上限。</param>
+            /// <param name="mode">负数、超额、错误游标的模拟模式。</param>
+            public SequentialIntegrityStream(byte[] bytes, int chunk, int mode = 0)
+            {
+                _inner = new System.IO.MemoryStream(bytes, false);
+                _chunk = chunk;
+                _mode = mode;
+            }
+
+            /// <summary>读取能力。</summary>
+            public override bool CanRead => !_disposed;
+            /// <summary>仅游标异常模式声明可定位。</summary>
+            public override bool CanSeek => _mode == 3 && !_disposed;
+            /// <summary>不支持写入。</summary>
+            public override bool CanWrite => false;
+            /// <summary>正常顺序流不提供长度。</summary>
+            public override long Length => CanSeek ? _inner.Length : throw new NotSupportedException();
+            /// <summary>正常顺序流不提供游标。</summary>
+            public override long Position
+            {
+                get => CanSeek ? _inner.Position : throw new NotSupportedException();
+                set => throw new NotSupportedException();
+            }
+
+            /// <summary>按限制读取，或模拟异常返回。</summary>
+            /// <param name="buffer">目标缓冲区。</param>
+            /// <param name="offset">目标偏移。</param>
+            /// <param name="count">请求数量。</param>
+            /// <returns>实际数量或故意错误的测试结果。</returns>
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                ReadCalls++;
+                // 模拟负计数、超额计数及返回正数但游标不前进。
+                if (_mode == 1) return -1;
+                if (_mode == 2) return count + 1;
+                if (_mode == 3) return 1;
+                int actual = _inner.Read(buffer, offset, Math.Min(count, _chunk));
+                BytesRead += actual;
+                return actual;
+            }
+
+            /// <summary>测试流无写缓存。</summary>
+            public override void Flush() { }
+            /// <summary>禁止定位操作。</summary>
+            public override long Seek(long offset, System.IO.SeekOrigin origin) => throw new NotSupportedException();
+            /// <summary>禁止修改长度。</summary>
+            public override void SetLength(long value) => throw new NotSupportedException();
+            /// <summary>禁止写入。</summary>
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            /// <summary>释放内部测试流并记录状态。</summary>
+            /// <param name="disposing">是否释放托管资源。</param>
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) _inner.Dispose();
+                _disposed = true;
+                base.Dispose(disposing);
+            }
+        }
+
     }
 }
