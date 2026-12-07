@@ -825,6 +825,447 @@ namespace FireflyLite.Tests.ObjectProperties
             Assert.IsTrue(File.Exists(imagePath));
         }
 
+        /// <summary>核对独立普通文档工具栏和反馈区域的辅助访问及完整提示。</summary>
+        [TestMethod]
+        public void Presentation_ToolbarAndFeedbackAccessibility()
+        {
+            RunSta(form=>
+            {
+                // 1、仅检查空白普通文档窗口的显示配置，不执行任何文件或资源操作。
+                var root=(TableLayoutPanel)form.Controls[0];
+                var content=(TableLayoutPanel)root.GetControlFromPosition(0,3);
+                var left=(TableLayoutPanel)content.GetControlFromPosition(0,0);
+                var right=(TableLayoutPanel)content.GetControlFromPosition(1,0);
+                var rows=new[]{(FlowLayoutPanel)root.GetControlFromPosition(0,0),
+                    (FlowLayoutPanel)left.GetControlFromPosition(0,5),
+                    (FlowLayoutPanel)right.GetControlFromPosition(0,0)};
+                var rowNames=new[]{"文档工具栏","文字编辑工具栏","图片资源工具栏"};
+                var counts=new[]{9,2,2};
+                for(int i=0;i<rows.Length;i++)
+                {
+                    Assert.AreEqual(rowNames[i],rows[i].AccessibleName);
+                    Assert.AreEqual(FireflyTheme.ContentBack,rows[i].BackColor);
+                    Assert.IsTrue(rows[i].AutoSize);
+                    Assert.IsTrue(rows[i].WrapContents);
+                    Assert.AreEqual(counts[i],rows[i].Controls.Count);
+                    foreach(Button button in rows[i].Controls)
+                    {
+                        Assert.AreEqual(button.Text,button.AccessibleName);
+                        Assert.AreEqual(FireflyTheme.UiFont.Name,button.Font.Name);
+                    }
+                }
+
+                // 2、核对四类反馈的只读显示配置及初始文字说明。
+                var feedback=new[]{Field<Label>(form,"_state"),Field<Label>(form,"_status"),
+                    Field<Label>(form,"_details"),Field<Label>(form,"_textFeedback")};
+                var names=new[]{"文档状态","文档操作反馈","图片详情","文字说明反馈"};
+                var tip=Field<ToolTip>(form,"_feedbackTip");
+                var path=Field<TextBox>(form,"_filePath");
+                for(int i=0;i<feedback.Length;i++)
+                {
+                    Assert.AreEqual(names[i],feedback[i].AccessibleName);
+                    Assert.IsFalse(feedback[i].TabStop);
+                    Assert.IsFalse(feedback[i].AutoSize);
+                    Assert.IsTrue(feedback[i].AutoEllipsis);
+                    Assert.AreEqual(feedback[i].Text,tip.GetToolTip(feedback[i]));
+                    Assert.AreEqual(feedback[i].Text,feedback[i].AccessibleDescription);
+                }
+                Assert.IsTrue(path.ReadOnly);
+                Assert.AreEqual(path.Text,path.AccessibleDescription);
+
+                // 3、直接写入人工显示样本，验证完整提示及清空，不读取磁盘。
+                //    不将这些人工文字解释为真实文件状态或图片预览结果。
+                foreach(Control control in new Control[]{feedback[0],feedback[1],feedback[2],feedback[3],path})
+                {
+                    string sample="人工显示样本："+new string('字',120);
+                    control.Text=sample;
+                    Assert.AreEqual(sample,tip.GetToolTip(control));
+                    Assert.AreEqual(sample,control.AccessibleDescription);
+                    control.Text=string.Empty;
+                    Assert.AreEqual(string.Empty,tip.GetToolTip(control));
+                    Assert.AreEqual(string.Empty,control.AccessibleDescription);
+                }
+
+                // 4、重复释放窗口只验证显示生命周期边界，不代替长期内存测试。
+                form.Dispose();
+                form.Dispose();
+                Assert.IsTrue(form.IsDisposed);
+                Assert.IsTrue(TextRenderer.MeasureText("普通说明",FireflyTheme.UiFont).Width>0);
+            });
+        }
+
+        /// <summary>验证普通文档反馈注册范围、完整原文同步及独立窗口提示隔离。</summary>
+        [TestMethod]
+        public void Presentation_FeedbackRegistrationAndWindowIsolation()
+        {
+            RunSta(first=>
+            {
+                using(var second=new OfflineDocumentEditorForm())
+                {
+                    // 1、核对生产代码统一登记的五个显示控件，不连接文件或资源操作。
+                    var fields=new[]{"_state","_status","_details","_textFeedback","_filePath"};
+                    var controls=(Control[])Call(first,"GetFeedbackControls");
+                    Assert.AreEqual(fields.Length,controls.Length);
+                    for(int i=0;i<fields.Length;i++)
+                        Assert.AreSame(Field<Control>(first,fields[i]),controls[i]);
+
+                    // 2、使用人工说明文本验证完整原文、换行及空格保留。
+                    var firstTip=Field<ToolTip>(first,"_feedbackTip");
+                    var secondTip=Field<ToolTip>(second,"_feedbackTip");
+                    Assert.AreNotSame(firstTip,secondTip);
+                    var firstStatus=Field<Label>(first,"_status");
+                    var secondStatus=Field<Label>(second,"_status");
+                    string sample="  人工说明"+Environment.NewLine+new string('字',120)+"  ";
+                    firstStatus.Text=sample;
+                    Assert.AreEqual(sample,firstTip.GetToolTip(firstStatus));
+                    Assert.AreEqual(sample,firstStatus.AccessibleDescription);
+
+                    // 3、其他窗口及可编辑字段不是本窗口登记的反馈目标。
+                    secondStatus.Text="独立状态";
+                    var notes=Field<TextBox>(first,"_notes");
+                    Call(first,"FeedbackTextChanged",secondStatus,EventArgs.Empty);
+                    Call(first,"FeedbackTextChanged",notes,EventArgs.Empty);
+                    Assert.AreEqual(string.Empty,firstTip.GetToolTip(secondStatus));
+                    Assert.AreEqual(string.Empty,firstTip.GetToolTip(notes));
+                    Assert.AreEqual("独立状态",secondTip.GetToolTip(secondStatus));
+
+                    // 4、清空本窗口单项反馈，不影响其他登记项或另一窗口。
+                    var details=Field<Label>(first,"_details");
+                    details.Text="其他说明";
+                    firstStatus.Text=string.Empty;
+                    Assert.AreEqual(string.Empty,firstTip.GetToolTip(firstStatus));
+                    Assert.AreEqual(string.Empty,firstStatus.AccessibleDescription);
+                    Assert.AreEqual(details.Text,firstTip.GetToolTip(details));
+                    Assert.AreEqual(secondStatus.Text,secondTip.GetToolTip(secondStatus));
+
+                    // 5、释放后模拟迟到的显示回调；仅确认不会访问已释放的提示组件。
+                    first.Dispose();
+                    Call(first,"FeedbackTextChanged",firstStatus,EventArgs.Empty);
+                    secondStatus.Text="另一窗口仍有效";
+                    Assert.AreEqual(secondStatus.Text,secondTip.GetToolTip(secondStatus));
+                    Assert.AreEqual(secondStatus.Text,secondStatus.AccessibleDescription);
+                    Assert.IsTrue(TextRenderer.MeasureText("普通说明",FireflyTheme.UiFont).Width>0);
+                }
+            });
+        }
+
+        /// <summary>验证独立普通文档空白、无图片及无选择时的明确显示与提示。</summary>
+        [TestMethod]
+        public void Presentation_EmptyDocumentAndImageSelection()
+        {
+            InDirectory(dir=>RunSta(form=>
+            {
+                // 1、空白窗口应给出明确说明，不创建占位图、不保留历史图片信息。
+                var editor=Field<OfflineDocumentEditor>(form,"_editor");
+                var details=Field<Label>(form,"_details");
+                var tip=Field<ToolTip>(form,"_feedbackTip");
+                var preview=Field<PictureBox>(form,"_preview");
+                var list=Field<ListBox>(form,"_images");
+                Assert.AreEqual("静态图片预览",preview.AccessibleName);
+                Assert.AreEqual("尚未打开文档。",details.Text);
+                Assert.AreEqual(details.Text,tip.GetToolTip(details));
+                Assert.AreEqual(details.Text,details.AccessibleDescription);
+                Assert.IsNull(preview.Image);
+
+                // 2、新建空普通文档时，两次空引用比较也不能跳过新的显示说明。
+                editor.TryNew("普通文档");
+                Call(form,"RefreshView","new");
+                Assert.AreEqual("当前文档暂无图片资源。",details.Text);
+                Assert.AreEqual(details.Text,tip.GetToolTip(details));
+                Assert.AreEqual(details.Text,details.AccessibleDescription);
+                Assert.AreEqual(0,list.Items.Count);
+                Assert.IsNull(preview.Image);
+
+                // 3、使用临时静态图片验证真实选择与取消选择的显示切换。
+                //    取消选择仅改变显示，不移除资源、不写入原始图片。
+                string png=Path.Combine(dir,"sample.png");
+                using(var bitmap=new Bitmap(2,3))bitmap.Save(png,ImageFormat.Png);
+                Assert.AreEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",png));
+                Assert.IsNotNull(preview.Image);
+                Assert.IsTrue(details.Text.Contains("sample.png"));
+                var resource=editor.DraftImages[0];
+                list.SelectedIndex=-1;
+                Assert.AreEqual("尚未选择图片资源。",details.Text);
+                Assert.AreEqual(details.Text,tip.GetToolTip(details));
+                Assert.AreEqual(details.Text,details.AccessibleDescription);
+                Assert.IsNull(preview.Image);
+                Assert.AreEqual(1,list.Items.Count);
+                Assert.AreSame(resource,editor.DraftImages[0]);
+                Assert.IsTrue(File.Exists(png));
+
+                // 4、再次选择恢复静态图片详情；关闭文档后仅呈现无文档说明。
+                list.SelectedIndex=0;
+                Assert.IsNotNull(preview.Image);
+                Assert.IsTrue(details.Text.Contains("sample.png"));
+                Call(form,"ShowResult",editor.TryClose(true));
+                Assert.AreEqual("尚未打开文档。",details.Text);
+                Assert.AreEqual(details.Text,tip.GetToolTip(details));
+                Assert.AreEqual(details.Text,details.AccessibleDescription);
+                Assert.AreEqual(0,list.Items.Count);
+                Assert.IsNull(preview.Image);
+                Assert.AreEqual(string.Empty,Field<TextBox>(form,"_filePath").Text);
+                Assert.IsTrue(File.Exists(png));
+            }));
+        }
+
+        /// <summary>核对普通文档反馈字体度量、工具栏布局及长文字显示边界。</summary>
+        [TestMethod]
+        public void Presentation_FontMetricsAndResponsiveLayout()
+        {
+            RunSta(form=>
+            {
+                // 1、检查实际窗口的公共字体、DPI 模式和操作区自动收缩配置。
+                //    不修改系统 DPI，也不执行任何文件操作。
+                Assert.AreEqual(AutoScaleMode.Dpi,form.AutoScaleMode);
+                Assert.AreEqual(FireflyTheme.UiFont.Name,form.Font.Name);
+                var root=(TableLayoutPanel)form.Controls[0];
+                var content=(TableLayoutPanel)root.GetControlFromPosition(0,3);
+                var left=(TableLayoutPanel)content.GetControlFromPosition(0,0);
+                var right=(TableLayoutPanel)content.GetControlFromPosition(1,0);
+                var rows=new[]{(FlowLayoutPanel)root.GetControlFromPosition(0,0),
+                    (FlowLayoutPanel)left.GetControlFromPosition(0,5),
+                    (FlowLayoutPanel)right.GetControlFromPosition(0,0)};
+                foreach(var row in rows)
+                {
+                    Assert.IsTrue(row.AutoSize);
+                    Assert.IsTrue(row.WrapContents);
+                    Assert.AreEqual(AutoSizeMode.GrowAndShrink,row.AutoSizeMode);
+                }
+
+                // 2、两种窗口尺寸下检查原有控件数量及文字容纳空间。
+                var status=Field<Label>(form,"_status");
+                var notes=Field<TextBox>(form,"_notes");
+                var preview=Field<PictureBox>(form,"_preview");
+                var tip=Field<ToolTip>(form,"_feedbackTip");
+                foreach(var size in new[]{new Size(1080,680),new Size(780,500)})
+                {
+                    form.ClientSize=size;
+                    form.PerformLayout();
+                    int actionRows=0,actionButtons=0;
+                    VerifyThemeLayout(form,ref actionRows,ref actionButtons);
+                    Assert.AreEqual(3,actionRows);
+                    Assert.AreEqual(13,actionButtons);
+                    var notesBounds=notes.Bounds;
+                    var previewBounds=preview.Bounds;
+                    string sample="人工反馈"+Environment.NewLine+new string('字',120);
+                    status.Text=sample;
+                    form.PerformLayout();
+                    Assert.AreEqual(notesBounds,notes.Bounds);
+                    Assert.AreEqual(previewBounds,preview.Bounds);
+                    Assert.AreEqual(sample,tip.GetToolTip(status));
+                    Assert.AreEqual(sample,status.AccessibleDescription);
+                    Assert.IsTrue(notes.Width>0&&notes.Height>0);
+                    Assert.IsTrue(preview.Width>0&&preview.Height>0);
+                    status.Text=string.Empty;
+                }
+
+                // 3、通过实际布局方法检查较大字体的初始行高，而不是模拟系统 DPI。
+                //    临时字体与标签仅由测试拥有，绝不释放应用共享字体。
+                var method=typeof(OfflineDocumentEditorForm).GetMethod("ConfigureFeedbackLabelLayout",
+                    BindingFlags.Static|BindingFlags.NonPublic);
+                Assert.IsNotNull(method);
+                using(var font=new Font(FireflyTheme.UiFont.FontFamily,18F))
+                using(var label=new Label{Font=font,Text="人工说明"})
+                {
+                    method.Invoke(null,new object[]{label});
+                    int expected=Math.Max(24,TextRenderer.MeasureText("国Ag",font).Height+6);
+                    Assert.AreEqual(expected,label.Height);
+                    Assert.IsFalse(label.AutoSize);
+                    Assert.IsTrue(label.AutoEllipsis);
+                    Assert.AreEqual(ContentAlignment.MiddleLeft,label.TextAlign);
+                    label.Text=new string('字',120);
+                    method.Invoke(null,new object[]{label});
+                    Assert.AreEqual(expected,label.Height);
+                }
+                // 真实桌面缩放与跨显示器绘制仍需独立人工验收。
+            });
+        }
+
+        /// <summary>核对普通显示控件的辅助访问角色及独占提示组件的释放边界。</summary>
+        [TestMethod]
+        public void Presentation_AccessibleRolesAndFeedbackOwnership()
+        {
+            RunSta(first=>
+            {
+                using(var second=new OfflineDocumentEditorForm())
+                {
+                    // 1、普通反馈标签和静态图片预览仅显示信息，不占用键盘焦点。
+                    var labels=new[]{Field<Label>(first,"_state"),Field<Label>(first,"_status"),
+                        Field<Label>(first,"_details"),Field<Label>(first,"_textFeedback")};
+                    foreach(var label in labels)
+                    {
+                        Assert.AreEqual(AccessibleRole.StaticText,label.AccessibleRole);
+                        Assert.IsFalse(label.TabStop);
+                    }
+                    var preview=Field<PictureBox>(first,"_preview");
+                    Assert.AreEqual(AccessibleRole.Graphic,preview.AccessibleRole);
+                    Assert.IsFalse(preview.TabStop);
+                    var path=Field<TextBox>(first,"_filePath");
+                    Assert.IsTrue(path.ReadOnly);
+
+                    // 2、两窗口各自拥有提示组件；人工文字仅用于辅助访问同步核对。
+                    var firstTip=Field<ToolTip>(first,"_feedbackTip");
+                    var secondTip=Field<ToolTip>(second,"_feedbackTip");
+                    Assert.IsNotNull(firstTip);
+                    Assert.IsNotNull(secondTip);
+                    Assert.AreNotSame(firstTip,secondTip);
+                    var controls=(Control[])Call(first,"GetFeedbackControls");
+                    foreach(var control in controls)
+                    {
+                        control.Text="人工说明 "+control.AccessibleName;
+                        Assert.AreEqual(control.Text,control.AccessibleDescription);
+                    }
+
+                    // 3、调用真实解绑方法，核对清理发生在控件释放之前。
+                    //    不改变显示原文，解绑后的文字变化不能重新登记辅助访问说明。
+                    Call(first,"DetachFeedbackPresentation");
+                    foreach(var control in controls)
+                    {
+                        Assert.AreEqual(string.Empty,control.AccessibleDescription);
+                        control.Text="解绑后人工文字";
+                        Assert.AreEqual(string.Empty,control.AccessibleDescription);
+                    }
+
+                    // 4、最终释放清除所有权引用，重复调用及迟到反馈回调保持安全。
+                    first.Dispose();
+                    first.Dispose();
+                    Assert.IsTrue(first.IsDisposed);
+                    Assert.IsNull(Field<ToolTip>(first,"_feedbackTip"));
+                    Call(first,"FeedbackTextChanged",labels[1],EventArgs.Empty);
+
+                    // 5、释放第一窗口不影响第二窗口的普通提示或应用共享字体。
+                    var status=Field<Label>(second,"_status");
+                    status.Text="独立窗口显示样本";
+                    Assert.AreSame(secondTip,Field<ToolTip>(second,"_feedbackTip"));
+                    Assert.AreEqual(status.Text,secondTip.GetToolTip(status));
+                    Assert.AreEqual(status.Text,status.AccessibleDescription);
+                    second.Dispose();
+                    Assert.IsNull(Field<ToolTip>(second,"_feedbackTip"));
+                    Assert.IsTrue(TextRenderer.MeasureText("普通说明",FireflyTheme.UiFont).Width>0);
+                }
+            });
+        }
+
+        /// <summary>核对普通文档结果分类文字与当前会话保留说明的一致性。</summary>
+        [TestMethod]
+        public void Presentation_DocumentFailureMessagesStayConsistent()
+        {
+            RunSta(form=>
+            {
+                // 1、使用人工结果枚举检查显示映射，不执行实际文件操作或制造文件故障。
+                var cases=new[]{
+                    Tuple.Create(OfflineImageDocumentResult.NoDocument,"当前没有普通文档"),
+                    Tuple.Create(OfflineImageDocumentResult.SavePathRequired,"尚未指定保存路径"),
+                    Tuple.Create(OfflineImageDocumentResult.UnsavedChanges,"当前文档存在未保存内容"),
+                    Tuple.Create(OfflineImageDocumentResult.DestinationExists,"目标文件已存在"),
+                    Tuple.Create(OfflineImageDocumentResult.InvalidPath,"文件路径无效"),
+                    Tuple.Create(OfflineImageDocumentResult.FileNotFound,"文件不存在"),
+                    Tuple.Create(OfflineImageDocumentResult.DirectoryNotFound,"目录不存在"),
+                    Tuple.Create(OfflineImageDocumentResult.InvalidContent,"文档内容无效或损坏"),
+                    Tuple.Create(OfflineImageDocumentResult.AccessDenied,"文件访问被拒绝"),
+                    Tuple.Create(OfflineImageDocumentResult.UnsupportedOperation,"当前普通文档不支持此操作"),
+                    Tuple.Create(OfflineImageDocumentResult.IoFailure,"文件读写失败"),
+                    Tuple.Create(OfflineImageDocumentResult.ExternalChange,"磁盘文件已修改、移除或损坏"),
+                    Tuple.Create((OfflineImageDocumentResult)(-1),"未知文件操作结果")
+                };
+                var messages=new string[cases.Length];
+                for(int i=0;i<cases.Length;i++)
+                {
+                    messages[i]=(string)Call(form,"DescribeFailure",cases[i].Item1);
+                    StringAssert.Contains(messages[i],cases[i].Item2);
+                    Assert.IsFalse(messages[i].Contains("当前内容已保留"));
+                }
+                Assert.AreEqual("文件操作成功。",Call(form,"DescribeFailure",OfflineImageDocumentResult.Success));
+
+                // 2、新建普通内存文档后，仅检查同一分类的保留说明，不执行磁盘读写。
+                var editor=Field<OfflineDocumentEditor>(form,"_editor");
+                editor.TryNew("普通文档");Call(form,"RefreshView","new");
+                var current=editor.Current;
+                for(int i=0;i<cases.Length;i++)
+                    Assert.AreEqual(messages[i]+" 当前内容已保留。",Call(form,"DescribeFailure",cases[i].Item1));
+                Assert.AreEqual("文件操作成功。",Call(form,"DescribeFailure",OfflineImageDocumentResult.Success));
+                Assert.AreSame(current,editor.Current);
+                Assert.IsNull(editor.FilePath);
+
+                // 3、人工显示反馈必须与完整提示和辅助访问保持一致；不把样本当作真实错误。
+                var status=Field<Label>(form,"_status");
+                var tip=Field<ToolTip>(form,"_feedbackTip");
+                status.Text=(string)Call(form,"DescribeFailure",OfflineImageDocumentResult.AccessDenied);
+                Assert.AreEqual(status.Text,tip.GetToolTip(status));
+                Assert.AreEqual(status.Text,status.AccessibleDescription);
+                Assert.AreSame(current,editor.Current);
+            });
+        }
+
+        /// <summary>验证普通文档实际文件失败后的操作说明、文本选区、资源选择及路径显示。</summary>
+        [TestMethod]
+        public void Presentation_FileFailurePreservesEditorDisplay()
+        {
+            InDirectory(dir=>RunSta(form=>
+            {
+                // 1、准备独立普通文档和临时静态图片，并建立已保存路径。
+                var editor=Field<OfflineDocumentEditor>(form,"_editor");
+                editor.TryNew("普通文档");Call(form,"RefreshView","new");
+                string png=Path.Combine(dir,"sample.png");
+                using(var bitmap=new Bitmap(2,3))bitmap.Save(png,ImageFormat.Png);
+                Assert.AreEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",png));
+                string path=Path.Combine(dir,"sample.odoc");
+                Assert.AreEqual(true,Call(form,"SaveToPath",path,false));
+                var notes=Field<TextBox>(form,"_notes");
+                notes.Text="abcdef";notes.Select(1,3);
+                var list=Field<ListBox>(form,"_images");
+                var preview=Field<PictureBox>(form,"_preview");
+                var status=Field<Label>(form,"_status");
+                var tip=Field<ToolTip>(form,"_feedbackTip");
+                var pathBox=Field<TextBox>(form,"_filePath");
+                var current=editor.Current;
+                var selected=list.SelectedItem;
+                var image=preview.Image;
+                Assert.IsNotNull(selected);
+                Assert.IsNotNull(image);
+
+                // 2、实际打开缺失文件失败；通过生产显示入口呈现结果，不打开系统对话框。
+                var failedOpen=editor.TryOpen(Path.Combine(dir,"missing.odoc"),true);
+                Assert.AreEqual(OfflineImageDocumentResult.FileNotFound,failedOpen);
+                Assert.AreEqual(false,Call(form,"ShowFileResult",failedOpen,"打开文档"));
+                StringAssert.StartsWith(status.Text,"打开文档失败：");
+                StringAssert.Contains(status.Text,"文件不存在");
+                Assert.AreEqual(status.Text,tip.GetToolTip(status));
+                Assert.AreEqual(status.Text,status.AccessibleDescription);
+
+                // 3、实际另存为现有文件失败，不允许覆盖；确认反馈已替换而不是累积。
+                Assert.AreEqual(false,Call(form,"SaveToPath",path,false));
+                StringAssert.StartsWith(status.Text,"保存文档失败：");
+                StringAssert.Contains(status.Text,"目标文件已存在");
+                StringAssert.Contains(status.Text,"当前内容已保留");
+                Assert.IsFalse(status.Text.Contains("打开文档失败"));
+                Assert.AreEqual(status.Text,tip.GetToolTip(status));
+                Assert.AreEqual(status.Text,status.AccessibleDescription);
+
+                // 4、失败后保留原有正式文档、草稿、文字选区和静态图片显示。
+                Assert.AreSame(current,editor.Current);
+                Assert.AreEqual("abcdef",notes.Text);
+                Assert.AreEqual(1,notes.SelectionStart);
+                Assert.AreEqual(3,notes.SelectionLength);
+                Assert.AreSame(selected,list.SelectedItem);
+                Assert.AreSame(image,preview.Image);
+                Assert.AreEqual(path,editor.FilePath);
+                Assert.AreEqual(path,pathBox.Text);
+                Assert.AreEqual(path,tip.GetToolTip(pathBox));
+                Assert.IsTrue(editor.IsDirty);
+                Assert.IsTrue(File.Exists(png));
+
+                // 5、后续明确保存到新的临时文件，成功后旧失败提示不再保留。
+                string second=Path.Combine(dir,"second.odoc");
+                Assert.AreEqual(true,Call(form,"SaveToPath",second,false));
+                Assert.AreEqual("操作成功。",status.Text);
+                Assert.AreEqual(status.Text,tip.GetToolTip(status));
+                Assert.AreEqual(status.Text,status.AccessibleDescription);
+                Assert.AreEqual(second,pathBox.Text);
+                Assert.IsFalse(editor.IsDirty);
+            }));
+        }
+
         /// <summary>核对普通文档窗口的原生文件选择器配置，不打开系统对话框。</summary>
         private static void VerifyFileDialogOptions()
         {

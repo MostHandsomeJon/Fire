@@ -70,3 +70,209 @@ G14.4 的程序化宽度测试只检查页签集合、Multiline 设置和提示�
 沿用本文件维护约束：新增字段及方法均说明职责，参数及返回值按需说明，方法内部注释解释实际执行顺序、异常及所有权；UI 继续复用 FireflyTheme 和公共控件。验收结果必须注明实际执行版本及证据。
 
 G14.1—G14.4 已完成源码提交，G14.5 仅完成静态复查及待验收记录。本轮没有新增生产代码、没有调整既有样式、没有执行 Windows 构建或测试，不将 G12 独立普通文档的 75 项测试结果用于 G14。待实际证据齐备后更新验收状态。
+
+
+## G15.5：条码属性界面显示回归审查（2026-12-07）
+
+范围仅限普通内容输入与只读人工示例的显示、公共主题、属性说明、布局及控件资源管理，不涉及编码计算、加工、设备接口或工程文件接入。静态复查基线：aa372c3e8f526614ec89a043ed96a752d6e75516。
+
+| 阶段 | 生产代码提交 | 测试提交 | 回归方法 | 运行证据 |
+| --- | --- | --- | --- | --- |
+| G15.1 | a6d124d | 48f117b | BarcodePropertyBinderTests.Presentation_UsesSharedThemeForBarcodePanel | 未取得 |
+| G15.2 | a698565 / bdda33e | a0691b9 | BarcodePropertyBinderTests.Presentation_FixedCaptionsKeepFullDescription | 未取得 |
+| G15.3 | d25b117 / cad13b5 / fd7b619 | 671d3e0 | BarcodePropertyBinderTests.Presentation_ReadOnlySampleAndStatusFeedback | 未取得 |
+| G15.4 | 242ba64 | aa372c3 | BarcodePropertyBinderTests.Presentation_LayoutsAndFeedbackRemainIsolated | 未取得 |
+
+静态核查确认四个方法均有 TestMethod 标记及中文方法说明，FireflyLite.Tests.csproj 显式包含 BarcodePropertyBinderTests.cs，目标 .NET Framework 4.8.1、x64，引用 MSTest 2.2.10。四个测试提交的 push workflow runs 均返回空列表，不证明编译、测试发现或测试执行成功。
+
+### 显示专项待验收清单
+
+| 编号 | 检查项 | 预期 | 结果 |
+| --- | --- | --- | --- |
+| BAR01 | 公共主题 | 外壳、五个页签、内容布局、公共字体与按钮统一沿用既有主题 | 待实测 |
+| BAR02 | 人工示例表格 | 公共深色表头、网格线、选择色与交替行颜色正确显示 | 待实测 |
+| BAR03 | 固定说明 | 33 项原有固定标签及两个新增内容标题可完整查看，辅助访问名称一致 | 待实测 |
+| BAR04 | 多行内容 | 可编辑内容与只读人工示例有明确可见区分，保留前后空格及空行 | 待实测 |
+| BAR05 | 状态反馈 | 底部及字体状态完整提示，清空一项不影响另一项 | 待实测 |
+| BAR06 | 附属文字显示 | 公共背景、边框及纵向滚动配置正确 | 待实测 |
+| BAR07 | 窄面板 | 320、460 px 下五个页签可访问、内容可滚动，不预设换行排数 | 待实测 |
+| BAR08 | 资源隔离 | 两个面板各自拥有独立提示组件，释放一个不影响另一个，共享字体保留 | 待实测 |
+| BAR09 | DPI 与辅助访问 | 100%、125%、150%、200% 下检查实际绘制、悬停及页签名称 | 待实测 |
+
+现有宽度测试只验证配置、页签集合及组件身份，不证明实际可见性或 DPI 适配。资源测试只验证所声明的状态、引用清理及共享字体使用，不证明长期无泄漏。原生提示外观由 Windows 决定。
+
+沿用本文件的中文类、字段、属性、方法、参数及内部逻辑注释规范。公共显示控件复用 FireflyTheme，不新增独立配色。记录验收实际执行的提交、环境和结果，不以计划断言替代测试证据。
+
+本轮仅维护 feature/vision-framework 的显示验收记录，不新增生产代码，不修改 feature/firefly-project-file、dev 或 master，不执行分支合并或变基。G15.1—G15.4 已提交，G15.5 完成静态审查记录，实际 Windows 编译、测试和绘制验收仍未关闭。
+
+
+## G16.5：图片属性界面显示回归审查（2026-12-07）
+
+本节仅涉及普通图片引用信息显示、公共主题、只读文字、状态提示及控件资源所有权，不涉及图片处理算法、加工、设备接口或工程文件接入。静态复查基线：c4877b6a7bb133d4170f80411dc5c0db8566ce93。
+
+| 阶段 | 生产代码提交 | 测试提交 | 回归方法 | 运行证据 |
+| --- | --- | --- | --- | --- |
+| G16.1 | 3e26ac7 | 616b001 | ImagePropertyBinderTests.Presentation_UsesSharedThemeForImagePanel | 未取得 |
+| G16.2 | 10e3b0c | 2f1b404 | ImagePropertyBinderTests.Presentation_ResourceInformationKeepsReadableText | 未取得 |
+| G16.3 | d3584a4 / 3fac2c7 | 18c4afb | ImagePropertyBinderTests.Presentation_DisplayFeedbackKeepsFullStatus | 未取得 |
+| G16.4 | 9653699 | c4877b6 | ImagePropertyBinderTests.Presentation_LayoutAndFeedbackResourcesStayIndependent | 未取得 |
+
+静态核查：四个方法均存在，具有 TestMethod 标记及中文方法说明；FireflyLite.Tests.csproj 显式包含 ImagePropertyBinderTests.cs，目标 .NET Framework 4.8.1、x64、MSTest 2.2.10。四个测试提交的 push workflow runs 均返回空列表，不证明编译、测试发现或实际执行成功。
+
+### 图片界面专项待验收清单
+
+| 编号 | 检查项 | 预期 | 结果 |
+| --- | --- | --- | --- |
+| IMG01 | 公共主题 | 外壳、三类页签、内容布局、公共按钮与字体保持一致 | 待实测 |
+| IMG02 | 初始资源信息 | 初始资源页显示尚未选择资源；只读标题与引用信息明确区分 | 待实测 |
+| IMG03 | 长资源文字 | 长名称、多行人工说明保持原文，支持折行与纵向滚动 | 待实测 |
+| IMG04 | 表格显示 | 公共表头、网格线、选中色及交替行显示一致 | 待实测 |
+| IMG05 | 固定说明 | 八项固定标签及辅助访问名称保持完整原文 | 待实测 |
+| IMG06 | 状态提示 | 长状态完整反馈、更新与清空同步，不改变资源说明文本 | 待实测 |
+| IMG07 | 公共输入样式 | 四个文本输入框及原生下拉框保持公共配色；文本框采用 FixedSingle 边框 | 待实测 |
+| IMG08 | 动态页签资源 | 未附着子页和独占提示组件释放；重复释放后引用清理；共享字体保留 | 待实测 |
+| IMG09 | 多面板隔离 | 两个面板独立拥有提示组件和子页，释放其一不影响另一面板的显示反馈 | 待实测 |
+| IMG10 | 窄面板及 DPI | 320、460 px 宽度及 100%、125%、150%、200% 缩放下检查实际可见性、折行、滚动和悬停 | 待实测 |
+
+以上测试只验证所声明的显示控件属性、人工文本及资源状态，不验证实际图片解码、格式识别或预览成功。宽度配置断言不等同实际绘制和 DPI 验收；重复释放及多面板隔离断言不证明长期无内存泄漏。原生悬停提示由 Windows 绘制。动态页签当前新增测试覆盖初始未附着页的释放，其他附着状态仍需实际验收。
+
+沿用本文件中文类、字段、属性、方法、参数、返回值及方法内部逻辑注释规范，公共主题复用 FireflyTheme，不新增独立颜色体系。验收记录须注明实际运行提交、环境与结果。
+
+本轮仅更新 feature/vision-framework 的显示验收记录，不新增生产代码，不修改 feature/firefly-project-file、dev 或 master，不执行分支合并或变基。G16.1—G16.4 已提交，G16.5 完成静态审查记录；实际 Windows 构建、自动化测试及桌面验收仍未关闭。
+
+
+## G17.5：基础图形属性界面显示回归审查（2026-12-07）
+
+本节仅涉及普通属性界面的公共主题、固定说明、动态文字提示、表格显示配置及控件资源所有权，不涉及几何计算、加工、设备接口或工程文件接入。静态复查基线：4db26dc7cba679dac7d70037bb7a301eff44cedd。
+
+| 阶段 | 生产代码提交 | 测试提交 | 回归方法 | 运行证据 |
+| --- | --- | --- | --- | --- |
+| G17.1 | b4a6cab / 8d7a217 | 7d18f49 | PrimitiveDetailTests.Presentation_UsesSharedThemeForPrimitivePanels | 未取得 |
+| G17.2 | c3a6c93 / f6cc73f | 470bfdd | PrimitiveDetailTests.Presentation_CaptionsAndHintKeepCompleteText | 未取得 |
+| G17.3 | 40c8bd7 / 26a270b | 007342a | PrimitiveDetailTests.Presentation_StatusAndReadOnlyHintStayIndependent | 未取得 |
+| G17.4 | dc44fe7 / 96ab76a | 4db26dc | PrimitiveDetailTests.Presentation_LayoutAndRepeatedLifetime | 未取得 |
+
+静态核查：四个方法均存在，具有 TestMethod 标记及中文方法说明；FireflyLite.Tests.csproj 显式包含 PrimitiveDetailTests.cs，目标 .NET Framework 4.8.1、x64、MSTest 2.2.10。四个测试提交的 push workflow runs 均返回空列表，不证明编译、测试发现或实际执行成功。
+
+### 基础图形界面专项待验收清单
+
+| 编号 | 检查项 | 预期 | 结果 |
+| --- | --- | --- | --- |
+| PRM01 | 公共主题 | 两个面板背景、公共字体、主按钮及正文颜色保持一致 | 待实测 |
+| PRM02 | 表格样式 | 公共表头、网格线、交替行及选中色正确显示 | 待实测 |
+| PRM03 | 固定说明 | 三项固定标签保持完整原文、公共说明色及辅助访问名称 | 待实测 |
+| PRM04 | 动态说明 | 长说明的完整提示和辅助访问同步，清空后无旧提示 | 待实测 |
+| PRM05 | 状态反馈 | 长状态更新、清空与固定说明互不影响 | 待实测 |
+| PRM06 | 只读显示 | 说明和状态标签不占用 Tab 焦点，保留原有输入控件顺序 | 待实测 |
+| PRM07 | 表格滚动 | 保留原列宽策略及双向滚动配置，行列标题选中色一致 | 待实测 |
+| PRM08 | 独占资源 | 两个面板分别拥有独立提示组件，释放其一不影响另一面板 | 待实测 |
+| PRM09 | 重复生命周期 | 三轮双面板创建与交替关闭，重复释放后组件引用清理，共享字体保留 | 待实测 |
+| PRM10 | 窄面板及 DPI | 320、460 px 宽度及 100%、125%、150%、200% 缩放下核对实际可见性、滚动和悬停 | 待实测 |
+
+新增测试只检查声明的显示控件属性、人工文本、提示身份与资源状态，不验证实际绘制、几何数据或其他业务结果。程序化宽度调整不等同于真实桌面可见性及 DPI 验收。重复创建和释放断言不证明长期无内存泄漏；原生提示外观由 Windows 绘制。
+
+继续沿用本文件的中文类、字段、属性、方法、参数、返回值和内部逻辑注释规范。公共显示控件复用 FireflyTheme，不建立独立配色。验收记录必须注明实际执行提交、环境及证据。
+
+本轮仅更新 feature/vision-framework 的显示验收记录，不新增生产代码，不修改 feature/firefly-project-file、dev 或 master，不执行分支合并或变基。G17.1—G17.4 已提交，G17.5 完成静态审查记录；实际 Windows 编译、自动化测试和桌面验收仍未关闭。
+
+
+## G18.5：公共编辑界面显示回归审查（2026-12-07）
+
+仅涉及普通文档的列表、标题、固定说明、工具栏和状态反馈显示，不涉及设备控制、加工、几何计算或工程文件接入。原始审查基线：86b59993ad00018f4aca1734f2839d44623ff305。
+
+| 阶段 | 显示代码提交 | 测试提交 | 回归方法 | 实际执行证据 |
+| --- | --- | --- | --- | --- |
+| G18.1 | e7d1fdc | 5d22db2 | ObjectListCoordinatorTests.Presentation_EmptyListUsesSharedTheme | 未取得 |
+| G18.2 | 0f746c5 / 2b84117 | f084c5f | ObjectListCoordinatorTests.Presentation_LongNameAndNativeSelectionSettings | 未取得 |
+| G18.3 | db0c908 | 1badbcb | ObjectPropertiesPanelTests.Presentation_HeaderAndBasicCaptionsKeepFullText | 未取得 |
+| G18.4 | bda2a45 | 86b5999 | OfflineDocumentEditorFormTests.Presentation_ToolbarAndFeedbackAccessibility | 原 75 项基线未执行此新增方法；74e949f 已登记，待 76 项实际运行 |
+
+四个方法均已核实存在并带 TestMethod 标记；三个对应测试源文件均纳入 FireflyLite.Tests.csproj，目标 .NET Framework 4.8.1、x64。G18.1—G18.3 对应测试提交的 push workflow runs 均为空。
+
+### 已取得的独立普通文档运行证据
+
+- Run 47739580672，job 146367445568，提交 86b59993ad00018f4aca1734f2839d44623ff305，完成状态 success。
+- 实际日志显示两个构建均为 0 Warning(s)、0 Error(s)；共享源码基线检查成功。
+- Test Run Successful，Total tests: 75，Passed: 75；Verified image method baseline: 75。启动冒烟 ExitCode=0。
+- 该运行采用显式方法白名单；新增 G18.4 方法不在原白名单中。不能将 75/75 成功解释为四项新增显示回归全部通过，亦不等同全解决方案构建。
+- 74e949f3a2b23c1c2b42ef70fde038cd562052a6 增加 G18.4 方法白名单登记，独立及 ImageOnly 预期方法数由 75 调整为 76，40 项 core 基线保持不变。提交已核实，但新提交尚未取得实际运行记录。
+
+已上传产物（以下 SHA-256 来自 GitHub artifact 元数据，未独立下载或重新计算文件摘要）：
+
+| 名称 | Artifact ID | 大小（字节） | SHA-256 |
+| --- | --- | --- | --- |
+| offline-document-standalone-x64 | 16025675419 | 48205 | 645bcb0867b30369c499b0e452e2f6c86b5cf55edf13a0c39f87b878dd0d6513 |
+| offline-image-core-trx | 16025316349 | 15871 | 83c4240dca66af4be8de7e3343693cd7d319b351e2eaae58b0aea0422c72e656 |
+
+产物元数据到期时间：2027-03-07T03:02:18Z。运行链接：https://github.com/MostHandsomeJon/Fire/actions/runs/47739580672
+
+### 公共编辑界面专项待验收清单
+
+| 编号 | 检查项 | 预期 | 结果 |
+| --- | --- | --- | --- |
+| EDT01 | 空列表主题 | 公共背景、字体、九个按钮及五列原生配置一致 | 待实测 |
+| EDT02 | 长名称显示 | 人工长名称原文与行提示一致；正式行加载提示及刷新需补充实测 | 待实测 |
+| EDT03 | 原生选择 | 整行、单选、失焦仍可见；实际颜色由 Windows 决定 | 待实测 |
+| EDT04 | 属性标题 | 名称及类别完整提示，清空不残留旧文本 | 待实测 |
+| EDT05 | 基本说明 | 基本信息卡片、名称标签、输入辅助访问保持一致 | 待实测 |
+| EDT06 | 属性资源 | 两面板提示独立、重复释放及共享字体保留 | 待实测 |
+| EDT07 | 独立文档工具栏 | 三组工具栏、13 个按钮及辅助访问名称、自动换行 | 新方法待执行 |
+| EDT08 | 独立文档反馈 | 四类标签和只读路径同步完整提示、辅助访问及清空 | 新方法待执行 |
+| EDT09 | 独立文档释放 | 显示监听解绑、重复关闭及共享字体保护 | 新方法待执行 |
+| EDT10 | 桌面显示 | 320/460 px 面板、不同窗口尺寸及 100/125/150/200% DPI 下的悬停、焦点、滚动和布局 | 待实测 |
+
+新增测试仅使用显示配置及人工文字，不等同于正式行加载、真实桌面绘制、长期内存或其他业务结果的验收。保持中文字段、方法、参数、返回值及内部逻辑注释，复用 FireflyTheme。未改动公共选择逻辑及工程专项接口。
+
+本轮仅在 feature/vision-framework 更新独立文档测试登记及显示验收记录；未修改 feature/firefly-project-file、dev、master，未执行分支合并或变基。G18 五个计划子阶段的源码与记录已提交，实际 76 项独立基线和三项公共面板测试仍需取得运行证据。
+
+
+## G19.5：独立普通文档整体显示回归审查（2026-12-07）
+
+本节仅涉及独立普通文档的文字及静态图片显示、状态说明、公共字体、布局、辅助访问与显示资源所有权。审查基线：9f12b971b82b7775c497c86965c19ae196ad3370。
+
+### 分阶段提交及实际运行证据
+
+| 阶段 | 显示代码提交 | 测试提交 | 基线登记提交 | CI Run | 实际基线 |
+| --- | --- | --- | --- | --- | --- |
+| G19.1 | 646d1da | 1e5e26e | dda0e9b | 47740244529 | 77/77 通过 |
+| G19.2 | 3a4f65a | 6ec977a | 2c9b263 | 47740544883 | 78/78 通过 |
+| G19.3 | 33bc66f | 74f19c6 | f0e94d5 | 47740830440 | 79/79 通过 |
+| G19.4 | 4a3482f | 1a55457 | 9f12b97 | 47741134006 | 80/80 通过 |
+
+最新 Run 47741134006，job 146372324484，提交 9f12b971b82b7775c497c86965c19ae196ad3370，实际完成状态 success。两个独立项目构建日志均为 0 Warning(s)、0 Error(s)，共享源码基线核对成功，Test Run Successful，Total tests: 80，Passed: 80，Verified image method baseline: 80，独立 EXE 启动冒烟 ExitCode=0。此为独立测试基线，不是全解决方案构建或全部公共属性面板测试。
+
+| 最新运行中的专项方法（OfflineDocumentEditorFormTests） | 日志耗时 | 结果 |
+| --- | --- | --- |
+| Presentation_ToolbarAndFeedbackAccessibility | 13 ms | 通过 |
+| Presentation_FeedbackRegistrationAndWindowIsolation | 9 ms | 通过 |
+| Presentation_EmptyDocumentAndImageSelection | 9 ms | 通过 |
+| Presentation_FontMetricsAndResponsiveLayout | 11 ms | 通过 |
+| Presentation_AccessibleRolesAndFeedbackOwnership | 10 ms | 通过 |
+
+G18.5 历史记录补充：76 项基线 Run 47739845081 已成功，G18.4 新增方法实际通过（20 ms），并在最新 80 项基线再次通过。原 G18.1—G18.3 公共面板专项测试仍无实际执行证据；G13—G17 公共面板测试亦不因本次独立基线通过而自动关闭。
+
+### 最新独立产物
+
+| 名称 | Artifact ID | 大小（字节） | SHA-256（GitHub 元数据） |
+| --- | --- | --- | --- |
+| offline-document-standalone-x64 | 16025113635 | 48594 | 7d2630e13f8bcb86cd9848fd79b736e6d2b2c6e5e77faa91a113fb32baa69433 |
+| offline-image-core-trx | 16026405135 | 17177 | 1ec19826b14963f202533e68181dc0d95bed39c73ad75f9fb004440d4960f185 |
+
+元数据到期时间：2027-03-07T03:15:33Z。运行链接：https://github.com/MostHandsomeJon/Fire/actions/runs/47741134006 。摘要为 GitHub artifact 元数据，未独立下载、解压或重新计算；测试结论来自实际 CI 日志，而非独立解析下载后的 TRX。
+
+### 独立普通文档显示专项验收清单
+
+| 编号 | 检查项 | 自动化证据 | 仍需人工验收 |
+| --- | --- | --- | --- |
+| DOC01 | 五类反馈注册、原文及独立窗口隔离 | G19.1 通过 | 实际悬停外观 |
+| DOC02 | 无文档、空资源及未选择说明 | G19.2 通过 | 实际可见性 |
+| DOC03 | 普通静态图片选择及取消选择 | G19.2 通过 | 桌面交互体验 |
+| DOC04 | 两种客户区尺寸及三组工具栏 | G19.3 通过 | 连续拖动、最大化及恢复 |
+| DOC05 | 18 磅字体度量、长反馈不挤压编辑区 | G19.3 通过 | 真实系统字体与 DPI |
+| DOC06 | 四类只读标签和预览角色 | G19.4 通过 | 屏幕阅读器实际表现 |
+| DOC07 | 反馈解绑及独占提示引用清理 | G19.4 通过 | 长期资源观察 |
+| DOC08 | 三组工具栏及 13 个按钮辅助访问 | G18.4 最新回归通过 | 实际 Tab 与焦点提示 |
+| DOC09 | 真实 100/125/150/200% DPI 及跨显示器 | 尚无实际证据 | 待验收 |
+| DOC10 | 全解决方案及公共属性面板显示回归 | 不在本次独立基线范围 | 待独立验证 |
+
+测试配置和实际执行的断言不能替代真实桌面 DPI、屏幕阅读器、连续长时间运行或无内存泄漏证明。保持公共主题和中文字段、方法、参数、返回值及内部逻辑注释。本轮仅更新 feature/vision-framework 的显示验收记录，不新增生产代码，不修改其他分支或执行合并、变基。G19.1—G19.4 独立显示专项自动化均有通过证据；G19.5 完成验收记录，真实桌面验收仍未关闭。
