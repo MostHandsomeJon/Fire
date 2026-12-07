@@ -5658,6 +5658,43 @@ namespace FireflyLite.Tests.Project
             });
         }
 
+        /// <summary>显示偏好单独修改、恢复及保存，不改变对象和资源模块。</summary>
+        [TestMethod]
+        public void ProjectEditorPresenter_WorkspaceOptionsRoundTrip()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "workspace.firefly");
+                using (var session = ProjectSession.CreateNew("示例"))
+                {
+                    session.SaveAs(path);
+                    var original = session.Current;
+                    var view = new EditorTestView();
+                    using (var presenter = new FireflyLite.Application.ProjectEditor.ProjectEditorPresenter(session, view))
+                    {
+                        presenter.BeginEdit();
+                        presenter.UpdateWorkspaceDisplayOptions(false, true);
+                        Assert.IsTrue(presenter.HasUnappliedWork);
+                        Assert.AreSame(original, session.Current);
+                        presenter.UpdateWorkspaceDisplayOptions(true, true);
+                        Assert.IsFalse(presenter.HasUnappliedWork);
+                        presenter.UpdateWorkspaceDisplayOptions(false, false);
+                        Assert.AreEqual(FireflyLite.Application.ProjectEditor.ProjectEditorApplyResult.Applied,
+                            presenter.Save(null, out var validation));
+                        Assert.IsFalse(validation.HasErrors);
+                        Assert.AreSame(original.Objects, session.Current.Objects);
+                        Assert.AreSame(original.Resources, session.Current.Resources);
+                        Assert.IsFalse(session.IsDirty);
+                    }
+                    using (var reopened = ProjectSession.OpenSaved(path))
+                    {
+                        Assert.IsFalse(reopened.Current.Workspace.ShowGrid);
+                        Assert.IsFalse(reopened.Current.Workspace.ShowAxes);
+                    }
+                }
+            });
+        }
+
         /// <summary>未应用视图输入阻止捕获，错误草稿可修正后应用。</summary>
         [TestMethod]
         public void ProjectEditorPresenter_PendingAndInvalidDraftRemainEditable()

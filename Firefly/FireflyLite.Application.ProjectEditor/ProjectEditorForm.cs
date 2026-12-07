@@ -31,6 +31,10 @@ namespace FireflyLite.Application.ProjectEditor
         private ProjectImageAssetAdapter _sessionImages;
         /// <summary>加载完成时的集合修订，加载本身不计入修改。</summary>
         private long _loadedRevision;
+        /// <summary>工程装载时的网格显示基线。</summary>
+        private bool _loadedShowGrid;
+        /// <summary>工程装载时的坐标轴显示基线。</summary>
+        private bool _loadedShowAxes;
         /// <summary>会话模式的应用并关闭按钮。</summary>
         private Button _applyProjectButton;
         /// <summary>将当前工程另存至新文件的入口。</summary>
@@ -100,9 +104,11 @@ namespace FireflyLite.Application.ProjectEditor
             ((_objects != null && _objects.Properties.HasPendingEdits) ||
              (drawingCanvas != null && drawingCanvas.HasPendingCanvasEdit));
 
-        /// <summary>编辑集合相对于装载时发生的实际操作；保守地保留撤销后的修改提示，释放后返回 false。</summary>
+        /// <summary>对象集合或工程显示配置发生修改；显示选项恢复原值时不额外产生修改状态。</summary>
         [Browsable(false)]
-        public bool HasEditorChanges => CanReadEditorState && _collection.Revision != _loadedRevision;
+        public bool HasEditorChanges => CanReadEditorState &&
+            (_collection.Revision != _loadedRevision || (_session != null && drawingCanvas != null &&
+                (drawingCanvas.ShowGrid != _loadedShowGrid || drawingCanvas.ShowAxes != _loadedShowAxes)));
 
         #endregion
 
@@ -166,6 +172,7 @@ namespace FireflyLite.Application.ProjectEditor
             _objects.SelectionChanged += OnSelectionChanged;
             _objects.ViewRefreshed += OnViewRefreshed;
             drawingCanvas.EditDraftChanged += OnCanvasDraftChanged;
+            if (_session != null) drawingCanvas.DisplaySettingsChanged += OnDisplaySettingsChanged;
             _objects.EditRejected += OnEditRejected;
             _objects.Properties.EditRejected += OnEditRejected;
             _objects.Properties.ImageAssetRequested += OnImageAssetRequested;
@@ -183,18 +190,28 @@ namespace FireflyLite.Application.ProjectEditor
             if (_objects != null) throw new InvalidOperationException("当前窗口已装载工程。");
             _collection = new ObjectCollection(project.Objects.GetSnapshot());
             _loadedRevision = _collection.Revision;
+            // 只恢复工程显示偏好；静默装载不生成用户编辑通知或对象历史。
+            _loadedShowGrid = project.Workspace.ShowGrid;
+            _loadedShowAxes = project.Workspace.ShowAxes;
+            drawingCanvas.SetDisplaySettings(_loadedShowGrid, _loadedShowAxes, false);
             Text = "工程编辑 - " + project.Info.Name;
         }
 
-        /// <summary>将当前对象及图片引用采集到草稿，其他工程模块保持原值。</summary>
+        /// <summary>采集变更对象、图片引用及工作区显示配置；不覆盖其他工程模块。</summary>
         /// <param name="draft">由 Presenter 持有的活动草稿。</param>
         void IProjectEditorView.CaptureDraft(ProjectEditDraft draft)
         {
-            // 先完成对象副本和资源清单采集，再统一更新草稿，避免暴露部分正式数据。
-            var objects = new ProjectObjectDocument(_collection.GetSnapshot());
-            var manifest = _sessionImages.CaptureManifest(_session.Current.Resources, objects);
-            draft.Objects = objects;
-            draft.Resources = manifest;
+            // 1、只有对象集合发生实际操作才重建对象及资源清单。
+            // 单独修改显示偏好时保留正式对象与资源的原始模块引用。
+            if (_collection.Revision != _loadedRevision)
+            {
+                var objects = new ProjectObjectDocument(_collection.GetSnapshot());
+                var manifest = _sessionImages.CaptureManifest(_session.Current.Resources, objects);
+                draft.Objects = objects;
+                draft.Resources = manifest;
+            }
+            // 2、保存前再次核对当前画布显示值，确保与活动草稿一致。
+            draft.SetWorkspaceDisplayOptions(drawingCanvas.ShowGrid, drawingCanvas.ShowAxes);
         }
 
         /// <summary>会话模式增加明确应用入口，沿用现有工具栏样式及三栏布局。</summary>
@@ -377,6 +394,8 @@ namespace FireflyLite.Application.ProjectEditor
         {
             if (_released) return;
             _released = true;
+            // 先解除显示通知，再释放 Presenter，避免关闭期间访问结束的草稿。
+            if (drawingCanvas != null) drawingCanvas.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             if (_applyProjectButton != null) _applyProjectButton.Click -= OnApplyProject;
             if (_saveAsButton != null) _saveAsButton.Click -= OnSaveAsProject;
             // 最终释放只结束本窗口的草稿，不释放宿主拥有的整个工程会话。
@@ -520,6 +539,15 @@ namespace FireflyLite.Application.ProjectEditor
             UpdateStatus(null);
         }
         private void OnCanvasDraftChanged(object sender,EventArgs e) => UpdateStatus(null);
+
+        /// <summary>将参考显示变化同步至活动工程草稿并刷新底栏，不修改对象集合。</summary>
+        private void OnDisplaySettingsChanged(object sender, EventArgs e)
+        {
+            if (!CanReadEditorState || _applied || _presenter == null) return;
+            // 即时更新草稿；保存失败后恢复原值仍能准确清除显示修改状态。
+            _presenter.UpdateWorkspaceDisplayOptions(drawingCanvas.ShowGrid, drawingCanvas.ShowAxes);
+            UpdateStatus(null);
+        }
 
         /// <summary>统一拒绝原因；用户可继续在原属性页修正输入。</summary>
         private void OnEditRejected(object sender, EventArgs e)

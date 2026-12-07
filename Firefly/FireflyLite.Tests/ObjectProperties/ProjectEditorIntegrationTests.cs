@@ -80,6 +80,75 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>实际工程窗口恢复显示偏好；单独修改、恢复和保存不影响对象历史。</summary>
+        [TestMethod]
+        public void Editor_WorkspaceDisplaySettingsSaveAndReopen()
+        {
+            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid() + ".firefly");
+            try
+            {
+                using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("工程"))
+                {
+                    var draft = session.BeginDraft();
+                    draft.SetWorkspaceDisplayOptions(false, true);
+                    Assert.IsTrue(session.TryApplyDraft(draft, out var validation));
+                    session.SaveAs(path);
+                    var original = session.Current;
+                    using (var form = new ProjectEditorForm(session, message => false))
+                    {
+                        var canvas = Field<DrawingCanvasControl>(form, "drawingCanvas");
+                        var collection = Field<ObjectCollection>(form, "_collection");
+                        Assert.IsFalse(canvas.ShowGrid);
+                        Assert.IsTrue(canvas.ShowAxes);
+                        Assert.IsFalse(form.HasUnsavedWork);
+                        canvas.ShowGrid = true;
+                        Assert.IsTrue(form.HasUnsavedWork);
+                        canvas.ShowGrid = false;
+                        Assert.IsFalse(form.HasUnsavedWork);
+                        canvas.ShowAxes = false;
+                        Assert.IsTrue(form.HasEditorChanges);
+                        Assert.IsFalse(collection.CanUndo);
+                        Assert.AreSame(original, session.Current);
+                        Invoke(form, "TrySaveProject", new object[] { null });
+                        Assert.IsFalse(form.HasUnsavedWork);
+                        Assert.AreSame(original.Objects, session.Current.Objects);
+                        Assert.AreSame(original.Resources, session.Current.Resources);
+                    }
+                }
+                using (var reopened = FireflyLite.Model.Project.ProjectSession.OpenSaved(path))
+                using (var form = new ProjectEditorForm(reopened, message => false))
+                {
+                    var canvas = Field<DrawingCanvasControl>(form, "drawingCanvas");
+                    Assert.IsFalse(canvas.ShowGrid);
+                    Assert.IsFalse(canvas.ShowAxes);
+                    Assert.IsFalse(form.HasUnsavedWork);
+                }
+            }
+            finally { System.IO.File.Delete(path); }
+        }
+
+        /// <summary>未保存的显示修改在窗口释放时放弃，不影响正式工程。</summary>
+        [TestMethod]
+        public void Editor_WorkspaceDisplaySettingsDiscardKeepsDocument()
+        {
+            using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("工程"))
+            {
+                var original = session.Current;
+                using (var form = new ProjectEditorForm(session, message => false))
+                {
+                    var canvas = Field<DrawingCanvasControl>(form, "drawingCanvas");
+                    canvas.SetDisplaySettings(false, false);
+                    Assert.IsTrue(form.HasEditorChanges);
+                    form.Dispose();
+                    Assert.IsFalse(form.HasEditorChanges);
+                }
+                Assert.AreSame(original, session.Current);
+                Assert.IsTrue(session.Current.Workspace.ShowGrid);
+                Assert.IsTrue(session.Current.Workspace.ShowAxes);
+                Assert.IsFalse(session.HasActiveDraft);
+            }
+        }
+
         /// <summary>三个独立控件位于同一三栏布局，初始集合为空。</summary>
         [TestMethod]
         public void Editor_InitialLayoutAndSession()

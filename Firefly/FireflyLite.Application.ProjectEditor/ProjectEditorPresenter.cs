@@ -126,6 +126,17 @@ namespace FireflyLite.Application.ProjectEditor
             return ProjectEditorApplyResult.Applied;
         }
 
+        /// <summary>更新本窗口拥有的活动草稿显示偏好，不发布正式文档。</summary>
+        /// <param name="showGrid">网格是否显示。</param>
+        /// <param name="showAxes">坐标轴是否显示。</param>
+        public void UpdateWorkspaceDisplayOptions(bool showGrid, bool showAxes)
+        {
+            ThrowIfDisposed();
+            // 仅活动编辑可以修改；已结束的窗口通知不得影响后续草稿。
+            if (!IsEditing) return;
+            _draft.SetWorkspaceDisplayOptions(showGrid, showAxes);
+        }
+
         /// <summary>校验视图并保存活动草稿；失败不结束编辑，也不发布正式快照。</summary>
         /// <param name="newPath">空值为原路径保存，非空为新建目标文件。</param>
         /// <param name="validation">候选校验报告。</param>
