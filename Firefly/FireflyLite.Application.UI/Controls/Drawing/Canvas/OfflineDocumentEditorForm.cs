@@ -125,23 +125,42 @@ namespace FireflyLite.Application.UI.Controls
             right.Controls.Add(_details,0,3);
             content.Controls.Add(left,0,0);content.Controls.Add(right,1,0);
             root.Controls.Add(content,0,3);root.Controls.Add(_status,0,4);Controls.Add(root);
-            // 4、状态标签限制在布局列宽内，完整反馈由原生提示提供，不改变公共主题色。
-            foreach(var label in new[]{_state,_status,_details,_textFeedback})
-            {
-                label.TextAlign=ContentAlignment.MiddleLeft;
-                label.TextChanged+=FeedbackTextChanged;
-                // 同步初始空白或已有文字，辅助访问与悬停保持相同原文。
-                FeedbackTextChanged(label,EventArgs.Empty);
-            }
-            // 路径提示与状态标签共用窗口的 ToolTip；只读路径仍支持选择和复制。
-            // 通过同一事件同步完整路径，不改变路径框宽度，也不读取磁盘。
-            _filePath.TextChanged+=FeedbackTextChanged;
-            FeedbackTextChanged(_filePath,EventArgs.Empty);
+            // 4、集中初始化普通显示反馈，绑定与解绑使用同一组控件。
+            InitializeFeedbackPresentation();
             // 5、所有文本及选择事件都只更新编辑服务和当前窗口状态。
             _title.TextChanged+=(s,e)=>TextEdited();
             _notes.TextChanged+=(s,e)=>TextEdited();
             _images.SelectedIndexChanged+=(s,e)=>{if(!_refreshing&&!_disposing){UpdateState();RefreshPreview();}};
             RefreshView("请新建或打开普通离线文档。");
+        }
+
+        /// <summary>获取当前窗口的五个只读反馈控件；不包含普通可编辑文字。</summary>
+        /// <returns>仅含显示反馈控件的临时数组，不转移控件所有权。</returns>
+        private Control[] GetFeedbackControls()
+        {
+            // 统一反馈注册范围，避免初始化、事件过滤及释放分别维护不同清单。
+            return new Control[]{_state,_status,_details,_textFeedback,_filePath};
+        }
+
+        /// <summary>初始化普通反馈显示及完整文字提示。</summary>
+        private void InitializeFeedbackPresentation()
+        {
+            // 1、四类标签采用相同的显示对齐方式；只读路径保持原有单行输入样式。
+            // 2、每个控件绑定一次文字事件，并立即同步初始显示文字。
+            foreach(var control in GetFeedbackControls())
+            {
+                if(control is Label label)label.TextAlign=ContentAlignment.MiddleLeft;
+                control.TextChanged+=FeedbackTextChanged;
+                FeedbackTextChanged(control,EventArgs.Empty);
+            }
+        }
+
+        /// <summary>解除本窗口的普通反馈事件，不修改文字或提示组件所有权。</summary>
+        private void DetachFeedbackPresentation()
+        {
+            // 按初始化的同一清单解除监听，不触碰普通文本编辑事件。
+            foreach(var control in GetFeedbackControls())
+                control.TextChanged-=FeedbackTextChanged;
         }
 
         /// <summary>同步状态标签及只读路径的完整文字到悬停提示和辅助访问说明，不改变当前文档或布局尺寸。</summary>
@@ -150,16 +169,17 @@ namespace FireflyLite.Application.UI.Controls
         private void FeedbackTextChanged(object sender,EventArgs e)
         {
             // 1、释放阶段禁止再访问窗口拥有的 ToolTip。
-            if(_disposing)return;
-            // 2、只处理明确支持的反馈控件；普通可编辑文字不加入悬停提示。
-            //    文档关闭时路径清空，对应提示也随 TextChanged 一起清除。
-            if(sender is Control control&&(ReferenceEquals(control,_state)||ReferenceEquals(control,_status)||
-                ReferenceEquals(control,_details)||ReferenceEquals(control,_textFeedback)||ReferenceEquals(control,_filePath)))
-            {
-                // 3、同一原文同时提供悬停和辅助访问说明；清空时两者均不保留历史文字。
-                _feedbackTip.SetToolTip(control,control.Text);
-                control.AccessibleDescription=control.Text;
-            }
+            if(_disposing||IsDisposed||Disposing)return;
+
+            // 2、仅接受当前窗口登记的反馈控件，拒绝其他窗口及普通编辑控件。
+            //    关闭或释放的显示控件也不再接收提示更新。
+            if(!(sender is Control control)||control.IsDisposed||!GetFeedbackControls().Any(item=>ReferenceEquals(item,control)))return;
+
+            // 3、从同一份原文同步两个显示通道，保留换行和空格。
+            //    空字符串会清除对应提示，其他反馈控件保持不变。
+            string text=control.Text;
+            _feedbackTip.SetToolTip(control,text);
+            control.AccessibleDescription=text;
         }
 
         /// <summary>创建普通文档窗口的公共操作行，统一内容区背景及换行布局。</summary>
@@ -756,9 +776,7 @@ namespace FireflyLite.Application.UI.Controls
                 try
                 {
                     // 先解除显示反馈监听，保持原有窗口清理顺序，不触发任何额外操作。
-                    foreach(var label in new[]{_state,_status,_details,_textFeedback})
-                        label.TextChanged-=FeedbackTextChanged;
-                    _filePath.TextChanged-=FeedbackTextChanged;
+                    DetachFeedbackPresentation();
 
                     // 2、先解除 PictureBox 对位图的引用，再清理列表持有的原始资源。
                     ReleasePreview();
