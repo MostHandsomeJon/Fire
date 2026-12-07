@@ -181,7 +181,9 @@ namespace FireflyLite.Tests.ObjectProperties
                         Invoke(form, "TrySaveProject", new object[] { null });
                         Assert.AreEqual(original.Info.Id, session.Current.Info.Id);
                         Assert.AreSame(original.Objects, session.Current.Objects);
-                        Assert.IsFalse(session.HasUnsavedWork);
+                        // 正式会话检查磁盘保存基线，窗口检查尚未提交的编辑状态。
+                        Assert.IsFalse(session.IsDirty);
+                        Assert.IsFalse(session.HasActiveDraft);
                         Assert.IsFalse(form.HasUnsavedWork);
                     }
                 }
