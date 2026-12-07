@@ -331,6 +331,63 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.IsTrue(editor.IsDirty);
                 Assert.AreEqual(2,editor.DraftImages.Count);
 
+                // 1a、同一窗口内连续切换及取消选择，单独覆盖长于单次交互的资源生命周期。
+                //      保留真实草稿、正式快照及磁盘基线，不通过反复导入增加资源数量。
+                var list=Field<ListBox>(form,"_images");
+                var details=Field<Label>(form,"_details");
+                var notes=Field<TextBox>(form,"_notes");
+                var tip=Field<ToolTip>(form,"_feedbackTip");
+                var current=editor.Current;
+                var firstResource=editor.DraftImages[0];
+                var secondResource=editor.DraftImages[1];
+                byte[] savedBytes=File.ReadAllBytes(path);
+                byte[] firstBytes=File.ReadAllBytes(first);
+                byte[] secondBytes=File.ReadAllBytes(second);
+                notes.Select(1,3);
+                const int selectionCycles=32;
+                for(int cycle=0;cycle<selectionCycles;cycle++)
+                {
+                    // 每轮先取消选择，确认不残留旧预览或历史资源说明。
+                    list.SelectedIndex=-1;
+                    Assert.IsNull(preview.Image);
+                    Assert.AreEqual("尚未选择图片资源。",details.Text);
+                    Assert.AreEqual(details.Text,preview.AccessibleDescription);
+                    Assert.AreEqual(details.Text,tip.GetToolTip(details));
+
+                    // 依次选择两个已存在的静态资源，检查预览尺寸和身份。
+                    for(int index=0;index<2;index++)
+                    {
+                        list.SelectedIndex=index;
+                        var resource=editor.DraftImages[index];
+                        Assert.AreSame(index==0?firstResource:secondResource,resource);
+                        string name=resource.Reference.FileName;
+                        Assert.IsNotNull(preview.Image);
+                        Assert.AreEqual(index==0?2:5,preview.Image.Width);
+                        Assert.AreEqual(index==0?3:7,preview.Image.Height);
+                        StringAssert.Contains(details.Text,name);
+                        Assert.AreEqual(details.Text,preview.AccessibleDescription);
+                        Assert.AreEqual(details.Text,tip.GetToolTip(details));
+                        // 同一不可变资源的重复刷新不得重新生成位图。
+                        var shown=preview.Image;
+                        Call(form,"RefreshPreview");
+                        Assert.AreSame(shown,preview.Image);
+                    }
+
+                    // 每轮保持未保存文字、选区、正式文档和资源数量不变。
+                    Assert.AreSame(current,editor.Current);
+                    Assert.AreEqual(2,list.Items.Count);
+                    Assert.AreEqual(2,editor.DraftImages.Count);
+                    Assert.AreEqual("unsaved",editor.DraftNotes);
+                    Assert.AreEqual("unsaved",notes.Text);
+                    Assert.AreEqual(1,notes.SelectionStart);
+                    Assert.AreEqual(3,notes.SelectionLength);
+                    Assert.IsTrue(editor.IsDirty);
+                }
+                // 1b、逐字节比较三个实际临时文件，确认纯显示操作未写入磁盘。
+                CollectionAssert.AreEqual(savedBytes,File.ReadAllBytes(path));
+                CollectionAssert.AreEqual(firstBytes,File.ReadAllBytes(first));
+                CollectionAssert.AreEqual(secondBytes,File.ReadAllBytes(second));
+
                 // 2、模拟宿主最终释放窗口，继续保留窗体及编辑服务引用以检查清理结果。
                 //    Dispose 不替代正常关闭时的用户确认，不应弹窗或自动写入文件。
                 form.Dispose();
