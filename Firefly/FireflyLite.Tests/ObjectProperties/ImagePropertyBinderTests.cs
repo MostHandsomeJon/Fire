@@ -321,6 +321,60 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证图片面板固定说明、完整状态反馈及独占提示的释放边界。</summary>
+        [TestMethod]
+        public void Presentation_DisplayFeedbackKeepsFullStatus()
+        {
+            using (var control = new ImagePropertiesControl())
+            {
+                // 1、核对固定说明完整提示；仅操作显示控件，不读取文件或触发预览。
+                var tip = Field<ToolTip>(control, "_feedbackTip");
+                Assert.IsNotNull(tip);
+                foreach (string name in new[] { "_resourceCaption", "_hint", "_layerHint",
+                    "_label_opacity", "_label_mode", "_label_brightness", "_label_contrast",
+                    "_label_threshold" })
+                {
+                    var caption = Field<Label>(control, name);
+                    Assert.IsTrue(caption.AutoEllipsis, name);
+                    Assert.AreEqual(caption.Text, caption.AccessibleName, name);
+                    Assert.AreEqual(caption.Text, tip.GetToolTip(caption), name);
+                }
+
+                // 2、使用人工状态样本验证原文同步、辅助访问及清空行为。
+                //    不将这些文字当作真实图像预览结果或文件校验结果。
+                var status = Field<Label>(control, "_status");
+                var resource = Field<TextBox>(control, "_resource");
+                string original = resource.Text;
+                Assert.AreEqual("图片属性反馈", status.AccessibleName);
+                Assert.IsTrue(status.AutoEllipsis);
+                string message = "人工显示状态：" + new string('字', 120);
+                status.Text = message;
+                Assert.AreEqual(message, tip.GetToolTip(status));
+                Assert.AreEqual(message, status.AccessibleDescription);
+                status.Text = "第二条显示状态";
+                Assert.AreEqual(status.Text, tip.GetToolTip(status));
+                status.Text = string.Empty;
+                Assert.AreEqual(string.Empty, tip.GetToolTip(status));
+                Assert.AreEqual(string.Empty, status.AccessibleDescription);
+                Assert.AreEqual(original, resource.Text);
+
+                // 3、初始未附着的两个动态页也需要随宿主清理。
+                //    重复释放仅验证引用及控件状态，不代替长期内存或实际绘制验收。
+                var raster = Field<TabPage>(control, "_rasterTab");
+                var vector = Field<TabPage>(control, "_vectorTab");
+                Assert.IsNull(raster.Parent);
+                Assert.IsNull(vector.Parent);
+                control.Dispose();
+                control.Dispose();
+                Assert.IsTrue(control.IsDisposed);
+                Assert.IsTrue(raster.IsDisposed);
+                Assert.IsTrue(vector.IsDisposed);
+                Assert.IsNull(Field<ToolTip>(control, "_feedbackTip"));
+                Assert.IsNull(Field<System.ComponentModel.IContainer>(control, "components"));
+                Assert.IsTrue(TextRenderer.MeasureText("图片属性", FireflyTheme.UiFont).Width > 0);
+            }
+        }
+
         #endregion
 
         #region 私有方法
