@@ -2790,5 +2790,137 @@ namespace FireflyLite.Tests.Project
             entries[resource.EntryName] = bytes;
         }
 
+        /// <summary>四个固定元数据的无效 JSON 分别报告准确阶段，保持既有异常类型。</summary>
+        [TestMethod]
+        public void PackageReadRegression_ReportsEveryMetadataStage()
+        {
+            var names = new[] { ProjectPackageLayout.FormatEntry, ProjectPackageLayout.ProjectEntry,
+                ProjectPackageLayout.ObjectsEntry, ProjectPackageLayout.ResourcesEntry };
+            var stages = new[] { ProjectPackageReadStage.Format, ProjectPackageReadStage.Description,
+                ProjectPackageReadStage.Objects, ProjectPackageReadStage.Resources };
+            for (int i = 0; i < names.Length; i++)
+            {
+                var entries = CreateMetadataEntries(FireflyProject.CreateNew("普通文档"));
+                entries[names[i]] = new byte[] { 123 };
+                using (var stream = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+                {
+                    var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageDocumentReader.Read(stream));
+                    AssertPackageReadFailure(ex, stages[i], names[i]);
+                    Assert.IsTrue(stream.CanRead);
+                    Assert.IsFalse(ProjectResourceFailure.TryGet(ex, out var unused));
+                }
+            }
+        }
+
+        /// <summary>全局物理容量与目录缺项报告目录阶段，不虚构条目名称。</summary>
+        [TestMethod]
+        public void PackageReadRegression_ReportsDirectoryStage()
+        {
+            var entries = CreateMetadataEntries(FireflyProject.CreateNew("普通文档"));
+            var valid = CreateMetadataZip(entries);
+            using (var stream = new System.IO.MemoryStream(valid, false))
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectPackageMetadataReader.Read(stream, maxArchiveBytes: valid.Length - 1));
+                AssertPackageReadFailure(ex, ProjectPackageReadStage.Directory, null);
+                Assert.AreEqual(0L, stream.Position);
+            }
+            entries.Remove(ProjectPackageLayout.ObjectsEntry);
+            using (var stream = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageDocumentReader.Read(stream));
+                AssertPackageReadFailure(ex, ProjectPackageReadStage.Directory, null);
+                Assert.IsTrue(stream.CanRead);
+            }
+        }
+
+        /// <summary>资源清单与目录冲突同时保留全局阶段及原始准确资源诊断。</summary>
+        [TestMethod]
+        public void PackageReadRegression_PreservesBothDirectoryDiagnostics()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var entries = CreateMetadataEntries(FireflyProject.CreateNew("普通文档"));
+            SetDocumentResource(entries, descriptor, new byte[] { 1, 2 });
+            entries.Remove(ProjectPackageLayout.GetResourcePath(descriptor.Key));
+            using (var stream = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageDocumentReader.Read(stream));
+                AssertPackageReadFailure(ex, ProjectPackageReadStage.ResourceDirectory, ProjectPackageLayout.ResourcesEntry);
+                AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.Directory, ProjectResourceFailureCode.MissingEntry);
+            }
+        }
+
+        /// <summary>元数据失败不污染后续成功候选，也不改变独立文档身份。</summary>
+        [TestMethod]
+        public void PackageReadRegression_FailureThenIndependentSuccess()
+        {
+            var project = FireflyProject.CreateNew("普通文档");
+            var entries = CreateMetadataEntries(project);
+            var valid = CreateMetadataZip(entries);
+            entries[ProjectPackageLayout.ObjectsEntry] = new byte[] { 123 };
+            using (var bad = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageDocumentReader.Read(bad));
+                AssertPackageReadFailure(ex, ProjectPackageReadStage.Objects, ProjectPackageLayout.ObjectsEntry);
+            }
+            using (var good = new System.IO.MemoryStream(valid, false))
+            using (var first = ProjectPackageDocumentReader.Read(good))
+            {
+                good.Position = 0;
+                using (var second = ProjectPackageDocumentReader.Read(good))
+                {
+                    Assert.AreEqual(project.Info.Id, first.Document.Info.Id);
+                    Assert.AreEqual(project.Info.Id, second.Document.Info.Id);
+                    Assert.AreNotSame(first.Document, second.Document);
+                    first.Dispose();
+                    Assert.AreEqual(0, second.ResourceCount);
+                    Assert.IsFalse(second.Validation.HasErrors);
+                }
+            }
+        }
+
+        /// <summary>完整候选的实际资源错误不被误标为元数据阶段错误。</summary>
+        [TestMethod]
+        public void PackageReadRegression_SeparatesContentFailure()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var entries = CreateMetadataEntries(FireflyProject.CreateNew("普通文档"));
+            SetDocumentResource(entries, descriptor, new byte[] { 1 });
+            entries[ProjectPackageLayout.GetResourcePath(descriptor.Key)] = new byte[] { 9 };
+            using (var stream = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageDocumentReader.Read(stream));
+                Assert.IsFalse(ProjectPackageReadFailure.TryGet(ex, out var unused));
+                AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.ReadEntry,
+                    ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.ContentDigestMismatch);
+            }
+        }
+
+        /// <summary>不为调用参数错误创建虚假读取诊断，诊断按实例隔离。</summary>
+        [TestMethod]
+        public void PackageReadRegression_DiagnosticsAreInstanceScoped()
+        {
+            var ex = Assert.ThrowsException<ArgumentNullException>(() => ProjectPackageMetadataReader.Read(null));
+            Assert.IsFalse(ProjectPackageReadFailure.TryGet(ex, out var unused));
+            Assert.IsFalse(ProjectPackageReadFailure.TryGet(null, out unused));
+            using (var stream = new System.IO.MemoryStream(new byte[] { 1, 2 }, false))
+            {
+                var first = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageDocumentReader.Read(stream));
+                AssertPackageReadFailure(first, ProjectPackageReadStage.Directory, null);
+                Assert.IsFalse(ProjectPackageReadFailure.TryGet(new System.IO.InvalidDataException(first.Message), out unused));
+            }
+        }
+
+        /// <summary>比较稳定阶段和固定条目，不解析本地化错误消息。</summary>
+        /// <param name="exception">实际异常。</param>
+        /// <param name="stage">预期读取阶段。</param>
+        /// <param name="entryName">固定名称或空值。</param>
+        private static void AssertPackageReadFailure(Exception exception, ProjectPackageReadStage stage, string entryName)
+        {
+            Assert.IsTrue(ProjectPackageReadFailure.TryGet(exception, out var failure));
+            Assert.AreEqual(stage, failure.Stage);
+            Assert.AreEqual(entryName, failure.EntryName);
+        }
+
     }
 }

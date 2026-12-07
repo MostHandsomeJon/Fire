@@ -43,6 +43,25 @@ namespace FireflyLite.Model.Project
         internal static ZipArchive OpenValidated(Stream source, ProjectResourceLimits limits,
             long maxArchiveBytes, out ProjectPackageDirectory directory)
         {
+            try { return OpenCore(source, limits, maxArchiveBytes, out directory); }
+            catch (Exception ex)
+            {
+                // 全局目录失败保留原始异常，只补充阶段诊断。
+                directory = null;
+                ProjectPackageReadFailure.Record(ex, ProjectPackageReadStage.Directory);
+                throw;
+            }
+        }
+
+        /// <summary>执行已定义的物理归档及目录声明预检。</summary>
+        /// <param name="source">调用方拥有的稳定输入流。</param>
+        /// <param name="limits">资源容量策略。</param>
+        /// <param name="maxArchiveBytes">物理归档容量限制。</param>
+        /// <param name="directory">成功时返回独立目录声明。</param>
+        /// <returns>内部调用方负责释放的只读归档。</returns>
+        private static ZipArchive OpenCore(Stream source, ProjectResourceLimits limits,
+            long maxArchiveBytes, out ProjectPackageDirectory directory)
+        {
             directory = null;
             if (source == null) throw new ArgumentNullException(nameof(source));
             if (maxArchiveBytes <= 0) throw new ArgumentOutOfRangeException(nameof(maxArchiveBytes));

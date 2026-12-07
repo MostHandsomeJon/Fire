@@ -62,20 +62,32 @@ namespace FireflyLite.Model.Project
             ProjectPackageDirectory directory, ProjectResourceLimits limits)
         {
             // 2、先识别明确的格式和内部修订号；不支持时不再读取其他元数据。
-            ProjectDescriptionCodec.ValidateFormat(ReadEntry(archive, directory, ProjectPackageLayout.FormatEntry));
+            ProjectPackageReadFailure.Run(ProjectPackageReadStage.Format, ProjectPackageLayout.FormatEntry, () =>
+            {
+                ProjectDescriptionCodec.ValidateFormat(ReadEntry(archive, directory, ProjectPackageLayout.FormatEntry));
+                return true;
+            });
 
             // 3、逐项有界读取并立即交给已有严格 JSON 编解码器。
             // 不将原始字节或 ZIP 句柄存入领域模型，不恢复实际资源内容。
-            var description = ProjectDescriptionCodec.DecodeDescription(
-                ReadEntry(archive, directory, ProjectPackageLayout.ProjectEntry));
-            var objects = ProjectObjectCodec.Decode(
-                ReadEntry(archive, directory, ProjectPackageLayout.ObjectsEntry));
-            var resources = ProjectResourceManifestCodec.Decode(
-                ReadEntry(archive, directory, ProjectPackageLayout.ResourcesEntry), limits);
+            var description = ProjectPackageReadFailure.Run(ProjectPackageReadStage.Description,
+                ProjectPackageLayout.ProjectEntry, () => ProjectDescriptionCodec.DecodeDescription(
+                    ReadEntry(archive, directory, ProjectPackageLayout.ProjectEntry)));
+            var objects = ProjectPackageReadFailure.Run(ProjectPackageReadStage.Objects,
+                ProjectPackageLayout.ObjectsEntry, () => ProjectObjectCodec.Decode(
+                    ReadEntry(archive, directory, ProjectPackageLayout.ObjectsEntry)));
+            var resources = ProjectPackageReadFailure.Run(ProjectPackageReadStage.Resources,
+                ProjectPackageLayout.ResourcesEntry, () => ProjectResourceManifestCodec.Decode(
+                    ReadEntry(archive, directory, ProjectPackageLayout.ResourcesEntry), limits));
 
             // 4、资源声明与归档目录必须精确匹配，包括每个版本的声明长度。
             // 实际资源字节、跨模块引用审查及完整文档构造属于后续阶段。
-            resources.ValidateDirectory(directory);
+            ProjectPackageReadFailure.Run(ProjectPackageReadStage.ResourceDirectory,
+                ProjectPackageLayout.ResourcesEntry, () =>
+                {
+                    resources.ValidateDirectory(directory);
+                    return true;
+                });
             return new ProjectPackageMetadata(directory, description, objects, resources);
         }
 
