@@ -806,7 +806,19 @@ namespace FireflyLite.Tests.ObjectProperties
                 var feedback=Field<Label>(form,"_textFeedback");
                 var details=Field<Label>(form,"_details");
                 title.Text=documentName;
-                notes.Text=sampleNotes;
+
+                // 6a、多行 EDIT 通过 WM_SETTEXT 赋值时可能不产生 EN_CHANGE。
+                //     通过真实原生窗口消息覆盖该路径，不手动调用 TextEdited，
+                //     不把消息测试冒充实际 UI Automation、键盘或输入法测试。
+                Assert.AreNotEqual(IntPtr.Zero,SendEditMessage(notes.Handle,0x000C,IntPtr.Zero,"测试文字"));
+                Assert.AreEqual("测试文字",notes.Text);
+                Assert.AreEqual("测试文字",editor.DraftNotes);
+                Assert.IsTrue(feedback.Text.StartsWith("12 / ",StringComparison.Ordinal));
+                Assert.IsTrue(editor.HasDraft);
+
+                // 6b、同一控件再次接受原生多行赋值，验证草稿实时同步后才导入图片。
+                Assert.AreNotEqual(IntPtr.Zero,SendEditMessage(notes.Handle,0x000C,IntPtr.Zero,sampleNotes));
+                Assert.AreEqual(sampleNotes,notes.Text);
                 notes.Select(1,2);
                 Assert.AreEqual(sampleNotes,editor.DraftNotes);
                 Assert.IsTrue(feedback.Text.StartsWith("26 / ",StringComparison.Ordinal));
