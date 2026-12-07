@@ -21,15 +21,15 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>静态图片资源列表；仅显示当前文档草稿中的资源。</summary>
         private readonly ListBox _images=new ItemListBox{Dock=DockStyle.Fill,AccessibleName="图片资源列表"};
         /// <summary>静态图片显示区域；空白时由下方只读说明明确当前显示状态。</summary>
-        private readonly PictureBox _preview=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BackColor=FireflyTheme.ContentBack,BorderStyle=BorderStyle.FixedSingle,AccessibleName="静态图片预览"};
+        private readonly PictureBox _preview=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BackColor=FireflyTheme.ContentBack,BorderStyle=BorderStyle.FixedSingle,AccessibleName="静态图片预览",AccessibleRole=AccessibleRole.Graphic,TabStop=false};
         /// <summary>图片详情，长文件名只在当前列宽内显示，完整信息保留在工具提示中。</summary>
         private readonly Label _details=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24,AccessibleName="图片详情",TabStop=false};
         /// <summary>底部操作反馈，固定为一行，避免长错误消息挤压编辑区域。</summary>
         private readonly Label _status=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24,AccessibleName="文档操作反馈",TabStop=false};
         /// <summary>当前普通文档状态的只读显示，不维护独立会话状态。</summary>
         private readonly Label _state=new BodyLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24,AccessibleName="文档状态",TabStop=false};
-        /// <summary>窗口拥有的完整文本提示；随窗口释放。</summary>
-        private readonly ToolTip _feedbackTip=new ToolTip();
+        /// <summary>窗口独占的完整文本提示；最终释放时清空引用。</summary>
+        private ToolTip _feedbackTip=new ToolTip();
         /// <summary>只读文件路径反馈；显示已成功打开或保存的路径，不允许直接编辑会话路径。</summary>
         private readonly TextBox _filePath=new InputTextBox{Dock=DockStyle.Fill,ReadOnly=true,AccessibleName="当前文档路径"};
         /// <summary>上次显示的文档身份；仅同一文档允许恢复图片选择及文字选区。</summary>
@@ -164,6 +164,9 @@ namespace FireflyLite.Application.UI.Controls
             label.AutoSize=false;
             label.AutoEllipsis=true;
             label.TextAlign=ContentAlignment.MiddleLeft;
+            // 明确普通反馈标签是只读文字，辅助访问不将其识别为操作按钮。
+            label.AccessibleRole=AccessibleRole.StaticText;
+            label.TabStop=false;
 
             // 2、初始高度以公共字体实际行高为依据，保留原有 24 px 基础高度。
             //    使用固定短样本而非当前反馈内容，避免长消息或换行扩大布局。
@@ -172,12 +175,26 @@ namespace FireflyLite.Application.UI.Controls
             label.Height=Math.Max(24,lineHeight+6);
         }
 
-        /// <summary>解除本窗口的普通反馈事件，不修改文字或提示组件所有权。</summary>
+        /// <summary>解除本窗口的普通反馈事件并清除辅助访问说明。</summary>
         private void DetachFeedbackPresentation()
         {
-            // 按初始化的同一清单解除监听，不触碰普通文本编辑事件。
+            // 1、按初始化的同一清单解除监听，不触碰普通文本编辑事件。
+            //    先解绑再清理，避免关闭过程中重新登记历史说明。
             foreach(var control in GetFeedbackControls())
+            {
                 control.TextChanged-=FeedbackTextChanged;
+                if(!control.IsDisposed)control.AccessibleDescription=string.Empty;
+            }
+        }
+
+        /// <summary>释放当前窗口独占的反馈提示组件，并清除所有权引用。</summary>
+        private void ReleaseFeedbackTip()
+        {
+            // 1、先转移至局部变量并清除字段，使重复释放不再访问旧组件。
+            var ownedTip=_feedbackTip;
+            _feedbackTip=null;
+            // 2、提示组件负责释放自己的原生资源；共享字体不属于本窗口。
+            ownedTip?.Dispose();
         }
 
         /// <summary>同步状态标签及只读路径的完整文字到悬停提示和辅助访问说明，不改变当前文档或布局尺寸。</summary>
@@ -186,7 +203,7 @@ namespace FireflyLite.Application.UI.Controls
         private void FeedbackTextChanged(object sender,EventArgs e)
         {
             // 1、释放阶段禁止再访问窗口拥有的 ToolTip。
-            if(_disposing||IsDisposed||Disposing)return;
+            if(_disposing||IsDisposed||Disposing||_feedbackTip==null)return;
 
             // 2、仅接受当前窗口登记的反馈控件，拒绝其他窗口及普通编辑控件。
             //    关闭或释放的显示控件也不再接收提示更新。
@@ -837,7 +854,7 @@ namespace FireflyLite.Application.UI.Controls
                 finally
                 {
                     // 4、即使前序清理异常，也要释放独立 ToolTip 及基础窗体资源。
-                    try{_feedbackTip.Dispose();}
+                    try{ReleaseFeedbackTip();}
                     finally{base.Dispose(disposing);}
                 }
                 return;
