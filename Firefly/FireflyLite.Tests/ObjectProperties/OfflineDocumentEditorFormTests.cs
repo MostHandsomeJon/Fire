@@ -241,6 +241,84 @@ namespace FireflyLite.Tests.ObjectProperties
             });
         }
 
+        /// <summary>验证路径反馈只展示成功的保存路径，且失败不替换路径。</summary>
+        [TestMethod]
+        public void WindowShowsOnlyCommittedFilePath()
+        {
+            InDirectory(dir=>RunSta(form=>
+            {
+                // 1、空白窗口无路径，新建文档显示尚未保存。
+                var editor=Field<OfflineDocumentEditor>(form,"_editor");
+                var field=Field<TextBox>(form,"_filePath");
+                Assert.IsTrue(field.ReadOnly);
+                Assert.IsInstanceOfType(field,typeof(InputTextBox));
+                Assert.AreEqual(string.Empty,field.Text);
+                editor.TryNew("Original");Call(form,"RefreshView","new");
+                Assert.IsTrue(field.Text.Contains("尚未指定路径"));
+                // 2、仅成功保存后显示正式路径。
+                string path=Path.Combine(dir,"sample.odoc");
+                Assert.AreEqual(true,Call(form,"SaveToPath",path,false));
+                Assert.AreEqual(path,field.Text);
+                // 3、失败的另存为保留现有路径，关闭后清空显示。
+                Assert.AreEqual(false,Call(form,"SaveToPath",Path.Combine(dir,"missing","new.odoc"),false));
+                Assert.AreEqual(path,field.Text);
+                Call(form,"ShowResult",editor.TryClose(true));
+                Assert.AreEqual(string.Empty,field.Text);
+            }));
+        }
+
+        /// <summary>验证同一文档重载时按资源身份恢复选择，切换文档时清除选择与预览。</summary>
+        [TestMethod]
+        public void WindowPreservesSelectionAcrossReloadOnlyForSameDocument()
+        {
+            InDirectory(dir=>RunSta(form=>
+            {
+                // 1、准备普通图片文档，并保存以便重新读取独立资源对象。
+                var editor=Field<OfflineDocumentEditor>(form,"_editor");
+                editor.TryNew("Original");Call(form,"RefreshView","new");
+                string png=Path.Combine(dir,"image.png");
+                using(var bitmap=new Bitmap(2,3))bitmap.Save(png,ImageFormat.Png);
+                Assert.AreEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",png));
+                string path=Path.Combine(dir,"sample.odoc");
+                Assert.AreEqual(true,Call(form,"SaveToPath",path,false));
+                var list=Field<ListBox>(form,"_images");
+                list.SelectedIndex=0;
+                var before=editor.DraftImages[0];
+                // 2、重新加载产生新资源实例，但稳定身份相同，选择和预览应恢复。
+                Call(form,"ShowResult",editor.TryReload(true));
+                Assert.AreNotSame(before,editor.DraftImages[0]);
+                Assert.AreEqual(0,list.SelectedIndex);
+                Assert.IsNotNull(Field<PictureBox>(form,"_preview").Image);
+                // 3、切换至新文档后清空选择和旧位图。
+                Call(form,"ShowResult",editor.TryNew("Other",true));
+                Assert.AreEqual(-1,list.SelectedIndex);
+                Assert.IsNull(Field<PictureBox>(form,"_preview").Image);
+            }));
+        }
+
+        /// <summary>验证同一文档未改变的文本刷新保留选区，跨文档切换清除选区。</summary>
+        [TestMethod]
+        public void WindowUnchangedTextRefreshPreservesSelection()
+        {
+            RunSta(form=>
+            {
+                // 1、建立文档并输入文本，选择其中一段。
+                var editor=Field<OfflineDocumentEditor>(form,"_editor");
+                editor.TryNew("Original");Call(form,"RefreshView","new");
+                var notes=Field<TextBox>(form,"_notes");
+                notes.Text="abcdef";
+                notes.Select(2,3);
+                // 2、应用草稿仅改变会话基线，控件文本不变，不应重置选区。
+                Call(form,"ShowResult",editor.TryApplyDraft());
+                Assert.AreEqual(2,notes.SelectionStart);
+                Assert.AreEqual(3,notes.SelectionLength);
+                // 3、新文档的文本及选区均不可沿用旧文档。
+                Call(form,"ShowResult",editor.TryNew("Other",true));
+                Assert.AreEqual(string.Empty,notes.Text);
+                Assert.AreEqual(0,notes.SelectionLength);
+            });
+        }
+
         private static T Field<T>(OfflineDocumentEditorForm form,string name)=>
             (T)typeof(OfflineDocumentEditorForm).GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(form);
         private static object Call(OfflineDocumentEditorForm form,string name,params object[] args)=>

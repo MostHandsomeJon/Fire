@@ -24,6 +24,10 @@ namespace FireflyLite.Application.UI.Controls
         private readonly Label _state=new BodyLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24};
         /// <summary>窗口拥有的完整文本提示；随窗口释放。</summary>
         private readonly ToolTip _feedbackTip=new ToolTip();
+        /// <summary>只读文件路径反馈；显示已成功打开或保存的路径，不允许直接编辑会话路径。</summary>
+        private readonly TextBox _filePath=new InputTextBox{Dock=DockStyle.Fill,ReadOnly=true,AccessibleName="当前文档路径"};
+        /// <summary>上次显示的文档身份；仅同一文档允许恢复图片选择及文字选区。</summary>
+        private Guid? _displayedDocument;
         /// <summary>文字草稿的实时 UTF-8 长度及校验反馈；不参与正式文档保存。</summary>
         private readonly Label _textFeedback=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24};
         /// <summary>防止重复释放位图以及窗口释放后继续处理预览事件。</summary>
@@ -58,7 +62,8 @@ namespace FireflyLite.Application.UI.Controls
             ClientSize=new Size(1080,680);
             StartPosition=FormStartPosition.CenterParent;
             // 2、划分工具栏、状态行、编辑内容和底部反馈。容器沿用公共内容区背景。
-            var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(10),BackColor=FireflyTheme.ContentBack};
+            var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(10),BackColor=FireflyTheme.ContentBack};
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.Percent,100));
@@ -73,6 +78,13 @@ namespace FireflyLite.Application.UI.Controls
             AddButton(tools,_revert,"恢复已保存",()=>RestoreDocument(false));
             AddButton(tools,new SecondaryButton(),"关闭",Close);
             root.Controls.Add(tools,0,0);root.Controls.Add(_state,0,1);
+            // 路径使用单行只读公共输入框：长路径可水平滚动、选择和复制，不撑高编辑区。
+            var pathRow=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,AutoSize=true};
+            pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            pathRow.Controls.Add(new BodyLabel{Text="文档路径",Anchor=AnchorStyles.Left},0,0);
+            pathRow.Controls.Add(_filePath,1,0);
+            root.Controls.Add(pathRow,0,2);
             // 3、左侧编辑文字，右侧维护静态图片列表及预览；不直接读写文件。
             var content=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1};
             content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
@@ -98,7 +110,7 @@ namespace FireflyLite.Application.UI.Controls
             right.Controls.Add(imageTools,0,0);right.Controls.Add(_images,0,1);right.Controls.Add(_preview,0,2);
             right.Controls.Add(_details,0,3);
             content.Controls.Add(left,0,0);content.Controls.Add(right,1,0);
-            root.Controls.Add(content,0,2);root.Controls.Add(_status,0,3);Controls.Add(root);
+            root.Controls.Add(content,0,3);root.Controls.Add(_status,0,4);Controls.Add(root);
             // 4、状态标签限制在布局列宽内，完整反馈由原生提示提供，不改变公共主题色。
             foreach(var label in new[]{_state,_status,_details,_textFeedback})
             {
@@ -164,6 +176,10 @@ namespace FireflyLite.Application.UI.Controls
             // 3、未保存状态由编辑服务统一提供，界面不维护额外的脏标记。
             Text="独立普通文档编辑器"+(_editor.IsDirty?" *":string.Empty);
             UpdateTextFeedback();
+            // 文件路径仅由成功的会话操作改变，失败保存或打开不显示候选路径。
+            _filePath.Enabled=active;
+            string pathText=!active?string.Empty:_editor.FilePath??"未保存（尚未指定路径）";
+            if(!StringComparer.Ordinal.Equals(_filePath.Text,pathText))_filePath.Text=pathText;
             _state.Text=!active?"无文档":(_editor.IsDirty?"未保存":"已保存")+
                 (_editor.HasDraft?" | 有编辑草稿":"")+" | "+_editor.DraftImages.Count+" 项图片";
         }
@@ -206,17 +222,25 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
-        /// <summary>将编辑服务当前草稿同步到窗口，并尽量恢复原资源选择。</summary>
+        /// <summary>同步当前草稿及资源列表；同一文档刷新时保留有效文字选区及图片身份。</summary>
         /// <param name="message">状态栏反馈文字。</param>
         private void RefreshView(string message)
         {
-            // 1、记录旧选择并临时屏蔽控件事件，防止重建列表时重复预览和回写。
-            var selected=SelectedResource;
+            // 1、记录刷新前的文档及资源身份。同一文档从磁盘重新加载时会生成新的资源对象，
+            //    因此不能只比较对象引用；切换文档则必须丢弃旧选择。
+            Guid? currentId=_editor.Current?.DocumentId;
+            bool sameDocument=currentId.HasValue&&currentId==_displayedDocument;
+            var selected=sameDocument?SelectedResource:null;
             _refreshing=true;
             try
             {
-                _title.Text=_editor.DraftTitle;_notes.Text=_editor.DraftNotes;
-                // 2、批量重建列表，只恢复仍在当前草稿内的同一资源。
+                // 2、文本没有变化时不重新赋值，保留用户的光标、选区及原生编辑状态。
+                //    内容实际替换或切换文档时，将选区重置到新内容起点。
+                SyncText(_title,_editor.DraftTitle,sameDocument);
+                SyncText(_notes,_editor.DraftNotes,sameDocument);
+
+                // 3、重建资源列表期间屏蔽选择事件；用身份与内容版本匹配旧选择，
+                //    不使用显示文件名或索引，避免选择其他同名资源。
                 _images.BeginUpdate();
                 try
                 {
@@ -224,14 +248,37 @@ namespace FireflyLite.Application.UI.Controls
                     foreach(var resource in _editor.DraftImages)
                     {
                         int index=_images.Items.Add(new ResourceItem(resource));
-                        if(ReferenceEquals(selected,resource))_images.SelectedIndex=index;
+                        if(selected!=null&&
+                            selected.Reference.ResourceId==resource.Reference.ResourceId&&
+                            selected.Reference.ContentVersion==resource.Reference.ContentVersion)
+                            _images.SelectedIndex=index;
                     }
                 }
                 finally{_images.EndUpdate();}
             }
             finally{_refreshing=false;}
-            // 3、所有控件同步完毕再刷新按钮及预览。
-            _status.Text=message;UpdateState();RefreshPreview();
+
+            // 4、统一更新状态、路径和预览；重新读取的新资源对象仍会触发预览重新生成，
+            //    不复用可能过时的位图。更新显示身份只在刷新完成后执行。
+            _displayedDocument=currentId;
+            _status.Text=message;
+            UpdateState();
+            RefreshPreview();
+        }
+
+        /// <summary>按需同步文本控件，避免无变化的刷新破坏文字编辑选区。</summary>
+        /// <param name="control">需要同步的公共文本输入框。</param>
+        /// <param name="value">当前草稿中的文本。</param>
+        /// <param name="sameDocument">是否仍显示同一文档。</param>
+        private static void SyncText(TextBox control,string value,bool sameDocument)
+        {
+            // 1、同一文档且值未变时不触碰控件，保留选区和编辑状态。
+            bool unchanged=StringComparer.Ordinal.Equals(control.Text,value);
+            if(sameDocument&&unchanged)return;
+
+            // 2、实际内容变更时才赋值；跨文档或替换内容后清除旧选区。
+            if(!unchanged)control.Text=value;
+            control.Select(0,0);
         }
 
         /// <summary>仅为新选择创建静态缩略图，释放前一次预览。</summary>
