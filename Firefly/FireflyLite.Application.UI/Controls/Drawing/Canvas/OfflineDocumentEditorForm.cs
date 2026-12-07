@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Theming;
 using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Model.Objects;
 
 namespace FireflyLite.Application.UI.Controls
 {
@@ -229,11 +230,21 @@ namespace FireflyLite.Application.UI.Controls
         /// <param name="message">状态栏反馈文字。</param>
         private void RefreshView(string message)
         {
+            RefreshViewCore(message,null);
+        }
+
+        /// <summary>刷新草稿、列表和预览，优先选择本次明确指定的图片资源。</summary>
+        /// <param name="message">状态栏反馈文字。</param>
+        /// <param name="preferred">本次操作成功后希望选中的资源引用；为空时恢复同文档旧选择。</param>
+        private void RefreshViewCore(string message,ImageAssetReference preferred)
+        {
             // 1、记录刷新前的文档及资源身份。同一文档从磁盘重新加载时会生成新的资源对象，
             //    因此不能只比较对象引用；切换文档则必须丢弃旧选择。
             Guid? currentId=_editor.Current?.DocumentId;
             bool sameDocument=currentId.HasValue&&currentId==_displayedDocument;
-            var selected=sameDocument?SelectedResource:null;
+            var selected=sameDocument?SelectedResource?.Reference:null;
+            // 明确的新选择仅来自本次成功的资源操作，优先于旧选择；跨文档仍不继承旧选择。
+            var desired=preferred??selected;
             _refreshing=true;
             try
             {
@@ -251,9 +262,9 @@ namespace FireflyLite.Application.UI.Controls
                     foreach(var resource in _editor.DraftImages)
                     {
                         int index=_images.Items.Add(new ResourceItem(resource));
-                        if(selected!=null&&
-                            selected.Reference.ResourceId==resource.Reference.ResourceId&&
-                            selected.Reference.ContentVersion==resource.Reference.ContentVersion)
+                        if(desired!=null&&
+                            desired.ResourceId==resource.Reference.ResourceId&&
+                            desired.ContentVersion==resource.Reference.ContentVersion)
                             _images.SelectedIndex=index;
                     }
                 }
@@ -440,10 +451,17 @@ namespace FireflyLite.Application.UI.Controls
         /// <returns>图片处理状态。</returns>
         private ImagePreviewStatus ImportPath(string path)
         {
-            // 导入服务验证原始字节后才更新草稿；失败时只提示，不刷新输入。
-            var result=_editor.ImportImage(path,out _);
-            if(result==ImagePreviewStatus.Ready)RefreshView("图片已加入草稿。");
-            else{_status.Text=OfflineImageRaster.Describe(result);UpdateState();}
+            // 1、由服务验证原始字节并返回确切资源身份，不使用文件名或列表末尾判断。
+            var result=_editor.ImportImage(path,out var imported);
+            // 2、仅在成功后刷新并选中新图片，完成后统一生成一次预览。
+            //    失败时不重建列表，保留原选择、文字选区和已显示的位图。
+            if(result==ImagePreviewStatus.Ready)
+                RefreshViewCore("图片已加入草稿。",imported);
+            else
+            {
+                _status.Text=OfflineImageRaster.Describe(result);
+                UpdateState();
+            }
             return result;
         }
 
@@ -461,9 +479,30 @@ namespace FireflyLite.Application.UI.Controls
             if(resource==null)return;
             if(MessageBox.Show(this,"是否从当前草稿移除此图片？原始文件不会删除。","移除图片",
                 MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
-            // 依据资源身份及内容版本移除，不按显示名称定位，也不删除外部文件。
-            if(_editor.RemoveImage(resource.Reference.ResourceId,resource.Reference.ContentVersion))
-                RefreshView("图片已从草稿移除。");
+            RemoveConfirmedResource(resource);
+        }
+
+        /// <summary>执行已经确认的图片移除，并在成功后选择相邻仍存在的资源。</summary>
+        /// <param name="resource">确认移除的当前选中资源。</param>
+        /// <returns>实际移除草稿资源时返回 true；失败保持现有列表及预览。</returns>
+        private bool RemoveConfirmedResource(OfflineImageResource resource)
+        {
+            // 1、确认资源仍是当前选中对象，避免使用已经失效的确认结果。
+            //    此入口仅在 RemoveImage 确认后调用，不替代用户确认。
+            if(resource==null||!ReferenceEquals(resource,SelectedResource))return false;
+
+            // 2、从当前显示顺序预先确定相邻资源，优先下一项，末尾则选择上一项。
+            //    使用资源身份而非重建后可能变化的索引定位。
+            int index=_images.SelectedIndex;
+            int neighbor=index+1<_images.Items.Count?index+1:index-1;
+            var preferred=neighbor>=0?(_images.Items[neighbor] as ResourceItem)?.Resource.Reference:null;
+
+            // 3、服务按资源身份及内容版本移除草稿，不删除外部图片文件。
+            //    失败时不刷新；最后一项被移除后，原选择无法匹配，预览自然清空。
+            if(!_editor.RemoveImage(resource.Reference.ResourceId,resource.Reference.ContentVersion))
+                return false;
+            RefreshViewCore("图片已从草稿移除。",preferred);
+            return true;
         }
 
 

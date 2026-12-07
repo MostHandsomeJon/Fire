@@ -373,6 +373,87 @@ namespace FireflyLite.Tests.ObjectProperties
             }));
         }
 
+        /// <summary>验证新导入图片自动选中，失败导入保留原预览与草稿。</summary>
+        [TestMethod]
+        public void WindowImportSelectsExactResourceAndFailurePreservesPreview()
+        {
+            InDirectory(dir=>RunSta(form=>
+            {
+                // 1、建立两张同名但不同目录的普通静态图片，验证不能依靠文件名定位。
+                var editor=Field<OfflineDocumentEditor>(form,"_editor");
+                editor.TryNew("Original");Call(form,"RefreshView","new");
+                string first=Path.Combine(dir,"image.png");
+                string sub=Path.Combine(dir,"other");Directory.CreateDirectory(sub);
+                string second=Path.Combine(sub,"image.png");
+                using(var bitmap=new Bitmap(2,3))bitmap.Save(first,ImageFormat.Png);
+                using(var bitmap=new Bitmap(5,7))bitmap.Save(second,ImageFormat.Png);
+                var list=Field<ListBox>(form,"_images");
+                var preview=Field<PictureBox>(form,"_preview");
+
+                // 2、首次及后续成功导入均选中本次生成的资源，预览尺寸与实际图片对应。
+                Assert.AreEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",first));
+                Assert.AreEqual(2,preview.Image.Width);
+                Assert.AreEqual(3,preview.Image.Height);
+                Assert.AreEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",second));
+                Assert.AreEqual(5,preview.Image.Width);
+                Assert.AreEqual(7,preview.Image.Height);
+                Assert.AreEqual(2,list.Items.Count);
+                var selected=list.SelectedItem;
+                var displayed=preview.Image;
+
+                // 3、无效路径不得清空或重新生成旧预览，也不改变正式文档。
+                Assert.AreNotEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",Path.Combine(dir,"missing.png")));
+                Assert.AreSame(selected,list.SelectedItem);
+                Assert.AreSame(displayed,preview.Image);
+                Assert.AreEqual(2,editor.DraftImages.Count);
+                Assert.AreEqual(0,editor.Current.Images.Resources.Count);
+            }));
+        }
+
+        /// <summary>验证已经确认的草稿移除按显示顺序选择相邻资源，最后一项清空预览。</summary>
+        [TestMethod]
+        public void WindowConfirmedRemovalSelectsNeighborAndRetainsOriginalFiles()
+        {
+            InDirectory(dir=>RunSta(form=>
+            {
+                // 1、构造三个独立静态资源，正式文档保持空图片集合。
+                var editor=Field<OfflineDocumentEditor>(form,"_editor");
+                editor.TryNew("Original");Call(form,"RefreshView","new");
+                for(int i=0;i<3;i++)
+                {
+                    string path=Path.Combine(dir,"image"+i+".png");
+                    using(var bitmap=new Bitmap(2+i,3))bitmap.Save(path,ImageFormat.Png);
+                    Assert.AreEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",path));
+                }
+                var list=Field<ListBox>(form,"_images");
+                var preview=Field<PictureBox>(form,"_preview");
+
+                // 2、选中中间项；确认后移除应优先选择其原下一项。
+                list.SelectedIndex=1;
+                var resources=editor.DraftImages;
+                var removed=resources[1];
+                var next=resources[2];
+                Assert.AreEqual(true,Call(form,"RemoveConfirmedResource",removed));
+                Assert.AreEqual(2,list.Items.Count);
+                Assert.AreEqual(1,list.SelectedIndex);
+                Assert.AreSame(next,editor.DraftImages[list.SelectedIndex]);
+
+                // 3、重复传入失效资源必须拒绝；移除末尾项后应选择上一项。
+                Assert.AreEqual(false,Call(form,"RemoveConfirmedResource",removed));
+                Assert.AreEqual(true,Call(form,"RemoveConfirmedResource",next));
+                Assert.AreEqual(0,list.SelectedIndex);
+                Assert.IsNotNull(preview.Image);
+                Assert.AreEqual(true,Call(form,"RemoveConfirmedResource",editor.DraftImages[0]));
+                Assert.AreEqual(-1,list.SelectedIndex);
+                Assert.IsNull(preview.Image);
+                Assert.IsFalse(Field<Button>(form,"_remove").Enabled);
+
+                // 4、移除只作用于草稿引用，原始文件和正式文档均不受影响。
+                Assert.AreEqual(0,editor.Current.Images.Resources.Count);
+                for(int i=0;i<3;i++)Assert.IsTrue(File.Exists(Path.Combine(dir,"image"+i+".png")));
+            }));
+        }
+
         private static T Field<T>(OfflineDocumentEditorForm form,string name)=>
             (T)typeof(OfflineDocumentEditorForm).GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(form);
         private static object Call(OfflineDocumentEditorForm form,string name,params object[] args)=>
