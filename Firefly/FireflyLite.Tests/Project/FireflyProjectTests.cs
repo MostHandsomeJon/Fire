@@ -4257,6 +4257,169 @@ namespace FireflyLite.Tests.Project
             });
         }
 
+
+        /// <summary>共享图片的逐次移除、正式清单调整及撤销恢复均保持磁盘与历史资源隔离。</summary>
+        [TestMethod]
+        public void PackageRoundTrip_SharedImageRemovalPreservesHistoryAndManifest()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var initial = FireflyProject.CreateNew("普通离线文档");
+                var asset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "shared.png", ImageAssetFormat.Png);
+                var descriptor = new ProjectResourceDescriptor(asset);
+                var payload = new byte[] { 1, 0, 7 };
+                var image = new ImageObject();
+                image.ReplaceAsset(asset);
+                var editing = new ObjectCollection();
+                editing.Add(image);
+                var duplicateId = editing.Duplicate(image.Id);
+                var path = System.IO.Path.Combine(directory, "shared.firefly");
+                using (var store = new ProjectResourceStore())
+                {
+                    Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.Register(descriptor, payload));
+                    // 1、两个对象共享准确资源版本，移除其中一个仍须保存同一份原稿。
+                    Assert.IsTrue(editing.Remove(duplicateId));
+                    var manifest = new ProjectResourceManifest(new[] { asset });
+                    var single = new FireflyProject(initial.Info, new ProjectObjectDocument(editing.GetSnapshot()),
+                        manifest, initial.Workspace);
+                    ProjectPackageFileSaver.Save(path, ProjectPackageSavePreflight.Prepare(single, store),
+                        store, ProjectPackageFileSaveMode.CreateNew);
+                    using (var input = System.IO.File.OpenRead(path))
+                    using (var restored = ProjectPackageDocumentReader.Read(input))
+                    {
+                        Assert.AreEqual(image.Id, restored.Document.Objects.GetSnapshot().Single().Id);
+                        Assert.AreEqual(1, restored.ResourceCount);
+                        AssertCandidateBytes(restored, descriptor, payload);
+                    }
+                    // 2、最后一个对象移除后，正式清单仍然保护资源；保存不能擅自删减清单。
+                    Assert.IsTrue(editing.Remove(image.Id));
+                    var retained = new FireflyProject(initial.Info, new ProjectObjectDocument(editing.GetSnapshot()),
+                        manifest, initial.Workspace);
+                    var report = ProjectResourceUsageAudit.Inspect(retained, editing, new ObjectEditSession[0],
+                        new ProjectResourceDescriptor[0], store, true);
+                    Assert.IsTrue(report.CanReviewCandidates);
+                    Assert.AreEqual(ProjectResourceUsage.Manifest | ProjectResourceUsage.EditingAndHistory,
+                        report.Entries.Single().Usage);
+                    Assert.AreEqual(0, report.Candidates.Count);
+                    ProjectPackageFileSaver.Save(path, ProjectPackageSavePreflight.Prepare(retained, store),
+                        store, ProjectPackageFileSaveMode.ReplaceExisting);
+                    using (var input = System.IO.File.OpenRead(path))
+                    using (var restored = ProjectPackageDocumentReader.Read(input))
+                    {
+                        Assert.AreEqual(0, restored.Document.Objects.Count);
+                        Assert.AreEqual(1, restored.ResourceCount);
+                        AssertCandidateBytes(restored, descriptor, payload);
+                    }
+                    // 3、明确调整正式清单后，资源只受编辑历史保护，不再写入新的文件。
+                    var excluded = new FireflyProject(initial.Info, retained.Objects, initial.Resources, initial.Workspace);
+                    report = ProjectResourceUsageAudit.Inspect(excluded, editing, new ObjectEditSession[0],
+                        new ProjectResourceDescriptor[0], store, true);
+                    Assert.AreEqual(ProjectResourceUsage.EditingAndHistory, report.Entries.Single().Usage);
+                    Assert.AreEqual(0, report.Candidates.Count);
+                    ProjectPackageFileSaver.Save(path, ProjectPackageSavePreflight.Prepare(excluded, store),
+                        store, ProjectPackageFileSaveMode.ReplaceExisting);
+                    using (var input = System.IO.File.OpenRead(path))
+                    using (var restored = ProjectPackageDocumentReader.Read(input))
+                    {
+                        Assert.AreEqual(0, restored.Document.Objects.Count);
+                        Assert.AreEqual(0, restored.ResourceCount);
+                        Assert.AreEqual(ProjectResourceStoreStatus.NotFound, restored.TryOpen(descriptor, out var missing));
+                        Assert.IsNull(missing);
+                    }
+                    // 4、撤销对象移除、恢复正式清单后，依旧能使用原资源保存，不重新生成资源身份。
+                    Assert.IsTrue(editing.TryUndo());
+                    var recovered = new FireflyProject(initial.Info, new ProjectObjectDocument(editing.GetSnapshot()),
+                        manifest, initial.Workspace);
+                    ProjectPackageFileSaver.Save(path, ProjectPackageSavePreflight.Prepare(recovered, store),
+                        store, ProjectPackageFileSaveMode.ReplaceExisting);
+                    using (var input = System.IO.File.OpenRead(path))
+                    using (var restored = ProjectPackageDocumentReader.Read(input))
+                    {
+                        Assert.AreEqual(image.Id, restored.Document.Objects.GetSnapshot().Single().Id);
+                        AssertCandidateBytes(restored, descriptor, payload);
+                    }
+                    Assert.AreEqual(1, store.VersionCount);
+                    Assert.IsTrue(editing.CanRedo);
+                    CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                }
+            });
+        }
+
+        /// <summary>重做分支失效与未应用草稿独立保护，不将编辑临时版本写入正式文件。</summary>
+        [TestMethod]
+        public void PackageRoundTrip_DiscardedRedoAndDraftRemainSeparateFromSavedResources()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var empty = FireflyProject.CreateNew("普通离线文档");
+                var id = Guid.NewGuid();
+                var a = new ImageAssetReference(id, Guid.NewGuid(), "sample.png", ImageAssetFormat.Png);
+                var b = new ImageAssetReference(id, Guid.NewGuid(), "sample.png", ImageAssetFormat.Png);
+                var c = new ImageAssetReference(id, Guid.NewGuid(), "sample.png", ImageAssetFormat.Png);
+                var image = new ImageObject();
+                image.ReplaceAsset(a);
+                var editing = new ObjectCollection();
+                editing.Add(image);
+                var applied = editing.BeginEdit(image.Id);
+                ((ImageObject)applied.Draft).ReplaceAsset(b);
+                Assert.IsTrue(editing.TryApply(applied));
+                Assert.IsTrue(editing.TryUndo());
+                var draft = editing.BeginEdit(image.Id);
+                ((ImageObject)draft.Draft).ReplaceAsset(c);
+                var first = new FireflyProject(empty.Info, new ProjectObjectDocument(editing.GetSnapshot()),
+                    new ProjectResourceManifest(new[] { a }), empty.Workspace);
+                var path = System.IO.Path.Combine(directory, "draft.firefly");
+                using (var store = new ProjectResourceStore())
+                {
+                    var descriptors = new[] { new ProjectResourceDescriptor(a), new ProjectResourceDescriptor(b),
+                        new ProjectResourceDescriptor(c) };
+                    for (int i = 0; i < descriptors.Length; i++)
+                        Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.Register(descriptors[i], new[] { (byte)(i + 1) }));
+                    // 1、当前版本、重做版本和草稿版本分别保留，不将草稿发布到正式文档。
+                    var before = ProjectResourceUsageAudit.Inspect(first, editing, new[] { applied, draft },
+                        new ProjectResourceDescriptor[0], store, true);
+                    Assert.IsTrue(before.CanReviewCandidates);
+                    Assert.AreEqual(0, before.Candidates.Count);
+                    Assert.AreEqual(ProjectResourceUsage.EditingAndHistory,
+                        before.Entries.Single(item => item.Resource.Key.Equals(descriptors[1].Key)).Usage);
+                    Assert.AreEqual(ProjectResourceUsage.Draft,
+                        before.Entries.Single(item => item.Resource.Key.Equals(descriptors[2].Key)).Usage);
+                    // 2、添加普通对象后重做分支清空，旧报告仍为独立快照。
+                    editing.Add(new TextObject());
+                    Assert.IsFalse(editing.CanRedo);
+                    var current = new FireflyProject(empty.Info, new ProjectObjectDocument(editing.GetSnapshot()),
+                        first.Resources, empty.Workspace);
+                    var after = ProjectResourceUsageAudit.Inspect(current, editing, new[] { applied, draft },
+                        new ProjectResourceDescriptor[0], store, true);
+                    Assert.IsTrue(after.CanReviewCandidates);
+                    Assert.AreEqual(descriptors[1].Key, after.Candidates.Single().Key);
+                    Assert.AreEqual(ProjectResourceUsage.Draft,
+                        after.Entries.Single(item => item.Resource.Key.Equals(descriptors[2].Key)).Usage);
+                    Assert.AreEqual(0, before.Candidates.Count);
+                    // 3、正式归档仅包含当前原稿；审查和保存均不删除仓库中的其他版本。
+                    ProjectPackageFileSaver.Save(path, ProjectPackageSavePreflight.Prepare(current, store),
+                        store, ProjectPackageFileSaveMode.CreateNew);
+                    using (var input = System.IO.File.OpenRead(path))
+                    using (var restored = ProjectPackageDocumentReader.Read(input))
+                    {
+                        Assert.AreEqual(2, restored.Document.Objects.Count);
+                        Assert.AreEqual(a.ContentVersion, ((ImageObject)restored.Document.Objects.GetSnapshot()[0]).Asset.ContentVersion);
+                        Assert.AreEqual(1, restored.ResourceCount);
+                        AssertCandidateBytes(restored, descriptors[0], new byte[] { 1 });
+                        foreach (var descriptor in descriptors.Skip(1))
+                        {
+                            Assert.AreEqual(ProjectResourceStoreStatus.VersionNotFound, restored.TryOpen(descriptor, out var missing));
+                            Assert.IsNull(missing);
+                        }
+                    }
+                    Assert.IsFalse(draft.IsApplied);
+                    Assert.AreEqual(c.ContentVersion, ((ImageObject)draft.Draft).Asset.ContentVersion);
+                    Assert.AreEqual(3, store.VersionCount);
+                    Assert.AreEqual(3L, store.TotalBytes);
+                }
+            });
+        }
+
         /// <summary>检查磁盘候选的准确资源内容；只使用人工不透明测试字节。</summary>
         /// <param name="candidate">已经验证的独立文档候选。</param>
         /// <param name="descriptor">准确资源描述。</param>
