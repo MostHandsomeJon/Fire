@@ -19,7 +19,13 @@ namespace FireflyLite.Application.UI.Controls
         private DataGridViewTextBoxColumn _sourceSample;
         private TabPage _contentTab;
         private TableLayoutPanel _contentLayout;
+        /// <summary>固定文字输入区的可见标题，区分实际输入与人工示例。</summary>
+        private Label _contentCaption;
+        /// <summary>只读人工示例区域的可见标题，不代表实际渲染结果。</summary>
+        private Label _sampleCaption;
+        /// <summary>保留原有多行编辑行为的普通文字输入框。</summary>
         private TextBox _content;
+        /// <summary>只读人工示例显示框。</summary>
         private TextBox _sample;
         /// <summary>人工示例显示按钮，复用公共次要操作样式。</summary>
         private Button _previewButton;
@@ -113,6 +119,9 @@ namespace FireflyLite.Application.UI.Controls
             this._sourceSample = new DataGridViewTextBoxColumn();
             this._contentTab = new TabPage();
             this._contentLayout = new TableLayoutPanel();
+            // 内容和人工示例分别提供可见标题，沿用公共说明标签。
+            this._contentCaption = new MutedLabel();
+            this._sampleCaption = new MutedLabel();
             this._content = new TextBox();
             this._sample = new TextBox();
             this._previewButton = new SecondaryButton();
@@ -194,27 +203,49 @@ namespace FireflyLite.Application.UI.Controls
             this._contentLayout.ColumnCount = 2;
             this._contentLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46F));
             this._contentLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54F));
-            this._contentLayout.RowCount = 3;
+            // 内容区依次排列标题、输入、示例标题、只读示例及显示按钮。
+            // 保留原有输入区高度；较窄或较矮的宿主仍使用页签自身滚动。
+            this._contentLayout.BackColor = FireflyTheme.ContentBack;
+            this._contentLayout.RowCount = 5;
+            this._contentLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
+            this._contentCaption.Name = "_contentCaption";
+            this._contentCaption.Text = "固定文字（可编辑）";
+            this._contentCaption.Dock = DockStyle.Fill;
+            this._contentCaption.AutoSize = false;
+            this._contentCaption.TextAlign = ContentAlignment.MiddleLeft;
+            this._contentLayout.Controls.Add(this._contentCaption, 0, 0);
+            this._contentLayout.SetColumnSpan(this._contentCaption, 2);
             this._contentLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 108F));
             this._content.Name = "_content";
             this._content.Dock = DockStyle.Fill;
             this._content.AccessibleName = "固定文字（保留空格及换行）";
-            this._contentLayout.Controls.Add(this._content, 0, 0);
+            this._contentLayout.Controls.Add(this._content, 0, 1);
             this._contentLayout.SetColumnSpan(this._content, 2);
-            this._content.BackColor = Color.FromArgb(32, 43, 62);
-            this._content.ForeColor = Color.White;
+            this._content.BackColor = FireflyTheme.PrimaryButton;
+            this._content.ForeColor = FireflyTheme.Text;
+            this._content.BorderStyle = BorderStyle.FixedSingle;
+            this._contentLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
+            this._sampleCaption.Name = "_sampleCaption";
+            this._sampleCaption.Text = "人工示例（只读，不渲染字体）";
+            this._sampleCaption.Dock = DockStyle.Fill;
+            this._sampleCaption.AutoSize = false;
+            this._sampleCaption.TextAlign = ContentAlignment.MiddleLeft;
+            this._contentLayout.Controls.Add(this._sampleCaption, 0, 2);
+            this._contentLayout.SetColumnSpan(this._sampleCaption, 2);
             this._contentLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 82F));
             this._sample.Name = "_sample";
             this._sample.Dock = DockStyle.Fill;
             this._sample.AccessibleName = "离线示例（非实际字体渲染）";
-            this._contentLayout.Controls.Add(this._sample, 0, 1);
+            this._contentLayout.Controls.Add(this._sample, 0, 3);
             this._contentLayout.SetColumnSpan(this._sample, 2);
-            this._sample.BackColor = Color.FromArgb(32, 43, 62);
-            this._sample.ForeColor = Color.White;
+            // 只读区保留原有深色对比度，颜色统一引用现有主题。
+            this._sample.BackColor = FireflyTheme.PrimaryButton;
+            this._sample.ForeColor = FireflyTheme.Text;
+            this._sample.BorderStyle = BorderStyle.FixedSingle;
             this._contentLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
             this._previewButton.Name = "_previewButton";
             this._previewButton.Dock = DockStyle.Fill;
-            this._contentLayout.Controls.Add(this._previewButton, 0, 2);
+            this._contentLayout.Controls.Add(this._previewButton, 0, 4);
             this._contentLayout.SetColumnSpan(this._previewButton, 2);
             this._layoutTab.Text = "字体与排版";
             this._layoutTab.Name = "_layoutTab";
@@ -498,11 +529,12 @@ namespace FireflyLite.Application.UI.Controls
             this._content.AcceptsReturn = true;
             this._content.ScrollBars = ScrollBars.Vertical;
             this._content.MaxLength = 65536;
-            this._content.AccessibleName = "固定文字";
+            // 辅助访问说明与可见标题一致；不修改输入文字本身。
+            this._content.AccessibleName = "固定文字（可编辑）";
             this._sample.Multiline = true;
             this._sample.ReadOnly = true;
             this._sample.ScrollBars = ScrollBars.Vertical;
-            this._sample.AccessibleName = "人工示例";
+            this._sample.AccessibleName = "人工示例（只读，不渲染字体）";
             this._previewButton.Text = "显示人工示例（不渲染字体）";
             this._previewButton.AccessibleName = this._previewButton.Text;
             // 4、仅统一人工示例表格的显示颜色。保留列定义、输入方式及行操作配置。
@@ -532,7 +564,10 @@ namespace FireflyLite.Application.UI.Controls
             this._sourceSample.Name = "_sourceSample";
             this._sourceSample.SortMode = DataGridViewColumnSortMode.NotSortable;
             this._variables.Columns.AddRange(new DataGridViewColumn[] { this._sourceKind, this._sourceKey, this._sourceSample });
+            // 底部反馈允许省略长文本，完整状态由现有提示组件同步提供。
             this._status.Dock = DockStyle.Fill;
+            this._status.AutoEllipsis = true;
+            this._status.AccessibleName = "文字属性反馈";
             this._status.ForeColor = Color.FromArgb(225, 182, 118);
             this._apply.Dock = DockStyle.Fill;
             this._apply.Text = "应用全部文字属性";
