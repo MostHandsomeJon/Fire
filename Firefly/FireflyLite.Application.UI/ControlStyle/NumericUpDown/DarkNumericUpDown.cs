@@ -518,7 +518,7 @@ namespace FireflyLite.Application.UI.ControlStyle
         private void OnTextKeyDown(object sender, KeyEventArgs e)
         {
             // 即使空值框仍保有鼠标焦点，按键也不能将占位符恢复为数字或触发应用。
-            if (_blank) return;
+            if (IsInputBlocked) return;
 
             if (e.KeyCode == Keys.Enter)
             {
@@ -598,7 +598,7 @@ namespace FireflyLite.Application.UI.ControlStyle
 
         private void OnTextMouseWheel(object sender, MouseEventArgs e)
         {
-            if (_readOnly || e.Delta == 0)
+            if (IsInputBlocked || e.Delta == 0)
             {
                 return;
             }
@@ -645,13 +645,18 @@ namespace FireflyLite.Application.UI.ControlStyle
                 return;
             }
 
-            Assign(_value + delta, true);
+            // decimal 的极值步进可能溢出；饱和到相应边界，不抛出 UI 事件异常。
+            decimal next;
+            try { next = _value + delta; }
+            catch (OverflowException) { next = delta > 0m ? _maximum : _minimum; }
+            Assign(next, true);
             WriteText(_value);
         }
 
         private void Assign(decimal value, bool raise)
         {
-            value = Round(Clamp(value));
+            // 先限制输入范围，再舍入并二次限制，避免舍入越过非整步边界。
+            value = Clamp(Round(Clamp(value)));
             bool changed = value != _value;
             _value = value;
 
@@ -705,8 +710,8 @@ namespace FireflyLite.Application.UI.ControlStyle
             }
 
             _suppress = true;
-            _text.Text = text;
-            _suppress = false;
+            try { _text.Text = text; }
+            finally { _suppress = false; }
         }
 
         private decimal Clamp(decimal value)

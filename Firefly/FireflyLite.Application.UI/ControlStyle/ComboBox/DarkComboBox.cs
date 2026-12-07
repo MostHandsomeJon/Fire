@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using FireflyLite.Application.UI.Theming;
 
 namespace FireflyLite.Application.UI.ControlStyle
 {
@@ -40,7 +41,8 @@ namespace FireflyLite.Application.UI.ControlStyle
                 true);
 
             BackColor = Color.FromArgb(34, 35, 55);
-            ForeColor = Color.FromArgb(232, 237, 248);
+            ForeColor = FireflyTheme.Text;
+            Font = FireflyTheme.UiFont;
             // Tab 焦点交给内部 _combo，外壳不截获。
             TabStop = false;
             Padding = new Padding(1);
@@ -310,6 +312,35 @@ namespace FireflyLite.Application.UI.ControlStyle
 
         #region 数据
 
+        /// <summary>选择框保持仅从列表选取的原生语义，不开放自由文本输入。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public ComboBoxStyle DropDownStyle { get { return _combo.DropDownStyle; } }
+
+        /// <summary>启用原生列表项格式化，用于显示枚举的中文名称等。</summary>
+        [Category("数据")]
+        [DefaultValue(false)]
+        public bool FormattingEnabled
+        {
+            get { return _combo.FormattingEnabled; }
+            set { _combo.FormattingEnabled = value; RefreshAppearance(); }
+        }
+
+        /// <summary>复用原生 Format 事件，保持列表项身份与显示文字独立。</summary>
+        [Category("数据")]
+        public event ListControlConvertEventHandler Format
+        {
+            add { _combo.Format += value; RefreshAppearance(); }
+            remove { _combo.Format -= value; RefreshAppearance(); }
+        }
+
+        /// <summary>按原生 DisplayMember 和 Format 规则获得显示文本，不改变选项对象。</summary>
+        public string GetItemText(object item)
+        {
+            return _combo.GetItemText(item);
+        }
+
+
         /// <summary>
         /// 选项集合，直接转发内部 ComboBox.Items。
         /// </summary>
@@ -557,11 +588,12 @@ namespace FireflyLite.Application.UI.ControlStyle
             }
 
             // 内嵌列表往里收，圆角边框才露得出来。
-            int inset = 8;
+            // 紧凑工具栏保留较小留白；大尺寸仍保持原有视觉节奏。
+            int inset = ClientSize.Height <= 32 ? 4 : 8;
             int arrow = ArrowStripWidth;
             int width = Math.Max(1, ClientSize.Width - inset - arrow);
             int height = Math.Min(_combo.PreferredHeight, Math.Max(1, ClientSize.Height - inset));
-            int y = Math.Max(4, (ClientSize.Height - height) / 2);
+            int y = Math.Max(1, (ClientSize.Height - height) / 2);
             _combo.SetBounds(inset, y, width, height);
 
             // 原生 DropDownList 按首选高度显示。行高不足时，限制子窗口的可见区域，保留外壳底边。
@@ -696,6 +728,8 @@ namespace FireflyLite.Application.UI.ControlStyle
         protected override void OnEnabledChanged(EventArgs e)
         {
             base.OnEnabledChanged(e);
+            // 禁用后清除悬停反馈，避免重新启用时遗留旧外观。
+            if (!Enabled) _hover = false;
             RefreshAppearance();
         }
 
@@ -906,7 +940,7 @@ namespace FireflyLite.Application.UI.ControlStyle
             }
 
             // 左右内边距，避免文字贴边。
-            Rectangle rect = Rectangle.Inflate(e.Bounds, -10, 0);
+            Rectangle rect = Rectangle.Inflate(e.Bounds, -Math.Min(10, Math.Max(0, (e.Bounds.Width - 1) / 2)), 0);
             TextRenderer.DrawText(
                 e.Graphics,
                 _combo.GetItemText(_combo.Items[e.Index]),

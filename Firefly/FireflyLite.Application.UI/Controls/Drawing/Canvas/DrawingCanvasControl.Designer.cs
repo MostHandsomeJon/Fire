@@ -12,7 +12,7 @@ namespace FireflyLite.Application.UI.Controls
         private FlowLayoutPanel _tools;
         private FlowLayoutPanel _footer;
         private DrawingCanvasSurface _surface;
-        private ComboBox _editTool;
+        private DarkComboBox _editTool;
         private PrimaryButton _applyGesture;
         private SecondaryButton _cancelGesture;
         private SecondaryButton _undoButton;
@@ -42,7 +42,7 @@ namespace FireflyLite.Application.UI.Controls
             this._footer = new FlowLayoutPanel();
             this._surface = new DrawingCanvasSurface();
             // 视图操作统一复用公共次要按钮，仅调整外观，不改变原有事件及显示行为。
-            this._editTool = new ComboBox();
+            this._editTool = new DarkComboBox();
             this._applyGesture = new PrimaryButton();
             this._cancelGesture = new SecondaryButton();
             this._undoButton = new SecondaryButton();
@@ -79,8 +79,11 @@ namespace FireflyLite.Application.UI.Controls
             // 编辑工具与按钮在设计器中声明，运行时代码只绑定事件及更新状态。
             this._editTool.Name = "_editTool";
             this._editTool.AccessibleName = "画布编辑工具";
-            this._editTool.DropDownStyle = ComboBoxStyle.DropDownList;
-            this._editTool.Width = 100;
+            this._editTool.Size = new Size(100, 32);
+            this._editTool.ItemHeight = 22;
+            this._editTool.BackColor = FireflyTheme.PrimaryButton;
+            this._editTool.ForeColor = FireflyTheme.Text;
+            this._editTool.PlaceholderText = "编辑工具";
             this._editTool.Items.AddRange(new object[] { "选择", "点", "直线", "矩形", "圆", "椭圆", "移动选中", "调整尺寸", "直线起点", "直线终点" });
             this._editTool.SelectedIndex = 0;
             this._tools.Controls.Add(this._editTool);

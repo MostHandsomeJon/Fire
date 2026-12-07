@@ -328,8 +328,8 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.IsTrue(tools.WrapContents);
                 Assert.IsTrue(tools.AutoScroll);
 
-                // 2、检查已有原生控件的颜色、名称及列配置，不触发选择或命令事件。
-                var type = PresentationField<ComboBox>(view, "_type");
+                // 2、检查公共选择框的颜色、名称及原生选择语义，不触发命令事件。
+                var type = PresentationField<DarkComboBox>(view, "_type");
                 Assert.AreEqual(FireflyTheme.PrimaryButton, type.BackColor);
                 Assert.AreEqual(FireflyTheme.Text, type.ForeColor);
                 Assert.AreEqual("对象类型", type.AccessibleName);

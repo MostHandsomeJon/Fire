@@ -12,7 +12,7 @@ namespace FireflyLite.Application.UI.Controls
         private TableLayoutPanel _layout;
         /// <summary>普通文档列表工具区，保留原有换行及滚动布局。</summary>
         private FlowLayoutPanel _tools;
-        private ComboBox _type;
+        private DarkComboBox _type;
         /// <summary>复用已有公共详情列表，原生表头与选择绘制由系统负责。</summary>
         private DetailListView _list;
         private ImageList _icons;
@@ -65,7 +65,7 @@ namespace FireflyLite.Application.UI.Controls
             this.components = new System.ComponentModel.Container();
             this._layout = new TableLayoutPanel();
             this._tools = new FlowLayoutPanel();
-            this._type = new ComboBox();
+            this._type = new DarkComboBox();
             this._list = new DetailListView();
             this._icons = new ImageList(this.components);
             this._number = new ColumnHeader();
@@ -104,8 +104,10 @@ namespace FireflyLite.Application.UI.Controls
             this._tools.WrapContents = true;
             this._tools.AutoScroll = true;
             this._tools.Controls.Add(this._type);
-            this._type.DropDownStyle = ComboBoxStyle.DropDownList;
-            this._type.Width = 116;
+            // 紧凑公共选择框保留原有枚举选项及中文格式化。
+            this._type.Size = new Size(116, 32);
+            this._type.ItemHeight = 22;
+            this._type.PlaceholderText = "对象类型";
             // 2、原生下拉框只统一公共颜色和辅助访问名称，保留选择行为。
             this._type.BackColor = FireflyTheme.PrimaryButton;
             this._type.ForeColor = FireflyTheme.Text;
