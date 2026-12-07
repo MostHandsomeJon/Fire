@@ -59,6 +59,21 @@ namespace FireflyLite.Model.Objects
             Visible = visible;
         }
 
+        /// <summary>
+        /// 为尚未加入集合的全新离线文档候选恢复已校验的对象身份。
+        /// 仅供模型层文档适配使用，不得用于修改集合中的现有对象。
+        /// </summary>
+        /// <param name="id">文档中原有的非空对象标识。</param>
+        internal void RestoreDocumentIdentity(Guid id)
+        {
+            // 1、拒绝缺失身份，不生成替代 ID。
+            if (id == Guid.Empty)
+                throw new ArgumentException("对象标识不能为空。", nameof(id));
+
+            // 2、候选尚未发布，恢复身份不会改变任何已登记对象的版本。
+            Id = id;
+        }
+
         /// <summary>构造相同 ID 的独立编辑副本。</summary>
         /// <returns>独立对象。</returns>
         public IGeometryObject CloneForEdit()
