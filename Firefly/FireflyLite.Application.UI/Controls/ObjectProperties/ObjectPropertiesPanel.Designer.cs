@@ -1,5 +1,8 @@
 ﻿namespace FireflyLite.Application.UI.Controls
 {
+    using FireflyLite.Application.UI.ControlStyle;
+    using FireflyLite.Application.UI.Theming;
+
     partial class ObjectPropertiesPanel
     {
         private System.ComponentModel.IContainer components = null;
@@ -11,6 +14,7 @@
         private System.Windows.Forms.TabPage _basicTab;
         private System.Windows.Forms.TabPage _transformTab;
         private System.Windows.Forms.TabPage _specificTab;
+        /// <summary>专属属性页的公共次要操作按钮；仅负责显示和转发取消请求。</summary>
         private System.Windows.Forms.Button _specificCancel;
         private RectangleCornersControl _rectangleCorners;
         private ArcPropertiesControl _arcProperties;
@@ -28,7 +32,9 @@
         private FireflyLite.Application.UI.ControlStyle.InputTextBox _nameBox;
         private FireflyLite.Application.UI.ControlStyle.FlatCheckBox _showBox;
         private FireflyLite.Application.UI.ControlStyle.FlatCheckBox _simulateBox;
+        /// <summary>基本信息页的公共主操作按钮。</summary>
         private System.Windows.Forms.Button _basicApplyButton;
+        /// <summary>基本信息页的公共次要操作按钮。</summary>
         private System.Windows.Forms.Button _basicCancelButton;
         private FireflyLite.Application.UI.Controls.PositionAndDimensionsControl _position;
         private FireflyLite.Application.UI.Controls.Hatch.HatchControl _hatch;
@@ -51,6 +57,7 @@
 
         #region 组件设计器生成的代码
 
+        /// <summary>创建属性栏控件并配置布局；公共操作按钮复用现有深色控件。</summary>
         private void InitializeComponent()
         {
             this._offlineStatus = new System.Windows.Forms.Label();
@@ -61,7 +68,8 @@
             this._basicTab = new System.Windows.Forms.TabPage();
             this._transformTab = new System.Windows.Forms.TabPage();
             this._specificTab = new System.Windows.Forms.TabPage();
-            this._specificCancel = new System.Windows.Forms.Button();
+            // 1、公共次要按钮负责悬停、禁用及边框绘制；保留原有取消事件和布局。
+            this._specificCancel = new SecondaryButton();
             this._rectangleCorners = new RectangleCornersControl();
             this._arcProperties = new ArcPropertiesControl();
             this._primitiveDetails = new PrimitiveDetailsControl();
@@ -78,8 +86,9 @@
             this._nameBox = new FireflyLite.Application.UI.ControlStyle.InputTextBox();
             this._showBox = new FireflyLite.Application.UI.ControlStyle.FlatCheckBox();
             this._simulateBox = new FireflyLite.Application.UI.ControlStyle.FlatCheckBox();
-            this._basicApplyButton = new System.Windows.Forms.Button();
-            this._basicCancelButton = new System.Windows.Forms.Button();
+            // 2、基本信息使用主、次操作样式，避免深色界面出现系统默认禁用黑字。
+            this._basicApplyButton = new PrimaryButton();
+            this._basicCancelButton = new SecondaryButton();
             this._position = new FireflyLite.Application.UI.Controls.PositionAndDimensionsControl();
             this._hatch = new FireflyLite.Application.UI.Controls.Hatch.HatchControl();
             this._projection = new FireflyLite.Application.UI.Controls.ProjectionWrap.ProjectionWrapControl();
@@ -98,7 +107,8 @@
             // 
             // _header
             // 
-            this._header.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
+            // 3、属性栏外壳和页签统一采用公共内容区背景，不影响属性数据或能力配置。
+            this._header.BackColor = FireflyTheme.ContentBack;
             this._header.Controls.Add(this._typeBadge);
             this._header.Controls.Add(this._title);
             this._header.Dock = System.Windows.Forms.DockStyle.Top;
@@ -124,8 +134,8 @@
             // _typeBadge
             // 
             this._typeBadge.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
-            this._typeBadge.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(56)))), ((int)(((byte)(60)))), ((int)(((byte)(92)))));
-            this._typeBadge.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(214)))), ((int)(((byte)(218)))), ((int)(((byte)(236)))));
+            this._typeBadge.BackColor = FireflyTheme.GridHeaderBack;
+            this._typeBadge.ForeColor = FireflyTheme.GridHeaderText;
             // 为多字类型名称预留宽度，右侧始终保留边距。
             this._typeBadge.Location = new System.Drawing.Point(368, 10);
             this._typeBadge.Name = "_typeBadge";
@@ -153,7 +163,7 @@
             // 
             // _basicTab
             // 
-            this._basicTab.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
+            this._basicTab.BackColor = FireflyTheme.ContentBack;
             this._basicTab.Controls.Add(this._basicCard);
             this._basicTab.Location = new System.Drawing.Point(4, 32);
             this._basicTab.Name = "_basicTab";
@@ -164,7 +174,7 @@
             // 
             // _transformTab
             // 
-            this._transformTab.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
+            this._transformTab.BackColor = FireflyTheme.ContentBack;
             this._transformTab.Controls.Add(this._position);
             this._transformTab.Location = new System.Drawing.Point(4, 32);
             this._transformTab.Name = "_transformTab";
@@ -175,7 +185,7 @@
             // 
             // _specificTab
             //
-            this._specificTab.BackColor = System.Drawing.Color.FromArgb(42, 44, 70);
+            this._specificTab.BackColor = FireflyTheme.ContentBack;
             this._specificTab.AutoScroll = true;
             this._specificTab.Padding = new System.Windows.Forms.Padding(8);
             this._specificTab.Name = "_specificTab";
@@ -189,12 +199,10 @@
             this._specificTab.Controls.Add(this._specificCancel);
             this._specificCancel.Dock = System.Windows.Forms.DockStyle.Bottom;
             this._specificCancel.Height = 32;
-            this._specificCancel.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this._specificCancel.ForeColor = System.Drawing.Color.White;
-            this._specificCancel.BackColor = System.Drawing.Color.FromArgb(50, 53, 82);
+            // 该按钮的常态、悬停和禁用颜色由公共控件自身绘制。
             this._specificCancel.Name = "_specificCancel";
             this._specificCancel.Text = "取消专属属性修改";
-            this._specificCancel.UseVisualStyleBackColor = false;
+            this._specificCancel.AccessibleName = this._specificCancel.Text;
             this._rectangleCorners.Dock = System.Windows.Forms.DockStyle.Top;
             this._rectangleCorners.Height = 280;
             this._rectangleCorners.Name = "_rectangleCorners";
@@ -221,7 +229,7 @@
             //
             // _hatchTab
             // 
-            this._hatchTab.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
+            this._hatchTab.BackColor = FireflyTheme.ContentBack;
             this._hatchTab.Controls.Add(this._hatch);
             this._hatchTab.Location = new System.Drawing.Point(4, 32);
             this._hatchTab.Name = "_hatchTab";
@@ -231,7 +239,7 @@
             // 
             // _projectionTab
             // 
-            this._projectionTab.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
+            this._projectionTab.BackColor = FireflyTheme.ContentBack;
             this._projectionTab.Controls.Add(this._projection);
             this._projectionTab.Location = new System.Drawing.Point(4, 32);
             this._projectionTab.Name = "_projectionTab";
@@ -241,7 +249,7 @@
             // 
             // _laserTab
             // 
-            this._laserTab.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
+            this._laserTab.BackColor = FireflyTheme.ContentBack;
             this._laserTab.Controls.Add(this._laserHint);
             this._laserTab.Location = new System.Drawing.Point(4, 32);
             this._laserTab.Name = "_laserTab";
@@ -252,7 +260,8 @@
             // 
             // _basicCard
             // 
-            this._basicCard.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(50)))), ((int)(((byte)(53)))), ((int)(((byte)(82)))));
+            // 4、基本信息卡片沿用主题的层级底色，标题区与类型标签使用同一组颜色。
+            this._basicCard.BackColor = FireflyTheme.GridRowAlt;
             this._basicCard.Controls.Add(this._basicBody);
             this._basicCard.Controls.Add(this._basicHeader);
             this._basicCard.Dock = System.Windows.Forms.DockStyle.Top;
@@ -264,7 +273,7 @@
             // _basicHeader
             // 
             this._basicHeader.AutoSize = false;
-            this._basicHeader.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(56)))), ((int)(((byte)(60)))), ((int)(((byte)(92)))));
+            this._basicHeader.BackColor = FireflyTheme.GridHeaderBack;
             this._basicHeader.Dock = System.Windows.Forms.DockStyle.Top;
             this._basicHeader.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F, System.Drawing.FontStyle.Bold);
             this._basicHeader.Location = new System.Drawing.Point(0, 0);
@@ -350,24 +359,20 @@
             // _basicApplyButton
             //
             this._basicApplyButton.Dock = System.Windows.Forms.DockStyle.Fill;
-            this._basicApplyButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this._basicApplyButton.ForeColor = System.Drawing.Color.White;
-            this._basicApplyButton.BackColor = System.Drawing.Color.FromArgb(57, 101, 143);
+            // 该按钮的常态、悬停和禁用颜色由公共控件自身绘制。
             this._basicApplyButton.Name = "_basicApplyButton";
             this._basicApplyButton.TabIndex = 4;
             this._basicApplyButton.Text = "应用";
-            this._basicApplyButton.UseVisualStyleBackColor = false;
+            this._basicApplyButton.AccessibleName = this._basicApplyButton.Text;
             //
             // _basicCancelButton
             //
             this._basicCancelButton.Dock = System.Windows.Forms.DockStyle.Fill;
-            this._basicCancelButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this._basicCancelButton.ForeColor = System.Drawing.Color.White;
-            this._basicCancelButton.BackColor = System.Drawing.Color.FromArgb(50, 53, 82);
+            // 该按钮的常态、悬停和禁用颜色由公共控件自身绘制。
             this._basicCancelButton.Name = "_basicCancelButton";
             this._basicCancelButton.TabIndex = 5;
             this._basicCancelButton.Text = "取消";
-            this._basicCancelButton.UseVisualStyleBackColor = false;
+            this._basicCancelButton.AccessibleName = this._basicCancelButton.Text;
             // 
             // _position
             // 
@@ -406,7 +411,7 @@
             // ObjectPropertiesPanel
             // 
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;
-            this.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
+            this.BackColor = FireflyTheme.ContentBack;
             this._offlineStatus.Dock = System.Windows.Forms.DockStyle.Bottom;
             this._offlineStatus.Height = 48;
             this._offlineStatus.ForeColor = System.Drawing.Color.FromArgb(225, 182, 118);
@@ -417,8 +422,9 @@
             this.Controls.Add(this._tabControl);
             this.Controls.Add(this._offlineStatus);
             this.Controls.Add(this._header);
-            this.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
-            this.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(238)))), ((int)(((byte)(238)))), ((int)(((byte)(238)))));
+            // 5、外壳使用共享字体；保留原有局部标题字号层级和布局尺寸。
+            this.Font = FireflyTheme.UiFont;
+            this.ForeColor = FireflyTheme.Text;
             this.Name = "ObjectPropertiesPanel";
             this.Size = new System.Drawing.Size(460, 560);
             this._header.ResumeLayout(false);
