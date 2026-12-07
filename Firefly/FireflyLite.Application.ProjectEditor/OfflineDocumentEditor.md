@@ -1,5 +1,11 @@
 # 独立普通文档编辑入口（阶段一）
 
+## 当前验收结论（覆盖以下历史阶段状态）
+
+独立普通文字及静态图片文档模块已完成 Windows Release x64 构建和 67 项自动化回归，并取得独立程序产物。已验收源码提交：`6f2f5ba65ee6cbdf3378ab19592a3cf124a2a001`；[CI 47719600219](https://github.com/MostHandsomeJon/Fire/actions/runs/47719600219)。实际日志显示 Total=67 Executed=67 Passed=67 Failed=0 ExitCode=0；两个项目均 Build succeeded、0 Error(s)。产物 offline-document-standalone-x64（ID 16017490466）及 offline-image-core-trx（ID 16017032000）均已上传。
+
+验收记录、人工验证清单和后续注释/公共样式维护规则见 [OfflineDocumentAcceptance.md](OfflineDocumentAcceptance.md)。以下保留历史阶段记录，其中待构建/待回归描述不代表当前状态。冻结范围仅为普通离线文档，不代表主程序或工业工程集成完成。人工窗口交互、DPI、性能仍待验证。
+
 已验证的前序基线：d78bd6c，54 项 Windows CI 通过（47716362168）。本阶段仅面向独立普通文档编辑，不接入主应用、设备、工业工程运行配置或加工流程。
 
 OfflineDocumentEditor 将标题、说明和普通图片资源置于独立草稿。TryApplyDraft 验证后发布内存快照；TrySave/TrySaveAs 以候选文档写入成功后才发布并重置草稿；TryDiscardDraft 恢复当前正式快照而非磁盘；TryRevert 恢复已保存内存快照；TryReload 重新读取磁盘。失败及未获授权的放弃操作保留草稿、正式快照和路径。图片操作复用普通像素图片列表服务，未改动旧格式或生产文件契约。
