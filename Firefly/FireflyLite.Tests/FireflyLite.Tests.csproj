@@ -39,6 +39,7 @@
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Core" />
+    <Reference Include="System.IO.Compression" />
     <Reference Include="System.Drawing" />
     <Reference Include="zxing">
       <HintPath>..\packages\ZXing.Net.0.16.11\lib\net48\zxing.dll</HintPath>

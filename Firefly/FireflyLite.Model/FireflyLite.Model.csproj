@@ -41,6 +41,7 @@
       <Private>True</Private>
     </Reference>
     <Reference Include="System.Core" />
+    <Reference Include="System.IO.Compression" />
     <Reference Include="System.Xml.Linq" />
     <Reference Include="System.Data.DataSetExtensions" />
     <Reference Include="Microsoft.CSharp" />
@@ -142,6 +143,7 @@
     <Compile Include="Project\ProjectPackageResourceContent.cs" />
     <Compile Include="Project\ProjectResourceStreamIntegrity.cs" />
     <Compile Include="Project\ProjectResourceFailure.cs" />
+    <Compile Include="Project\ProjectPackageZipDirectory.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>

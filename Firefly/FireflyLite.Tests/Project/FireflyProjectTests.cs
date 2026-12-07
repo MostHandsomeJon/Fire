@@ -2160,5 +2160,150 @@ namespace FireflyLite.Tests.Project
             }
         }
 
+        /// <summary>真实 ZIP 目录读取得到准确名称和声明长度，不关闭调用方源流。</summary>
+        [TestMethod]
+        public void ZipDirectory_InspectsOrdinaryArchive()
+        {
+            var key = new ProjectResourceKey(Guid.NewGuid(), Guid.NewGuid());
+            var name = ProjectPackageLayout.GetResourcePath(key);
+            var declarations = PackageMetadataEntries().Concat(new[] { new ProjectPackageEntry(name, 7) }).ToArray();
+            using (var stream = new System.IO.MemoryStream(CreateDirectoryZip(declarations), false))
+            {
+                var directory = ProjectPackageZipDirectory.Inspect(stream);
+                Assert.AreEqual(5, directory.Entries.Count);
+                Assert.AreEqual(1, directory.ResourceCount);
+                Assert.AreEqual(7L, directory.ResourceBytes);
+                Assert.AreEqual(declarations.Where(x => x.Name != name).Sum(x => x.ByteLength), directory.MetadataBytes);
+                Assert.AreEqual(7L, directory.Entries.Single(x => x.Name == name).ByteLength);
+                CollectionAssert.AreEqual(declarations.Select(x => x.Name).OrderBy(x => x, StringComparer.Ordinal).ToArray(),
+                    directory.Entries.Select(x => x.Name).ToArray());
+                Assert.IsTrue(stream.CanRead);
+                stream.Position = 0;
+                Assert.AreEqual(5, ProjectPackageZipDirectory.Inspect(stream).Entries.Count);
+            }
+        }
+
+        /// <summary>四个元数据条目即使没有资源，也能构成合法声明目录。</summary>
+        [TestMethod]
+        public void ZipDirectory_EmptyResourceDirectory()
+        {
+            using (var stream = new System.IO.MemoryStream(CreateDirectoryZip(PackageMetadataEntries()), false))
+            {
+                var directory = ProjectPackageZipDirectory.Inspect(stream);
+                Assert.AreEqual(4, directory.Entries.Count);
+                Assert.AreEqual(0, directory.ResourceCount);
+                Assert.AreEqual(0L, directory.ResourceBytes);
+            }
+        }
+
+        /// <summary>实际归档中的重复、未知、非规范名称和缺失元数据均拒绝。</summary>
+        [TestMethod]
+        public void ZipDirectory_RejectsInvalidEntryNames()
+        {
+            var required = PackageMetadataEntries().ToArray();
+            foreach (var name in new[] { ProjectPackageLayout.FormatEntry, "Format.json", "../extra.bin",
+                "/extra.bin", "assets/", "unknown.txt" })
+            {
+                using (var stream = new System.IO.MemoryStream(CreateDirectoryZip(required.Concat(
+                    new[] { new ProjectPackageEntry(name, 1) })), false))
+                {
+                    Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageZipDirectory.Inspect(stream));
+                    Assert.IsTrue(stream.CanRead);
+                }
+            }
+            using (var stream = new System.IO.MemoryStream(CreateDirectoryZip(required.Take(3)), false))
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageZipDirectory.Inspect(stream));
+        }
+
+        /// <summary>物理长度、解压单项/总量和数量分别受独立限制。</summary>
+        [TestMethod]
+        public void ZipDirectory_EnforcesIndependentLimits()
+        {
+            var a = new ProjectPackageEntry(ProjectPackageLayout.GetResourcePath(
+                new ProjectResourceKey(Guid.NewGuid(), Guid.NewGuid())), 8);
+            var b = new ProjectPackageEntry(ProjectPackageLayout.GetResourcePath(
+                new ProjectResourceKey(Guid.NewGuid(), Guid.NewGuid())), 8);
+            var bytes = CreateDirectoryZip(PackageMetadataEntries().Concat(new[] { a, b }));
+            using (var stream = new System.IO.MemoryStream(bytes, false))
+            {
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageZipDirectory.Inspect(stream,
+                    maxArchiveBytes: bytes.Length - 1));
+                Assert.AreEqual(0L, stream.Position);
+            }
+            foreach (var limits in new[] { new ProjectResourceLimits(7, 16, 2),
+                new ProjectResourceLimits(8, 15, 2), new ProjectResourceLimits(8, 16, 1) })
+                using (var stream = new System.IO.MemoryStream(bytes, false))
+                    Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageZipDirectory.Inspect(stream, limits));
+            using (var stream = new System.IO.MemoryStream(bytes, false))
+                Assert.AreEqual(16L, ProjectPackageZipDirectory.Inspect(stream, new ProjectResourceLimits(8, 16, 2)).ResourceBytes);
+        }
+
+        /// <summary>结束记录损坏、分卷、ZIP64 标识、注释及尾部额外字节均拒绝。</summary>
+        [TestMethod]
+        public void ZipDirectory_RejectsUnsupportedEndRecords()
+        {
+            var bytes = CreateDirectoryZip(PackageMetadataEntries());
+            int end = bytes.Length - 22;
+            // 仅修改人工归档的结束记录，验证预检边界，不生成或读取真实资料。
+            foreach (int offset in new[] { 0, 4, 6, 8, 10, 12, 16, 20 })
+            {
+                var invalid = (byte[])bytes.Clone();
+                invalid[end + offset] ^= 0x40;
+                using (var stream = new System.IO.MemoryStream(invalid, false))
+                    Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageZipDirectory.Inspect(stream));
+            }
+            var zip64 = (byte[])bytes.Clone();
+            zip64[end + 8] = zip64[end + 9] = zip64[end + 10] = zip64[end + 11] = 255;
+            foreach (var invalid in new[] { zip64, bytes.Concat(new byte[] { 1 }).ToArray(),
+                bytes.Take(bytes.Length - 1).ToArray(), new byte[] { 1, 2, 3 } })
+                using (var stream = new System.IO.MemoryStream(invalid, false))
+                    Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageZipDirectory.Inspect(stream));
+        }
+
+        /// <summary>禁止顺序输入及非零游标，拒绝后保持调用方流所有权。</summary>
+        [TestMethod]
+        public void ZipDirectory_RejectsInvalidStreamContract()
+        {
+            var bytes = CreateDirectoryZip(PackageMetadataEntries());
+            using (var source = new SequentialIntegrityStream(bytes, 4))
+            {
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageZipDirectory.Inspect(source));
+                Assert.AreEqual(0, source.ReadCalls);
+                Assert.IsTrue(source.CanRead);
+            }
+            using (var stream = new System.IO.MemoryStream(bytes, false))
+            {
+                stream.Position = 1;
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageZipDirectory.Inspect(stream));
+                Assert.AreEqual(1L, stream.Position);
+                Assert.IsTrue(stream.CanRead);
+            }
+        }
+
+        /// <summary>生成仅包含人工占位字节的普通内存 ZIP，用于实际目录预检测试。</summary>
+        /// <param name="entries">测试目录声明。</param>
+        /// <returns>独立 ZIP 字节，不访问文件系统。</returns>
+        private static byte[] CreateDirectoryZip(System.Collections.Generic.IEnumerable<ProjectPackageEntry> entries)
+        {
+            using (var stream = new System.IO.MemoryStream())
+            {
+                using (var archive = new System.IO.Compression.ZipArchive(stream,
+                    System.IO.Compression.ZipArchiveMode.Create, true))
+                {
+                    // 占位内容只用于检验目录长度，不代表有效 JSON 或真实资源文件。
+                    foreach (var item in entries)
+                    {
+                        var entry = archive.CreateEntry(item.Name, System.IO.Compression.CompressionLevel.NoCompression);
+                        using (var output = entry.Open())
+                        {
+                            var bytes = new byte[checked((int)item.ByteLength)];
+                            output.Write(bytes, 0, bytes.Length);
+                        }
+                    }
+                }
+                return stream.ToArray();
+            }
+        }
+
     }
 }
