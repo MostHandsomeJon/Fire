@@ -129,6 +129,57 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>取消属性草稿清除其关联列表反馈，但保留独立列表拒绝及正式对象。</summary>
+        [TestMethod]
+        public void PropertyFeedback_CancelClearsOnlyPropertyOwnedStatus()
+        {
+            using (var view = new ObjectListControl())
+            using (var panel = new ObjectPropertiesPanel())
+            using (var c = new ObjectListCoordinator(new ObjectCollection(), view, panel))
+            {
+                Assert.IsTrue(c.TryAdd(GeometryObjectType.Rectangle));
+                var original = c.SelectedId;
+                var version = view.GetRows()[0].Version;
+                var listStatus = PresentationField<Label>(view, "_status");
+                var panelStatus = PresentationField<Label>(panel, "_offlineStatus");
+                int changes = 0;
+                c.CollectionChanged += (sender, args) => changes++;
+
+                // 1、属性草稿拒绝切换对象，两个面板应显示同一来源的错误。
+                panel.ObjectName = "未应用名称";
+                Assert.IsFalse(c.TrySelect(null));
+                Assert.IsFalse(string.IsNullOrEmpty(c.Properties.LastError));
+                Assert.AreEqual(c.Properties.LastError, c.LastError);
+                Assert.AreEqual(c.LastError, listStatus.Text);
+                Assert.AreEqual(c.LastError, panelStatus.Text);
+
+                // 2、显式取消恢复属性原稿，清除对应反馈，不产生集合修改或版本变化。
+                Invoke(c.Properties, "OnBasicCancel");
+                Assert.IsNull(c.Properties.LastError);
+                Assert.IsNull(c.LastError);
+                Assert.AreEqual("对象数量：1", listStatus.Text);
+                Assert.AreEqual(string.Empty, panelStatus.Text);
+                Assert.IsFalse(c.Properties.HasPendingEdits);
+
+                // 3、较新的独立列表错误不属于属性反馈，取消属性不能将其覆盖。
+                panel.ObjectName = "第二次草稿";
+                Assert.IsFalse(c.TrySelect(null));
+                Assert.IsFalse(c.TryMove(-1));
+                string listError = c.LastError;
+                Assert.AreNotEqual(c.Properties.LastError, listError);
+                Invoke(c.Properties, "OnBasicCancel");
+                Assert.IsNull(c.Properties.LastError);
+                Assert.AreEqual(listError, c.LastError);
+                Assert.AreEqual(listError, listStatus.Text);
+
+                // 4、未改变对象身份、版本或正式提交次数；无需刷新画布。
+                Assert.AreEqual(original, c.SelectedId);
+                Assert.AreEqual(original, view.SelectedId);
+                Assert.AreSame(version, view.GetRows()[0].Version);
+                Assert.AreEqual(0, changes);
+            }
+        }
+
         /// <summary>删除确认拒绝错选和过期凭据，成功后清除选择。</summary>
         [TestMethod]
         public void Delete_RequiresCurrentConfirmation()

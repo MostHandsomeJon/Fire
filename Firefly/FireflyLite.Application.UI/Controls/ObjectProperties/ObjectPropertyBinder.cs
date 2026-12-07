@@ -67,15 +67,23 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>最近一次拒绝原因，成功提交或重新绑定时清空。</summary>
         private string _lastError;
 
+        /// <summary>最近一次属性编辑拒绝原因；恢复输入后同步清除公共反馈。</summary>
         public string LastError
         {
             get => _lastError;
             private set
             {
+                // 先更新属性栏，再通知协调器；仅在真实错误被解除时发布清除通知。
+                // 不借此发布集合修改、选择变化或属性提交事件。
+                bool cleared = !string.IsNullOrEmpty(_lastError) && string.IsNullOrEmpty(value);
                 _lastError = value;
                 _panel.SetOfflineStatus(value);
+                if (cleared) ErrorCleared?.Invoke(this, EventArgs.Empty);
             }
         }
+
+        /// <summary>属性错误已解除，供同一公共 UI 协调器同步自身的属性来源提示。</summary>
+        internal event EventHandler ErrorCleared;
 
         /// <summary>正式集合提交成功后通知宿主。</summary>
         public event EventHandler ObjectChanged;

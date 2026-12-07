@@ -18,6 +18,9 @@ namespace FireflyLite.Application.UI.Controls
         private long _displayedRevision;
         private bool _disposed;
 
+        /// <summary>当前列表提示是否来自属性绑定器，而非独立列表操作。</summary>
+        private bool _propertyErrorActive;
+
         /// <summary>独占的统一属性绑定器，供宿主接入资源服务。</summary>
         public ObjectPropertyBinder Properties { get; }
 
@@ -67,6 +70,7 @@ namespace FireflyLite.Application.UI.Controls
             _panel.Disposed += OnViewDisposed;
             Properties.ObjectEditCommitted += OnPropertyCommitted;
             Properties.EditRejected += OnPropertyRejected;
+            Properties.ErrorCleared += OnPropertyErrorCleared;
             ReloadRows();
         }
 
@@ -99,7 +103,7 @@ namespace FireflyLite.Application.UI.Controls
             Guid? old = SelectedId;
             Guid? next = old.HasValue && _collection.TryGetVersion(old.Value, out var stamp) ? old : null;
             if (!Properties.TryBind(next, discardPending))
-                return Reject(Properties.LastError);
+                return Reject(Properties.LastError, true);
             ReloadRows();
             NotifySelection(old);
             return true;
@@ -236,6 +240,7 @@ namespace FireflyLite.Application.UI.Controls
             _panel.Disposed -= OnViewDisposed;
             Properties.ObjectEditCommitted -= OnPropertyCommitted;
             Properties.EditRejected -= OnPropertyRejected;
+            Properties.ErrorCleared -= OnPropertyErrorCleared;
             Properties.Dispose();
             _list.ReleaseCoordinator(this);
             Disposed?.Invoke(this, EventArgs.Empty);
@@ -290,8 +295,21 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>属性栏错误同步至列表状态，不重复发布属性栏错误。</summary>
         private void OnPropertyRejected(object sender, EventArgs e)
         {
+            _propertyErrorActive = true;
             LastError = Properties.LastError;
             _list.SetStatus(LastError);
+        }
+
+        /// <summary>属性错误解除后，仅清除列表中由该属性错误产生的反馈。</summary>
+        /// <param name="sender">当前属性绑定器。</param>
+        /// <param name="e">错误清除通知参数。</param>
+        private void OnPropertyErrorCleared(object sender, EventArgs e)
+        {
+            // 不清除较新的独立列表拒绝，也不刷新行、选择或集合版本。
+            if (_disposed || !_propertyErrorActive) return;
+            _propertyErrorActive = false;
+            LastError = null;
+            _list.SetStatus(null);
         }
 
         /// <summary>面板或列表销毁时自动解除协调。</summary>
@@ -304,9 +322,10 @@ namespace FireflyLite.Application.UI.Controls
             if (!Properties.TryBind(id, discard))
             {
                 _list.ConfirmSelection(old);
-                return Reject(Properties.LastError);
+                return Reject(Properties.LastError, true);
             }
             _list.ConfirmSelection(SelectedId);
+            _propertyErrorActive = false;
             LastError = null;
             _list.SetStatus(null);
             NotifySelection(old);
@@ -339,6 +358,7 @@ namespace FireflyLite.Application.UI.Controls
             }).ToArray();
             _list.LoadRows(rows, SelectedId);
             _displayedRevision = _collection.Revision;
+            _propertyErrorActive = false;
             LastError = null;
             _list.SetStatus(null);
             ViewRefreshed?.Invoke(this, EventArgs.Empty);
@@ -356,9 +376,13 @@ namespace FireflyLite.Application.UI.Controls
         private bool AllowReplacement(bool discard) => discard || !Properties.HasPendingEdits ||
             Reject("存在未应用属性，请先应用、取消或明确放弃草稿。");
 
-        /// <summary>记录非阻塞拒绝原因。</summary>
-        private bool Reject(string message)
+        /// <summary>记录非阻塞拒绝原因，并区分属性与列表提示的归属。</summary>
+        /// <param name="message">拒绝原因。</param>
+        /// <param name="propertyError">是否来自当前属性绑定器的拒绝。</param>
+        /// <returns>始终返回 false，表示请求未被接受。</returns>
+        private bool Reject(string message, bool propertyError = false)
         {
+            _propertyErrorActive = propertyError;
             LastError = message;
             _list.SetStatus(message);
             EditRejected?.Invoke(this, EventArgs.Empty);

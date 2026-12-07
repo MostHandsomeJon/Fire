@@ -125,6 +125,240 @@ namespace FireflyLite.Tests.Integration
             }
         }
 
+        /// <summary>动态页签及替换输入不能绕过原有草稿保护；纯提示不影响状态。</summary>
+        [TestMethod]
+        public void SnapshotDetectsDynamicInputMembershipChanges()
+        {
+            using (var root = new TabControl())
+            using (var initial = new TabPage("初始页"))
+            using (var dynamicPage = new TabPage("动态页"))
+            using (var original = new TextBox { Text = "原内容" })
+            using (var replacement = new TextBox { Text = "原内容" })
+            {
+                initial.Controls.Add(original);
+                root.TabPages.Add(initial);
+                var snapshot = new PropertyInputSnapshot(root);
+                Assert.IsFalse(snapshot.IsChanged());
+
+                // 1、添加只读提示页不会引入可编辑数据。
+                dynamicPage.Controls.Add(new TextBox { ReadOnly = true, Text = "说明" });
+                root.TabPages.Add(dynamicPage);
+                Assert.IsFalse(snapshot.IsChanged());
+
+                // 2、新挂载的实际输入必须阻止把旧基线视为完整。
+                var extra = new TextBox { Text = "新输入" };
+                dynamicPage.Controls.Add(extra);
+                Assert.IsTrue(snapshot.IsChanged());
+                root.TabPages.Remove(dynamicPage);
+                Assert.IsFalse(snapshot.IsChanged());
+
+                // 3、相同数量及文字的替换控件也具有不同身份。
+                initial.Controls.Remove(original);
+                initial.Controls.Add(replacement);
+                Assert.IsTrue(snapshot.IsChanged());
+                initial.Controls.Remove(replacement);
+                initial.Controls.Add(original);
+                Assert.IsFalse(snapshot.IsChanged());
+
+                // 4、明确建立新基线后，新增页的输入正常参与值比较。
+                root.TabPages.Add(dynamicPage);
+                var accepted = new PropertyInputSnapshot(root);
+                Assert.IsFalse(accepted.IsChanged());
+                extra.Text = "修改";
+                Assert.IsTrue(accepted.IsChanged());
+                extra.Text = "新输入";
+                Assert.IsFalse(accepted.IsChanged());
+            }
+        }
+
+        /// <summary>空值与只读是独立限制；任一状态成立时都不能恢复文本输入。</summary>
+        [TestMethod]
+        public void NumericBlankAndReadOnlyRemainIndependent()
+        {
+            using (var number = new DarkNumericUpDown())
+            {
+                number.Value = 12m;
+                var input = (TextBox)number.Controls["_text"];
+                Assert.IsNotNull(input);
+                int changes = 0;
+                number.ValueChanged += (sender, args) => changes++;
+
+                // 1、先进入空值状态，再切换只读；占位符及输入限制都不能被覆盖。
+                number.Blank = true;
+                number.ReadOnly = true;
+                number.ReadOnly = false;
+                Assert.IsTrue(number.Blank);
+                Assert.AreEqual("—", input.Text);
+                Assert.IsTrue(input.ReadOnly);
+                Assert.IsFalse(input.TabStop);
+                Assert.AreEqual(12m, number.Value);
+
+                // 2、恢复有效值时，宿主仍要求只读则继续禁止编辑。
+                number.ReadOnly = true;
+                number.Value = 18m;
+                Assert.IsFalse(number.Blank);
+                Assert.IsTrue(input.ReadOnly);
+                Assert.IsFalse(input.TabStop);
+                Assert.AreEqual(18m, number.Value);
+
+                // 3、全部限制解除后才恢复输入；程序赋值和状态变化不发布用户修改事件。
+                number.ReadOnly = false;
+                Assert.IsFalse(input.ReadOnly);
+                Assert.IsTrue(input.TabStop);
+                number.Blank = true;
+                number.Blank = false;
+                Assert.IsFalse(input.ReadOnly);
+                Assert.IsTrue(input.TabStop);
+                Assert.IsFalse(number.HasInvalidText);
+                Assert.AreEqual(18m, number.Value);
+                Assert.AreEqual(0, changes);
+            }
+        }
+
+        /// <summary>放大字体不裁切数字输入；不可编辑状态禁止步进鼠标反馈。</summary>
+        [TestMethod]
+        public void NumericLayoutAndSpinFeedbackRespectFontAndAccess()
+        {
+            using (var largerFont = new System.Drawing.Font(
+                FireflyLite.Application.UI.Theming.FireflyTheme.UiFont.FontFamily, 18f))
+            using (var number = new DarkNumericUpDown())
+            {
+                var input = (TextBox)number.Controls["_text"];
+                Assert.IsNotNull(input);
+                number.Value = 12m;
+                int changes = 0;
+                number.ValueChanged += (sender, eventArgs) => changes++;
+
+                // 1、字号放大后，最小高度及布局均容纳真实文字高度。
+                number.Font = largerFont;
+                number.Height = 24;
+                number.PerformLayout();
+                Assert.IsTrue(number.MinimumSize.Height >= input.PreferredHeight + 8);
+                Assert.IsTrue(input.Top >= 0);
+                Assert.IsTrue(input.Bottom <= number.ClientSize.Height,
+                    "放大字体后数字文本超出控件。");
+                Assert.AreEqual(largerFont.Size, input.Font.Size);
+
+                // 2、读取真实自绘按钮的命中区域，调用现有鼠标处理逻辑。
+                //    不依赖截图颜色或系统鼠标位置。
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                var up = (System.Drawing.Rectangle)typeof(DarkNumericUpDown).GetMethod("UpBounds", flags)
+                    .Invoke(number, null);
+                var press = typeof(DarkNumericUpDown).GetMethod("OnMouseDown", flags);
+                var pressed = typeof(DarkNumericUpDown).GetField("_pressedSpin", flags);
+                var args = new MouseEventArgs(MouseButtons.Left, 1, up.Left + up.Width / 2,
+                    up.Top + up.Height / 2, 0);
+                number.Blank = true;
+                press.Invoke(number, new object[] { args });
+                Assert.AreEqual(0, (int)pressed.GetValue(number));
+                Assert.AreEqual(12m, number.Value);
+                number.Blank = false;
+                number.ReadOnly = true;
+                press.Invoke(number, new object[] { args });
+                Assert.AreEqual(0, (int)pressed.GetValue(number));
+                number.ReadOnly = false;
+                number.Enabled = false;
+                press.Invoke(number, new object[] { args });
+                Assert.AreEqual(0, (int)pressed.GetValue(number));
+                Assert.AreEqual(0, changes);
+
+                // 3、全部限制解除后，原有步进交互仍有效。
+                number.Enabled = true;
+                press.Invoke(number, new object[] { args });
+                Assert.AreEqual(1, (int)pressed.GetValue(number));
+                Assert.AreEqual(12m + number.Increment, number.Value);
+                Assert.AreEqual(1, changes);
+                number.Blank = true;
+                Assert.AreEqual(0, (int)pressed.GetValue(number));
+            }
+        }
+
+        /// <summary>活动表格单元格的待应用状态不得通过查询被接受或取消。</summary>
+        [TestMethod]
+        public void SnapshotPreservesActiveGridEditUntilExplicitResolution()
+        {
+            // WinForms 编辑控件必须在 STA 线程完成创建、编辑与释放。
+            Exception failure = null;
+            var thread = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    using (var host = new Form { ShowInTaskbar = false, Width = 480, Height = 300 })
+                    using (var grid = new DataGridView { AllowUserToAddRows = false, Dock = DockStyle.Fill,
+                        EditMode = DataGridViewEditMode.EditProgrammatically })
+                    {
+                        try
+                        {
+                            grid.Columns.Add("name", "名称");
+                            grid.Rows.Add("原内容");
+                            host.Controls.Add(grid);
+                            // 创建真实窗口及编辑控件所需的布局和句柄，不启动正式软件。
+                            host.Show();
+                            host.PerformLayout();
+                            grid.Focus();
+                            grid.CurrentCell = grid.Rows[0].Cells[0];
+                            var snapshot = new PropertyInputSnapshot(grid);
+                            Assert.IsFalse(snapshot.IsChanged(), "阶段0：刚建立基线时不得存在待处理输入。编辑状态=" + grid.IsCurrentCellInEditMode);
+
+                            // 1、进入单元格编辑即视为待处理，查询不得结束原生编辑。
+                            Assert.IsTrue(grid.BeginEdit(false), "阶段1：首次进入单元格编辑失败。");
+                            var editor = grid.EditingControl as TextBox;
+                            Assert.IsNotNull(editor);
+                            editor.Text = "未提交内容";
+                            Assert.IsTrue(snapshot.IsChanged(), "阶段1：活动编辑未被识别。");
+                            Assert.IsTrue(grid.IsCurrentCellInEditMode, "阶段1：快照查询不应结束活动编辑。");
+                            Assert.AreEqual("原内容", grid.CurrentCell.Value);
+                            Assert.AreEqual("未提交内容", editor.Text);
+
+                            // 2、CancelEdit 取消单元格修改，但原生控件可能仍保留编辑会话。
+                            //    先核对原值，再显式离开单元格；不得把取消变成提交。
+                            var cell = grid.CurrentCell;
+                            Assert.IsTrue(grid.CancelEdit(), "阶段2：取消编辑失败。");
+                            Assert.AreEqual("原内容", cell.Value, "阶段2：取消操作修改了原始单元格。");
+                            grid.CurrentCell = null;
+                            Assert.IsFalse(grid.IsCurrentCellInEditMode, "阶段2：离开单元格后仍处于编辑模式。");
+                            Assert.AreEqual("原内容", cell.Value, "阶段2：离开单元格时错误提交了已取消的输入。");
+                            Assert.IsFalse(snapshot.IsChanged(), "阶段2：取消后仍有输入变化。");
+
+                            // 3、重新选择并明确结束编辑后，新单元格值仍是未应用的属性草稿。
+                            grid.CurrentCell = cell;
+                            Assert.IsTrue(grid.BeginEdit(false), "阶段3：再次进入单元格编辑失败。");
+                            ((TextBox)grid.EditingControl).Text = "新内容";
+                            Assert.IsTrue(grid.EndEdit(), "阶段3：结束编辑失败。");
+                            Assert.AreEqual("新内容", grid.CurrentCell.Value);
+                            Assert.IsTrue(snapshot.IsChanged(), "阶段3：结束单元格编辑后应保留属性草稿。");
+                            Assert.IsFalse(new PropertyInputSnapshot(grid).IsChanged(), "阶段3：新快照仍报告待处理输入，编辑状态=" + grid.IsCurrentCellInEditMode);
+                        }
+                        catch (Exception ex)
+                        {
+                            // 先保存原始断言或编辑异常，避免释放异常覆盖真正失败原因。
+                            failure = ex;
+                        }
+                        finally
+                        {
+                            // 释放列集合前结束原生编辑，防止残留编辑控件被重新定位。
+                            if (grid.IsCurrentCellInEditMode) grid.CancelEdit();
+                            grid.CurrentCell = null;
+                            host.Controls.Remove(grid);
+                            host.Close();
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // 保留先前断言异常；清理失败本身也不能被忽略。
+                    failure = failure == null ? ex : new AggregateException(failure, ex);
+                }
+            });
+            thread.SetApartmentState(System.Threading.ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+
+            // 将 STA 线程上的真实断言失败传回测试运行器，不吞掉异常。
+            if (failure != null)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
         /// <summary>普通文本视图契约测试替身，使用真实输入快照，不替代生产工程窗口。</summary>
         private sealed class NameInputView : IProjectEditorView, IDisposable
         {
