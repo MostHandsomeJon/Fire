@@ -34,6 +34,13 @@ foreach ($file in @('FireflyProjectTests.cs', 'ProjectObjectRecordTests.cs', 'Pr
         $expected += ('FireflyLite.Tests.Project.' + $class + '.' + $match.Groups[1].Value)
     }
 }
+# 集成分支额外验证真实公共列表的显示契约；仅当专项源码明确存在时纳入。
+$uiSource = Join-Path $PSScriptRoot 'IntegrationListPresentationTests.cs'
+if (-not (Test-Path -LiteralPath $uiSource -PathType Leaf)) { throw 'Integration UI source missing.' }
+$uiExpected = @('EmptyListUsesSharedTheme', 'StatusHintsAndDisposalAreIndependent', 'EmptyRefreshDoesNotPublishSelection')
+foreach ($method in $uiExpected) {
+    $expected += ('FireflyLite.Tests.Integration.IntegrationListPresentationTests.' + $method)
+}
 if (@($expected | Sort-Object -Unique).Count -ne $expected.Count) {
     throw 'Duplicate expected test name.'
 }

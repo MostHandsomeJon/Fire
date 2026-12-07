@@ -19,6 +19,8 @@
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="Microsoft.VisualStudio.TestPlatform.TestFramework">
       <HintPath>..\packages\MSTest.TestFramework.2.2.10\lib\net45\Microsoft.VisualStudio.TestPlatform.TestFramework.dll</HintPath>
@@ -46,6 +48,18 @@
     <Compile Include="..\FireflyLite.Application.ProjectEditor\ProjectEditorPresenter.cs"><Link>ProjectEditorPresenter.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\Controls\Drawing\Canvas\ImageAssetStore.cs"><Link>ImageAssetStore.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\Controls\Drawing\Canvas\ImagePreviewStatus.cs"><Link>ImagePreviewStatus.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Controls\ObjectList\ObjectListContracts.cs"><Link>Controls\ObjectList\ObjectListContracts.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Controls\ObjectList\ObjectListControl.cs"><Link>Controls\ObjectList\ObjectListControl.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Controls\ObjectList\ObjectListControl.Designer.cs"><Link>Controls\ObjectList\ObjectListControl.Designer.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Controls\ObjectProperties\ObjectPropertyProfile.cs"><Link>Controls\ObjectProperties\ObjectPropertyProfile.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Controls\ObjectProperties\ObjectPropertySections.cs"><Link>Controls\ObjectProperties\ObjectPropertySections.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Controls\ObjectProperties\ObjectPropertyEditState.cs"><Link>Controls\ObjectProperties\ObjectPropertyEditState.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Controls\ObjectProperties\PrimitiveDetailData.cs"><Link>Controls\ObjectProperties\PrimitiveDetailData.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\NumericUpDown\DarkNumericUpDown.cs"><Link>ControlStyle\NumericUpDown\DarkNumericUpDown.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\NumericUpDown\DarkNumericUpDown.Designer.cs"><Link>ControlStyle\NumericUpDown\DarkNumericUpDown.Designer.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\ListView\DetailListView.cs"><Link>ControlStyle\ListView\DetailListView.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Theming\FireflyTheme.cs"><Link>Theming\FireflyTheme.cs</Link></Compile>
+    <Compile Include="IntegrationListPresentationTests.cs" />
     <None Include="packages.config" />
   </ItemGroup>
   <Target Name="EnsureProjectTestPackages" BeforeTargets="PrepareForBuild">
