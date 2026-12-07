@@ -25,7 +25,7 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>图片详情，长文件名只在当前列宽内显示，完整信息保留在工具提示中。</summary>
         private readonly Label _details=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24,AccessibleName="图片详情",TabStop=false};
         /// <summary>底部操作反馈，固定为一行，避免长错误消息挤压编辑区域。</summary>
-        private readonly Label _status=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24,AccessibleName="文档操作反馈",TabStop=false};
+        private readonly Label _status=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24,AccessibleName="文档操作反馈",TabStop=false,ForeColor=FireflyTheme.Text};
         /// <summary>当前普通文档状态的只读显示，不维护独立会话状态。</summary>
         private readonly Label _state=new BodyLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24,AccessibleName="文档状态",TabStop=false};
         /// <summary>窗口独占的完整文本提示；最终释放时清空引用。</summary>
@@ -99,7 +99,12 @@ namespace FireflyLite.Application.UI.Controls
             pathRow.Controls.Add(_filePath,1,0);
             root.Controls.Add(pathRow,0,2);
             // 3、左侧编辑文字，右侧维护静态图片列表及预览；不直接读写文件。
-            var content=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,BackColor=FireflyTheme.ContentBack};
+            var content=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=2,BackColor=FireflyTheme.ContentBack};
+            // 分组标题独占自动高度行，两个内容列仍使用原有比例及内部布局。
+            content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            content.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            content.Controls.Add(CreateSectionHeader("文档内容"),0,0);
+            content.Controls.Add(CreateSectionHeader("图片资源"),1,0);
             content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
             content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
             var left=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,Padding=new Padding(4),BackColor=FireflyTheme.ContentBack};
@@ -124,7 +129,7 @@ namespace FireflyLite.Application.UI.Controls
             AddButton(imageTools,_remove,"移除选中",RemoveImage);
             right.Controls.Add(imageTools,0,0);right.Controls.Add(_images,0,1);right.Controls.Add(_preview,0,2);
             right.Controls.Add(_details,0,3);
-            content.Controls.Add(left,0,0);content.Controls.Add(right,1,0);
+            content.Controls.Add(left,0,1);content.Controls.Add(right,1,1);
             root.Controls.Add(content,0,3);root.Controls.Add(_status,0,4);Controls.Add(root);
             // 4、集中初始化普通显示反馈，绑定与解绑使用同一组控件。
             InitializeFeedbackPresentation();
@@ -137,6 +142,21 @@ namespace FireflyLite.Application.UI.Controls
             _notes.TextChanged+=(s,e)=>TextEdited();
             _images.SelectedIndexChanged+=(s,e)=>{if(!_refreshing&&!_disposing){UpdateState();RefreshPreview();}};
             RefreshView("请新建或打开普通离线文档。");
+        }
+
+        /// <summary>创建普通编辑区的只读分组标题，复用现有公共字体和配色。</summary>
+        /// <param name="caption">分组标题原文。</param>
+        /// <returns>由窗体布局容器拥有的只读标签。</returns>
+        private static Label CreateSectionHeader(string caption)
+        {
+            // 1、只增加视觉分组，不包装或替换实际输入控件，不改变操作入口。
+            var header=new BodyLabel{Text=caption,Dock=DockStyle.Fill,AutoSize=false,
+                BackColor=FireflyTheme.GridHeaderBack,ForeColor=FireflyTheme.GridHeaderText,
+                AccessibleName=caption,AccessibleRole=AccessibleRole.StaticText,TabStop=false,
+                Margin=new Padding(4,2,4,2),Padding=new Padding(6,0,6,0)};
+            // 2、使用现有字体度量规则限制标题行高，窄窗口下保留原布局及文字省略行为。
+            ConfigureFeedbackLabelLayout(header);
+            return header;
         }
 
         /// <summary>获取当前窗口的五个只读反馈控件；不包含普通可编辑文字。</summary>
