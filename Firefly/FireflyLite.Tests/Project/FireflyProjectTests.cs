@@ -100,5 +100,121 @@ namespace FireflyLite.Tests.Project
             Assert.IsTrue(manifest.Contains(second));
             Assert.ThrowsException<ArgumentException>(() => new ProjectResourceManifest(new[] { first, first }));
         }
+        /// <summary>新建工程允许工件描述及参考资料尚未填写。</summary>
+        [TestMethod]
+        public void NewProject_WorkpieceStartsUnspecified()
+        {
+            // 未填写的工件信息不应被隐式替换为测量值或虚构参考文件。
+            var project = FireflyProject.CreateNew("工程");
+            Assert.AreEqual(string.Empty, project.Workpiece.Name);
+            Assert.IsNull(project.Workpiece.LengthMm);
+            Assert.IsNull(project.Workpiece.WidthMm);
+            Assert.IsNull(project.Workpiece.HeightMm);
+            Assert.IsNull(project.Workpiece.ReferenceModel);
+            Assert.AreEqual(0, project.Resources.ReferenceModelCount);
+        }
+
+        /// <summary>描述尺寸接受未知及有限正数，拒绝非法数字。</summary>
+        [TestMethod]
+        public void Workpiece_ValidatesOptionalDimensions()
+        {
+            // 1、允许分阶段填写，保留尚未提供的尺寸。
+            var workpiece = new WorkpieceInfo(" 样品 ", " 材料 ", " 蓝 ", lengthMm: 12.5);
+            Assert.AreEqual("样品", workpiece.Name);
+            Assert.AreEqual("材料", workpiece.Material);
+            Assert.AreEqual("蓝", workpiece.Color);
+            Assert.AreEqual(12.5, workpiece.LengthMm.Value);
+            Assert.IsNull(workpiece.WidthMm);
+
+            // 2、分别覆盖零值、负值和非有限数字。
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => new WorkpieceInfo(lengthMm: 0));
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => new WorkpieceInfo(widthMm: -1));
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => new WorkpieceInfo(heightMm: double.NaN));
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => new WorkpieceInfo(heightMm: double.PositiveInfinity));
+        }
+
+        /// <summary>参考模型显示名称不得冒充文件路径。</summary>
+        [TestMethod]
+        public void ReferenceModel_RejectsInvalidIdentityAndName()
+        {
+            // 1、拒绝缺失的稳定身份和内容版本。
+            var id = Guid.NewGuid();
+            var version = Guid.NewGuid();
+            Assert.ThrowsException<ArgumentException>(() => new ProjectReferenceModel(Guid.Empty, version, "a.stl"));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectReferenceModel(id, Guid.Empty, "a.stl"));
+
+            // 2、显示名称只允许普通 STL 名称，不允许目录或其他资源格式。
+            Assert.ThrowsException<ArgumentException>(() => new ProjectReferenceModel(id, version, "../a.stl"));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectReferenceModel(id, version, "a.png"));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectReferenceModel(id, version, "a\n.stl"));
+            Assert.AreEqual("a.STL", new ProjectReferenceModel(id, version, "a.STL").FileName);
+        }
+
+        /// <summary>工程必须明确登记所引用的参考模型内容版本。</summary>
+        [TestMethod]
+        public void Project_RejectsMissingOrConflictingReferenceModel()
+        {
+            // 1、使用纯内存元数据建立参考模型，不读取文件。
+            var empty = FireflyProject.CreateNew("工程");
+            var reference = new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "a.stl");
+            var workpiece = new WorkpieceInfo(referenceModel: reference);
+            Assert.ThrowsException<ArgumentException>(() =>
+                empty.WithDescription("工程", null, workpiece));
+
+            // 2、相同身份和版本但显示元数据冲突的引用不得通过校验。
+            var conflict = new ProjectReferenceModel(reference.ResourceId, reference.ContentVersion, "b.stl");
+            var manifest = new ProjectResourceManifest(new ImageAssetReference[0], new[] { conflict });
+            Assert.ThrowsException<ArgumentException>(() =>
+                new FireflyProject(empty.Info, empty.Objects, manifest, empty.Workspace, workpiece));
+
+            // 3、登记准确的引用后允许构造离线工程候选。
+            manifest = new ProjectResourceManifest(new ImageAssetReference[0], new[] { reference });
+            var project = new FireflyProject(empty.Info, empty.Objects, manifest, empty.Workspace, workpiece);
+            Assert.IsTrue(project.Resources.ContainsReferenceModel(reference));
+            Assert.AreEqual(1, project.Resources.ReferenceModelCount);
+            Assert.AreEqual(0, project.Resources.Count);
+        }
+
+        /// <summary>资源身份空间隔离资源类型，并允许同类型不同内容版本。</summary>
+        [TestMethod]
+        public void Manifest_RejectsCrossKindIdentityAndDuplicateReference()
+        {
+            // 1、同一参考资源的两个版本可并存，重复版本不可登记。
+            var id = Guid.NewGuid();
+            var first = new ProjectReferenceModel(id, Guid.NewGuid(), "a.stl");
+            var second = new ProjectReferenceModel(id, Guid.NewGuid(), "a.stl");
+            var manifest = new ProjectResourceManifest(new ImageAssetReference[0], new[] { first, second });
+            Assert.AreEqual(2, manifest.GetReferenceModels().Count);
+            Assert.IsTrue(manifest.ContainsReferenceModel(second));
+            Assert.ThrowsException<ArgumentException>(() =>
+                new ProjectResourceManifest(new ImageAssetReference[0], new[] { first, first }));
+
+            // 2、相同资源 ID 即使版本不同，也不得跨图片和参考模型两种资源类型使用。
+            var image = new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            Assert.ThrowsException<ArgumentException>(() =>
+                new ProjectResourceManifest(new[] { image }, new[] { first }));
+        }
+
+        /// <summary>更新描述保留工程身份，并且不修改旧快照。</summary>
+        [TestMethod]
+        public void Description_ReplacementPreservesIdentityAndOldSnapshot()
+        {
+            // 1、成功编辑产生新候选，其他不可变模块可以复用。
+            var original = FireflyProject.CreateNew("旧名称");
+            var edited = original.WithDescription("新名称", "新说明", new WorkpieceInfo("样品"));
+            Assert.AreEqual(original.Info.Id, edited.Info.Id);
+            Assert.AreEqual("旧名称", original.Info.Name);
+            Assert.AreEqual(string.Empty, original.Workpiece.Name);
+            Assert.AreEqual("新名称", edited.Info.Name);
+            Assert.AreEqual("新说明", edited.Info.Description);
+            Assert.AreEqual("样品", edited.Workpiece.Name);
+            Assert.AreSame(original.Objects, edited.Objects);
+            Assert.AreSame(original.Resources, edited.Resources);
+
+            // 2、失败候选不能污染已经建立的快照。
+            Assert.ThrowsException<ArgumentException>(() => edited.WithDescription(" ", null, new WorkpieceInfo()));
+            Assert.AreEqual("新名称", edited.Info.Name);
+        }
+
     }
 }
