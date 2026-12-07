@@ -265,6 +265,48 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证字体反馈的完整显示、状态更新及提示组件释放，不执行字体渲染或属性提交。</summary>
+        [TestMethod]
+        public void Presentation_FontFeedbackKeepsFullTextAndClearsStaleHint()
+        {
+            using (var control = new TextPropertiesControl())
+            {
+                // 1、核对实际生产控件的初始提示、辅助访问名称和公共次要文字色。
+                var status = Field<Label>(control, "_fontStatus");
+                var family = Field<TextBox>(control, "_family");
+                var tip = Field<ToolTip>(control, "_fontFeedbackTip");
+                Assert.IsNotNull(tip);
+                Assert.AreEqual("字体检查状态", status.AccessibleName);
+                Assert.AreEqual("字体名称", family.AccessibleName);
+                Assert.AreEqual(FireflyTheme.MutedText, status.ForeColor);
+                Assert.IsTrue(status.AutoEllipsis);
+                Assert.AreEqual(status.Text, tip.GetToolTip(status));
+
+                // 2、用明确的人工显示样本模拟较长检查结果，不依赖机器安装的字体。
+                //    标签省略显示时，悬停提示和辅助访问说明仍保留完整内容。
+                string message = "字体检查显示样本：" + new string('字', 120);
+                status.Text = message;
+                Assert.AreEqual(message, tip.GetToolTip(status));
+                Assert.AreEqual(message, status.AccessibleDescription);
+
+                // 3、修改名称触发已有状态重置，验证旧检查结果不残留。
+                //    同步显示不得截断或改写实际输入名称。
+                string name = "示例字体名称_" + new string('A', 80);
+                family.Text = name;
+                Assert.AreEqual(name, family.Text);
+                Assert.AreEqual(name, tip.GetToolTip(family));
+                Assert.AreEqual("待检查", status.Text);
+                Assert.AreEqual(status.Text, tip.GetToolTip(status));
+                Assert.AreEqual(status.Text, status.AccessibleDescription);
+
+                // 4、显式重复释放，确认提示引用清理且宿主控件正常结束生命周期。
+                control.Dispose();
+                control.Dispose();
+                Assert.IsTrue(control.IsDisposed);
+                Assert.IsNull(Field<ToolTip>(control, "_fontFeedbackTip"));
+            }
+        }
+
         #endregion
 
         #region 私有方法
