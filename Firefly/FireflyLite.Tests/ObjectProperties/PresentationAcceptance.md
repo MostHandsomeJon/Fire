@@ -36,3 +36,37 @@
 ## 当前结论
 
 G13.1—G13.4 代码和四个回归方法已提交；G13.5 仅记录源码核查和待验收事项。未在本轮执行 Windows 构建或运行测试，不标记自动化验收通过。没有新增生产代码、修改既有界面样式或调整测试白名单。后续有实际测试证据时更新对应状态。
+
+
+## G14.5：文字属性界面显示回归审查（2026-12-07）
+
+本节仅针对文字属性界面的普通文本显示、公共主题、只读示例、说明提示及控件资源管理；不修改几何计算、设备逻辑或工程接入。静态复查基线：5224d0f97c0bbf412bdfbe7c4e30a8b21c5ab94b。
+
+| 阶段 | 生产代码提交 | 测试提交 | 回归方法 | 运行证据 |
+| --- | --- | --- | --- | --- |
+| G14.1 | 4660af7 | 0c4a339 | TextPropertyBinderTests.Presentation_UsesSharedThemeForTextPanel | 未取得 |
+| G14.2 | 05a4459 / 716a9ca | f261f1b | TextPropertyBinderTests.Presentation_FontFeedbackKeepsFullTextAndClearsStaleHint | 未取得 |
+| G14.3 | ad4ba2a / 194d2b4 | 525b837 | TextPropertyBinderTests.Presentation_DistinguishesMultilineInputAndReadOnlySample | 未取得 |
+| G14.4 | c01e1bd / 0594654 | 5224d0f | TextPropertyBinderTests.Presentation_NarrowPanelKeepsCaptionFeedback | 未取得 |
+
+静态核查：四个方法均存在于 TextPropertyBinderTests.cs，均具有 TestMethod 标记和中文方法说明；FireflyLite.Tests.csproj 显式包含该源码文件，目标 .NET Framework 4.8.1、x64、MSTest 2.2.10。分别查询四个测试提交的 push workflow runs，均返回空列表。以上不证明编译成功、测试被发现或测试通过。
+
+### 文字界面专项待验收清单
+
+| 编号 | 检查项 | 预期 | 结果 |
+| --- | --- | --- | --- |
+| TXT01 | 公共主题 | 属性区域及四个内容布局沿用 FireflyTheme.ContentBack，公共字体及主次按钮一致 | 待实测 |
+| TXT02 | 表格显示 | 公共表头、网格线、选中颜色及交替行颜色生效 | 待实测 |
+| TXT03 | 字体反馈 | 长名称、长检查提示可完整查看；输入变化后旧状态不残留 | 待实测 |
+| TXT04 | 多行文本 | 可编辑内容和只读人工示例有独立标题；空行、前后空格和显示文本保持 | 待实测 |
+| TXT05 | 底部反馈 | 长消息有完整提示；清空后提示同步清理 | 待实测 |
+| TXT06 | 窄面板 | 320 与 460 像素宽度下四个页签均可访问，各内容区可滚动；不要求固定换行排数 | 待实测 |
+| TXT07 | 属性说明 | 18 项固定说明的完整提示及辅助访问名称与显示文字一致 | 待实测 |
+| TXT08 | 资源释放 | 既有提示组件复用、事件解除及重复释放后引用清理 | 待实测 |
+| TXT09 | DPI 与实际绘制 | 100%、125%、150%、200% 下检查页签、说明文字、滚动及底部反馈；原生 ToolTip 外观由 Windows 决定 | 待实测 |
+
+G14.4 的程序化宽度测试只检查页签集合、Multiline 设置和提示对象身份，不验证实际页签矩形或绘制效果。不得将其解释为窄面板可见性、实际鼠标悬停或 DPI 验收。重复释放测试只检查控件状态与字段清理，不作为长期内存无泄漏证明。
+
+沿用本文件维护约束：新增字段及方法均说明职责，参数及返回值按需说明，方法内部注释解释实际执行顺序、异常及所有权；UI 继续复用 FireflyTheme 和公共控件。验收结果必须注明实际执行版本及证据。
+
+G14.1—G14.4 已完成源码提交，G14.5 仅完成静态复查及待验收记录。本轮没有新增生产代码、没有调整既有样式、没有执行 Windows 构建或测试，不将 G12 独立普通文档的 75 项测试结果用于 G14。待实际证据齐备后更新验收状态。
