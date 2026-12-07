@@ -190,6 +190,9 @@ namespace FireflyLite.Application.UI.Controls
             this._tabs.Dock = DockStyle.Fill;
             // 四个文字页签使用较紧凑的统一宽度，避免沿用通用控件默认的 120 像素。
             this._tabs.ItemSize = new Size(84, 28);
+            // 窄面板允许公共页签自动换行，避免四个固定宽度标题争用同一行。
+            // 只调整页签显示方式，保留原有页签集合及各内容区滚动设置。
+            this._tabs.Multiline = true;
             this._contentTab.Text = "文字内容";
             this._contentTab.Name = "_contentTab";
             this._contentTab.BackColor = FireflyTheme.ContentBack;
@@ -253,6 +256,8 @@ namespace FireflyLite.Application.UI.Controls
             this._layoutTab.AutoScroll = true;
             this._layoutTab.Controls.Add(this._fontLayout);
             this._tabs.TabPages.Add(this._layoutTab);
+            // 内容布局统一采用公共背景；滚动仍由所属页签负责。
+            this._fontLayout.BackColor = FireflyTheme.ContentBack;
             this._fontLayout.Dock = DockStyle.Top;
             this._fontLayout.AutoSize = true;
             this._fontLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -429,6 +434,7 @@ namespace FireflyLite.Application.UI.Controls
             this._shapeTab.AutoScroll = true;
             this._shapeTab.Controls.Add(this._shapeLayout);
             this._tabs.TabPages.Add(this._shapeTab);
+            this._shapeLayout.BackColor = FireflyTheme.ContentBack;
             this._shapeLayout.Dock = DockStyle.Top;
             this._shapeLayout.AutoSize = true;
             this._shapeLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -505,6 +511,7 @@ namespace FireflyLite.Application.UI.Controls
             this._variableTab.AutoScroll = true;
             this._variableTab.Controls.Add(this._variableLayout);
             this._tabs.TabPages.Add(this._variableTab);
+            this._variableLayout.BackColor = FireflyTheme.ContentBack;
             this._variableLayout.Dock = DockStyle.Top;
             this._variableLayout.AutoSize = true;
             this._variableLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
