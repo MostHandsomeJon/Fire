@@ -195,6 +195,73 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证普通属性面板固定说明与动态文字提示的显示契约。</summary>
+        [TestMethod]
+        public void Presentation_CaptionsAndHintKeepCompleteText()
+        {
+            using (var arc = new ArcPropertiesControl())
+            using (var details = new PrimitiveDetailsControl())
+            {
+                // 1、只核对固定标签的完整原文、公共文字色及布局属性。
+                //    不构建对象，不填入参数，不触发任何属性提交。
+                var captionTip = Field<ToolTip>(arc, "_captionTip");
+                Assert.IsNotNull(captionTip);
+                foreach (string name in new[] { "_rotationLabel", "_startLabel", "_sweepLabel" })
+                {
+                    var caption = Field<Label>(arc, name);
+                    Assert.IsFalse(caption.AutoSize, name);
+                    Assert.IsTrue(caption.AutoEllipsis, name);
+                    Assert.AreEqual(DockStyle.Fill, caption.Dock, name);
+                    Assert.AreEqual(FireflyTheme.MutedText, caption.ForeColor, name);
+                    Assert.AreEqual(caption.Text, caption.AccessibleName, name);
+                    Assert.AreEqual(caption.Text, captionTip.GetToolTip(caption), name);
+                }
+
+                // 2、使用普通人工文字验证说明提示同步、更新和清空。
+                //    人工文字不代表实际属性状态或计算结果。
+                var hint = Field<Label>(details, "_hint");
+                var hintTip = Field<ToolTip>(details, "_hintTip");
+                Assert.IsNotNull(hintTip);
+                Assert.AreNotSame(captionTip, hintTip);
+                Assert.IsTrue(hint.AutoEllipsis);
+                string message = "显示说明：" + new string('字', 120);
+                hint.Text = message;
+                Assert.AreEqual(message, hintTip.GetToolTip(hint));
+                Assert.AreEqual(message, hint.AccessibleDescription);
+
+                // 3、调整面板宽度时保留完整提示及组件身份。
+                //    此处仅核对配置，不代替实际 Windows 绘制及 DPI 验收。
+                foreach (int width in new[] { 320, 460 })
+                {
+                    arc.Width = width;
+                    details.Width = width;
+                    arc.PerformLayout();
+                    details.PerformLayout();
+                    Assert.AreEqual(message, hintTip.GetToolTip(hint));
+                    Assert.AreSame(captionTip, Field<ToolTip>(arc, "_captionTip"));
+                }
+
+                // 4、关闭固定说明面板不影响另一面板的提示；清空后不残留旧文本。
+                arc.Dispose();
+                arc.Dispose();
+                Assert.IsNull(Field<ToolTip>(arc, "_captionTip"));
+                Assert.IsNull(Field<System.ComponentModel.IContainer>(arc, "components"));
+                Assert.IsFalse(details.IsDisposed);
+                hint.Text = "新的显示说明";
+                Assert.AreEqual(hint.Text, hintTip.GetToolTip(hint));
+                hint.Text = string.Empty;
+                Assert.AreEqual(string.Empty, hintTip.GetToolTip(hint));
+                Assert.AreEqual(string.Empty, hint.AccessibleDescription);
+
+                // 5、重复释放独占资源后，应用共享字体仍可使用。
+                details.Dispose();
+                details.Dispose();
+                Assert.IsNull(Field<ToolTip>(details, "_hintTip"));
+                Assert.IsNull(Field<System.ComponentModel.IContainer>(details, "components"));
+                Assert.IsTrue(TextRenderer.MeasureText("属性说明", FireflyTheme.UiFont).Width > 0);
+            }
+        }
+
         #endregion
 
         #region 私有方法
