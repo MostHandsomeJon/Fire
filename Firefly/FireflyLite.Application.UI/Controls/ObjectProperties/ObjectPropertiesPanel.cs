@@ -35,6 +35,9 @@ namespace FireflyLite.Application.UI.Controls
         /// </summary>
         private bool _updating;
 
+        /// <summary>专属页运行时使用的公共滚动宿主；设计时保留原始容器。</summary>
+        private FlatScrollHost _specificScrollHost;
+
         /// <summary>初始化属性分组及显示事件；运行时默认没有选中对象。</summary>
         public ObjectPropertiesPanel()
         {
@@ -62,6 +65,8 @@ namespace FireflyLite.Application.UI.Controls
                 // 仅运行时接入单编辑器页；设计器仍编辑原始控件布局，避免序列化父级被改写。
                 FlatScrollHost.AdoptFixed(_basicTab, _basicCard, false);
                 FlatScrollHost.AdoptFixed(_transformTab, _position);
+                _specificScrollHost = FlatScrollHost.AdoptFixed(_specificViewport, _specificBody);
+                ConfigureSpecificEditing(true, false);
                 _nameBox.Text = string.Empty;
                 ApplyProfile();
             }
@@ -297,13 +302,34 @@ namespace FireflyLite.Application.UI.Controls
         /// <param name="arc">是否显示角度属性。</param>
         public void ConfigureSpecificEditing(bool rectangle, bool arc, bool primitive = false, bool text = false, bool barcode = false, bool image = false)
         {
-            _rectangleCorners.Visible = rectangle;
-            _arcProperties.Visible = arc;
-            _primitiveDetails.Visible = primitive;
-            _textProperties.Visible = text;
-            _barcodeProperties.Visible = barcode;
-            _imageProperties.Visible = image;
-            _specificCancel.Enabled = rectangle || arc || primitive || text || barcode || image;
+            // 1、明确使用调用方传入的能力状态，不读取隐藏页签继承得到的 Visible。
+            //    原编辑器实例和已有事件连接保持不变。
+            var editors = new Control[] { _rectangleCorners, _arcProperties, _primitiveDetails,
+                _textProperties, _barcodeProperties, _imageProperties };
+            var active = new[] { rectangle, arc, primitive, text, barcode, image };
+            _specificBody.SuspendLayout();
+            try
+            {
+                int height = _specificBody.Padding.Vertical;
+                int minWidth = 0;
+                for (int i = 0; i < editors.Length; i++)
+                {
+                    editors[i].Visible = active[i];
+                    if (!active[i]) continue;
+                    height += editors[i].Height;
+                    minWidth = Math.Max(minWidth, editors[i].MinimumSize.Width);
+                }
+
+                // 2、内容高度仅包含启用编辑器，切换至较短内容时范围自动收缩。
+                //    最小宽度采用原编辑器声明值；不臆造或修改其内部字段布局。
+                _specificBody.MinimumSize = new System.Drawing.Size(minWidth, 0);
+                _specificBody.Height = Math.Max(1, height);
+                _specificCancel.Enabled = rectangle || arc || primitive || text || barcode || image;
+            }
+            finally { _specificBody.ResumeLayout(true); }
+
+            // 3、隐藏页签不会强制显示；再次进入时宿主按当前内容重新同步。
+            _specificScrollHost?.UpdateScroll();
         }
 
         /// <summary>直线、曲线、多边形及螺旋线专属属性表。</summary>

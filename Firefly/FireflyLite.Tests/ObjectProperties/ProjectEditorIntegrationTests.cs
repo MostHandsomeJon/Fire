@@ -474,6 +474,55 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>专属页复用原编辑器，滚动范围随显隐变化，取消按钮保持在内容区之外。</summary>
+        [TestMethod]
+        public void Editor_SpecificPageUsesSharedScrollAndSeparateFooter()
+        {
+            using (var form = new ProjectEditorForm(message => false))
+            {
+                form.Show();
+                var panel = Field<ObjectPropertiesPanel>(form, "propertiesPanel");
+                var coordinator = Field<ObjectListCoordinator>(form, "_objects");
+                Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Rectangle));
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.Specific));
+                var page = Field<TabPage>(panel, "_specificTab");
+                var viewport = Field<Panel>(panel, "_specificViewport");
+                var body = Field<Panel>(panel, "_specificBody");
+                var cancel = Field<Button>(panel, "_specificCancel");
+                var scroll = Field<FlatScrollHost>(panel, "_specificScrollHost");
+                var rectangle = panel.RectangleCornersPanel;
+                Assert.IsFalse(page.AutoScroll);
+                Assert.AreSame(page, cancel.Parent);
+                Assert.AreSame(viewport, scroll.Parent);
+                Assert.AreSame(body, rectangle.Parent);
+                Assert.AreEqual(DockStyle.Bottom, cancel.Dock);
+                Assert.IsTrue(cancel.Enabled);
+                Assert.AreEqual(rectangle.Height, body.Height);
+                Assert.IsTrue(viewport.Bottom <= cancel.Top);
+
+                // 仅改变显示能力，覆盖长短内容和隐藏页签的测量，不提交对象数据。
+                var baseline = Field<ObjectCollection>(form, "_collection").Revision;
+                panel.ConfigureSpecificEditing(false, false, false, true);
+                Assert.AreEqual(panel.TextPanel.Height, body.Height);
+                Assert.AreSame(body, panel.TextPanel.Parent);
+                panel.SelectSection(ObjectPropertySections.Basic);
+                panel.ConfigureSpecificEditing(false, true);
+                Assert.AreEqual(panel.ArcPanel.Height, body.Height);
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.Specific));
+                scroll.UpdateScroll();
+                Assert.AreSame(rectangle, panel.RectangleCornersPanel);
+                Assert.AreEqual(baseline, Field<ObjectCollection>(form, "_collection").Revision);
+                Assert.IsTrue(viewport.Bottom <= cancel.Top);
+
+                panel.ConfigureSpecificEditing(false, false);
+                Assert.AreEqual(1, body.Height);
+                Assert.IsFalse(cancel.Enabled);
+                panel.ConfigureSpecificEditing(true, false);
+                Assert.AreEqual(rectangle.Height, body.Height);
+                Assert.IsTrue(cancel.Enabled);
+            }
+        }
+
         /// <summary>共享主题及页签内容保持一致；切换页签不产生工程草稿。</summary>
         [TestMethod]
         public void Editor_InfoTabsUseThemeAndKeepInputsReachable()

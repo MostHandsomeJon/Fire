@@ -27,6 +27,9 @@
         private System.Windows.Forms.TabPage _basicTab;
         private System.Windows.Forms.TabPage _transformTab;
         private System.Windows.Forms.TabPage _specificTab;
+        /// <summary>专属属性滚动区与独立内容面板，底部取消按钮不参与滚动。</summary>
+        private System.Windows.Forms.Panel _specificViewport;
+        private System.Windows.Forms.Panel _specificBody;
         /// <summary>专属属性页的公共次要操作按钮；仅负责显示和转发取消请求。</summary>
         private System.Windows.Forms.Button _specificCancel;
         private RectangleCornersControl _rectangleCorners;
@@ -117,6 +120,8 @@
             this._basicTab = new System.Windows.Forms.TabPage();
             this._transformTab = new System.Windows.Forms.TabPage();
             this._specificTab = new System.Windows.Forms.TabPage();
+            this._specificViewport = new System.Windows.Forms.Panel();
+            this._specificBody = new System.Windows.Forms.Panel();
             // 1、公共次要按钮负责悬停、禁用及边框绘制；保留原有取消事件和布局。
             this._specificCancel = new SecondaryButton();
             this._rectangleCorners = new RectangleCornersControl();
@@ -240,16 +245,28 @@
             // _specificTab
             //
             this._specificTab.BackColor = FireflyTheme.ContentBack;
-            this._specificTab.AutoScroll = true;
+            this._specificTab.AutoScroll = false;
             this._specificTab.Padding = new System.Windows.Forms.Padding(8);
             this._specificTab.Name = "_specificTab";
             this._specificTab.Text = "专属属性";
-            this._specificTab.Controls.Add(this._imageProperties);
-            this._specificTab.Controls.Add(this._barcodeProperties);
-            this._specificTab.Controls.Add(this._textProperties);
-            this._specificTab.Controls.Add(this._primitiveDetails);
-            this._specificTab.Controls.Add(this._arcProperties);
-            this._specificTab.Controls.Add(this._rectangleCorners);
+            // 设计器维护原始控件层级；运行时仅将内容面板接入公共滚动容器。
+            this._specificViewport.Name = "_specificViewport";
+            this._specificViewport.Dock = System.Windows.Forms.DockStyle.Fill;
+            this._specificViewport.BackColor = FireflyTheme.ContentBack;
+            this._specificViewport.AutoScroll = false;
+            this._specificBody.Name = "_specificBody";
+            this._specificBody.BackColor = FireflyTheme.ContentBack;
+            this._specificBody.Dock = System.Windows.Forms.DockStyle.Top;
+            this._specificBody.Height = 280;
+            this._specificBody.AutoScroll = false;
+            this._specificBody.Controls.Add(this._imageProperties);
+            this._specificBody.Controls.Add(this._barcodeProperties);
+            this._specificBody.Controls.Add(this._textProperties);
+            this._specificBody.Controls.Add(this._primitiveDetails);
+            this._specificBody.Controls.Add(this._arcProperties);
+            this._specificBody.Controls.Add(this._rectangleCorners);
+            this._specificViewport.Controls.Add(this._specificBody);
+            this._specificTab.Controls.Add(this._specificViewport);
             this._specificTab.Controls.Add(this._specificCancel);
             this._specificCancel.Dock = System.Windows.Forms.DockStyle.Bottom;
             this._specificCancel.Height = 32;
