@@ -695,5 +695,160 @@ namespace FireflyLite.Tests.Project
             }
         }
 
+        /// <summary>使用标准已知向量验证 SHA-256 和长度，而非只比较同一实现的输出。</summary>
+        [TestMethod]
+        public void ResourceDigest_MatchesKnownSha256Vector()
+        {
+            // SHA-256("abc") 的公开标准测试向量，明确核对完整 64 字符摘要。
+            var digest = ProjectResourceDigest.Compute(new byte[] { 97, 98, 99 });
+            Assert.AreEqual(3L, digest.ByteLength);
+            Assert.AreEqual("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", digest.Sha256);
+            Assert.IsTrue(digest.HasSameContent(new ProjectResourceDigest(3, digest.Sha256.ToUpperInvariant())));
+            Assert.IsFalse(digest.HasSameContent(new ProjectResourceDigest(4, digest.Sha256)));
+        }
+
+        /// <summary>非法长度、摘要文本以及空资源内容均明确拒绝。</summary>
+        [TestMethod]
+        public void ResourceDigest_RejectsMalformedDeclarations()
+        {
+            // 检查长度、文本字符及字节输入，不将异常声明规范化成合法摘要。
+            var hex = new string('a', 64);
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => new ProjectResourceDigest(0, hex));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectResourceDigest(1, null));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectResourceDigest(1, hex.Substring(1)));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectResourceDigest(1, new string('g', 64)));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectResourceDigest(1, " " + hex.Substring(1)));
+            Assert.ThrowsException<ArgumentNullException>(() => ProjectResourceDigest.Compute(null));
+            Assert.ThrowsException<ArgumentException>(() => ProjectResourceDigest.Compute(new byte[0]));
+        }
+
+        /// <summary>外部声明不匹配时拒绝登记，随后正确登记仍可成功。</summary>
+        [TestMethod]
+        public void ResourceStore_VerifiedRegistrationIsAtomic()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(
+                Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var bytes = new byte[] { 97, 98, 99 };
+            var expected = ProjectResourceDigest.Compute(bytes);
+            using (var store = new ProjectResourceStore())
+            {
+                // 1、同摘要不同长度，以及同长度不同摘要分别返回明确状态。
+                Assert.AreEqual(ProjectResourceStoreStatus.ContentLengthMismatch, store.RegisterVerified(
+                    descriptor, bytes, new ProjectResourceDigest(4, expected.Sha256)));
+                Assert.AreEqual(ProjectResourceStoreStatus.ContentDigestMismatch, store.RegisterVerified(
+                    descriptor, bytes, ProjectResourceDigest.Compute(new byte[] { 97, 98, 100 })));
+                Assert.ThrowsException<ArgumentNullException>(() => store.RegisterVerified(descriptor, bytes, null));
+                Assert.AreEqual(0, store.VersionCount);
+                Assert.AreEqual(0L, store.TotalBytes);
+                Assert.AreEqual(ProjectResourceStoreStatus.NotFound, store.TryGetDigest(descriptor, out var missing));
+                Assert.IsNull(missing);
+
+                // 2、失败没有占用身份、版本或容量，正确内容可以继续登记。
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.RegisterVerified(descriptor, bytes, expected));
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.TryGetDigest(descriptor, out var saved));
+                Assert.IsTrue(expected.HasSameContent(saved));
+                Assert.AreEqual(1, store.VersionCount);
+                Assert.AreEqual(3L, store.TotalBytes);
+            }
+        }
+
+        /// <summary>普通登记摘要从独占副本生成，后续输入修改不影响内容及摘要。</summary>
+        [TestMethod]
+        public void ResourceStore_DigestMatchesIsolatedContent()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "a.stl"));
+            var bytes = new byte[] { 1, 2, 3 };
+            var expected = ProjectResourceDigest.Compute(bytes);
+            using (var store = new ProjectResourceStore())
+            {
+                // 1、登记后修改调用者数组，检查保存的摘要及重新计算的结果。
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.Register(descriptor, bytes));
+                bytes[0] = 99;
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.TryGetDigest(descriptor, out var actual));
+                Assert.IsTrue(expected.HasSameContent(actual));
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.VerifyContent(descriptor));
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.VerifyContent(descriptor, expected));
+
+                // 2、不同外部声明应被识别，且不修改仓库内容。
+                Assert.AreEqual(ProjectResourceStoreStatus.ContentDigestMismatch,
+                    store.VerifyContent(descriptor, ProjectResourceDigest.Compute(bytes)));
+                Assert.AreEqual(ProjectResourceStoreStatus.ContentLengthMismatch,
+                    store.VerifyContent(descriptor, new ProjectResourceDigest(2, expected.Sha256)));
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.TryOpen(descriptor, out var stream));
+                using (stream) Assert.AreEqual(1, stream.ReadByte());
+                Assert.AreEqual(3L, store.TotalBytes);
+            }
+        }
+
+        /// <summary>相同字节的不同版本独立存在，摘要不替代资源联合键。</summary>
+        [TestMethod]
+        public void ResourceStore_SameDigestDoesNotMergeVersions()
+        {
+            // 同一资源的两个准确版本均登记相同字节，不进行隐式合并或去重。
+            var id = Guid.NewGuid();
+            var first = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var second = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            using (var store = new ProjectResourceStore())
+            {
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.Register(first, new byte[] { 1 }));
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.Register(second, new byte[] { 1 }));
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.TryGetDigest(first, out var a));
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.TryGetDigest(second, out var b));
+                Assert.IsTrue(a.HasSameContent(b));
+                Assert.AreNotEqual(first.Key, second.Key);
+                Assert.AreEqual(2, store.VersionCount);
+                Assert.AreEqual(2L, store.TotalBytes);
+            }
+        }
+
+        /// <summary>摘要查询和完整性检查沿用精确定位，不泄露其他版本摘要。</summary>
+        [TestMethod]
+        public void ResourceStore_DigestLookupPreservesFailureSemantics()
+        {
+            var id = Guid.NewGuid();
+            var version = Guid.NewGuid();
+            var first = new ProjectResourceDescriptor(new ImageAssetReference(id, version, "a.png", ImageAssetFormat.Png));
+            var conflict = new ProjectResourceDescriptor(new ImageAssetReference(id, version, "b.png", ImageAssetFormat.Png));
+            var missing = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var kind = new ProjectResourceDescriptor(new ProjectReferenceModel(id, version, "a.stl"));
+            using (var store = new ProjectResourceStore())
+            {
+                // 1、检查各失败类别及空输出。
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.Register(first, new byte[] { 1 }));
+                Assert.AreEqual(ProjectResourceStoreStatus.MetadataMismatch, store.TryGetDigest(conflict, out var digest));
+                Assert.IsNull(digest);
+                Assert.AreEqual(ProjectResourceStoreStatus.VersionNotFound, store.TryGetDigest(missing, out digest));
+                Assert.IsNull(digest);
+                Assert.AreEqual(ProjectResourceStoreStatus.KindConflict, store.VerifyContent(kind));
+                Assert.AreEqual(ProjectResourceStoreStatus.MetadataMismatch, store.VerifyContent(conflict));
+                Assert.AreEqual(ProjectResourceStoreStatus.VersionNotFound, store.VerifyContent(missing));
+
+                // 2、释放后不允许取得摘要或继续验证。
+                store.Dispose();
+                Assert.ThrowsException<ObjectDisposedException>(() => store.TryGetDigest(first, out var ignored));
+                Assert.ThrowsException<ObjectDisposedException>(() => store.VerifyContent(first));
+            }
+        }
+
+        /// <summary>带摘要登记保留原有容量及重复版本约束。</summary>
+        [TestMethod]
+        public void ResourceStore_VerifiedRegistrationRespectsExistingLimits()
+        {
+            var first = new ProjectResourceDescriptor(new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "a.stl"));
+            var second = new ProjectResourceDescriptor(new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "b.stl"));
+            var bytes = new byte[] { 1, 2 };
+            var expected = ProjectResourceDigest.Compute(bytes);
+            using (var store = new ProjectResourceStore(new ProjectResourceLimits(2, 2, 1)))
+            {
+                // 即使声明正确也不能突破容量限制或覆盖已登记版本。
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.RegisterVerified(first, bytes, expected));
+                Assert.AreEqual(ProjectResourceStoreStatus.VersionConflict, store.RegisterVerified(first, bytes, expected));
+                Assert.AreEqual(ProjectResourceStoreStatus.LimitExceeded, store.RegisterVerified(second, bytes, expected));
+                Assert.AreEqual(1, store.VersionCount);
+                Assert.AreEqual(2L, store.TotalBytes);
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.VerifyContent(first, expected));
+            }
+        }
+
     }
 }

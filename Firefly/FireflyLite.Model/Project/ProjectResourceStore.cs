@@ -22,7 +22,11 @@ namespace FireflyLite.Model.Project
         /// <summary>资源存在，但指定内容版本不存在。</summary>
         VersionNotFound = 6,
         /// <summary>准确版本存在，但元数据不一致。</summary>
-        MetadataMismatch = 7
+        MetadataMismatch = 7,
+        /// <summary>实际字节长度与声明不一致。</summary>
+        ContentLengthMismatch = 8,
+        /// <summary>实际 SHA-256 摘要与声明不一致。</summary>
+        ContentDigestMismatch = 9
     }
 
     /// <summary>不可变内存资源容量策略；不包含磁盘或解析器限制。</summary>
@@ -73,15 +77,19 @@ namespace FireflyLite.Model.Project
             public ProjectResourceDescriptor Descriptor { get; }
             /// <summary>私有字节副本，仅由仓库创建只读流。</summary>
             public byte[] Bytes { get; }
+            /// <summary>从仓库独占字节计算的不可变摘要。</summary>
+            public ProjectResourceDigest Digest { get; }
 
             /// <summary>接收仓库独占的字节副本。</summary>
             /// <param name="descriptor">原始元数据。</param>
             /// <param name="bytes">已经复制的字节。</param>
-            public Entry(ProjectResourceDescriptor descriptor, byte[] bytes)
+            /// <param name="digest">从同一独占字节计算的摘要。</param>
+            public Entry(ProjectResourceDescriptor descriptor, byte[] bytes, ProjectResourceDigest digest)
             {
-                // 不再次复制，调用方必须已取得独占缓冲区。
+                // 不再次复制；字节和摘要均在发布前由仓库取得。
                 Descriptor = descriptor;
                 Bytes = bytes;
+                Digest = digest;
             }
         }
 
@@ -140,6 +148,31 @@ namespace FireflyLite.Model.Project
         /// <returns>登记状态；失败时不会改变现有内容或计数。</returns>
         public ProjectResourceStoreStatus Register(ProjectResourceDescriptor descriptor, byte[] bytes)
         {
+            // 普通新登记没有外部摘要声明，仍计算并保存实际内容摘要。
+            return RegisterCore(descriptor, bytes, null);
+        }
+
+        /// <summary>登记具有外部摘要声明的资源，长度及摘要匹配后才发布。</summary>
+        /// <param name="descriptor">准确资源元数据。</param>
+        /// <param name="bytes">原始字节，调用期间不得并发修改。</param>
+        /// <param name="expected">必需的外部内容摘要声明。</param>
+        /// <returns>操作状态；摘要不匹配时不登记任何内容。</returns>
+        public ProjectResourceStoreStatus RegisterVerified(ProjectResourceDescriptor descriptor,
+            byte[] bytes, ProjectResourceDigest expected)
+        {
+            // 禁止恢复入口在缺少摘要时静默退化为普通登记。
+            if (expected == null) throw new ArgumentNullException(nameof(expected));
+            return RegisterCore(descriptor, bytes, expected);
+        }
+
+        /// <summary>统一普通登记和带摘要登记的事务边界。</summary>
+        /// <param name="descriptor">资源元数据。</param>
+        /// <param name="bytes">原始字节。</param>
+        /// <param name="expected">可选外部声明。</param>
+        /// <returns>登记状态。</returns>
+        private ProjectResourceStoreStatus RegisterCore(ProjectResourceDescriptor descriptor,
+            byte[] bytes, ProjectResourceDigest expected)
+        {
             lock (_gate)
             {
                 ThrowIfDisposed();
@@ -160,10 +193,17 @@ namespace FireflyLite.Model.Project
                     _entries.Count >= Limits.MaxVersions)
                     return ProjectResourceStoreStatus.LimitExceeded;
 
-                // 3、复制原始字节，隔离调用方后续修改；不根据文件名读取文件。
-                var entry = new Entry(descriptor, (byte[])bytes.Clone());
+                // 3、先检查声明长度，再复制输入。摘要必须基于将实际登记的独占副本，
+                // 而不是先计算外部数组的摘要后再复制，避免摘要和保存内容不一致。
+                if (expected != null && expected.ByteLength != bytes.LongLength)
+                    return ProjectResourceStoreStatus.ContentLengthMismatch;
+                var copy = (byte[])bytes.Clone();
+                var digest = ProjectResourceDigest.Compute(copy);
+                if (expected != null && !digest.HasSameContent(expected))
+                    return ProjectResourceStoreStatus.ContentDigestMismatch;
+                var entry = new Entry(descriptor, copy, digest);
 
-                // 4、在同一锁内发布索引和统计；本阶段没有自动删除或版本替换。
+                // 4、所有检查通过后才在同一锁内发布索引、摘要及统计。
                 _entries.Add(descriptor.Key, entry);
                 _kinds[descriptor.Key.ResourceId] = descriptor.Kind;
                 _totalBytes += entry.Bytes.LongLength;
@@ -183,23 +223,90 @@ namespace FireflyLite.Model.Project
                 ThrowIfDisposed();
                 if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
 
-                // 1、分别检查身份、类别及准确版本，不自动回退到最新或同名资料。
-                if (!_kinds.TryGetValue(descriptor.Key.ResourceId, out var kind))
-                    return ProjectResourceStoreStatus.NotFound;
-                if (kind != descriptor.Kind)
-                    return ProjectResourceStoreStatus.KindConflict;
-                if (!_entries.TryGetValue(descriptor.Key, out var entry))
-                    return ProjectResourceStoreStatus.VersionNotFound;
+                // 1、统一检查准确版本和完整元数据。
+                var status = FindEntry(descriptor, out var entry);
+                if (status != ProjectResourceStoreStatus.Ready) return status;
 
-                // 2、即使联合键一致，仍必须验证完整元数据。
-                if (!entry.Descriptor.HasSameMetadata(descriptor))
-                    return ProjectResourceStoreStatus.MetadataMismatch;
-
-                // 3、每次创建独立游标，禁止写入及取得内部缓冲区。
+                // 2、每次创建独立游标，禁止写入及取得内部缓冲区。
                 // 已打开流持有字节引用，不会因仓库释放而失效。
                 stream = new MemoryStream(entry.Bytes, 0, entry.Bytes.Length, false, false);
                 return ProjectResourceStoreStatus.Ready;
             }
+        }
+
+        /// <summary>读取登记时保存的摘要，不重新计算内容。</summary>
+        /// <param name="descriptor">要求的准确元数据。</param>
+        /// <param name="digest">成功时返回不可变摘要，失败时为空。</param>
+        /// <returns>查找状态。</returns>
+        public ProjectResourceStoreStatus TryGetDigest(ProjectResourceDescriptor descriptor,
+            out ProjectResourceDigest digest)
+        {
+            lock (_gate)
+            {
+                digest = null;
+                ThrowIfDisposed();
+                if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
+
+                // 只有身份及元数据完整匹配才返回对应摘要。
+                var status = FindEntry(descriptor, out var entry);
+                if (status == ProjectResourceStoreStatus.Ready) digest = entry.Digest;
+                return status;
+            }
+        }
+
+        /// <summary>重新计算准确版本的实际字节摘要，并与登记摘要及可选外部声明核对。</summary>
+        /// <param name="descriptor">要求的完整资源元数据。</param>
+        /// <param name="expected">可选的独立外部摘要声明；为空时仅核对登记摘要。</param>
+        /// <returns>明确的定位或完整性状态；不会改变仓库。</returns>
+        public ProjectResourceStoreStatus VerifyContent(ProjectResourceDescriptor descriptor,
+            ProjectResourceDigest expected = null)
+        {
+            lock (_gate)
+            {
+                ThrowIfDisposed();
+                if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
+
+                // 1、必须先定位正确版本，不能用其他版本的相同字节代替。
+                var status = FindEntry(descriptor, out var entry);
+                if (status != ProjectResourceStoreStatus.Ready) return status;
+
+                // 2、先检查长度，避免对长度已不一致的候选进行无意义计算。
+                if (entry.Bytes.LongLength != entry.Digest.ByteLength ||
+                    (expected != null && entry.Bytes.LongLength != expected.ByteLength))
+                    return ProjectResourceStoreStatus.ContentLengthMismatch;
+
+                // 3、重新计算实际字节，分别与登记摘要及外部声明比较。
+                // 普通读取不重复散列，完整性检查由调用方显式触发。
+                var actual = ProjectResourceDigest.Compute(entry.Bytes);
+                if (!actual.HasSameContent(entry.Digest) ||
+                    (expected != null && !actual.HasSameContent(expected)))
+                    return ProjectResourceStoreStatus.ContentDigestMismatch;
+                return ProjectResourceStoreStatus.Ready;
+            }
+        }
+
+        /// <summary>在持有仓库锁时定位准确资源及元数据。</summary>
+        /// <param name="descriptor">非空资源元数据。</param>
+        /// <param name="entry">成功时返回私有内容记录；失败时为空。</param>
+        /// <returns>精确查找状态。</returns>
+        private ProjectResourceStoreStatus FindEntry(ProjectResourceDescriptor descriptor, out Entry entry)
+        {
+            // 1、先检查身份和类别，明确区分不存在和类型冲突。
+            entry = null;
+            if (!_kinds.TryGetValue(descriptor.Key.ResourceId, out var kind))
+                return ProjectResourceStoreStatus.NotFound;
+            if (kind != descriptor.Kind)
+                return ProjectResourceStoreStatus.KindConflict;
+
+            // 2、只接受准确内容版本及全部元数据，不根据文件名回退。
+            if (!_entries.TryGetValue(descriptor.Key, out var candidate))
+                return ProjectResourceStoreStatus.VersionNotFound;
+            if (!candidate.Descriptor.HasSameMetadata(descriptor))
+                return ProjectResourceStoreStatus.MetadataMismatch;
+
+            // 3、全部通过才发布内部记录，失败路径不泄露其他版本的内容。
+            entry = candidate;
+            return ProjectResourceStoreStatus.Ready;
         }
 
         /// <summary>释放仓库持有的索引和字节引用；允许重复释放。</summary>
