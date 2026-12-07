@@ -115,7 +115,10 @@ namespace FireflyLite.Application.UI.Controls
                 {
                     var row = _rows[i];
                     var entry = new ListViewItem((i + 1).ToString()) { Tag = row.Id, ImageKey = row.Type.ToString() };
+                    // 完整名称同时保留在名称列与原生行提示中。
+                    // 仅复制已有显示文字，不截断原文，不改变 Tag、身份或选择规则。
                     entry.SubItems.Add(row.Name);
+                    entry.ToolTipText = row.Name ?? string.Empty;
                     entry.SubItems.Add(ObjectPropertyProfiles.CaptionFor(row.Type));
                     entry.SubItems.Add(row.Visible ? "显示" : "隐藏");
                     entry.SubItems.Add("V" + row.Version.Version);
