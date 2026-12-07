@@ -327,3 +327,33 @@ G18.5 历史记录补充：76 项基线 Run 47739845081 已成功，G18.4 新增
 | ERR12 | 真实桌面 DPI、屏幕阅读器、连续运行与全解决方案 | 不在本次独立回归结论范围，待独立验证 |
 
 本轮保持中文方法、参数、返回值及内部逻辑注释规范和公共主题，不新增生产代码。仅在 feature/vision-framework 更新显示验收记录，不修改 feature/firefly-project-file、dev 或 master，不执行分支合并或变基。G20.1—G20.4 的独立专项自动化均有实际通过证据；G20.5 完成记录。G13—G18 尚未取得运行证据的公共面板专项及真实桌面验收仍未关闭。
+
+
+## G21.2：独立普通文档交付产物完整性复核（2026-12-07）
+
+实际构建提交 ca99245019e8851a036a4deb8e06d0ed823dada7，Run 47743123073，job 146378706511，success。日志确认两个独立项目均 0 Warning(s)、0 Error(s)，84/84 测试通过，启动冒烟 ExitCode=0。另有 Actions Node.js 20 弃用警告，属于构建工具链维护事项，不是 C# 编译警告。
+
+### 本轮独立字节复核
+
+实际下载两个 ZIP 至检查环境，使用 Python hashlib、zipfile 和 ElementTree 读取原始字节、重新计算摘要、校验 ZIP 条目 CRC 及解析 TRX；未运行下载的 EXE。
+
+| 归档 | Artifact ID | 实测字节数 | 实测 SHA-256（与 GitHub 元数据一致） |
+| --- | --- | --- | --- |
+| offline-document-standalone-x64 | 16027185152 | 49532 | 499b4f81ca45d756b3b6b682de00add7f1c5de10c7678689c262e5dd9514d3ad |
+| offline-image-core-trx | 16025903945 | 17434 | e930c762bfb2a433296c92b84687f1a20afd9470538793d1b445b25da2a6eaa0 |
+
+两个 ZIP 的 testzip 均返回 None（未发现条目 CRC 错误）。程序包实际包含且仅包含 BuildInfo.txt（183 字节）、FireflyLite.OfflineDocument.Standalone.exe（95744 字节）、README.md（7544 字节）；README 包含 84 项基线说明。
+
+| BuildInfo 字段 | 实际读取值 |
+| --- | --- |
+| Commit | ca99245019e8851a036a4deb8e06d0ed823dada7 |
+| SHA256 | 889d01ee287bcd2df3d51e79bf8008a602f5e972dc7366d8f69a4b9224bddb46 |
+| Configuration | Release |
+| Platform | x64 |
+| StartupSmoke | Passed |
+
+直接读取 ZIP 内 EXE 字节重新计算 SHA-256，得到 889d01ee287bcd2df3d51e79bf8008a602f5e972dc7366d8f69a4b9224bddb46，与包内 BuildInfo 完全一致。BuildInfo 中 Commit 与实际构建提交一致；Configuration、Platform 与 StartupSmoke 为记录值，未在本地重新执行 Windows 启动或独立验证 PE 架构。
+
+TRX 归档仅含 18b7af0ba66947609c885a6569f694f1/offline.trx（112488 字节）。XML 实际解析得到 ResultSummary outcome=Completed，Counters total=84、executed=84、passed=84、failed=0、error=0、timeout=0、aborted=0、notExecuted=0；UnitTestResult 节点共 84 个。与 CI 日志总数一致。
+
+产物元数据到期时间 2027-03-07T03:32:49Z；运行链接：https://github.com/MostHandsomeJon/Fire/actions/runs/47743123073 。此为该具体归档的实际字节完整性复核，不等同数字签名、真实桌面验收、全部公共属性面板测试或全解决方案构建。包内 README 仍以此前 G20.4 通过记录为历史依据，实际产物身份以包内 BuildInfo 为准。仅提交验收文档，不修改生产代码、其他分支或公共主题。
