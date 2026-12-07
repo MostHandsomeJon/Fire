@@ -34,6 +34,15 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// </summary>
         private readonly VerticalScrollBar _bar;
 
+        /// <summary>可选的横向滚动条；原有 Adopt 调用保持仅纵向布局。</summary>
+        private readonly HorizontalScrollBar _horizontal;
+
+        /// <summary>固定高度编辑器保留控件自身的自然高度，不以 PreferredSize 压缩。</summary>
+        private bool _fixedHeight;
+        private bool _allowHorizontal;
+        private bool _needVertical;
+        private bool _needHorizontal;
+
         /// <summary>
         /// 被滚动的内容控件。
         /// </summary>
@@ -58,19 +67,24 @@ namespace FireflyLite.Application.UI.ControlStyle
             BackColor = FireflyTheme.ContentBack;
             _bar = new VerticalScrollBar();
             _bar.Width = BarThickness;
-            _bar.Dock = DockStyle.Right;
+            _bar.Dock = DockStyle.None;
             _bar.Visible = false;
             _bar.SmallChange = WheelStep;
             _bar.ValueChanged += OnBarValueChanged;
 
             _view = new System.Windows.Forms.Panel();
-            _view.Dock = DockStyle.Fill;
+            _view.Dock = DockStyle.None;
             _view.BackColor = FireflyTheme.ContentBack;
             _view.Resize += OnViewResize;
 
-            // 先放可视区再放滚动条：停靠时后加入的先分配空间，滚动条占右侧，可视区取剩余。
+            // 两个方向统一由 Sync 分配矩形，避免 Dock 顺序和隐藏页继承 Visible 影响范围。
+            _horizontal = new HorizontalScrollBar();
+            _horizontal.Visible = false;
+            _horizontal.SmallChange = WheelStep;
+            _horizontal.ValueChanged += OnBarValueChanged;
             Controls.Add(_view);
             Controls.Add(_bar);
+            Controls.Add(_horizontal);
         }
 
         /// <summary>
@@ -81,8 +95,26 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// <returns>接好的滚动容器。</returns>
         public static FlatScrollHost Adopt(Control owner, ScrollableControl content)
         {
+            return AdoptCore(owner, content, false, false);
+        }
+
+        /// <summary>接入单个固定高度编辑器；允许按 MinimumSize.Width 启用横向滚动。</summary>
+        public static FlatScrollHost AdoptFixed(Control owner, ScrollableControl content, bool allowHorizontal = true)
+        {
+            return AdoptCore(owner, content, true, allowHorizontal);
+        }
+
+        /// <summary>保持内容实例和原有事件，运行时统一接入裁剪容器。</summary>
+        private static FlatScrollHost AdoptCore(Control owner, ScrollableControl content, bool fixedHeight, bool allowHorizontal)
+        {
+            if (owner == null) throw new ArgumentNullException(nameof(owner));
+            if (content == null) throw new ArgumentNullException(nameof(content));
+            if (!ReferenceEquals(content.Parent, owner)) throw new ArgumentException("内容必须属于当前宿主。", nameof(content));
+            // 旧调用仍使用自适应表格模式；新增固定高度模式仅用于单编辑器页。
             FlatScrollHost host = new FlatScrollHost();
             host.Dock = DockStyle.Fill;
+            host._fixedHeight = fixedHeight;
+            host._allowHorizontal = allowHorizontal;
             host._content = content;
 
             // 1、关掉系统滚动条，改由本容器定位。
@@ -91,6 +123,7 @@ namespace FireflyLite.Application.UI.ControlStyle
             content.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             content.Parent = host._view;
             content.Layout += host.OnContentLayout;
+            content.SizeChanged += host.OnContentSizeChanged;
 
             // 2、容器铺满原面板，内容超出时再出现滚动条。
             owner.Controls.Add(host);
@@ -149,7 +182,7 @@ namespace FireflyLite.Application.UI.ControlStyle
                 return;
             }
 
-            _content.Top = -_bar.Value;
+            _content.Location = new Point(-_horizontal.Value, -_bar.Value);
         }
 
         private void OnViewResize(object sender, EventArgs e)
@@ -162,70 +195,90 @@ namespace FireflyLite.Application.UI.ControlStyle
             Sync();
         }
 
-        /// <summary>
-        /// 内容比可视区高时显示滚动条并限制滚动范围，否则隐藏并把内容回到顶部。
-        /// </summary>
+        /// <summary>固定高度编辑器改变内容尺寸后重算范围。</summary>
+        private void OnContentSizeChanged(object sender, EventArgs e)
+        {
+            Sync();
+        }
+
+        /// <summary>页签重新显示时重新计算，不依赖隐藏子控件的有效 Visible 值。</summary>
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (Visible) Sync();
+        }
+
+        /// <summary>宿主尺寸变化后重新分配两个方向的视口。</summary>
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            Sync();
+        }
+
+        /// <summary>固定编辑器使用真实高度；自适应表格继续使用原有测量方法。</summary>
+        private int ContentHeight(int width)
+        {
+            _content.Width = width;
+            return _fixedHeight ? Math.Max(1, _content.Height) : MeasureHeight(_content, width);
+        }
+
+        /// <summary>统一更新单轴滚动范围，内容完全可见时同时清空范围及位置。</summary>
+        private static void UpdateRange(FlatScrollBar bar, int content, int viewport, bool needed)
+        {
+            bar.BeginInit();
+            try
+            {
+                bar.Minimum = 0;
+                bar.Maximum = needed ? Math.Max(0, content - 1) : 0;
+                bar.LargeChange = Math.Max(1, viewport);
+                if (!needed) bar.Value = 0;
+            }
+            finally { bar.EndInit(); }
+        }
+
+        /// <summary>从完整宿主尺寸开始求解两个方向的滚动条占位。</summary>
         private void Sync()
         {
-            if (_syncing || _content == null)
-            {
-                return;
-            }
-
+            if (_syncing || _content == null || IsDisposed || !Visible) return;
             _syncing = true;
             try
             {
-                int viewW = _view.ClientSize.Width;
-                int viewH = _view.ClientSize.Height;
-                if (viewW <= 0 || viewH <= 0)
-                {
-                    return;
-                }
+                int fullW = ClientSize.Width;
+                int fullH = ClientSize.Height;
+                if (fullW <= 0 || fullH <= 0) return;
 
-                // 1、先按当前可视宽度排一次。关掉自动尺寸，百分比列才会铺满，而不是缩在左边。
-                //    高度按表格行高累加，不用控件被压扁后的当前高度，否则滚动条不会出现。
+                // 1、从不占位的完整视口开始。只增加所需滚动条，避免临界宽度反复显示/隐藏。
+                int thickness = Math.Max(1, (int)Math.Round(BarThickness * DeviceDpi / 96d));
+                bool vertical = false, horizontal = false;
+                int viewW = fullW, viewH = fullH, contentW = fullW, contentH = 1;
                 _content.AutoSize = false;
-                _content.Width = viewW;
-                int contentH = MeasureHeight(_content, viewW);
-                bool need = contentH > viewH;
-
-                // 2、滚动条出现或消失会改变可视宽度，按新宽度再算一次。
-                if (_bar.Visible != need)
+                for (int pass = 0; pass < 3; pass++)
                 {
-                    _bar.Visible = need;
-                    PerformLayout();
-                    viewW = _view.ClientSize.Width;
-                    viewH = _view.ClientSize.Height;
-                    _content.Width = viewW;
-                    contentH = MeasureHeight(_content, viewW);
-                    need = contentH > viewH;
-                    if (_bar.Visible != need)
-                    {
-                        _bar.Visible = need;
-                        PerformLayout();
-                    }
+                    viewW = Math.Max(1, fullW - (vertical ? thickness : 0));
+                    viewH = Math.Max(1, fullH - (horizontal ? thickness : 0));
+                    contentW = _allowHorizontal ? Math.Max(viewW, _content.MinimumSize.Width) : viewW;
+                    contentH = ContentHeight(contentW);
+                    bool nextV = vertical || contentH > viewH;
+                    bool nextH = horizontal || (_allowHorizontal && contentW > viewW);
+                    if (nextV == vertical && nextH == horizontal) break;
+                    vertical = nextV;
+                    horizontal = nextH;
                 }
 
-                // 3、能滚到的最大值是内容高度减去可视高度。
-                if (need)
-                {
-                    // 使用批量赋值保留当前位置，避免先改页长时按旧范围提前截断。
-                    _bar.BeginInit();
-                    try
-                    {
-                        _bar.LargeChange = Math.Max(1, viewH);
-                        _bar.Maximum = contentH - 1;
-                    }
-                    finally { _bar.EndInit(); }
-                }
-                else
-                {
-                    _bar.Value = 0;
-                    _wheelRemainder = 0;
-                }
+                // 2、最终视口与滚动范围来自同一组尺寸；隐藏页不会改变记录的逻辑需要状态。
+                _needVertical = vertical;
+                _needHorizontal = horizontal;
+                _view.Bounds = new Rectangle(0, 0, viewW, viewH);
+                _bar.Bounds = new Rectangle(viewW, 0, Math.Max(0, fullW - viewW), viewH);
+                _horizontal.Bounds = new Rectangle(0, viewH, viewW, Math.Max(0, fullH - viewH));
+                _bar.Visible = vertical;
+                _horizontal.Visible = horizontal;
+                UpdateRange(_bar, contentH, viewH, vertical);
+                UpdateRange(_horizontal, contentW, viewW, horizontal);
+                if (!vertical && !horizontal) _wheelRemainder = 0;
 
-                // 高度只用内容本身。短内容不要拉到可视区那么高，否则表格最后一行会吃掉多余高度。
-                _content.Bounds = new Rectangle(0, need ? -_bar.Value : 0, viewW, contentH);
+                // 3、始终使用已经限制的滚动值定位原编辑器，不重新创建或替换业务控件。
+                _content.Bounds = new Rectangle(-_horizontal.Value, -_bar.Value, contentW, contentH);
             }
             finally
             {
@@ -248,16 +301,18 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// <returns>是否由本容器处理了这次滚动。</returns>
         private bool HandleWheel(int delta)
         {
-            if (!Enabled || !_bar.Visible || delta == 0)
+            if (!Enabled || !Visible || (!_needVertical && !_needHorizontal) || delta == 0)
             {
                 return false;
             }
 
+            // 优先纵向；仅横向溢出时滚轮移动横向内容。
+            FlatScrollBar axis = _needVertical ? (FlatScrollBar)_bar : _horizontal;
             int lines = SystemInformation.MouseWheelScrollLines;
             if (lines == 0) { _wheelRemainder = 0; return false; }
             // 保留高精度滚轮余量，边界处交还外层滚动容器处理。
-            if ((delta > 0 && _bar.Value <= _bar.Minimum) ||
-                (delta < 0 && _bar.Value >= _bar.MaximumValue))
+            if ((delta > 0 && axis.Value <= axis.Minimum) ||
+                (delta < 0 && axis.Value >= axis.MaximumValue))
             {
                 _wheelRemainder = 0;
                 return false;
@@ -265,10 +320,10 @@ namespace FireflyLite.Application.UI.ControlStyle
             long total = (long)_wheelRemainder + delta;
             long notches = total / 120L;
             _wheelRemainder = (int)(total % 120L);
-            long step = lines < 0 ? _bar.LargeChange : (long)_bar.SmallChange * lines;
+            long step = lines < 0 ? axis.LargeChange : (long)axis.SmallChange * lines;
             step = Math.Min(step, (long)int.MaxValue * 2L + 1L);
-            long target = (long)_bar.Value - step * notches;
-            _bar.Value = (int)Math.Max((long)_bar.Minimum, Math.Min((long)_bar.MaximumValue, target));
+            long target = (long)axis.Value - step * notches;
+            axis.Value = (int)Math.Max((long)axis.Minimum, Math.Min((long)axis.MaximumValue, target));
             return true;
         }
 
@@ -293,9 +348,14 @@ namespace FireflyLite.Application.UI.ControlStyle
             if (disposing)
             {
                 RemoveFilter();
-                if (_content != null) _content.Layout -= OnContentLayout;
+                if (_content != null)
+                {
+                    _content.Layout -= OnContentLayout;
+                    _content.SizeChanged -= OnContentSizeChanged;
+                }
                 _view.Resize -= OnViewResize;
                 _bar.ValueChanged -= OnBarValueChanged;
+                _horizontal.ValueChanged -= OnBarValueChanged;
             }
 
             base.Dispose(disposing);
@@ -326,7 +386,7 @@ namespace FireflyLite.Application.UI.ControlStyle
 
             public bool PreFilterMessage(ref Message m)
             {
-                if (m.Msg != WheelMessage || !_host.IsHandleCreated)
+                if (m.Msg != WheelMessage || !_host.IsHandleCreated || !_host.Visible)
                 {
                     return false;
                 }
@@ -349,8 +409,15 @@ namespace FireflyLite.Application.UI.ControlStyle
                         return false;
                 }
 
+                // 只有鼠标所在最内层容器处理本次消息；边界时沿祖先链交接，避免注册顺序决定滚动目标。
+                FlatScrollHost nearest = null;
+                for (Control current = target; current != null; current = current.Parent)
+                    if (current is FlatScrollHost nested) { nearest = nested; break; }
+                if (!ReferenceEquals(nearest, _host)) return false;
                 int delta = WheelDelta(m.WParam);
-                return _host.HandleWheel(delta);
+                for (Control current = nearest; current != null; current = current.Parent)
+                    if (current is FlatScrollHost candidate && candidate.HandleWheel(delta)) return true;
+                return false;
             }
 
             private Control DeepestAt(Point screen)

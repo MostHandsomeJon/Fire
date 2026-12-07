@@ -465,6 +465,63 @@ namespace FireflyLite.Tests.ControlStyle
             }
         }
 
+        /// <summary>固定编辑器双向溢出时，两轴位置同步；扩大视口后清空范围。</summary>
+        [TestMethod]
+        public void FixedHost_TwoAxesAndResizeReset()
+        {
+            using (var form = new Form { ClientSize = new Size(160, 120), ShowInTaskbar = false })
+            using (var content = new Panel { Size = new Size(320, 300), MinimumSize = new Size(320, 0) })
+            {
+                form.Controls.Add(content);
+                var host = FlatScrollHost.AdoptFixed(form, content);
+                form.Show();
+                host.UpdateScroll();
+                var vertical = BarOf(host);
+                var horizontal = (HorizontalScrollBar)typeof(FlatScrollHost).GetField("_horizontal",
+                    BindingFlags.Instance | BindingFlags.NonPublic).GetValue(host);
+                Assert.IsTrue(vertical.Visible);
+                Assert.IsTrue(horizontal.Visible);
+                vertical.Value = vertical.MaximumValue;
+                horizontal.Value = horizontal.MaximumValue;
+                Assert.AreEqual(-vertical.Value, content.Top);
+                Assert.AreEqual(-horizontal.Value, content.Left);
+                Assert.AreEqual(content.Height - vertical.Height, vertical.MaximumValue);
+                Assert.AreEqual(content.Width - horizontal.Width, horizontal.MaximumValue);
+
+                form.ClientSize = new Size(480, 420);
+                host.UpdateScroll();
+                Assert.IsFalse(vertical.Visible);
+                Assert.IsFalse(horizontal.Visible);
+                Assert.AreEqual(0, vertical.MaximumValue);
+                Assert.AreEqual(0, horizontal.MaximumValue);
+                Assert.AreEqual(Point.Empty, content.Location);
+            }
+        }
+
+        /// <summary>隐藏宿主期间尺寸变化，重新显示时恢复正确范围。</summary>
+        [TestMethod]
+        public void FixedHost_HiddenResizeResynchronizes()
+        {
+            using (var form = new Form { ClientSize = new Size(180, 120), ShowInTaskbar = false })
+            using (var content = new Panel { Size = new Size(140, 300) })
+            {
+                form.Controls.Add(content);
+                var host = FlatScrollHost.AdoptFixed(form, content, false);
+                form.Show();
+                host.UpdateScroll();
+                var bar = BarOf(host);
+                Assert.IsTrue(bar.Visible);
+                bar.Value = bar.MaximumValue;
+                host.Visible = false;
+                content.Height = 60;
+                host.Visible = true;
+                host.UpdateScroll();
+                Assert.IsFalse(bar.Visible);
+                Assert.AreEqual(0, bar.Value);
+                Assert.AreEqual(0, content.Top);
+            }
+        }
+
         private static Bitmap Render(Control control)
         {
             Bitmap bitmap = new Bitmap(control.Width, control.Height);

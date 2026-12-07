@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Windows.Forms;
+using FireflyLite.Application.UI.ControlStyle;
 using FireflyLite.Application.UI.Controls.Hatch;
 using FireflyLite.Application.UI.Controls.ProjectionWrap;
 
@@ -58,6 +59,9 @@ namespace FireflyLite.Application.UI.Controls
             // 不依赖宿主先绑定对象或等待控件 Load 事件。
             if (LicenseManager.UsageMode != LicenseUsageMode.Designtime && !DesignMode)
             {
+                // 仅运行时接入单编辑器页；设计器仍编辑原始控件布局，避免序列化父级被改写。
+                FlatScrollHost.AdoptFixed(_basicTab, _basicCard, false);
+                FlatScrollHost.AdoptFixed(_transformTab, _position);
                 _nameBox.Text = string.Empty;
                 ApplyProfile();
             }
