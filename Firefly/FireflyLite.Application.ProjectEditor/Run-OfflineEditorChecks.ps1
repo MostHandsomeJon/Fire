@@ -112,6 +112,7 @@ $imageMethods = @(
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.Presentation_FeedbackRegistrationAndWindowIsolation'
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.Presentation_EmptyDocumentAndImageSelection'
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.Presentation_FontMetricsAndResponsiveLayout'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.Presentation_AccessibleRolesAndFeedbackOwnership'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.NewAndCloseRequireExplicitDiscard'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.SaveAsAndReplaceSnapshotTrackSavedState'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.FailedOpenAndSavePreserveState'
@@ -159,8 +160,8 @@ if ($ImageCoreOnly) {
         'OfflineImageThumbnailTests'
     )
     $classes += @('OfflineDocumentEditorTests','OfflineDocumentEditorFormTests')
-    # G19.3：保留原有 78 项基线，增加普通文档字体度量及布局显示专项测试。
-    if ($imageMethods.Count -ne 79) { throw 'Standalone image method baseline mismatch.' }
+    # G19.4：保留原有 79 项基线，增加普通文档辅助访问角色及显示资源释放测试。
+    if ($imageMethods.Count -ne 80) { throw 'Standalone image method baseline mismatch.' }
     $filter = ($imageMethods | ForEach-Object { 'FullyQualifiedName=' + $_ }) -join '|'
 } else {
     $filter = ($classes | ForEach-Object {
