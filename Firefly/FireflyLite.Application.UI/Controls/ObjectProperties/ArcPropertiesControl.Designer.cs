@@ -90,16 +90,11 @@ namespace FireflyLite.Application.UI.Controls
             this._layout.Controls.Add(this._apply, 1, 3);
             this._layout.Controls.Add(this._status, 0, 4);
             this._layout.SetColumnSpan(this._status, 2);
-            this._rotationLabel.Anchor = AnchorStyles.Left;
-            this._rotationLabel.AutoSize = true;
+            // 固定标签的布局由 InitializeCaptionPresentation 统一配置，避免重复设置。
             this._rotationLabel.Name = "_rotationLabel";
             this._rotationLabel.Text = "局部轴旋转角 (°)";
-            this._startLabel.Anchor = AnchorStyles.Left;
-            this._startLabel.AutoSize = true;
             this._startLabel.Name = "_startLabel";
             this._startLabel.Text = "参考起始角 (°)";
-            this._sweepLabel.Anchor = AnchorStyles.Left;
-            this._sweepLabel.AutoSize = true;
             this._sweepLabel.Name = "_sweepLabel";
             this._sweepLabel.Text = "参数扫掠角 (°)";
             // 3、原生文本输入统一公共背景、正文色及边框，不改变文本处理逻辑。
@@ -133,6 +128,10 @@ namespace FireflyLite.Application.UI.Controls
             // 保留原有反馈颜色及显示位置，过长文字通过完整提示查看。
             this._status.Dock = DockStyle.Fill;
             this._status.AutoEllipsis = true;
+            this._status.AutoSize = false;
+            this._status.TextAlign = ContentAlignment.MiddleLeft;
+            this._status.BackColor = FireflyTheme.ContentBack;
+            this._status.TabStop = false;
             this._status.ForeColor = Color.FromArgb(225, 182, 118);
             this._status.Name = "_status";
             this._status.AccessibleName = "圆弧属性反馈";
@@ -164,7 +163,9 @@ namespace FireflyLite.Application.UI.Controls
             //    不修改原有名称、单位、行列尺寸或输入内容。
             foreach (var caption in new[] { _rotationLabel, _startLabel, _sweepLabel })
             {
+                // 固定说明不参与键盘焦点切换；保留原有输入控件顺序。
                 caption.AutoSize = false;
+                caption.TabStop = false;
                 caption.Dock = DockStyle.Fill;
                 caption.TextAlign = ContentAlignment.MiddleLeft;
                 caption.AutoEllipsis = true;
