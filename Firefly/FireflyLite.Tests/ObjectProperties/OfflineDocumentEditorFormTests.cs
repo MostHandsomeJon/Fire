@@ -296,7 +296,7 @@ namespace FireflyLite.Tests.ObjectProperties
             }));
         }
 
-        /// <summary>验证同一文档未改变的文本刷新保留选区，跨文档切换清除选区。</summary>
+        /// <summary>验证同文档保留文字编辑状态，跨文档即使文字相同也清除选区及原生撤销记录。</summary>
         [TestMethod]
         public void WindowUnchangedTextRefreshPreservesSelection()
         {
@@ -312,8 +312,26 @@ namespace FireflyLite.Tests.ObjectProperties
                 Call(form,"ShowResult",editor.TryApplyDraft());
                 Assert.AreEqual(2,notes.SelectionStart);
                 Assert.AreEqual(3,notes.SelectionLength);
-                // 3、新文档的文本及选区均不可沿用旧文档。
+                // 3、使用 Windows EDIT 控件的真实替换消息创建可撤销记录，
+                //    不依赖剪贴板、实际键盘焦点或 SendKeys 的消息循环时序。
+                var title=Field<TextBox>(form,"_title");
+                title.SelectAll();
+                SendEditMessage(title.Handle,0x00C2,new IntPtr(1),"Other");
+                Assert.AreEqual("Other",title.Text);
+                Assert.IsTrue(title.CanUndo,"测试前置条件：原生输入框必须存在撤销记录。");
+                title.Select(1,2);
+                Call(form,"ShowResult",editor.TryApplyDraft());
+                Assert.AreEqual(1,title.SelectionStart);
+                Assert.AreEqual(2,title.SelectionLength);
+                Assert.IsTrue(title.CanUndo,"同文档无变化刷新不应清除原生撤销记录。");
+
+                // 4、新文档名称恰好与旧文档一致，必须清除旧选区和撤销记录，
+                //    而不能依赖 Text 重新赋值产生的隐式清理。
                 Call(form,"ShowResult",editor.TryNew("Other",true));
+                Assert.AreEqual("Other",title.Text);
+                Assert.AreEqual(0,title.SelectionStart);
+                Assert.AreEqual(0,title.SelectionLength);
+                Assert.IsFalse(title.CanUndo);
                 Assert.AreEqual(string.Empty,notes.Text);
                 Assert.AreEqual(0,notes.SelectionLength);
             });
@@ -512,6 +530,16 @@ namespace FireflyLite.Tests.ObjectProperties
                 for(int i=0;i<3;i++)Assert.IsTrue(File.Exists(Path.Combine(dir,"image"+i+".png")));
             }));
         }
+
+        /// <summary>发送 Windows 原生文本框编辑消息，仅用于 STA 回归中的真实撤销缓冲区验证。</summary>
+        /// <param name="handle">已创建的输入控件句柄。</param>
+        /// <param name="message">Windows EDIT 控件消息编号。</param>
+        /// <param name="wParam">消息参数；EM_REPLACESEL 使用非零值允许撤销。</param>
+        /// <param name="text">本次替换的普通文字。</param>
+        /// <returns>原生消息返回值。</returns>
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint="SendMessageW",
+            CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern IntPtr SendEditMessage(IntPtr handle,uint message,IntPtr wParam,string text);
 
         private static T Field<T>(OfflineDocumentEditorForm form,string name)=>
             (T)typeof(OfflineDocumentEditorForm).GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(form);
