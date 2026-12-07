@@ -413,6 +413,60 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证四个只读说明标签的文字反馈、稳定名称与释放隔离。</summary>
+        [TestMethod]
+        public void Presentation_AllHeaderLabelsKeepCurrentFeedback()
+        {
+            using (var first = new ObjectPropertiesPanel())
+            using (var second = new ObjectPropertiesPanel())
+            {
+                // 1、仅检查独立显示反馈，不绑定任何对象，也不调用属性提交接口。
+                var tip = Field<ToolTip>(first, "_headerTip");
+                var secondTip = Field<ToolTip>(second, "_headerTip");
+                string[] fields = { "_title", "_typeBadge", "_basicHeader", "_nameLabel" };
+                Assert.AreNotSame(tip, secondTip);
+                string originalInput = Field<TextBox>(first, "_nameBox").Text;
+                foreach (string field in fields)
+                {
+                    var label = Field<Label>(first, field);
+                    var other = Field<Label>(second, field);
+                    string otherText = other.Text;
+                    string originalName = label.AccessibleName;
+                    Assert.AreEqual(AccessibleRole.StaticText, label.AccessibleRole, field);
+                    Assert.IsFalse(label.TabStop, field);
+                    Assert.AreEqual(label.Text, label.AccessibleDescription, field);
+                    Assert.AreEqual(label.Text, tip.GetToolTip(label), field);
+
+                    // 2、检查变化后的完整原文与空文字，不依赖原生悬停窗口绘制。
+                    //    标题和类别保持稳定名称，固定说明使用当前文字。
+                    bool stableName = field == "_title" || field == "_typeBadge";
+                    string sample = "只读显示样本：" + new string('字', 120) + "\r\n第二行";
+                    foreach (string value in new[] { sample, string.Empty, "更新后的说明" })
+                    {
+                        label.Text = value;
+                        Assert.AreEqual(value, tip.GetToolTip(label), field);
+                        Assert.AreEqual(value, label.AccessibleDescription, field);
+                        Assert.AreEqual(stableName ? originalName : value, label.AccessibleName, field);
+                        Assert.AreEqual(otherText, other.Text, field);
+                        Assert.AreEqual(otherText, secondTip.GetToolTip(other), field);
+                    }
+                }
+
+                // 3、变更说明文字不应覆盖名称编辑框或影响其他窗口的提示。
+                Assert.AreEqual(originalInput, Field<TextBox>(first, "_nameBox").Text);
+                first.Dispose();
+                first.Dispose();
+                Assert.IsNull(Field<ToolTip>(first, "_headerTip"));
+                foreach (string field in fields)
+                {
+                    var other = Field<Label>(second, field);
+                    other.Text = "第二窗口独立说明";
+                    Assert.AreEqual(other.Text, secondTip.GetToolTip(other), field);
+                    Assert.AreEqual(other.Text, other.AccessibleDescription, field);
+                }
+            }
+        }
+
         // ---------- 属性页：基本信息 ----------
 
         [TestMethod]
