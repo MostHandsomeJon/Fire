@@ -138,7 +138,7 @@ namespace FireflyLite.Tests.ObjectProperties
         }
 
 
-        /// <summary>验证文件快捷键复用保存入口，并保留普通文本编辑按键。</summary>
+        /// <summary>验证文件快捷键、原生文字编辑按键及未保存确认分支的状态保护。</summary>
         [TestMethod]
         public void WindowShortcutsUseExistingActionsAndProtectTextKeys()
         {
@@ -162,6 +162,45 @@ namespace FireflyLite.Tests.ObjectProperties
                 // 3、文本选择和删除按键不得被全局窗口命令吞掉。
                 Assert.AreEqual(false,Call(form,"TryHandleShortcut",Keys.Control|Keys.A));
                 Assert.AreEqual(false,Call(form,"TryHandleShortcut",Keys.Delete));
+
+                // 4、存在未保存内容时，取消、关闭或未知确认结果必须拒绝离开。
+                //    使用已有保存路径，避免测试弹出真实文件选择窗口。
+                var title=Field<TextBox>(form,"_title");
+                title.Text="Pending";
+                var current=editor.Current;
+                foreach(var choice in new[]{DialogResult.Cancel,DialogResult.None,DialogResult.Abort})
+                {
+                    Assert.AreEqual(false,Call(form,"ResolveLeaveChoice",choice));
+                    Assert.AreSame(current,editor.Current);
+                    Assert.AreEqual("Pending",editor.DraftTitle);
+                    Assert.AreEqual("Edited",OfflineDocumentFile.Open(path).Title);
+                    Assert.IsTrue(editor.IsDirty);
+                }
+
+                // 5、明确放弃只授权下一步离开，不提前清除草稿；
+                //    若后续打开文件失败，原会话仍能继续编辑。
+                Assert.AreEqual(true,Call(form,"ResolveLeaveChoice",DialogResult.No));
+                Assert.AreSame(current,editor.Current);
+                Assert.AreEqual("Pending",editor.DraftTitle);
+                Assert.AreEqual(false,Call(form,"ShowResult",editor.TryOpen(Path.Combine(dir,"missing.odoc"),true)));
+                Assert.AreSame(current,editor.Current);
+                Assert.AreEqual("Pending",editor.DraftTitle);
+                Assert.AreEqual(path,editor.FilePath);
+
+                // 6、明确保存时，只有实际写入成功才允许离开。
+                //    无效名称应保留草稿和磁盘基线；修正后通过同一入口保存。
+                title.Text=string.Empty;
+                Assert.AreEqual(false,Call(form,"ResolveLeaveChoice",DialogResult.Yes));
+                Assert.AreSame(current,editor.Current);
+                Assert.AreEqual(string.Empty,editor.DraftTitle);
+                Assert.AreEqual("Edited",OfflineDocumentFile.Open(path).Title);
+                Assert.IsTrue(editor.IsDirty);
+
+                title.Text="Final";
+                Assert.AreEqual(true,Call(form,"ResolveLeaveChoice",DialogResult.Yes));
+                Assert.AreEqual("Final",OfflineDocumentFile.Open(path).Title);
+                Assert.AreEqual("Final",editor.Current.Title);
+                Assert.IsFalse(editor.IsDirty);
             }));
         }
 
