@@ -6,6 +6,12 @@
     partial class ObjectPropertiesPanel
     {
         private System.ComponentModel.IContainer components = null;
+        /// <summary>属性栏独占的大标题字体；与全局共享字体区分，随本控件释放。</summary>
+        private System.Drawing.Font _ownedTitleFont;
+        /// <summary>属性栏独占的基本信息卡片标题字体。</summary>
+        private System.Drawing.Font _ownedBasicHeaderFont;
+        /// <summary>防止重复 Dispose 时再次释放本控件拥有的页签、组件和字体。</summary>
+        private bool _ownedResourcesDisposed;
         private System.Windows.Forms.Panel _header;
         private FireflyLite.Application.UI.ControlStyle.BodyLabel _title;
         private System.Windows.Forms.Label _typeBadge;
@@ -41,18 +47,47 @@
         private FireflyLite.Application.UI.Controls.ProjectionWrap.ProjectionWrapControl _projection;
         private FireflyLite.Application.UI.ControlStyle.MutedLabel _laserHint;
 
+        /// <summary>释放属性栏拥有的控件和字体，不释放应用级共享主题资源。</summary>
+        /// <param name="disposing">是否正在显式释放托管资源；为 false 时仅交由基类处理。</param>
         protected override void Dispose(bool disposing)
         {
-            if (disposing)
+            // 1、只在首次显式释放时执行本控件的资源清理。
+            //    重复调用仍遵循 WinForms 基类的释放契约，不重复处理独占资源。
+            if (!disposing || _ownedResourcesDisposed)
             {
-                // 运行时移除的页签不由 TabControl 负责释放。
+                base.Dispose(disposing);
+                return;
+            }
+            _ownedResourcesDisposed = true;
+
+            try
+            {
+                // 2、能力切换时移出 TabControl 的页签不再属于其子控件树。
+                //    属性栏仍拥有这些页签，必须显式释放；仍附着的页签由基类负责。
                 foreach (var pair in _sectionTabs)
                 {
-                    if (pair.Value.Parent == null) pair.Value.Dispose();
+                    if (pair.Value.Parent == null && !pair.Value.IsDisposed)
+                        pair.Value.Dispose();
                 }
-                if (components != null) components.Dispose();
+                components?.Dispose();
             }
-            base.Dispose(disposing);
+            finally
+            {
+                try
+                {
+                    // 3、先让基类释放仍附着的子控件，确保它们不再使用自有标题字体。
+                    base.Dispose(disposing);
+                }
+                finally
+                {
+                    // 4、仅释放本属性栏创建的两份字体，并清空所有权引用。
+                    //    FireflyTheme.UiFont 由应用共享，不能在单个属性栏关闭时释放。
+                    _ownedTitleFont?.Dispose();
+                    _ownedTitleFont = null;
+                    _ownedBasicHeaderFont?.Dispose();
+                    _ownedBasicHeaderFont = null;
+                }
+            }
         }
 
         #region 组件设计器生成的代码
@@ -124,7 +159,9 @@
             this._title.AutoEllipsis = true;
             this._title.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
             this._title.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this._title.Font = new System.Drawing.Font("Microsoft YaHei UI", 10.5F, System.Drawing.FontStyle.Bold);
+            // 保留原有标题字号与粗体层级；使用显式字段跟踪本控件创建的字体。
+            this._ownedTitleFont = new System.Drawing.Font("Microsoft YaHei UI", 10.5F, System.Drawing.FontStyle.Bold);
+            this._title.Font = this._ownedTitleFont;
             this._title.Location = new System.Drawing.Point(12, 10);
             this._title.Name = "_title";
             this._title.Size = new System.Drawing.Size(344, 22);
@@ -275,7 +312,9 @@
             this._basicHeader.AutoSize = false;
             this._basicHeader.BackColor = FireflyTheme.GridHeaderBack;
             this._basicHeader.Dock = System.Windows.Forms.DockStyle.Top;
-            this._basicHeader.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F, System.Drawing.FontStyle.Bold);
+            // 卡片标题字体同样由本属性栏独占，释放时不影响公共主题字体。
+            this._ownedBasicHeaderFont = new System.Drawing.Font("Microsoft YaHei UI", 9F, System.Drawing.FontStyle.Bold);
+            this._basicHeader.Font = this._ownedBasicHeaderFont;
             this._basicHeader.Location = new System.Drawing.Point(0, 0);
             this._basicHeader.Name = "_basicHeader";
             this._basicHeader.Padding = new System.Windows.Forms.Padding(12, 0, 0, 0);
