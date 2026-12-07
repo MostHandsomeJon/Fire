@@ -215,6 +215,64 @@ namespace FireflyLite.Tests.Integration
             }
         }
 
+        /// <summary>放大字体不裁切数字输入；不可编辑状态禁止步进鼠标反馈。</summary>
+        [TestMethod]
+        public void NumericLayoutAndSpinFeedbackRespectFontAndAccess()
+        {
+            using (var largerFont = new System.Drawing.Font(
+                FireflyLite.Application.UI.Theming.FireflyTheme.UiFont.FontFamily, 18f))
+            using (var number = new DarkNumericUpDown())
+            {
+                var input = (TextBox)number.Controls["_text"];
+                Assert.IsNotNull(input);
+                number.Value = 12m;
+                int changes = 0;
+                number.ValueChanged += (sender, eventArgs) => changes++;
+
+                // 1、字号放大后，最小高度及布局均容纳真实文字高度。
+                number.Font = largerFont;
+                number.Height = 24;
+                number.PerformLayout();
+                Assert.IsTrue(number.MinimumSize.Height >= input.PreferredHeight + 8);
+                Assert.IsTrue(input.Top >= 0);
+                Assert.IsTrue(input.Bottom <= number.ClientSize.Height,
+                    "放大字体后数字文本超出控件。");
+                Assert.AreEqual(largerFont.Size, input.Font.Size);
+
+                // 2、读取真实自绘按钮的命中区域，调用现有鼠标处理逻辑。
+                //    不依赖截图颜色或系统鼠标位置。
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                var up = (System.Drawing.Rectangle)typeof(DarkNumericUpDown).GetMethod("UpBounds", flags)
+                    .Invoke(number, null);
+                var press = typeof(DarkNumericUpDown).GetMethod("OnMouseDown", flags);
+                var pressed = typeof(DarkNumericUpDown).GetField("_pressedSpin", flags);
+                var args = new MouseEventArgs(MouseButtons.Left, 1, up.Left + up.Width / 2,
+                    up.Top + up.Height / 2, 0);
+                number.Blank = true;
+                press.Invoke(number, new object[] { args });
+                Assert.AreEqual(0, (int)pressed.GetValue(number));
+                Assert.AreEqual(12m, number.Value);
+                number.Blank = false;
+                number.ReadOnly = true;
+                press.Invoke(number, new object[] { args });
+                Assert.AreEqual(0, (int)pressed.GetValue(number));
+                number.ReadOnly = false;
+                number.Enabled = false;
+                press.Invoke(number, new object[] { args });
+                Assert.AreEqual(0, (int)pressed.GetValue(number));
+                Assert.AreEqual(0, changes);
+
+                // 3、全部限制解除后，原有步进交互仍有效。
+                number.Enabled = true;
+                press.Invoke(number, new object[] { args });
+                Assert.AreEqual(1, (int)pressed.GetValue(number));
+                Assert.AreEqual(12m + number.Increment, number.Value);
+                Assert.AreEqual(1, changes);
+                number.Blank = true;
+                Assert.AreEqual(0, (int)pressed.GetValue(number));
+            }
+        }
+
         /// <summary>活动表格单元格的待应用状态不得通过查询被接受或取消。</summary>
         [TestMethod]
         public void SnapshotPreservesActiveGridEditUntilExplicitResolution()
