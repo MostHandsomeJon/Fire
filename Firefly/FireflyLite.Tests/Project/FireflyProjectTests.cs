@@ -2461,5 +2461,169 @@ namespace FireflyLite.Tests.Project
             }
         }
 
+        /// <summary>无资源归档也返回完整独立候选，源流所有权保持不变。</summary>
+        [TestMethod]
+        public void ContentReader_EmptyResourcesRoundTrip()
+        {
+            var project = FireflyProject.CreateNew("空文档");
+            var bytes = CreateMetadataZip(CreateMetadataEntries(project));
+            using (var source = new System.IO.MemoryStream(bytes, false))
+            using (var candidate = ProjectPackageContentReader.Read(source))
+            {
+                Assert.AreEqual(project.Info.Id, candidate.Metadata.Description.Info.Id);
+                Assert.AreEqual(0, candidate.ResourceCount);
+                Assert.AreEqual(0L, candidate.ResourceBytes);
+                Assert.IsTrue(source.CanRead);
+            }
+        }
+
+        /// <summary>同一资源的多个准确版本保留原始字节，关闭源流后候选仍可独立读取。</summary>
+        [TestMethod]
+        public void ContentReader_RestoresIndependentExactVersions()
+        {
+            var id = Guid.NewGuid();
+            var a = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var b = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var first = new byte[] { 0, 1, 255 };
+            var second = new byte[70001];
+            for (int i = 0; i < second.Length; i++) second[i] = (byte)(i % 251);
+            var declarations = new ProjectPackageResources(new[] {
+                new ProjectPackageResource(a, ProjectResourceDigest.Compute(first)),
+                new ProjectPackageResource(b, ProjectResourceDigest.Compute(second)) });
+            var entries = CreateMetadataEntries(FireflyProject.CreateNew("样例"));
+            entries[ProjectPackageLayout.ResourcesEntry] = ProjectResourceManifestCodec.Encode(declarations);
+            entries[ProjectPackageLayout.GetResourcePath(a.Key)] = first;
+            entries[ProjectPackageLayout.GetResourcePath(b.Key)] = second;
+            ProjectPackageContentCandidate candidate;
+            using (var source = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            {
+                candidate = ProjectPackageContentReader.Read(source);
+                Assert.IsTrue(source.CanRead);
+            }
+            using (candidate)
+            {
+                Assert.AreEqual(2, candidate.ResourceCount);
+                Assert.AreEqual((long)first.Length + second.Length, candidate.ResourceBytes);
+                AssertCandidateBytes(candidate, a, first);
+                AssertCandidateBytes(candidate, b, second);
+                var missing = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+                Assert.AreEqual(ProjectResourceStoreStatus.VersionNotFound, candidate.TryOpen(missing, out var unused));
+                Assert.IsNull(unused);
+                var conflict = new ProjectResourceDescriptor(new ImageAssetReference(id, a.Key.ContentVersion, "other.png", ImageAssetFormat.Png));
+                Assert.AreEqual(ProjectResourceStoreStatus.MetadataMismatch, candidate.TryOpen(conflict, out unused));
+            }
+        }
+
+        /// <summary>同长度损坏内容被拒绝，准确版本诊断仍可取得。</summary>
+        [TestMethod]
+        public void ContentReader_RejectsDigestMismatch()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var resource = new ProjectPackageResource(descriptor, ProjectResourceDigest.Compute(new byte[] { 1, 2 }));
+            var entries = CreateMetadataEntries(FireflyProject.CreateNew("工程"));
+            entries[ProjectPackageLayout.ResourcesEntry] = ProjectResourceManifestCodec.Encode(new ProjectPackageResources(new[] { resource }));
+            entries[resource.EntryName] = new byte[] { 1, 9 };
+            using (var source = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageContentReader.Read(source));
+                AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.ReadEntry,
+                    ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.ContentDigestMismatch);
+                Assert.IsTrue(source.CanRead);
+            }
+        }
+
+        /// <summary>真实 ZIP 中缺失资源或声明长度冲突保留目录诊断。</summary>
+        [TestMethod]
+        public void ContentReader_RejectsDirectoryMismatch()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var resource = new ProjectPackageResource(descriptor, ProjectResourceDigest.Compute(new byte[] { 1, 2 }));
+            var entries = CreateMetadataEntries(FireflyProject.CreateNew("工程"));
+            entries[ProjectPackageLayout.ResourcesEntry] = ProjectResourceManifestCodec.Encode(new ProjectPackageResources(new[] { resource }));
+            using (var source = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageContentReader.Read(source));
+                AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.Directory, ProjectResourceFailureCode.MissingEntry);
+            }
+            entries[resource.EntryName] = new byte[] { 1 };
+            using (var source = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageContentReader.Read(source));
+                AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.Directory,
+                    ProjectResourceFailureCode.DirectoryLengthMismatch, ProjectResourceStoreStatus.ContentLengthMismatch);
+            }
+        }
+
+        /// <summary>后续条目摘要失败时不交付部分候选；修正人工归档后可重新恢复。</summary>
+        [TestMethod]
+        public void ContentReader_LaterFailureDoesNotPublishPartialCandidate()
+        {
+            var a = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var b = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "b.png", ImageAssetFormat.Png));
+            var digest = ProjectResourceDigest.Compute(new byte[] { 1 });
+            var resources = new ProjectPackageResources(new[] { new ProjectPackageResource(a, digest), new ProjectPackageResource(b, digest) });
+            var entries = CreateMetadataEntries(FireflyProject.CreateNew("工程"));
+            entries[ProjectPackageLayout.ResourcesEntry] = ProjectResourceManifestCodec.Encode(resources);
+            entries[resources.Entries[0].EntryName] = new byte[] { 1 };
+            entries[resources.Entries[1].EntryName] = new byte[] { 9 };
+            using (var source = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageContentReader.Read(source));
+                AssertResourceFailure(ex, resources.Entries[1].Descriptor.Key, ProjectResourceFailureStage.ReadEntry,
+                    ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.ContentDigestMismatch);
+                Assert.IsTrue(source.CanRead);
+            }
+            entries[resources.Entries[1].EntryName] = new byte[] { 1 };
+            using (var source = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            using (var restored = ProjectPackageContentReader.Read(source))
+                Assert.AreEqual(2, restored.ResourceCount);
+        }
+
+        /// <summary>候选释放后禁止新资源读取，已交付只读流仍可独立使用。</summary>
+        [TestMethod]
+        public void ContentReader_CandidateOwnsStoreLifetime()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var bytes = new byte[] { 4, 5 };
+            var resource = new ProjectPackageResource(descriptor, ProjectResourceDigest.Compute(bytes));
+            var entries = CreateMetadataEntries(FireflyProject.CreateNew("工程"));
+            entries[ProjectPackageLayout.ResourcesEntry] = ProjectResourceManifestCodec.Encode(new ProjectPackageResources(new[] { resource }));
+            entries[resource.EntryName] = bytes;
+            using (var source = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            using (var candidate = ProjectPackageContentReader.Read(source))
+            {
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, candidate.TryOpen(descriptor, out var stream));
+                using (stream)
+                {
+                    Assert.IsFalse(stream.CanWrite);
+                    candidate.Dispose();
+                    candidate.Dispose();
+                    Assert.ThrowsException<ObjectDisposedException>(() => candidate.TryOpen(descriptor, out var ignored));
+                    Assert.ThrowsException<ObjectDisposedException>(() => { var ignored = candidate.ResourceCount; });
+                    Assert.AreEqual(4, stream.ReadByte());
+                    Assert.AreEqual(5, stream.ReadByte());
+                    Assert.AreEqual(-1, stream.ReadByte());
+                }
+                Assert.IsTrue(source.CanRead);
+            }
+        }
+
+        /// <summary>按准确元数据核对独立只读流的全部原始字节。</summary>
+        /// <param name="candidate">已核验候选。</param>
+        /// <param name="descriptor">准确资源元数据。</param>
+        /// <param name="expected">预期人工字节。</param>
+        private static void AssertCandidateBytes(ProjectPackageContentCandidate candidate,
+            ProjectResourceDescriptor descriptor, byte[] expected)
+        {
+            Assert.AreEqual(ProjectResourceStoreStatus.Ready, candidate.TryOpen(descriptor, out var stream));
+            using (stream)
+            using (var output = new System.IO.MemoryStream())
+            {
+                Assert.IsFalse(stream.CanWrite);
+                stream.CopyTo(output);
+                CollectionAssert.AreEqual(expected, output.ToArray());
+            }
+        }
+
     }
 }
