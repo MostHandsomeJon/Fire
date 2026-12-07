@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
+using FireflyLite.Application.UI.Theming;
 
 namespace FireflyLite.Application.UI.ControlStyle
 {
@@ -28,6 +29,9 @@ namespace FireflyLite.Application.UI.ControlStyle
         private bool _hover;
         private int _pressedSpin;
 
+        /// <summary>设计器或宿主提供的最小尺寸；字体变化不能使文本区被裁切。</summary>
+        private Size _baseMinimumSize;
+
         /// <summary>
         /// 创建深色数值框。外壳自绘边框和加减按钮，中间用无边框文本框输入。
         /// </summary>
@@ -40,6 +44,8 @@ namespace FireflyLite.Application.UI.ControlStyle
                 ControlStyles.ResizeRedraw,
                 true);
             InitializeComponent();
+            _baseMinimumSize = MinimumSize;
+            UpdateFontMinimumHeight();
             _text.Text = Format(_value);
         }
 
@@ -263,6 +269,7 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// <summary>
         /// 按字体把文本框放在边框内，右侧留给加减按钮。
         /// </summary>
+        /// <param name="e">布局事件参数。</param>
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
@@ -271,6 +278,7 @@ namespace FireflyLite.Application.UI.ControlStyle
                 return;
             }
 
+            // 文本框随实际字体高度垂直居中；最小高度由字体变化逻辑保证。
             int top = Math.Max(4, (ClientSize.Height - _text.PreferredHeight) / 2);
             int width = ClientSize.Width - 8 - 18;
             if (width < 8)
@@ -293,11 +301,11 @@ namespace FireflyLite.Application.UI.ControlStyle
             }
 
             Color border;
-            if (_invalid && !_blank)
+            if (_invalid && !IsInputBlocked)
             {
                 border = Color.FromArgb(196, 92, 92);
             }
-            else if (_blank || _readOnly)
+            else if (IsInputBlocked)
             {
                 border = Color.FromArgb(75, 78, 99);
             }
@@ -327,10 +335,12 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// <summary>
         /// 点到外壳或加减按钮时处理步进；点文本区则把焦点交给文本框。
         /// </summary>
+        /// <param name="e">鼠标按下事件参数。</param>
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
-            if (e.Button != MouseButtons.Left)
+            // 空值、只读及禁用时不出现可操作的步进按下反馈，也不抢占文本焦点。
+            if (e.Button != MouseButtons.Left || IsInputBlocked)
             {
                 return;
             }
@@ -393,14 +403,40 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// <summary>
         /// 字体变化时同步内部文本框，避免外壳和文字两套字号。
         /// </summary>
+        /// <param name="e">字体变化事件参数。</param>
         protected override void OnFontChanged(EventArgs e)
         {
             base.OnFontChanged(e);
             if (_text != null)
             {
                 _text.Font = Font;
+                // 宿主放大字体或系统缩放时，先留出实际文字所需高度，再重新布局。
+                UpdateFontMinimumHeight();
                 PerformLayout();
             }
+        }
+
+        /// <summary>根据真实文字高度调整最小高度，不改动业务值和横向布局。</summary>
+        private void UpdateFontMinimumHeight()
+        {
+            // 初始化设计器尚未登记原始最小尺寸时不干预布局。
+            if (_text == null || _baseMinimumSize.IsEmpty) return;
+            int required = Math.Max(_baseMinimumSize.Height, _text.PreferredHeight + 8);
+            // 保留宿主已有的更大最小尺寸；缩小字体时不强制缩小宿主控件。
+            if (MinimumSize.Height < required)
+                MinimumSize = new Size(Math.Max(MinimumSize.Width, _baseMinimumSize.Width), required);
+        }
+
+        /// <summary>步进及文本输入统一使用的有效阻止状态。</summary>
+        private bool IsInputBlocked => _blank || _readOnly || !Enabled;
+
+        /// <summary>启用状态变化时清除残留按下效果，保持绘制和操作一致。</summary>
+        /// <param name="e">启用状态事件参数。</param>
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            if (IsInputBlocked) _pressedSpin = 0;
+            Invalidate();
         }
 
         private Rectangle UpBounds()
@@ -414,11 +450,17 @@ namespace FireflyLite.Application.UI.ControlStyle
             return new Rectangle(ClientSize.Width - 17, top, 16, Math.Max(8, ClientSize.Height - top - 1));
         }
 
+        /// <summary>按有效输入状态绘制步进箭头，禁止状态不显示按下高亮。</summary>
+        /// <param name="graphics">当前绘制上下文。</param>
+        /// <param name="bounds">箭头绘制区域。</param>
+        /// <param name="up">是否为上箭头。</param>
+        /// <param name="pressed">是否为当前按下箭头。</param>
         private void DrawSpinGlyph(Graphics graphics, Rectangle bounds, bool up, bool pressed)
         {
-            if (pressed && !_readOnly)
+            // 保留深色主题原有配色；空值、只读、禁用使用相同的弱化反馈。
+            if (pressed && !IsInputBlocked)
             {
-                using (var brush = new SolidBrush(Color.FromArgb(54, 68, 92)))
+                using (var brush = new SolidBrush(FireflyTheme.PrimaryButtonHover))
                 {
                     graphics.FillRectangle(brush, bounds);
                 }
@@ -429,7 +471,7 @@ namespace FireflyLite.Application.UI.ControlStyle
             Point[] triangle = up
                 ? new[] { new Point(cx - 4, cy + 2), new Point(cx + 4, cy + 2), new Point(cx, cy - 3) }
                 : new[] { new Point(cx - 4, cy - 2), new Point(cx + 4, cy - 2), new Point(cx, cy + 3) };
-            Color color = _readOnly ? Color.FromArgb(120, 126, 146) : Color.FromArgb(210, 216, 230);
+            Color color = IsInputBlocked ? Color.FromArgb(120, 126, 146) : Color.FromArgb(210, 216, 230);
             using (var brush = new SolidBrush(color))
             {
                 graphics.FillPolygon(brush, triangle);
@@ -441,6 +483,7 @@ namespace FireflyLite.Application.UI.ControlStyle
         {
             // 空值及只读各自独立限制编辑；两者都解除时才恢复普通输入。
             bool blocked = _blank || _readOnly;
+            if (IsInputBlocked) _pressedSpin = 0;
             _text.ReadOnly = blocked;
             _text.TabStop = !blocked;
             _text.ForeColor = blocked ? Color.FromArgb(150, 156, 176) : ForeColor;
@@ -597,7 +640,7 @@ namespace FireflyLite.Application.UI.ControlStyle
 
         private void Step(decimal delta)
         {
-            if (_blank || _readOnly)
+            if (IsInputBlocked)
             {
                 return;
             }
