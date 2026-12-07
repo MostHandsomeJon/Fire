@@ -231,6 +231,58 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>真实参考状态栏在窄区仍分配两列，长文字完整提示且窗口间隔离。</summary>
+        [TestMethod]
+        public void ViewStatus_IndependentColumnsAndFullText()
+        {
+            using (var canvas = new DrawingCanvasControl())
+            using (var other = new DrawingCanvasControl())
+            {
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var type = typeof(DrawingCanvasControl);
+                var footer = (TableLayoutPanel)type.GetField("_footer", flags).GetValue(canvas);
+                var position = (Label)type.GetField("_position", flags).GetValue(canvas);
+                var scale = (Label)type.GetField("_scale", flags).GetValue(canvas);
+                var hint = (Label)type.GetField("_hint", flags).GetValue(canvas);
+                var tips = (ToolTip)type.GetField("_statusTips", flags).GetValue(canvas);
+                var otherTips = (ToolTip)type.GetField("_statusTips", flags).GetValue(other);
+                var otherHint = (Label)type.GetField("_hint", flags).GetValue(other);
+                string originalOther = otherHint.Text;
+
+                // 1、使用真实控件的显示样本文字，验证不截断原文及独立资源。
+                position.Text = "参考位置：" + new string('字', 80);
+                hint.Text = "普通参考提示：" + new string('字', 80);
+                Assert.AreEqual(position.Text, tips.GetToolTip(position));
+                Assert.AreEqual(scale.Text, tips.GetToolTip(scale));
+                Assert.AreEqual(hint.Text, tips.GetToolTip(hint));
+                Assert.AreEqual(hint.Text, hint.AccessibleDescription);
+                Assert.AreEqual(originalOther, otherTips.GetToolTip(otherHint));
+                Assert.AreNotSame(tips, otherTips);
+                Assert.IsTrue(position.AutoEllipsis && scale.AutoEllipsis && hint.AutoEllipsis);
+                Assert.AreEqual(0, footer.GetColumn(position));
+                Assert.AreEqual(1, footer.GetColumn(scale));
+
+                // 2、直接改变状态栏可用空间，保留两项显示且不触碰参考图形或编辑状态。
+                var parent = footer.Parent;
+                parent.SuspendLayout();
+                try
+                {
+                    foreach (int width in new[] { 240, 500 })
+                    {
+                        footer.Width = width;
+                        footer.PerformLayout();
+                        Assert.IsTrue(position.Width > 0 && scale.Width > 0);
+                        Assert.IsTrue(position.Right <= scale.Left);
+                        Assert.IsTrue(footer.ClientRectangle.Contains(scale.Bounds));
+                        Assert.AreEqual(position.Text, tips.GetToolTip(position));
+                    }
+                }
+                finally { parent.ResumeLayout(true); }
+                Assert.IsFalse(canvas.HasPendingCanvasEdit);
+                Assert.IsNull(canvas.SceneRevision);
+            }
+        }
+
         /// <summary>显示配置可独立切换及静默恢复，不改变正式对象或视图草稿。</summary>
         [TestMethod]
         public void DisplaySettings_IndependentAndCoalesced()

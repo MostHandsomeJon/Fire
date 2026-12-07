@@ -10,7 +10,9 @@ namespace FireflyLite.Application.UI.Controls
         private System.ComponentModel.IContainer components = null;
         private TableLayoutPanel _layout;
         private ResponsiveToolPanel _tools;
-        private FlowLayoutPanel _footer;
+        private TableLayoutPanel _footer;
+        /// <summary>完整状态文字提示，随画布组件容器释放。</summary>
+        private ToolTip _statusTips;
         private DrawingCanvasSurface _surface;
         private DarkComboBox _editTool;
         private PrimaryButton _applyGesture;
@@ -29,17 +31,27 @@ namespace FireflyLite.Application.UI.Controls
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing && components != null) components.Dispose();
+            if (disposing)
+            {
+                if (_position != null) _position.TextChanged -= OnStatusTextChanged;
+                if (_scale != null) _scale.TextChanged -= OnStatusTextChanged;
+                if (_hint != null) _hint.TextChanged -= OnStatusTextChanged;
+                if (components != null) { components.Dispose(); components = null; }
+                _statusTips = null;
+            }
             base.Dispose(disposing);
         }
 
         #region 组件设计器生成的代码
 
+        /// <summary>建立真实公共工具栏、独立参考显示区及两列状态栏。</summary>
         private void InitializeComponent()
         {
+            this.components = new System.ComponentModel.Container();
+            this._statusTips = new ToolTip(this.components);
             this._layout = new TableLayoutPanel();
             this._tools = new ResponsiveToolPanel();
-            this._footer = new FlowLayoutPanel();
+            this._footer = new TableLayoutPanel();
             this._surface = new DrawingCanvasSurface();
             // 视图操作统一复用公共次要按钮，仅调整外观，不改变原有事件及显示行为。
             this._editTool = new DarkComboBox();
@@ -165,19 +177,46 @@ namespace FireflyLite.Application.UI.Controls
             this._tools.Controls.Add(this._axes);
             this._hint.Text = "离线图形预览（含螺旋示意）｜参考范围选择，中键平移，滚轮缩放";
             this._hint.Dock = DockStyle.Fill;
-            this._hint.ForeColor = Color.FromArgb(215,190,144);
+            this._hint.Name = "_hint";
+            this._hint.ForeColor = FireflyTheme.ReferenceHintText;
+            this._hint.AutoEllipsis = true;
+            this._hint.AutoSize = false;
+            this._hint.TextAlign = ContentAlignment.MiddleLeft;
+            this._hint.AccessibleName = "参考编辑提示";
+            this._hint.TabStop = false;
             this._surface.Name = "_surface";
             this._surface.Dock = DockStyle.Fill;
-            this._surface.BackColor = Color.FromArgb(32,43,62);
+            this._surface.BackColor = FireflyTheme.ReferenceCanvasBack;
             this._footer.Dock = DockStyle.Fill;
             this._footer.BackColor = FireflyTheme.ContentBack;
-            this._footer.WrapContents = false;
-            this._position.AutoSize = true;
-            this._position.Margin = new Padding(5,8,15,0);
-            this._scale.AutoSize = true;
-            this._scale.Margin = new Padding(5,8,5,0);
-            this._footer.Controls.Add(this._position);
-            this._footer.Controls.Add(this._scale);
+            // 坐标及比例各有独立单元格；窄窗省略可见文字而不隐藏整项。
+            this._footer.Name = "_footer";
+            this._footer.Margin = Padding.Empty;
+            this._footer.ColumnCount = 2;
+            this._footer.RowCount = 1;
+            this._footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 68F));
+            this._footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32F));
+            this._footer.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            this._position.Name = "_position";
+            this._position.AutoSize = false;
+            this._position.AutoEllipsis = true;
+            this._position.Dock = DockStyle.Fill;
+            this._position.TextAlign = ContentAlignment.MiddleLeft;
+            this._position.Margin = new Padding(5, 0, 3, 0);
+            this._position.ForeColor = FireflyTheme.MutedText;
+            this._position.AccessibleName = "参考坐标";
+            this._position.TabStop = false;
+            this._scale.Name = "_scale";
+            this._scale.AutoSize = false;
+            this._scale.AutoEllipsis = true;
+            this._scale.Dock = DockStyle.Fill;
+            this._scale.TextAlign = ContentAlignment.MiddleRight;
+            this._scale.Margin = new Padding(3, 0, 5, 0);
+            this._scale.ForeColor = FireflyTheme.MutedText;
+            this._scale.AccessibleName = "参考视图比例";
+            this._scale.TabStop = false;
+            this._footer.Controls.Add(this._position, 0, 0);
+            this._footer.Controls.Add(this._scale, 1, 0);
             // 外壳字体和颜色由主题统一提供；保留画布绘制表面的独立背景及对比度。
             this.BackColor = FireflyTheme.ContentBack;
             this.ForeColor = FireflyTheme.Text;

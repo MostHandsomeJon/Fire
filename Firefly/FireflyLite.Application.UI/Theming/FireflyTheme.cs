@@ -393,6 +393,16 @@ namespace FireflyLite.Application.UI.Theming
 
         #endregion
 
+        #region 离线参考视图
+
+        /// <summary>二维参考显示区域背景，沿用已有配色。</summary>
+        public static Color ReferenceCanvasBack { get { return Color.FromArgb(32, 43, 62); } }
+
+        /// <summary>参考编辑提示文字，沿用已有提示色。</summary>
+        public static Color ReferenceHintText { get { return Color.FromArgb(215, 190, 144); } }
+
+        #endregion
+
         #region 字体与套用
 
         /// <summary>

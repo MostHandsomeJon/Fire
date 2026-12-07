@@ -104,6 +104,11 @@ namespace FireflyLite.Application.UI.Controls
         {
             _renderer = renderer ?? throw new ArgumentNullException(nameof(renderer));
             InitializeComponent();
+            // 仅同步已有显示文字，保持原有坐标、比例及提示计算逻辑。
+            _position.TextChanged += OnStatusTextChanged;
+            _scale.TextChanged += OnStatusTextChanged;
+            _hint.TextChanged += OnStatusTextChanged;
+            OnStatusTextChanged(_hint, EventArgs.Empty);
             BuildEditTools();
             _surface.Paint += PaintScene;
             _surface.MouseDown += OnMouseDown;
@@ -507,6 +512,17 @@ namespace FireflyLite.Application.UI.Controls
             if(!AllowViewChange())return;
             try { _view.Zoom(factor, pivot, _surface.ClientSize); RefreshView(); }
             catch (ArgumentOutOfRangeException) { /* 保留上一合法视图。 */ }
+        }
+
+        /// <summary>将已有状态原文同步到完整提示及辅助访问描述，不参与布局或编辑。</summary>
+        private void OnStatusTextChanged(object sender, EventArgs e)
+        {
+            if (_statusTips == null || IsDisposed || Disposing || !(sender is Label label)) return;
+            if (!ReferenceEquals(label, _position) && !ReferenceEquals(label, _scale) &&
+                !ReferenceEquals(label, _hint)) return;
+            // 省略号只影响视觉展示，完整文字保持原样且不跨窗口共享。
+            _statusTips.SetToolTip(label, label.Text);
+            label.AccessibleDescription = label.Text;
         }
 
         private void RefreshView()
