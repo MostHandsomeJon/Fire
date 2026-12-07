@@ -239,7 +239,7 @@ namespace FireflyLite.Tests.ObjectProperties
             }));
         }
 
-        /// <summary>验证长反馈不会扩大布局列宽，并保留完整提示供查看。</summary>
+        /// <summary>验证不同客户区尺寸下公共背景、操作行换行、按钮字体尺寸及长反馈布局保护；不模拟系统 DPI。</summary>
         [TestMethod]
         public void WindowLongFeedbackPreservesBoundedLayout()
         {
@@ -255,14 +255,20 @@ namespace FireflyLite.Tests.ObjectProperties
                 {
                     form.ClientSize=size;
                     form.PerformLayout();
-                    // 2、记录长提示写入前的编辑区边界。
+                    // 2、递归检查实际控件树，确保各层布局使用公共主题，操作按钮完整保留。
+                    int actionRows=0;
+                    int actionButtons=0;
+                    VerifyThemeLayout(form,ref actionRows,ref actionButtons);
+                    Assert.AreEqual(3,actionRows,"工具栏、文字操作区和图片操作区应使用统一布局。");
+                    Assert.AreEqual(13,actionButtons,"窗口缩放不能丢失操作按钮。");
+                    // 3、记录长提示写入前的编辑区边界。
                     var notesBefore=notes.Bounds;
                     var previewBefore=preview.Bounds;
                     string longText=new string('界',255);
                     details.Text=longText;
                     status.Text=longText+"；文件操作失败。";
                     form.PerformLayout();
-                    // 3、固定高度与省略号防止长反馈撑开列宽；完整文本仍可查询。
+                    // 4、固定高度与省略号防止长反馈撑开列宽；完整文本仍可查询。
                     Assert.IsFalse(details.AutoSize);
                     Assert.IsTrue(details.AutoEllipsis);
                     Assert.IsTrue(status.AutoEllipsis);
@@ -587,6 +593,40 @@ namespace FireflyLite.Tests.ObjectProperties
         [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint="SendMessageW",
             CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
         private static extern IntPtr SendEditMessage(IntPtr handle,uint message,IntPtr wParam,string text);
+
+        /// <summary>递归检查普通文档窗口的布局容器背景、公共按钮类型及初始字体尺寸。</summary>
+        /// <param name="parent">当前待检查的控件树节点。</param>
+        /// <param name="actionRows">已发现的公共操作行数量。</param>
+        /// <param name="actionButtons">已发现的公共操作按钮数量。</param>
+        private static void VerifyThemeLayout(Control parent,ref int actionRows,ref int actionButtons)
+        {
+            // 1、检查实际布局容器的有效背景，而非重新定义颜色常量。
+            if(parent is TableLayoutPanel||parent is FlowLayoutPanel)
+                Assert.AreEqual(FireflyTheme.ContentBack,parent.BackColor,parent.GetType().Name);
+
+            // 2、每个操作行均允许换行并随内容调整高度；检查所有实际按钮。
+            if(parent is FlowLayoutPanel row)
+            {
+                actionRows++;
+                Assert.IsTrue(row.AutoSize);
+                Assert.IsTrue(row.WrapContents);
+                foreach(Control child in row.Controls)
+                {
+                    Assert.IsTrue(child is PrimaryButton||child is SecondaryButton);
+                    var button=(Button)child;
+                    actionButtons++;
+                    Assert.AreEqual(FireflyTheme.UiFont.Name,button.Font.Name);
+                    Size measured=TextRenderer.MeasureText(button.Text,button.Font);
+                    // 仅断言文字容纳空间，不把特定像素尺寸当作所有 DPI 的标准。
+                    Assert.IsTrue(button.Width>=measured.Width,button.Text+" 宽度不足。");
+                    Assert.IsTrue(button.Height>=measured.Height,button.Text+" 高度不足。");
+                }
+            }
+
+            // 3、递归检查全部子容器；不读取文件、不改变窗口或文档状态。
+            foreach(Control child in parent.Controls)
+                VerifyThemeLayout(child,ref actionRows,ref actionButtons);
+        }
 
         private static T Field<T>(OfflineDocumentEditorForm form,string name)=>
             (T)typeof(OfflineDocumentEditorForm).GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(form);
