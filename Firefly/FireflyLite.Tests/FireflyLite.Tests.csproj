@@ -113,6 +113,7 @@
     <Compile Include="ObjectProperties\ImagePropertyBinderTests.cs" />
     <Compile Include="ObjectProperties\ObjectPropertyIntegrationTests.cs" />
     <Compile Include="ObjectProperties\ObjectListCoordinatorTests.cs" />
+    <Compile Include="ObjectProperties\ActionButtonAppearanceTests.cs" />
     <Compile Include="ObjectProperties\CanvasFoundationTests.cs" />
     <Compile Include="ObjectProperties\ProjectEditorIntegrationTests.cs" />
     <Compile Include="ObjectProperties\MainProjectViewTests.cs" />

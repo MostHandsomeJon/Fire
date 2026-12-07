@@ -154,6 +154,42 @@ namespace FireflyLite.Application.UI.Theming
             }
         }
 
+        /// <summary>普通主按钮按下背景，保持原有深蓝灰色系。</summary>
+        public static Color PrimaryButtonPressed { get { return Color.FromArgb(26, 34, 51); } }
+
+        /// <summary>普通主按钮强调边框。</summary>
+        public static Color PrimaryButtonBorder { get { return Color.FromArgb(130, 216, 234); } }
+
+        /// <summary>普通次按钮常态背景。</summary>
+        public static Color SecondaryButtonBack { get { return Color.FromArgb(54, 58, 90); } }
+
+        /// <summary>普通次按钮悬停背景。</summary>
+        public static Color SecondaryButtonHover { get { return Color.FromArgb(70, 74, 100); } }
+
+        /// <summary>普通次按钮按下背景。</summary>
+        public static Color SecondaryButtonPressed { get { return Color.FromArgb(42, 46, 73); } }
+
+        /// <summary>普通次按钮边框。</summary>
+        public static Color SecondaryButtonBorder { get { return Color.FromArgb(102, 105, 129); } }
+
+        /// <summary>深色普通按钮文字。</summary>
+        public static Color ActionButtonText { get { return Color.FromArgb(220, 227, 241); } }
+
+        /// <summary>深色普通按钮悬停文字。</summary>
+        public static Color ActionButtonHoverText { get { return Color.FromArgb(232, 239, 250); } }
+
+        /// <summary>深色普通按钮禁用背景，区别于原有浅色 DisabledBack。</summary>
+        public static Color ActionButtonDisabledBack { get { return Color.FromArgb(43, 46, 66); } }
+
+        /// <summary>深色普通按钮禁用文字。</summary>
+        public static Color ActionButtonDisabledText { get { return Color.FromArgb(112, 121, 145); } }
+
+        /// <summary>深色普通按钮禁用边框。</summary>
+        public static Color ActionButtonDisabledBorder { get { return Color.FromArgb(64, 67, 88); } }
+
+        /// <summary>键盘导航焦点边框。</summary>
+        public static Color ActionButtonFocusBorder { get { return Color.FromArgb(91, 181, 218); } }
+
         /// <summary>
         /// 内容区次要按钮边框色。
         /// </summary>
