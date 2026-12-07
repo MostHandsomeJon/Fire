@@ -5135,6 +5135,181 @@ namespace FireflyLite.Tests.Project
             });
         }
 
+
+        /// <summary>状态快照准确区分无工程、未保存工程、活动草稿、正式修改及关闭。</summary>
+        [TestMethod]
+        public void ProjectSessionManager_StatusSnapshotsRemainIndependentAcrossTransitions()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "status.firefly");
+                using (var manager = new ProjectSessionManager())
+                {
+                    var none = manager.GetStatus();
+                    Assert.IsFalse(none.HasProject);
+                    Assert.IsFalse(none.ProjectId.HasValue);
+                    Assert.IsNull(none.Name);
+                    Assert.IsNull(none.FilePath);
+                    Assert.IsFalse(none.RequiresLeaveDecision);
+                    // 1、新建正式数据尚未保存，草稿状态单独报告。
+                    Assert.AreEqual(ProjectTransitionResult.Completed, manager.NewProject("新工程"));
+                    var created = manager.GetStatus();
+                    Assert.IsTrue(created.HasProject);
+                    Assert.IsTrue(created.IsDirty);
+                    Assert.IsNull(created.FilePath);
+                    Assert.IsFalse(created.HasActiveDraft);
+                    Assert.IsTrue(created.RequiresLeaveDecision);
+                    manager.Current.SaveAs(path);
+                    var saved = manager.GetStatus();
+                    Assert.AreEqual(path, saved.FilePath);
+                    Assert.IsFalse(saved.IsDirty);
+                    Assert.IsFalse(saved.RequiresLeaveDecision);
+                    var draft = manager.Current.BeginDraft();
+                    var opened = manager.GetStatus();
+                    Assert.IsTrue(opened.HasActiveDraft);
+                    Assert.IsFalse(opened.HasDraftChanges);
+                    Assert.IsFalse(opened.IsDirty);
+                    Assert.IsTrue(opened.RequiresLeaveDecision);
+                    draft.Info = new ProjectInfo(manager.Current.Current.Info.Id, "编辑名称");
+                    var changed = manager.GetStatus();
+                    Assert.IsTrue(changed.HasDraftChanges);
+                    Assert.AreEqual("新工程", changed.Name);
+                    // 2、应用后正式名称更新，旧查询结果不随数据变化。
+                    Assert.IsTrue(manager.Current.TryApplyDraft(draft, out var report));
+                    var applied = manager.GetStatus();
+                    Assert.AreEqual(created.ProjectId, applied.ProjectId);
+                    Assert.AreEqual("编辑名称", applied.Name);
+                    Assert.IsTrue(applied.IsDirty);
+                    Assert.IsFalse(applied.HasActiveDraft);
+                    Assert.AreEqual(ProjectTransitionResult.Completed, manager.CloseProject(ProjectLeaveDecision.Save));
+                    Assert.IsFalse(manager.GetStatus().HasProject);
+                    Assert.IsFalse(none.HasProject);
+                    Assert.IsTrue(created.IsDirty);
+                    Assert.IsNull(created.FilePath);
+                    Assert.IsFalse(saved.IsDirty);
+                    Assert.IsTrue(changed.HasDraftChanges);
+                    Assert.IsTrue(applied.IsDirty);
+                    manager.Dispose();
+                    Assert.ThrowsException<ObjectDisposedException>(() => manager.GetStatus());
+                    Assert.AreEqual("编辑名称", applied.Name);
+                }
+            });
+        }
+
+        /// <summary>图片与参考资料的完整会话生命周期，确保只保存正式资源及独立字节。</summary>
+        [TestMethod]
+        public void ProjectSessionManager_EndToEndDocumentAndResourceLifecycle()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "complete.firefly");
+                var imageAsset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "sample.png", ImageAssetFormat.Png);
+                var reference = new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "reference.stl");
+                var imageDescriptor = new ProjectResourceDescriptor(imageAsset);
+                var referenceDescriptor = new ProjectResourceDescriptor(reference);
+                var extra = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(),
+                    "pending.png", ImageAssetFormat.Png));
+                using (var manager = new ProjectSessionManager())
+                {
+                    Assert.AreEqual(ProjectTransitionResult.Completed, manager.NewProject("完整工程"));
+                    var session = manager.Current;
+                    var identity = session.Current.Info.Id;
+                    // 1、原始字节先登记，正式清单及对象通过同一个草稿应用。
+                    Assert.AreEqual(ProjectResourceStoreStatus.Ready, session.RegisterResource(imageDescriptor, new byte[] { 1, 2 }));
+                    Assert.AreEqual(ProjectResourceStoreStatus.Ready, session.RegisterResource(referenceDescriptor, new byte[] { 3, 4 }));
+                    Assert.AreEqual(ProjectResourceStoreStatus.Ready, session.RegisterResource(extra, new byte[] { 5 }));
+                    var image = new ImageObject();
+                    image.ReplaceAsset(imageAsset);
+                    var draft = session.BeginDraft();
+                    draft.Objects = new ProjectObjectDocument(new IGeometryObject[] { new TextObject(), image });
+                    draft.Resources = new ProjectResourceManifest(new[] { imageAsset }, new[] { reference });
+                    draft.Workpiece = new WorkpieceInfo(referenceModel: reference);
+                    Assert.IsTrue(session.TryApplyDraft(draft, out var validation));
+                    Assert.IsFalse(validation.HasErrors);
+                    Assert.AreEqual(3, session.ResourceCount);
+                    // 2、关闭前明确保存，随后重新打开正式文件；未登记清单的资料不恢复。
+                    Assert.AreEqual(ProjectTransitionResult.Completed,
+                        manager.CloseProject(ProjectLeaveDecision.Save, path));
+                    Assert.IsFalse(manager.HasProject);
+                    Assert.ThrowsException<ObjectDisposedException>(() => { var ignored = session.Current; });
+                    Assert.AreEqual(ProjectTransitionResult.Completed, manager.OpenProject(path));
+                    var reopened = manager.Current;
+                    Assert.AreEqual(identity, reopened.Current.Info.Id);
+                    Assert.AreEqual(2, reopened.Current.Objects.Count);
+                    Assert.AreEqual(image.Id, reopened.Current.Objects.GetSnapshot()[1].Id);
+                    Assert.IsTrue(reference.HasSameReference(reopened.Current.Workpiece.ReferenceModel));
+                    Assert.AreEqual(2, reopened.ResourceCount);
+                    Assert.AreEqual(ProjectResourceStoreStatus.NotFound, reopened.TryOpenResource(extra, out var missing));
+                    Assert.IsNull(missing);
+                    Assert.IsFalse(manager.GetStatus().RequiresLeaveDecision);
+                    // 3、切换后独立只读资源流仍可读取，磁盘文件不被关闭操作修改。
+                    var before = System.IO.File.ReadAllBytes(path);
+                    Assert.AreEqual(ProjectResourceStoreStatus.Ready, reopened.TryOpenResource(imageDescriptor, out var imageStream));
+                    Assert.AreEqual(ProjectResourceStoreStatus.Ready, reopened.TryOpenResource(referenceDescriptor, out var referenceStream));
+                    using (imageStream)
+                    using (referenceStream)
+                    {
+                        Assert.AreEqual(ProjectTransitionResult.Completed, manager.NewProject("下一工程"));
+                        Assert.AreNotEqual(identity, manager.Current.Current.Info.Id);
+                        Assert.AreEqual(0, manager.Current.ResourceCount);
+                        Assert.ThrowsException<ObjectDisposedException>(() => { var ignored = reopened.Current; });
+                        Assert.AreEqual(1, imageStream.ReadByte());
+                        Assert.AreEqual(2, imageStream.ReadByte());
+                        Assert.AreEqual(3, referenceStream.ReadByte());
+                        Assert.AreEqual(4, referenceStream.ReadByte());
+                    }
+                    CollectionAssert.AreEqual(before, System.IO.File.ReadAllBytes(path));
+                    CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                }
+            });
+        }
+
+        /// <summary>冲突失败后状态仍可供宿主显示，显式新路径恢复后才关闭旧工程。</summary>
+        [TestMethod]
+        public void ProjectSessionManager_ConflictRecoveryPreservesStatusAndSavedData()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "conflict.firefly");
+                var recovery = System.IO.Path.Combine(directory, "recovered.firefly");
+                using (var manager = new ProjectSessionManager())
+                {
+                    manager.NewProject("原工程");
+                    var session = manager.Current;
+                    session.SaveAs(path);
+                    var draft = session.BeginDraft();
+                    draft.Info = new ProjectInfo(session.Current.Info.Id, "恢复工程");
+                    Assert.IsTrue(session.TryApplyDraft(draft, out var report));
+                    var status = manager.GetStatus();
+                    var external = System.IO.File.ReadAllBytes(path);
+                    external[0] ^= 1;
+                    System.IO.File.WriteAllBytes(path, external);
+                    // 1、关闭保存发生冲突，保留会话和准确的正式未保存状态。
+                    var ex = Assert.ThrowsException<ProjectFileConflictException>(() =>
+                        manager.CloseProject(ProjectLeaveDecision.Save));
+                    Assert.IsTrue(ProjectPackageFileSaver.TryGetFailure(ex, out var failure));
+                    Assert.AreEqual(ProjectPackageFileSaveStage.ValidateTarget, failure.Stage);
+                    var failed = manager.GetStatus();
+                    Assert.AreSame(session, manager.Current);
+                    Assert.AreEqual(status.ProjectId, failed.ProjectId);
+                    Assert.AreEqual(status.Name, failed.Name);
+                    Assert.AreEqual(status.FilePath, failed.FilePath);
+                    Assert.IsTrue(failed.IsDirty);
+                    Assert.IsTrue(failed.RequiresLeaveDecision);
+                    // 2、使用明确的新路径恢复，不修改冲突目标；成功后释放旧会话。
+                    Assert.AreEqual(ProjectTransitionResult.Completed,
+                        manager.CloseProject(ProjectLeaveDecision.Save, recovery));
+                    Assert.IsFalse(manager.GetStatus().HasProject);
+                    CollectionAssert.AreEqual(external, System.IO.File.ReadAllBytes(path));
+                    Assert.AreEqual(ProjectTransitionResult.Completed, manager.OpenProject(recovery));
+                    Assert.AreEqual(status.ProjectId.Value, manager.Current.Current.Info.Id);
+                    Assert.AreEqual("恢复工程", manager.GetStatus().Name);
+                    Assert.IsFalse(manager.GetStatus().IsDirty);
+                    Assert.AreEqual(2, System.IO.Directory.GetFiles(directory).Length);
+                }
+            });
+        }
+
         /// <summary>检查磁盘候选的准确资源内容；只使用人工不透明测试字节。</summary>
         /// <param name="candidate">已经验证的独立文档候选。</param>
         /// <param name="descriptor">准确资源描述。</param>

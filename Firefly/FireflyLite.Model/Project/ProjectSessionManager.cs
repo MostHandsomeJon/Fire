@@ -32,6 +32,47 @@ namespace FireflyLite.Model.Project
     }
 
     /// <summary>
+    /// 当前工程会话的独立只读状态快照，供 Presenter 更新标题、按钮及离开提示。
+    /// 不持有会话、草稿、资源仓库或界面对象，切换后原快照仍可用于比较。
+    /// </summary>
+    public sealed class ProjectSessionStatus
+    {
+        /// <summary>是否存在当前工程。</summary>
+        public bool HasProject => ProjectId.HasValue;
+        /// <summary>当前工程稳定身份；无工程时为空。</summary>
+        public Guid? ProjectId { get; }
+        /// <summary>当前正式工程名称；无工程时为空。</summary>
+        public string Name { get; }
+        /// <summary>最近成功读取或保存的完整路径；新建或无工程时为空。</summary>
+        public string FilePath { get; }
+        /// <summary>正式数据是否尚未保存，不包含未应用的草稿。</summary>
+        public bool IsDirty { get; }
+        /// <summary>是否存在活动编辑草稿。</summary>
+        public bool HasActiveDraft { get; }
+        /// <summary>活动草稿是否存在模块快照变更。</summary>
+        public bool HasDraftChanges { get; }
+        /// <summary>离开工程是否必须由宿主取得明确决策。</summary>
+        public bool RequiresLeaveDecision => HasProject && (IsDirty || HasActiveDraft);
+
+        /// <summary>从稳定的当前会话捕获状态；不保存任何可变引用。</summary>
+        /// <param name="session">当前会话，或无工程时的空值。</param>
+        internal ProjectSessionStatus(ProjectSession session)
+        {
+            // 1、无工程保持真实空状态，不生成占位名称、路径或身份。
+            if (session == null) return;
+
+            // 2、宿主在同一编辑线程查询，复制标量而非长期持有会话。
+            var document = session.Current;
+            ProjectId = document.Info.Id;
+            Name = document.Info.Name;
+            FilePath = session.FilePath;
+            IsDirty = session.IsDirty;
+            HasActiveDraft = session.HasActiveDraft;
+            HasDraftChanges = session.HasDraftChanges;
+        }
+    }
+
+    /// <summary>
     /// 管理单个当前离线工程会话的生命周期，供 WinForms Presenter 协调新建、打开和关闭。
     /// 同一编辑线程使用，不持有窗口或显示对话框，不允许回调式重入。
     /// </summary>
@@ -64,6 +105,15 @@ namespace FireflyLite.Model.Project
                 ThrowIfDisposed();
                 return _current != null && (_current.IsDirty || _current.HasActiveDraft);
             }
+        }
+
+        /// <summary>读取供 Presenter 使用的独立状态快照，不触发保存、验证或资源读取。</summary>
+        /// <returns>当前工程状态；没有工程时返回真实空状态。</returns>
+        public ProjectSessionStatus GetStatus()
+        {
+            ThrowIfDisposed();
+            // 统一查询入口，避免 View 分散读取路径、草稿与未保存状态。
+            return new ProjectSessionStatus(_current);
         }
 
         /// <summary>创建尚未打开工程的生命周期管理器。</summary>
