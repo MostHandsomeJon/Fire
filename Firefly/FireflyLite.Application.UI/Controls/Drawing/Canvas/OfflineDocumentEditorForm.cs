@@ -150,10 +150,26 @@ namespace FireflyLite.Application.UI.Controls
             // 2、每个控件绑定一次文字事件，并立即同步初始显示文字。
             foreach(var control in GetFeedbackControls())
             {
-                if(control is Label label)label.TextAlign=ContentAlignment.MiddleLeft;
+                if(control is Label label)ConfigureFeedbackLabelLayout(label);
                 control.TextChanged+=FeedbackTextChanged;
                 FeedbackTextChanged(control,EventArgs.Empty);
             }
+        }
+
+        /// <summary>按公共字体度量配置单行反馈区域，保持文字长度与布局尺寸解耦。</summary>
+        /// <param name="label">当前窗口登记的普通只读反馈标签。</param>
+        private static void ConfigureFeedbackLabelLayout(Label label)
+        {
+            // 1、保留公共字体及原有颜色；只配置单行显示及对齐方式。
+            label.AutoSize=false;
+            label.AutoEllipsis=true;
+            label.TextAlign=ContentAlignment.MiddleLeft;
+
+            // 2、初始高度以公共字体实际行高为依据，保留原有 24 px 基础高度。
+            //    使用固定短样本而非当前反馈内容，避免长消息或换行扩大布局。
+            //    后续系统 DPI 缩放仍交给 WinForms，不重复手动乘缩放系数。
+            int lineHeight=TextRenderer.MeasureText("国Ag",label.Font).Height;
+            label.Height=Math.Max(24,lineHeight+6);
         }
 
         /// <summary>解除本窗口的普通反馈事件，不修改文字或提示组件所有权。</summary>
@@ -195,6 +211,7 @@ namespace FireflyLite.Application.UI.Controls
             {
                 Dock=DockStyle.Fill,
                 AutoSize=true,
+                AutoSizeMode=AutoSizeMode.GrowAndShrink,
                 WrapContents=true,
                 BackColor=FireflyTheme.ContentBack
             };
