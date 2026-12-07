@@ -127,6 +127,7 @@
     <Compile Include="Project\ProjectResourceDigest.cs" />
     <Compile Include="Project\ProjectResourceUsageAudit.cs" />
     <Compile Include="Project\ProjectResourceIntegrityReport.cs" />
+    <Compile Include="Project\ProjectPackageLayout.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>

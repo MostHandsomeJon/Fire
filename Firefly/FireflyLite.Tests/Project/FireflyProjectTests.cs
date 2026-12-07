@@ -1123,5 +1123,114 @@ namespace FireflyLite.Tests.Project
             }
         }
 
+        /// <summary>规范资源名称只由双 GUID 生成，能够无损恢复准确键。</summary>
+        [TestMethod]
+        public void PackageLayout_ResourcePathUsesExactIdentity()
+        {
+            var id = new Guid("abcdef01-2345-6789-abcd-ef0123456789");
+            var version = new Guid("abcdef02-2345-6789-abcd-ef0123456789");
+            var key = new ProjectResourceKey(id, version);
+            var path = ProjectPackageLayout.GetResourcePath(key);
+            Assert.AreEqual("assets/abcdef0123456789abcdef0123456789/abcdef0223456789abcdef0123456789.bin", path);
+            Assert.IsTrue(ProjectPackageLayout.TryGetResourceKey(path, out var restored));
+            Assert.AreEqual(key, restored);
+            Assert.ThrowsException<ArgumentNullException>(() => ProjectPackageLayout.GetResourcePath(null));
+        }
+
+        /// <summary>拒绝资源路径别名、额外层级、绝对路径和无效标识。</summary>
+        [TestMethod]
+        public void PackageLayout_RejectsNoncanonicalNames()
+        {
+            var path = ProjectPackageLayout.GetResourcePath(new ProjectResourceKey(Guid.NewGuid(), Guid.NewGuid()));
+            foreach (var invalid in new[] { null, "", "/" + path, "../" + path,
+                path.Replace('/', '\\'), path.ToUpperInvariant(), path.Replace("assets/", "assets/./"),
+                path + "/", path + ".bin", "assets/" + new string('0', 32) + path.Substring(39) })
+            {
+                // 不修复非规范名称；失败时不发布任何资源键。
+                Assert.IsFalse(ProjectPackageLayout.TryGetResourceKey(invalid, out var key));
+                Assert.IsNull(key);
+            }
+        }
+
+        /// <summary>空工程也包含四项元数据，目录结果独立且只读。</summary>
+        [TestMethod]
+        public void PackageDirectory_EmptyProjectHasRequiredMetadata()
+        {
+            var entries = PackageMetadataEntries();
+            var directory = new ProjectPackageDirectory(entries.Reverse());
+            directory.ValidateManifest(FireflyProject.CreateNew("工程").Resources);
+            Assert.AreEqual(4, directory.Entries.Count);
+            Assert.AreEqual(0, directory.ResourceCount);
+            Assert.AreEqual(0L, directory.ResourceBytes);
+            Assert.AreEqual(4L, directory.MetadataBytes);
+            Assert.AreEqual(ProjectPackageLayout.FormatEntry, directory.Entries[0].Name);
+            Assert.ThrowsException<NotSupportedException>(() =>
+                ((System.Collections.Generic.IList<ProjectPackageEntry>)directory.Entries).Clear());
+            entries[0] = null;
+            Assert.AreEqual(4, directory.Entries.Count);
+        }
+
+        /// <summary>必需元数据、唯一条目及严格名称规则不能绕过。</summary>
+        [TestMethod]
+        public void PackageDirectory_RejectsInvalidDirectoryDeclarations()
+        {
+            var entries = PackageMetadataEntries();
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => new ProjectPackageDirectory(entries.Take(3)));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => new ProjectPackageDirectory(entries.Concat(new[] { entries[0] })));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => new ProjectPackageDirectory(entries.Concat(new[] { new ProjectPackageEntry("assets/", 1) })));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => new ProjectPackageDirectory(entries.Concat(new[] { new ProjectPackageEntry("PROJECT.JSON", 1) })));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => new ProjectPackageDirectory(entries.Concat(new ProjectPackageEntry[] { null })));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectPackageEntry("", 1));
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => new ProjectPackageEntry("format.json", 0));
+        }
+
+        /// <summary>目录预检限制声明解压长度、资源总量及数量。</summary>
+        [TestMethod]
+        public void PackageDirectory_EnforcesDeclaredCapacity()
+        {
+            var entries = PackageMetadataEntries();
+            var first = ProjectPackageLayout.GetResourcePath(new ProjectResourceKey(Guid.NewGuid(), Guid.NewGuid()));
+            var second = ProjectPackageLayout.GetResourcePath(new ProjectResourceKey(Guid.NewGuid(), Guid.NewGuid()));
+            var limits = new ProjectResourceLimits(4, 6, 2);
+            // 1、超大声明拒绝，无需分配相应字节。
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => new ProjectPackageDirectory(entries.Concat(new[] { new ProjectPackageEntry(first, long.MaxValue) }), limits));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => new ProjectPackageDirectory(entries.Concat(new[] { new ProjectPackageEntry(first, 4), new ProjectPackageEntry(second, 3) }), limits));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => new ProjectPackageDirectory(entries.Concat(new[] { new ProjectPackageEntry(first, 1), new ProjectPackageEntry(second, 1) }), new ProjectResourceLimits(4, 6, 1)));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => new ProjectPackageDirectory(entries.Select(item => item.Name == ProjectPackageLayout.FormatEntry ? new ProjectPackageEntry(item.Name, ProjectPackageLayout.MaxFormatBytes + 1L) : item)));
+            // 2、准确边界可通过，元数据容量与资源分开统计。
+            var directory = new ProjectPackageDirectory(entries.Concat(new[] { new ProjectPackageEntry(first, 4), new ProjectPackageEntry(second, 2) }), limits);
+            Assert.AreEqual(6L, directory.ResourceBytes);
+            Assert.AreEqual(2, directory.ResourceCount);
+        }
+
+        /// <summary>清单必须与目录准确版本集合一致，不因数量相同而自动替换。</summary>
+        [TestMethod]
+        public void PackageDirectory_MatchesManifestByExactVersion()
+        {
+            var image = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var model = new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "a.stl");
+            var manifest = new ProjectResourceManifest(new[] { image }, new[] { model });
+            var entries = PackageMetadataEntries().Concat(manifest.GetResources().Select(resource =>
+                new ProjectPackageEntry(ProjectPackageLayout.GetResourcePath(resource.Key), 1))).ToArray();
+            var directory = new ProjectPackageDirectory(entries);
+            directory.ValidateManifest(manifest);
+            // 相同身份和名称但不同版本，不允许回退或替换。
+            var different = new ProjectReferenceModel(model.ResourceId, Guid.NewGuid(), model.FileName);
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => directory.ValidateManifest(new ProjectResourceManifest(new[] { image }, new[] { different })));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => directory.ValidateManifest(new ProjectResourceManifest(new[] { image })));
+            Assert.ThrowsException<ArgumentNullException>(() => directory.ValidateManifest(null));
+        }
+
+        /// <summary>构造最小的四项元数据长度声明，不代表真实 JSON 内容。</summary>
+        /// <returns>独立测试目录条目数组。</returns>
+        private static ProjectPackageEntry[] PackageMetadataEntries()
+        {
+            // 使用人工长度测试目录规则，不访问磁盘。
+            return new[] { new ProjectPackageEntry(ProjectPackageLayout.FormatEntry, 1),
+                new ProjectPackageEntry(ProjectPackageLayout.ProjectEntry, 1),
+                new ProjectPackageEntry(ProjectPackageLayout.ObjectsEntry, 1),
+                new ProjectPackageEntry(ProjectPackageLayout.ResourcesEntry, 1) };
+        }
+
     }
 }
