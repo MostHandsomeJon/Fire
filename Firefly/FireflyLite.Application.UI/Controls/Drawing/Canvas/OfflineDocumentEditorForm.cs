@@ -467,6 +467,22 @@ namespace FireflyLite.Application.UI.Controls
             UpdateState();return false;
         }
 
+        /// <summary>呈现已完成的普通文件操作结果，失败时明确操作名称并保留编辑区域。</summary>
+        /// <param name="result">原有文件服务返回的结果。</param>
+        /// <param name="operation">窗口预先定义的操作显示名称，不包含文件路径。</param>
+        /// <returns>文件操作成功时返回 true。</returns>
+        private bool ShowFileResult(OfflineImageDocumentResult result,string operation)
+        {
+            // 1、成功沿用已有刷新逻辑，不重复加载文件或发布新状态。
+            if(result==OfflineImageDocumentResult.Success)return ShowResult(result);
+
+            // 2、失败只更新显示反馈及原有可用状态；不重建文本、列表或预览。
+            //    操作名称与结果分类分别呈现，避免多个文件操作共用提示时难以区分。
+            _status.Text=operation+"失败："+DescribeFailure(result);
+            UpdateState();
+            return false;
+        }
+
         /// <summary>为普通文档操作生成失败提示，区分已知错误类型并提供非破坏性的恢复建议。</summary>
         /// <param name="result">当前失败的文件或会话操作结果。</param>
         /// <returns>当前窗口可展示的中文错误信息及恢复建议。</returns>
@@ -653,7 +669,7 @@ namespace FireflyLite.Application.UI.Controls
             // 取消选择时不触发未保存确认，也不改变现有会话。
             using(var dialog=CreateOpenDialog(DocumentFilter))
                 if(dialog.ShowDialog(this)==DialogResult.OK&&CanLeave())
-                    ShowResult(_editor.TryOpen(dialog.FileName,true));
+                    ShowFileResult(_editor.TryOpen(dialog.FileName,true),"打开文档");
         }
 
         /// <summary>显式导入旧资源包为未保存的新文档。</summary>
@@ -662,14 +678,14 @@ namespace FireflyLite.Application.UI.Controls
             // 只有确认选中文件并允许离开当前会话后，才交给原有资源导入服务。
             using(var dialog=CreateOpenDialog(LegacyImageFilter))
                 if(dialog.ShowDialog(this)==DialogResult.OK&&CanLeave())
-                    ShowResult(_editor.TryImportImagePackage(dialog.FileName,true));
+                    ShowFileResult(_editor.TryImportImagePackage(dialog.FileName,true),"导入旧资源包");
         }
 
         /// <summary>将候选草稿保存到指定路径并反馈结果。</summary>
         /// <param name="path">指定的文件路径。</param>
         /// <param name="overwrite">是否允许覆盖已有目标文件。</param>
         /// <returns>保存成功时返回 true。</returns>
-        private bool SaveToPath(string path,bool overwrite)=>ShowResult(_editor.TrySaveAs(path,overwrite));
+        private bool SaveToPath(string path,bool overwrite)=>ShowFileResult(_editor.TrySaveAs(path,overwrite),"保存文档");
 
         /// <summary>区分直接保存与另存为，目标文件存在时要求覆盖确认。</summary>
         /// <param name="saveAs">是否强制选择另存为路径。</param>
@@ -697,7 +713,7 @@ namespace FireflyLite.Application.UI.Controls
             // 先确认放弃，再由会话执行恢复；文件读取失败不会清除草稿。
             if(_editor.IsDirty&&MessageBox.Show(this,"此操作将放弃当前未保存内容。是否继续？","恢复确认",
                 MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
-            ShowResult(reload?_editor.TryReload(true):_editor.TryRevert(true));
+            ShowFileResult(reload?_editor.TryReload(true):_editor.TryRevert(true),reload?"重新加载文档":"恢复已保存文档");
         }
 
         /// <summary>明确确认后放弃草稿，不修改已经应用的内存快照。</summary>
