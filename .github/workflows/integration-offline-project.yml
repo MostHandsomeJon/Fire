@@ -39,6 +39,29 @@ jobs:
           $vsTest = & $vswhere -latest -products '*' -find 'Common7/IDE/Extensions/TestPlatform/vstest.console.exe' | Select-Object -First 1
           if (-not $vsTest -or -not (Test-Path -LiteralPath $vsTest)) { throw 'VSTest not found.' }
           & ./Firefly/FireflyLite.ProjectModel.Tests/Run-ProjectModelChecks.ps1 -TestAssembly Firefly/FireflyLite.ProjectModel.Tests/bin/x64/Release/FireflyLite.ProjectModel.Tests.dll -VsTest $vsTest -ResultsDirectory project-model-results
+      - name: Restore public UI and selected test dependencies
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($project in @('FireflyLite.Application.UI', 'FireflyLite.Logger', 'FireflyLite.Tests')) {
+            nuget restore "Firefly/$project/packages.config" -PackagesDirectory Firefly/packages -NonInteractive
+            if ($LASTEXITCODE -ne 0) { throw "NuGet restore failed: $project" }
+          }
+      - name: Build formal UI and run selected common UI tests
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vsTest = & $vswhere -latest -products '*' -find 'Common7/IDE/Extensions/TestPlatform/vstest.console.exe' | Select-Object -First 1
+          if (-not $vsTest -or -not (Test-Path -LiteralPath $vsTest)) { throw 'VSTest not found.' }
+          & ./Firefly/FireflyLite.ProjectModel.Tests/Run-CommonUiChecks.ps1 -VsTest $vsTest -ResultsDirectory common-ui-results
+      - name: Upload common UI TRX
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: common-ui-trx
+          path: common-ui-results/**/*.trx
+          if-no-files-found: warn
       - name: Upload actual test results
         if: always()
         uses: actions/upload-artifact@v4
