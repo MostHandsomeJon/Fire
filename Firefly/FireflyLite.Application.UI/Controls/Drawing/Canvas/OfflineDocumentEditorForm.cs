@@ -17,7 +17,7 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>普通文档名称输入框；辅助访问名称不依赖相邻标签顺序。</summary>
         private readonly TextBox _title=new InputTextBox{Dock=DockStyle.Fill,MaxLength=255,AccessibleName="文档名称"};
         /// <summary>普通文字说明输入框；草稿及字节上限仍由编辑服务校验。</summary>
-        private readonly TextBox _notes=new InputTextBox{Dock=DockStyle.Fill,Multiline=true,AcceptsTab=false,ScrollBars=ScrollBars.Vertical,MaxLength=OfflineDocument.MaxNotesBytes,AccessibleName="文字说明"};
+        private readonly NativeNotesTextBox _notes=new NativeNotesTextBox{Dock=DockStyle.Fill,Multiline=true,AcceptsTab=false,ScrollBars=ScrollBars.Vertical,MaxLength=OfflineDocument.MaxNotesBytes,AccessibleName="文字说明"};
         /// <summary>静态图片资源列表；仅显示当前文档草稿中的资源。</summary>
         private readonly ListBox _images=new ItemListBox{Dock=DockStyle.Fill,AccessibleName="图片资源列表"};
         /// <summary>静态图片显示区域；无位图时绘制居中提示，并保留下方完整只读说明。</summary>
@@ -50,6 +50,28 @@ namespace FireflyLite.Application.UI.Controls
         private const string DocumentFilter="普通离线文档 (*.odoc)|*.odoc";
         private const string LegacyImageFilter="图片资源包 (*.fimg)|*.fimg";
         private const string StaticImageFilter="静态图片|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.tga";
+
+        /// <summary>仅供独立普通文档使用的多行输入框，补充原生整段赋值后的显示同步通知。</summary>
+        private sealed class NativeNotesTextBox : InputTextBox
+        {
+            /// <summary>Windows 整段设置控件文字的原生消息。</summary>
+            private const int WmSetText=0x000C;
+            /// <summary>原生整段赋值成功后的通知，不替代正常 TextChanged。</summary>
+            public event EventHandler NativeTextAssigned;
+
+            /// <summary>保留原生文字编辑行为，并在整段赋值完成后通知独立窗口。</summary>
+            /// <param name="m">当前 Windows 控件消息。</param>
+            protected override void WndProc(ref Message m)
+            {
+                // 1、必须先交给基类处理，保留原有输入法、选择及撤销行为。
+                bool assigning=m.Msg==WmSetText;
+                base.WndProc(ref m);
+                // 2、多行 EDIT 的 WM_SETTEXT 不保证发送 EN_CHANGE（Microsoft Win32 文档）。
+                //    成功后补充通知；关闭期间不再发布，其他消息完全保持原有处理。
+                if(assigning&&m.Result!=IntPtr.Zero&&IsHandleCreated&&!IsDisposed&&!Disposing)
+                    NativeTextAssigned?.Invoke(this,EventArgs.Empty);
+            }
+        }
 
         private sealed class ResourceItem
         {
@@ -142,6 +164,8 @@ namespace FireflyLite.Application.UI.Controls
             // 5、所有文本及选择事件都只更新编辑服务和当前窗口状态。
             _title.TextChanged+=(s,e)=>TextEdited();
             _notes.TextChanged+=(s,e)=>TextEdited();
+            // 仅补充独立多行文字框的原生整段赋值路径，正常输入仍使用 TextChanged。
+            _notes.NativeTextAssigned+=NotesNativeTextAssigned;
             _images.SelectedIndexChanged+=(s,e)=>{if(!_refreshing&&!_disposing){UpdateState();RefreshPreview();}};
             RefreshView("请新建或打开普通离线文档。");
         }
@@ -349,6 +373,20 @@ namespace FireflyLite.Application.UI.Controls
             // 2、只同步输入到草稿，不发布正式快照、不触发保存。
             _editor.TryEditText(_title.Text,_notes.Text);
             UpdateState();
+        }
+
+        /// <summary>同步未产生普通文字变化通知的原生赋值，避免后续刷新覆盖已显示文字。</summary>
+        /// <param name="sender">本窗口独占的多行文字输入框。</param>
+        /// <param name="e">原生赋值完成通知参数。</param>
+        private void NotesNativeTextAssigned(object sender,EventArgs e)
+        {
+            // 1、只接受当前文档已经完成显示的输入控件；切换、刷新、关闭时不回写。
+            if(!ReferenceEquals(sender,_notes)||_refreshing||_disposing||!_editor.HasDocument||
+                _editor.Current?.DocumentId!=_displayedDocument)return;
+            // 2、正常 TextChanged 已经同步时不重复更新。仅在原生文字与草稿
+            //    确实不同时复用原有同步入口，不在这里提交草稿、保存或读写资源。
+            if(!StringComparer.Ordinal.Equals(_notes.Text,_editor.DraftNotes))
+                TextEdited();
         }
 
         /// <summary>根据会话状态及资源选择统一计算控件可用性和未保存提示。</summary>
@@ -1019,6 +1057,7 @@ namespace FireflyLite.Application.UI.Controls
                 try
                 {
                     // 先解除显示反馈监听，保持原有窗口清理顺序，不触发任何额外操作。
+                    _notes.NativeTextAssigned-=NotesNativeTextAssigned;
                     DetachFeedbackPresentation();
                     // 解除预览绘制和显示监听，避免关闭时保留历史说明。
                     _preview.Paint-=PaintEmptyPreview;
