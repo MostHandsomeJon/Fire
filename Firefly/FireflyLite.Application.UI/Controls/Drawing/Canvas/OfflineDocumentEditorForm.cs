@@ -20,7 +20,7 @@ namespace FireflyLite.Application.UI.Controls
         private readonly TextBox _notes=new InputTextBox{Dock=DockStyle.Fill,Multiline=true,ScrollBars=ScrollBars.Vertical,MaxLength=OfflineDocument.MaxNotesBytes,AccessibleName="文字说明"};
         /// <summary>静态图片资源列表；仅显示当前文档草稿中的资源。</summary>
         private readonly ListBox _images=new ItemListBox{Dock=DockStyle.Fill,AccessibleName="图片资源列表"};
-        /// <summary>静态图片显示区域；空白时由下方只读说明明确当前显示状态。</summary>
+        /// <summary>静态图片显示区域；无位图时绘制居中提示，并保留下方完整只读说明。</summary>
         private readonly PictureBox _preview=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BackColor=FireflyTheme.ContentBack,BorderStyle=BorderStyle.FixedSingle,AccessibleName="静态图片预览",AccessibleRole=AccessibleRole.Graphic,TabStop=false};
         /// <summary>图片详情，长文件名只在当前列宽内显示，完整信息保留在工具提示中。</summary>
         private readonly Label _details=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24,AccessibleName="图片详情",TabStop=false};
@@ -128,6 +128,10 @@ namespace FireflyLite.Application.UI.Controls
             root.Controls.Add(content,0,3);root.Controls.Add(_status,0,4);Controls.Add(root);
             // 4、集中初始化普通显示反馈，绑定与解绑使用同一组控件。
             InitializeFeedbackPresentation();
+            // 预览区直接绘制空白提示，不增加覆盖控件或占位图片。
+            _preview.Paint+=PaintEmptyPreview;
+            _preview.SizeChanged+=InvalidatePreviewPresentation;
+            _details.TextChanged+=InvalidatePreviewPresentation;
             // 5、所有文本及选择事件都只更新编辑服务和当前窗口状态。
             _title.TextChanged+=(s,e)=>TextEdited();
             _notes.TextChanged+=(s,e)=>TextEdited();
@@ -407,6 +411,46 @@ namespace FireflyLite.Application.UI.Controls
             //    防止 Ctrl+Z 将旧内容带入当前草稿；同文档且内容不变已在上方返回。
             //    不为清空不存在的撤销记录而额外创建控件句柄。
             if(control.IsHandleCreated)control.ClearUndo();
+        }
+
+        /// <summary>取得预览区的居中只读提示；有真实位图时不绘制任何文字。</summary>
+        /// <returns>当前空白原因或简短失败提示；正常预览时返回空字符串。</returns>
+        private string GetEmptyPreviewCaption()
+        {
+            // 1、仅使用当前显示数据，不读取文件、不创建位图、不改变选择。
+            if(_preview.Image!=null)return string.Empty;
+            // 2、没有资源时复用现有空白说明；有资源但无位图时提示查看详情。
+            //    不把解码失败与尚未选中混淆，也不在窄区域重复长文件名。
+            if(_previewed!=null)return "图片暂未显示，请查看下方详情。";
+            return _details.Text;
+        }
+
+        /// <summary>在没有实际图片时绘制当前空白原因，保留 PictureBox 原有绘制和辅助访问角色。</summary>
+        /// <param name="sender">当前窗口的图片预览控件。</param>
+        /// <param name="e">WinForms 提供的绘制上下文，由系统负责释放。</param>
+        private void PaintEmptyPreview(object sender,PaintEventArgs e)
+        {
+            // 1、释放期间不继续访问控件；真实位图显示时不覆盖图片像素。
+            if(_disposing||_preview.IsDisposed||!ReferenceEquals(sender,_preview))return;
+            string caption=GetEmptyPreviewCaption();
+            if(string.IsNullOrEmpty(caption))return;
+            // 2、限制文字在客户区内，缩窄窗口时允许换行，不改变布局和位图尺寸。
+            var bounds=Rectangle.Inflate(_preview.ClientRectangle,-8,-8);
+            if(bounds.Width<=0||bounds.Height<=0)return;
+            TextRenderer.DrawText(e.Graphics,caption,_preview.Font,bounds,FireflyTheme.Text,
+                TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.WordBreak|
+                TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+        }
+
+        /// <summary>根据详情或预览尺寸变化请求重绘，并同步预览区辅助访问说明。</summary>
+        /// <param name="sender">发生变化的详情标签或预览控件。</param>
+        /// <param name="e">原生控件变化事件参数。</param>
+        private void InvalidatePreviewPresentation(object sender,EventArgs e)
+        {
+            // 只更新显示反馈，不触发图片读取或列表选择事件。
+            if(_disposing||_preview.IsDisposed)return;
+            _preview.AccessibleDescription=_details.Text;
+            _preview.Invalidate();
         }
 
         /// <summary>仅为新选择创建静态缩略图，释放前一次预览。</summary>
@@ -903,6 +947,11 @@ namespace FireflyLite.Application.UI.Controls
                 {
                     // 先解除显示反馈监听，保持原有窗口清理顺序，不触发任何额外操作。
                     DetachFeedbackPresentation();
+                    // 解除预览绘制和显示监听，避免关闭时保留历史说明。
+                    _preview.Paint-=PaintEmptyPreview;
+                    _preview.SizeChanged-=InvalidatePreviewPresentation;
+                    _details.TextChanged-=InvalidatePreviewPresentation;
+                    if(!_preview.IsDisposed)_preview.AccessibleDescription=string.Empty;
 
                     // 2、先解除 PictureBox 对位图的引用，再清理列表持有的原始资源。
                     ReleasePreview();
