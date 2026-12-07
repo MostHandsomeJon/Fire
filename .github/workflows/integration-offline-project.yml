@@ -47,6 +47,16 @@ jobs:
             nuget restore "Firefly/$project/packages.config" -PackagesDirectory Firefly/packages -NonInteractive
             if ($LASTEXITCODE -ne 0) { throw "NuGet restore failed: $project" }
           }
+      - name: Build formal public UI Debug x64
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 仅构建公共 UI 项目及其声明的项目引用，不启动应用。
+          msbuild Firefly/FireflyLite.Application.UI/FireflyLite.Application.UI.csproj /t:Rebuild /p:Configuration=Debug /p:Platform=x64 /nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Formal public UI Debug build failed.' }
+          $dll = 'Firefly/FireflyLite.Application.UI/bin/x64/Debug/FireflyLite.Application.UI.dll'
+          if (-not (Test-Path -LiteralPath $dll -PathType Leaf)) { throw 'Debug public UI DLL missing.' }
+          Write-Host "Formal UI Debug SHA256: $((Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash)"
       - name: Build formal UI and run selected common UI tests
         shell: powershell
         run: |
