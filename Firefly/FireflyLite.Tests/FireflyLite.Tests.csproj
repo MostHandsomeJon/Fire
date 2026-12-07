@@ -65,6 +65,7 @@
     <Compile Include="Geometry\GeometryMeshTests.cs" />
     <Compile Include="Geometry\MeshImportTests.cs" />
     <Compile Include="Vision\VisionWorkflowTests.cs" />
+    <Compile Include="Project\FireflyProjectTests.cs" />
     <Compile Include="Vision\OperatorEditDraftTests.cs" />
     <Compile Include="Vision\VisionChoiceTests.cs" />
     <Compile Include="Vision\WorkflowOutputTests.cs" />

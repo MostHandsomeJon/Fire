@@ -114,6 +114,7 @@
     <Compile Include="Projection\ProjectionUiCapabilities.cs" />
     <Compile Include="Projection\ProjectionValidator.cs" />
     <Compile Include="Vision\VisionWorkflow.cs" />
+    <Compile Include="Project\FireflyProject.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
