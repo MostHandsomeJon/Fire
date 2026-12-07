@@ -319,6 +319,90 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证普通属性显示布局及重复创建释放时的独占资源隔离。</summary>
+        [TestMethod]
+        public void Presentation_LayoutAndRepeatedLifetime()
+        {
+            // 1、重复创建两个面板，仅核对显示控件，不装入对象或执行属性提交。
+            for (int i = 0; i < 3; i++)
+            {
+                using (var arc = new ArcPropertiesControl())
+                using (var details = new PrimitiveDetailsControl())
+                {
+                    var arcTip = Field<ToolTip>(arc, "_captionTip");
+                    var hintTip = Field<ToolTip>(details, "_hintTip");
+                    Assert.IsNotNull(arcTip);
+                    Assert.IsNotNull(hintTip);
+                    Assert.AreNotSame(arcTip, hintTip);
+                    var status = Field<Label>(arc, "_status");
+                    var hint = Field<Label>(details, "_hint");
+                    var grid = Field<DataGridView>(details, "_grid");
+
+                    // 2、检查只读说明布局及公共表头显示色，不改变表格原始数据。
+                    Assert.IsFalse(status.AutoSize);
+                    Assert.IsFalse(status.TabStop);
+                    Assert.AreEqual(FireflyTheme.ContentBack, status.BackColor);
+                    Assert.AreEqual(System.Drawing.ContentAlignment.MiddleLeft, status.TextAlign);
+                    foreach (string name in new[] { "_rotationLabel", "_startLabel", "_sweepLabel" })
+                    {
+                        var caption = Field<Label>(arc, name);
+                        Assert.IsFalse(caption.TabStop);
+                        Assert.AreEqual(DockStyle.Fill, caption.Dock);
+                        Assert.AreEqual(caption.Text, arcTip.GetToolTip(caption));
+                    }
+                    Assert.AreEqual(ScrollBars.Both, grid.ScrollBars);
+                    Assert.AreEqual(DataGridViewAutoSizeColumnsMode.None, grid.AutoSizeColumnsMode);
+                    foreach (var header in new[] { grid.ColumnHeadersDefaultCellStyle, grid.RowHeadersDefaultCellStyle })
+                    {
+                        Assert.AreEqual(FireflyTheme.SelectionBack, header.SelectionBackColor);
+                        Assert.AreEqual(FireflyTheme.SelectionText, header.SelectionForeColor);
+                    }
+
+                    // 3、宽度变化仅检查布局配置和提示身份；不宣称实际绘制或 DPI 通过。
+                    foreach (int width in new[] { 320, 460 })
+                    {
+                        arc.Width = width;
+                        details.Width = width;
+                        arc.PerformLayout();
+                        details.PerformLayout();
+                        Assert.AreSame(arcTip, Field<ToolTip>(arc, "_captionTip"));
+                        Assert.AreSame(hintTip, Field<ToolTip>(details, "_hintTip"));
+                        Assert.AreEqual(5, Field<TableLayoutPanel>(arc, "_layout").RowCount);
+                        Assert.AreEqual(4, Field<TableLayoutPanel>(details, "_layout").RowCount);
+                    }
+
+                    // 4、交替关闭面板，验证另一面板的普通文字提示仍独立有效。
+                    if (i % 2 == 0)
+                    {
+                        arc.Dispose();
+                        arc.Dispose();
+                        Assert.IsFalse(details.IsDisposed);
+                        hint.Text = "独立说明样本";
+                        Assert.AreEqual(hint.Text, hintTip.GetToolTip(hint));
+                    }
+                    else
+                    {
+                        details.Dispose();
+                        details.Dispose();
+                        Assert.IsFalse(arc.IsDisposed);
+                        status.Text = "独立状态样本";
+                        Assert.AreEqual(status.Text, arcTip.GetToolTip(status));
+                    }
+
+                    // 5、显式重复释放并核对引用清理，共享字体始终由应用拥有。
+                    arc.Dispose();
+                    details.Dispose();
+                    Assert.IsTrue(arc.IsDisposed);
+                    Assert.IsTrue(details.IsDisposed);
+                    Assert.IsNull(Field<ToolTip>(arc, "_captionTip"));
+                    Assert.IsNull(Field<ToolTip>(details, "_hintTip"));
+                    Assert.IsNull(Field<System.ComponentModel.IContainer>(arc, "components"));
+                    Assert.IsNull(Field<System.ComponentModel.IContainer>(details, "components"));
+                    Assert.IsTrue(TextRenderer.MeasureText("属性说明", FireflyTheme.UiFont).Width > 0);
+                }
+            }
+        }
+
         #endregion
 
         #region 私有方法
