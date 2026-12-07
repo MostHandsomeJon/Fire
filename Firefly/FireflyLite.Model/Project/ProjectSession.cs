@@ -147,6 +147,10 @@ namespace FireflyLite.Model.Project
             if (string.IsNullOrWhiteSpace(path))
                 throw new ArgumentException("工程文件路径不能为空。", nameof(path));
             var fullPath = Path.GetFullPath(path);
+            // 打开与保存采用同一扩展名契约，避免建立无法按原路径正常保存的会话。
+            // 仅检查路径，不读取文件；扩展名正确仍须通过完整归档验证。
+            if (!string.Equals(Path.GetExtension(fullPath), ProjectPackageLayout.Extension, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("工程文件必须使用离线工程扩展名。", nameof(path));
             limits = limits ?? new ProjectResourceLimits();
 
             // 1、复用现有完整读取和引用校验；旧 XML 或损坏文件不会被自动转换。

@@ -4562,6 +4562,78 @@ namespace FireflyLite.Tests.Project
         }
 
 
+        /// <summary>合法归档改名后不得建立不可原路径保存的会话，大小写扩展名保持兼容。</summary>
+        [TestMethod]
+        public void ProjectSession_OpenRequiresSameExtensionAsSave()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var valid = System.IO.Path.Combine(directory, "valid.FIREFLY");
+                var renamed = System.IO.Path.Combine(directory, "renamed.zip");
+                using (var source = ProjectSession.CreateNew("普通文档"))
+                {
+                    source.SaveAs(valid);
+                    var original = System.IO.File.ReadAllBytes(valid);
+                    System.IO.File.WriteAllBytes(renamed, original);
+
+                    // 1、大小写不同的合法扩展名仍可正常读取，身份来自归档。
+                    using (var restored = ProjectSession.OpenSaved(valid))
+                    {
+                        Assert.AreEqual(source.Current.Info.Id, restored.Current.Info.Id);
+                        Assert.AreEqual(valid, restored.FilePath);
+                        Assert.IsFalse(restored.IsDirty);
+                    }
+
+                    // 2、即使内容完整，也不建立与保存路径契约冲突的会话。
+                    var error = Assert.ThrowsException<ArgumentException>(() => ProjectSession.OpenSaved(renamed));
+                    Assert.AreEqual("path", error.ParamName);
+                    CollectionAssert.AreEqual(original, System.IO.File.ReadAllBytes(valid));
+                    CollectionAssert.AreEqual(original, System.IO.File.ReadAllBytes(renamed));
+                    Assert.AreEqual(2, System.IO.Directory.GetFiles(directory).Length);
+                }
+            });
+        }
+
+        /// <summary>扩展名拒绝与取消操作均保留当前文档、活动草稿及目标文件。</summary>
+        [TestMethod]
+        public void ProjectSessionManager_WrongExtensionKeepsCurrentDraft()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var valid = System.IO.Path.Combine(directory, "source.firefly");
+                var renamed = System.IO.Path.Combine(directory, "candidate.txt");
+                using (var source = ProjectSession.CreateNew("候选文档"))
+                using (var manager = new ProjectSessionManager())
+                {
+                    source.SaveAs(valid);
+                    var bytes = System.IO.File.ReadAllBytes(valid);
+                    System.IO.File.WriteAllBytes(renamed, bytes);
+                    Assert.AreEqual(ProjectTransitionResult.Completed, manager.NewProject("当前文档"));
+                    var current = manager.Current;
+                    var baseline = current.Current;
+                    var draft = current.BeginDraft();
+                    draft.Info = new ProjectInfo(baseline.Info.Id, "未应用名称");
+
+                    // 1、取消优先于目标路径检查，不能放弃活动草稿。
+                    Assert.AreEqual(ProjectTransitionResult.Cancelled,
+                        manager.OpenProject(renamed, ProjectLeaveDecision.Cancel));
+
+                    // 2、即使明确允许放弃，候选失败也不得提前释放旧会话。
+                    Assert.ThrowsException<ArgumentException>(() =>
+                        manager.OpenProject(renamed, ProjectLeaveDecision.Discard));
+                    Assert.AreSame(current, manager.Current);
+                    Assert.AreSame(baseline, current.Current);
+                    Assert.IsTrue(current.HasActiveDraft);
+                    Assert.IsFalse(draft.IsClosed);
+                    Assert.AreEqual("未应用名称", draft.Info.Name);
+                    Assert.IsNull(current.FilePath);
+                    CollectionAssert.AreEqual(bytes, System.IO.File.ReadAllBytes(valid));
+                    CollectionAssert.AreEqual(bytes, System.IO.File.ReadAllBytes(renamed));
+                    Assert.AreEqual(2, System.IO.Directory.GetFiles(directory).Length);
+                }
+            });
+        }
+
         /// <summary>草稿编辑和放弃不改变正式快照，拒绝并行及已经关闭的草稿。</summary>
         [TestMethod]
         public void ProjectSession_DraftIsolationAndDiscard()
