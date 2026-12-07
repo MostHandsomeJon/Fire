@@ -161,7 +161,7 @@ namespace FireflyLite.Model.Project
         /// <param name="root">显式字段构成的 JSON 对象。</param>
         /// <param name="maxBytes">实际字节上限。</param>
         /// <returns>独立 UTF-8 数组。</returns>
-        private static byte[] Encode(JObject root, int maxBytes)
+        internal static byte[] Encode(JObject root, int maxBytes)
         {
             // JSON 只包含已知数据字段；没有类型名或任意对象反射。
             var bytes = Utf8.GetBytes(root.ToString(Formatting.None));
@@ -174,7 +174,7 @@ namespace FireflyLite.Model.Project
         /// <param name="bytes">实际 UTF-8 数据。</param>
         /// <param name="maxBytes">实际字节上限。</param>
         /// <returns>已解析的对象树。</returns>
-        private static JObject ReadObject(byte[] bytes, int maxBytes)
+        internal static JObject ReadObject(byte[] bytes, int maxBytes)
         {
             if (bytes == null) throw new ArgumentNullException(nameof(bytes));
             if (bytes.Length == 0 || bytes.Length > maxBytes)
@@ -216,7 +216,7 @@ namespace FireflyLite.Model.Project
         /// <summary>验证字段集合准确匹配；未知字段和缺失字段均拒绝。</summary>
         /// <param name="value">待检查对象。</param>
         /// <param name="names">完整的允许字段集合。</param>
-        private static void RequireFields(JObject value, params string[] names)
+        internal static void RequireFields(JObject value, params string[] names)
         {
             // 按序数比较字段名，不做大小写转换或默认值填补。
             if (value.Count != names.Length ||
@@ -228,7 +228,7 @@ namespace FireflyLite.Model.Project
         /// <param name="value">父对象。</param>
         /// <param name="name">字段名。</param>
         /// <returns>准确类型的子对象。</returns>
-        private static JObject RequireObject(JObject value, string name)
+        internal static JObject RequireObject(JObject value, string name)
         {
             return value[name] as JObject ?? throw new InvalidDataException("工程 JSON 对象字段无效：" + name);
         }
@@ -236,7 +236,7 @@ namespace FireflyLite.Model.Project
         /// <summary>验证字符串能够无损编码为严格 UTF-8。</summary>
         /// <param name="value">待编码的描述文本。</param>
         /// <returns>原始文本。</returns>
-        private static string CheckedString(string value)
+        internal static string CheckedString(string value)
         {
             // 在 JSON 转义前检查代理字符；不允许库替换无效字符后继续写出。
             try { Utf8.GetByteCount(value); }
@@ -248,7 +248,7 @@ namespace FireflyLite.Model.Project
         /// <param name="value">父对象。</param>
         /// <param name="name">字段名。</param>
         /// <returns>原始字符串。</returns>
-        private static string ReadString(JObject value, string name)
+        internal static string ReadString(JObject value, string name)
         {
             if (value[name].Type != JTokenType.String)
                 throw new InvalidDataException("工程 JSON 字符串字段无效：" + name);
@@ -259,7 +259,7 @@ namespace FireflyLite.Model.Project
         /// <param name="value">父对象。</param>
         /// <param name="name">字段名。</param>
         /// <returns>稳定标识。</returns>
-        private static Guid ReadId(JObject value, string name)
+        internal static Guid ReadId(JObject value, string name)
         {
             var text = ReadString(value, name);
             if (!Guid.TryParseExact(text, "N", out var id) || id == Guid.Empty || text != id.ToString("N"))
@@ -298,7 +298,7 @@ namespace FireflyLite.Model.Project
         /// <param name="value">父对象。</param>
         /// <param name="name">字段名。</param>
         /// <returns>布尔值。</returns>
-        private static bool ReadBoolean(JObject value, string name)
+        internal static bool ReadBoolean(JObject value, string name)
         {
             if (value[name].Type != JTokenType.Boolean)
                 throw new InvalidDataException("工程 JSON 布尔字段无效：" + name);

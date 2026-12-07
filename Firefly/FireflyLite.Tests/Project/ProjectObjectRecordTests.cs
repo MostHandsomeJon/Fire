@@ -880,5 +880,116 @@ namespace FireflyLite.Tests.Project
             Assert.AreEqual(3, doc.Count);
         }
 
+        /// <summary>基础图形 JSON 往返保留身份、顺序、可见性和全部原稿字段。</summary>
+        [TestMethod]
+        public void ObjectCodec_BasicShapesRoundTrip()
+        {
+            // 1、覆盖四种基本图形的独立原稿及中文名称。
+            var rectangle = new RectangleObject(1, 2, 0, 14, 8);
+            rectangle.SetRoundness(10, 20, 30, 40);
+            rectangle.Rename("中文矩形");
+            var line = new LineObject(new PlanarPoint(2, 3), new PlanarPoint(4, 8), 0);
+            var circle = new CircleObject(new PlanarPoint(7, 8), 0, 9);
+            circle.SetStartAngle(35);
+            var ellipse = new EllipseObject(new PlanarPoint(9, 4), 0, 6, 2);
+            ellipse.SetArc(30, 350, 45);
+            ellipse.SetVisible(false);
+            var source = new ProjectObjectDocument(new IGeometryObject[] { rectangle, line, circle, ellipse });
+
+            // 2、实际 JSON 编解码后比较完整记录与确定性输出。
+            var bytes = ProjectObjectCodec.Encode(source);
+            var restored = ProjectObjectCodec.Decode(bytes);
+            var a = ProjectObjectRecord.CaptureDocument(source);
+            var b = ProjectObjectRecord.CaptureDocument(restored);
+            Assert.AreEqual(a.Count, b.Count);
+            for (int i = 0; i < a.Count; i++)
+            {
+                Assert.AreEqual(a[i].Id, b[i].Id);
+                Assert.AreEqual(a[i].Name, b[i].Name);
+                Assert.AreEqual(a[i].Visible, b[i].Visible);
+                Assert.AreEqual(a[i].ObjectType, b[i].ObjectType);
+                Assert.AreEqual(a[i].Fields.Count, b[i].Fields.Count);
+                foreach (var pair in a[i].Fields) Assert.AreEqual(pair.Value, b[i].Fields[pair.Key]);
+            }
+            CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(restored));
+        }
+
+        /// <summary>其他已支持基础类别保持原稿表示及顺序。</summary>
+        [TestMethod]
+        public void ObjectCodec_PolygonCurveSpiralRoundTrip()
+        {
+            // 使用现有模型默认合法原稿与自定义多边形，避免重复实现几何规则。
+            var custom = new PolygonObject(new[] { new PlanarPoint(1, 2),
+                new PlanarPoint(9, 3), new PlanarPoint(4, 8) }, 0);
+            var source = new ProjectObjectDocument(new IGeometryObject[] {
+                new PolygonObject(), custom, new CurveObject(), new SpiralObject() });
+            var bytes = ProjectObjectCodec.Encode(source);
+            var restored = ProjectObjectCodec.Decode(bytes);
+            CollectionAssert.AreEqual(source.GetSnapshot().Select(item => item.Id).ToArray(),
+                restored.GetSnapshot().Select(item => item.Id).ToArray());
+            CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(restored));
+        }
+
+        /// <summary>空列表是合法文档，未适配类型不得静默丢失专属属性。</summary>
+        [TestMethod]
+        public void ObjectCodec_EmptyAndUnsupportedDocuments()
+        {
+            var empty = new ProjectObjectDocument(new IGeometryObject[0]);
+            var bytes = ProjectObjectCodec.Encode(empty);
+            Assert.AreEqual("{\"objects\":[]}", System.Text.Encoding.UTF8.GetString(bytes));
+            Assert.AreEqual(0, ProjectObjectCodec.Decode(bytes).Count);
+            foreach (var unsupported in new IGeometryObject[] {
+                new PointObject(), new TextObject(), new BarcodeObject(), new ImageObject() })
+            {
+                var mixed = new ProjectObjectDocument(new IGeometryObject[] { new RectangleObject(), unsupported });
+                Assert.ThrowsException<NotSupportedException>(() => ProjectObjectCodec.Encode(mixed));
+                Assert.AreEqual(2, mixed.Count);
+            }
+        }
+
+        /// <summary>拒绝重复身份、缺失字段、额外字段及无效类型。</summary>
+        [TestMethod]
+        public void ObjectCodec_RejectsInvalidRecordSchema()
+        {
+            var shape = new CircleObject();
+            var source = new ProjectObjectDocument(new IGeometryObject[] { shape });
+            var json = System.Text.Encoding.UTF8.GetString(ProjectObjectCodec.Encode(source));
+            var record = json.Substring(12, json.Length - 14);
+            foreach (var invalid in new[] {
+                "{\"objects\":[" + record + "," + record + "]}",
+                json.Replace("\"type\":\"Circle\"", "\"type\":\"Text\""),
+                json.Replace("\"type\":\"Circle\"", "\"type\":\"circle\""),
+                json.Replace("\"type\":\"Circle\"", "\"type\":1"),
+                json.Replace("\"visible\":true,", ""),
+                json.Replace("\"visible\":true", "\"visible\":true,\"visible\":false"),
+                json.Replace("\"fields\":{", "\"fields\":{\"Unknown\":1,"),
+                json.Replace(shape.Id.ToString("N"), new string('0', 32)),
+                "{\"objects\":[null]}", "{\"objects\":{}}", json + "{}" })
+                Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectObjectCodec.Decode(System.Text.Encoding.UTF8.GetBytes(invalid)));
+        }
+
+        /// <summary>原稿数字、字节限制和列表容量均在读取边界检查。</summary>
+        [TestMethod]
+        public void ObjectCodec_RejectsInvalidNumericAndByteInputs()
+        {
+            var source = new ProjectObjectDocument(new IGeometryObject[] {
+                new CircleObject(new PlanarPoint(1, 2), 0, 9) });
+            var json = System.Text.Encoding.UTF8.GetString(ProjectObjectCodec.Encode(source));
+            foreach (var invalid in new[] { json.Replace("\"Radius\":9.0", "\"Radius\":\"9\""),
+                json.Replace("\"Radius\":9.0", "\"Radius\":-1"),
+                json.Replace("\"Radius\":9.0", "\"Radius\":NaN") })
+            {
+                Assert.AreNotEqual(json, invalid);
+                Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectObjectCodec.Decode(System.Text.Encoding.UTF8.GetBytes(invalid)));
+            }
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectObjectCodec.Decode(new byte[] { 0xff }));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectObjectCodec.Decode(
+                new byte[ProjectPackageLayout.MaxObjectsBytes + 1]));
+            var tooMany = "{\"objects\":[" + string.Join(",", Enumerable.Repeat("{}", ProjectObjectCodec.MaxObjects + 1)) + "]}";
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectObjectCodec.Decode(System.Text.Encoding.UTF8.GetBytes(tooMany)));
+        }
+
     }
 }

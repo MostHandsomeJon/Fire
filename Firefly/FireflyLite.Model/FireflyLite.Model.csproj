@@ -133,6 +133,7 @@
     <Compile Include="Project\ProjectResourceIntegrityReport.cs" />
     <Compile Include="Project\ProjectPackageLayout.cs" />
     <Compile Include="Project\ProjectDescriptionCodec.cs" />
+    <Compile Include="Project\ProjectObjectCodec.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
