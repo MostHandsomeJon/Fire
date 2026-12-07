@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Reflection;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Application.UI.Theming;
 using FireflyLite.Application.UI.Controls;
 using FireflyLite.Application.UI.Controls.Hatch;
 using FireflyLite.Application.UI.Controls.ProjectionWrap;
@@ -337,6 +338,176 @@ namespace FireflyLite.Tests.ObjectProperties
             Assert.IsInstanceOfType(panel.PositionPanel, typeof(PositionAndDimensionsControl));
             Assert.IsInstanceOfType(panel.HatchPanel, typeof(HatchControl));
             Assert.IsInstanceOfType(panel.ProjectionPanel, typeof(ProjectionWrapControl));
+        }
+
+        /// <summary>核对普通属性标题及基本说明的公共显示样式、完整提示与独占资源。</summary>
+        [TestMethod]
+        public void Presentation_HeaderAndBasicCaptionsKeepFullText()
+        {
+            using (var first = new ObjectPropertiesPanel())
+            using (var second = new ObjectPropertiesPanel())
+            {
+                // 1、仅核对现有普通显示控件，不绑定对象、不提交属性或调用其他面板。
+                var tip = Field<ToolTip>(first, "_headerTip");
+                var secondTip = Field<ToolTip>(second, "_headerTip");
+                Assert.IsNotNull(tip);
+                Assert.IsNotNull(secondTip);
+                Assert.AreNotSame(tip, secondTip);
+                var title = Field<Label>(first, "_title");
+                var badge = Field<Label>(first, "_typeBadge");
+                var header = Field<Label>(first, "_basicHeader");
+                var caption = Field<Label>(first, "_nameLabel");
+                Assert.AreEqual(FireflyTheme.GridRowAlt, Field<TableLayoutPanel>(first, "_basicBody").BackColor);
+                Assert.AreEqual(FireflyTheme.GridHeaderBack, header.BackColor);
+                Assert.IsTrue(title.AutoEllipsis);
+                Assert.IsTrue(badge.AutoEllipsis);
+                Assert.IsTrue(header.AutoEllipsis);
+                Assert.IsFalse(title.TabStop);
+                Assert.IsFalse(badge.TabStop);
+                Assert.IsFalse(header.TabStop);
+                Assert.IsFalse(caption.TabStop);
+                Assert.AreEqual(caption.Text, Field<TextBox>(first, "_nameBox").AccessibleName);
+
+                // 2、固定说明保留完整原文；人工标题只用于显示测试。
+                foreach (var label in new[] { header, caption })
+                {
+                    Assert.AreEqual(label.Text, label.AccessibleName);
+                    Assert.AreEqual(label.Text, tip.GetToolTip(label));
+                }
+                string originalInput = Field<TextBox>(first, "_nameBox").Text;
+                string longTitle = "普通文档名称：" + new string('字', 120);
+                title.Text = longTitle;
+                badge.Text = "人工类别说明";
+                Assert.AreEqual(longTitle, tip.GetToolTip(title));
+                Assert.AreEqual(longTitle, title.AccessibleDescription);
+                Assert.AreEqual(badge.Text, tip.GetToolTip(badge));
+                Assert.AreEqual(badge.Text, badge.AccessibleDescription);
+
+                // 3、缩窄面板时保留完整显示原文及提示实例，不以属性检查代替实际 DPI 绘制。
+                foreach (int width in new[] { 320, 460 })
+                {
+                    first.Width = width;
+                    first.PerformLayout();
+                    Assert.AreEqual(longTitle, title.Text);
+                    Assert.AreEqual(longTitle, tip.GetToolTip(title));
+                    Assert.AreSame(tip, Field<ToolTip>(first, "_headerTip"));
+                }
+                title.Text = string.Empty;
+                Assert.AreEqual(string.Empty, tip.GetToolTip(title));
+                Assert.AreEqual(string.Empty, title.AccessibleDescription);
+                Assert.AreEqual(badge.Text, tip.GetToolTip(badge));
+                Assert.AreEqual(originalInput, Field<TextBox>(first, "_nameBox").Text);
+
+                // 4、释放一个面板后，另一个面板的普通标题提示仍独立有效。
+                first.Dispose();
+                first.Dispose();
+                Assert.IsNull(Field<ToolTip>(first, "_headerTip"));
+                Assert.IsNull(Field<System.ComponentModel.IContainer>(first, "components"));
+                Assert.IsFalse(second.IsDisposed);
+                var secondTitle = Field<Label>(second, "_title");
+                secondTitle.Text = "独立普通显示样本";
+                Assert.AreEqual(secondTitle.Text, secondTip.GetToolTip(secondTitle));
+                second.Dispose();
+                Assert.IsNull(Field<ToolTip>(second, "_headerTip"));
+                Assert.IsTrue(TextRenderer.MeasureText("普通说明", FireflyTheme.UiFont).Width > 0);
+            }
+        }
+
+        /// <summary>验证五个只读说明标签的文字反馈、稳定名称与释放隔离。</summary>
+        [TestMethod]
+        public void Presentation_AllHeaderLabelsKeepCurrentFeedback()
+        {
+            using (var first = new ObjectPropertiesPanel())
+            using (var second = new ObjectPropertiesPanel())
+            {
+                // 1、仅检查独立显示反馈，不绑定任何对象，也不调用属性提交接口。
+                var tip = Field<ToolTip>(first, "_headerTip");
+                var secondTip = Field<ToolTip>(second, "_headerTip");
+                string[] fields = { "_title", "_typeBadge", "_basicHeader", "_nameLabel", "_offlineStatus" };
+                Assert.AreNotSame(tip, secondTip);
+                string originalInput = Field<TextBox>(first, "_nameBox").Text;
+                foreach (string field in fields)
+                {
+                    var label = Field<Label>(first, field);
+                    var other = Field<Label>(second, field);
+                    string otherText = other.Text;
+                    string originalName = label.AccessibleName;
+                    Assert.AreEqual(AccessibleRole.StaticText, label.AccessibleRole, field);
+                    Assert.IsFalse(label.TabStop, field);
+                    Assert.AreEqual(label.Text, label.AccessibleDescription, field);
+                    Assert.AreEqual(label.Text, tip.GetToolTip(label), field);
+
+                    // 2、检查变化后的完整原文与空文字，不依赖原生悬停窗口绘制。
+                    //    标题、类别及离线状态保持稳定名称，固定说明使用当前文字。
+                    bool stableName = field == "_title" || field == "_typeBadge" || field == "_offlineStatus";
+                    string sample = "只读显示样本：" + new string('字', 120) + "\r\n第二行";
+                    foreach (string value in new[] { sample, string.Empty, "更新后的说明" })
+                    {
+                        label.Text = value;
+                        Assert.AreEqual(value, tip.GetToolTip(label), field);
+                        Assert.AreEqual(value, label.AccessibleDescription, field);
+                        Assert.AreEqual(stableName ? originalName : value, label.AccessibleName, field);
+                        Assert.AreEqual(otherText, other.Text, field);
+                        Assert.AreEqual(otherText, secondTip.GetToolTip(other), field);
+                    }
+                }
+
+                // 3、变更说明文字不应覆盖名称编辑框或影响其他窗口的提示。
+                Assert.AreEqual(originalInput, Field<TextBox>(first, "_nameBox").Text);
+                first.Dispose();
+                first.Dispose();
+                Assert.IsNull(Field<ToolTip>(first, "_headerTip"));
+                foreach (string field in fields)
+                {
+                    var other = Field<Label>(second, field);
+                    other.Text = "第二窗口独立说明";
+                    Assert.AreEqual(other.Text, secondTip.GetToolTip(other), field);
+                    Assert.AreEqual(other.Text, other.AccessibleDescription, field);
+                }
+            }
+        }
+
+        /// <summary>检查离线状态标签的纯显示配置及长文字反馈，不执行任何对象操作。</summary>
+        [TestMethod]
+        public void Presentation_OfflineStatusUsesSharedThemeAndFullFeedback()
+        {
+            using (var panel = new ObjectPropertiesPanel())
+            {
+                // 1、只读取独立显示区域；原有初始隐藏状态和名称输入值保持不变。
+                var status = Field<Label>(panel, "_offlineStatus");
+                var tip = Field<ToolTip>(panel, "_headerTip");
+                string originalName = Field<TextBox>(panel, "_nameBox").Text;
+                Assert.IsFalse(status.Visible);
+                Assert.AreEqual(FireflyTheme.PrimaryButton, status.BackColor);
+                Assert.AreEqual(DockStyle.Bottom, status.Dock);
+                Assert.AreEqual(AccessibleRole.StaticText, status.AccessibleRole);
+                Assert.AreEqual("离线属性状态", status.AccessibleName);
+                Assert.AreEqual(ContentAlignment.MiddleLeft, status.TextAlign);
+                Assert.IsTrue(status.AutoEllipsis);
+                Assert.IsFalse(status.AutoSize);
+                Assert.IsFalse(status.TabStop);
+
+                // 2、模拟普通只读文字，验证不同宽度下完整原文及辅助访问反馈保留。
+                //    此处不调用业务接口，也不以属性断言代替真实窗口绘制测试。
+                string sample = "离线显示样本：" + new string('字', 160) + "\r\n第二行说明";
+                status.Text = sample;
+                foreach (int width in new[] { 320, 460 })
+                {
+                    panel.Width = width;
+                    panel.PerformLayout();
+                    Assert.AreEqual(sample, status.Text);
+                    Assert.AreEqual(sample, tip.GetToolTip(status));
+                    Assert.AreEqual(sample, status.AccessibleDescription);
+                    Assert.IsFalse(status.Visible);
+                }
+
+                // 3、清空状态文字只清理显示反馈，不修改名称输入或面板可见性。
+                status.Text = string.Empty;
+                Assert.AreEqual(string.Empty, tip.GetToolTip(status));
+                Assert.AreEqual(string.Empty, status.AccessibleDescription);
+                Assert.AreEqual(originalName, Field<TextBox>(panel, "_nameBox").Text);
+                Assert.IsFalse(status.Visible);
+            }
         }
 
         // ---------- 属性页：基本信息 ----------

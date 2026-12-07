@@ -108,6 +108,15 @@ $imageMethods = @(
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.WindowFileCheckPreservesDraftAndSelectionOnExternalChange'
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.WindowImportSelectsExactResourceAndFailurePreservesPreview'
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.WindowConfirmedRemovalSelectsNeighborAndRetainsOriginalFiles'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.Presentation_ToolbarAndFeedbackAccessibility'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.Presentation_FeedbackRegistrationAndWindowIsolation'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.Presentation_EmptyDocumentAndImageSelection'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.Presentation_FontMetricsAndResponsiveLayout'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.Presentation_AccessibleRolesAndFeedbackOwnership'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.Presentation_DocumentFailureMessagesStayConsistent'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.Presentation_FileFailurePreservesEditorDisplay'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.Presentation_ImageImportAndPreviewFeedbackStayDistinct'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.Presentation_FailedWindowsDetachAndDisposeIndependently'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.NewAndCloseRequireExplicitDiscard'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.SaveAsAndReplaceSnapshotTrackSavedState'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.FailedOpenAndSavePreserveState'
@@ -155,7 +164,8 @@ if ($ImageCoreOnly) {
         'OfflineImageThumbnailTests'
     )
     $classes += @('OfflineDocumentEditorTests','OfflineDocumentEditorFormTests')
-    if ($imageMethods.Count -ne 75) { throw 'Standalone image method baseline mismatch.' }
+    # G20.4：保留原有 83 项基线，增加普通文档多窗口异常反馈及重复释放测试。
+    if ($imageMethods.Count -ne 84) { throw 'Standalone image method baseline mismatch.' }
     $filter = ($imageMethods | ForEach-Object { 'FullyQualifiedName=' + $_ }) -join '|'
 } else {
     $filter = ($classes | ForEach-Object {

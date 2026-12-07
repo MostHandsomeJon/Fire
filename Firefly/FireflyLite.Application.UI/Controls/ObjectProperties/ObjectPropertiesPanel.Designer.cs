@@ -13,9 +13,14 @@
         /// <summary>防止重复 Dispose 时再次释放本控件拥有的页签、组件和字体。</summary>
         private bool _ownedResourcesDisposed;
         private System.Windows.Forms.Panel _header;
+        /// <summary>普通对象名称标题，完整文字由本面板的显示提示提供。</summary>
         private FireflyLite.Application.UI.ControlStyle.BodyLabel _title;
+        /// <summary>普通标题和固定说明的独占提示组件，由本面板容器释放。</summary>
+        private System.Windows.Forms.ToolTip _headerTip;
+        /// <summary>对象类别的只读显示标签，不参与选择或属性处理。</summary>
         private System.Windows.Forms.Label _typeBadge;
         private FireflyLite.Application.UI.ControlStyle.PageTabControl _tabControl;
+        /// <summary>离线属性面板只读反馈，完整文字由面板独占提示组件提供。</summary>
         private System.Windows.Forms.Label _offlineStatus;
         private System.Windows.Forms.TabPage _basicTab;
         private System.Windows.Forms.TabPage _transformTab;
@@ -62,6 +67,8 @@
 
             try
             {
+                // 先解除普通标题的显示事件，再清理提示容器，避免释放期间发生回调。
+                DetachHeaderPresentation();
                 // 2、能力切换时移出 TabControl 的页签不再属于其子控件树。
                 //    属性栏仍拥有这些页签，必须显式释放；仍附着的页签由基类负责。
                 foreach (var pair in _sectionTabs)
@@ -69,7 +76,10 @@
                     if (pair.Value.Parent == null && !pair.Value.IsDisposed)
                         pair.Value.Dispose();
                 }
-                components?.Dispose();
+                // 提示由组件容器独占管理；清空引用后仅释放一次。
+                var ownedComponents = components;
+                components = null;
+                ownedComponents?.Dispose();
             }
             finally
             {
@@ -157,6 +167,7 @@
             // 标题固定在类型标签左侧，长名称只省略显示，不改变名称输入值。
             this._title.AutoSize = false;
             this._title.AutoEllipsis = true;
+            this._title.TabStop = false;
             this._title.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
             this._title.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 保留原有标题字号与粗体层级；使用显式字段跟踪本控件创建的字体。
@@ -178,6 +189,8 @@
             this._typeBadge.Name = "_typeBadge";
             this._typeBadge.Size = new System.Drawing.Size(80, 22);
             this._typeBadge.AutoEllipsis = true;
+            this._typeBadge.TabStop = false;
+            this._typeBadge.AccessibleName = "对象类型";
             this._typeBadge.TabIndex = 1;
             this._typeBadge.Text = "点";
             this._typeBadge.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
@@ -310,6 +323,8 @@
             // _basicHeader
             // 
             this._basicHeader.AutoSize = false;
+            this._basicHeader.AutoEllipsis = true;
+            this._basicHeader.TabStop = false;
             this._basicHeader.BackColor = FireflyTheme.GridHeaderBack;
             this._basicHeader.Dock = System.Windows.Forms.DockStyle.Top;
             // 卡片标题字体同样由本属性栏独占，释放时不影响公共主题字体。
@@ -325,6 +340,8 @@
             // 
             // _basicBody
             // 
+            // 基本信息正文与卡片保持同一公共底色，保留现有行列布局。
+            this._basicBody.BackColor = FireflyTheme.GridRowAlt;
             this._basicBody.ColumnCount = 2;
             this._basicBody.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
             this._basicBody.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
@@ -358,6 +375,8 @@
             this._nameLabel.Size = new System.Drawing.Size(56, 17);
             this._nameLabel.TabIndex = 0;
             this._nameLabel.Text = "对象名称";
+            this._nameLabel.TabStop = false;
+            this._nameLabel.AccessibleName = this._nameLabel.Text;
             // 
             // _nameBox
             // 
@@ -368,6 +387,7 @@
             this._nameBox.Size = new System.Drawing.Size(404, 23);
             this._nameBox.TabIndex = 1;
             this._nameBox.Text = "点_7";
+            this._nameBox.AccessibleName = this._nameLabel.Text;
             // 
             // _showBox
             // 
@@ -454,7 +474,11 @@
             this._offlineStatus.Dock = System.Windows.Forms.DockStyle.Bottom;
             this._offlineStatus.Height = 48;
             this._offlineStatus.ForeColor = System.Drawing.Color.FromArgb(225, 182, 118);
-            this._offlineStatus.BackColor = System.Drawing.Color.FromArgb(32, 43, 62);
+            // 仅统一离线说明的显示样式，保留原有提示颜色、位置和可见性规则。
+            this._offlineStatus.BackColor = FireflyTheme.PrimaryButton;
+            this._offlineStatus.AutoSize = false;
+            this._offlineStatus.AutoEllipsis = true;
+            this._offlineStatus.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             this._offlineStatus.Padding = new System.Windows.Forms.Padding(6);
             this._offlineStatus.Name = "_offlineStatus";
             this._offlineStatus.Visible = false;
@@ -466,6 +490,8 @@
             this.ForeColor = FireflyTheme.Text;
             this.Name = "ObjectPropertiesPanel";
             this.Size = new System.Drawing.Size(460, 560);
+            // 普通标题及固定说明就绪后，初始化完整文字提示。
+            InitializeHeaderPresentation();
             this._header.ResumeLayout(false);
             this._header.PerformLayout();
             this._tabControl.ResumeLayout(false);
@@ -483,5 +509,73 @@
         }
 
         #endregion
+
+        /// <summary>获取当前属性面板独占的只读说明标签，不包含任何可编辑控件。</summary>
+        /// <returns>用于统一注册、同步及解绑的标签数组。</returns>
+        private System.Windows.Forms.Label[] GetHeaderPresentationLabels()
+        {
+            // 固定标签范围，避免不同生命周期阶段遗漏某个标签。
+            return new System.Windows.Forms.Label[] { _title, _typeBadge, _basicHeader, _nameLabel, _offlineStatus };
+        }
+
+        /// <summary>为普通名称标题、类别标签和说明文字提供一致的完整文字反馈。</summary>
+        private void InitializeHeaderPresentation()
+        {
+            // 1、提示由当前面板的组件容器管理，不重复创建或注册。
+            if (_headerTip != null) return;
+            if (components == null) components = new System.ComponentModel.Container();
+            _headerTip = new System.Windows.Forms.ToolTip(components);
+
+            // 2、名称标题、类别及离线状态采用稳定的辅助访问名称，实际内容通过说明提供。
+            _title.AccessibleName = "对象名称标题";
+            _typeBadge.AccessibleName = "对象类型";
+            // 离线反馈保留稳定名称，变化的状态文字通过完整说明呈现。
+            _offlineStatus.AccessibleName = "离线属性状态";
+            foreach (var label in GetHeaderPresentationLabels())
+            {
+                // 3、仅统一只读说明的呈现属性，不访问对象数据及输入控件。
+                label.AccessibleRole = System.Windows.Forms.AccessibleRole.StaticText;
+                label.TabStop = false;
+                label.TextChanged += OnHeaderPresentationChanged;
+                OnHeaderPresentationChanged(label, System.EventArgs.Empty);
+            }
+        }
+
+        /// <summary>同步发生变化的只读标签原文，空文字同时清除旧反馈。</summary>
+        /// <param name="sender">触发文字变化的显示标签。</param>
+        /// <param name="e">原生文字变化事件参数。</param>
+        private void OnHeaderPresentationChanged(object sender, System.EventArgs e)
+        {
+            // 1、关闭期间不再访问提示组件，并排除非当前面板的标签。
+            if (_headerTip == null || _ownedResourcesDisposed || IsDisposed || Disposing) return;
+            var label = sender as System.Windows.Forms.Label;
+            if (label == null || label.IsDisposed ||
+                System.Array.IndexOf(GetHeaderPresentationLabels(), label) < 0) return;
+
+            // 2、完整原文独立于可见区域的省略显示，不重新布局或修改输入内容。
+            string message = label.Text;
+            _headerTip.SetToolTip(label, message);
+            label.AccessibleDescription = message;
+
+            // 3、说明标签的名称随显示文字更新；标题、类别及离线状态保留稳定名称。
+            if (ReferenceEquals(label, _basicHeader) || ReferenceEquals(label, _nameLabel))
+                label.AccessibleName = message;
+        }
+
+        /// <summary>解除所有只读说明的监听并清理反馈引用，容器负责实际释放。</summary>
+        private void DetachHeaderPresentation()
+        {
+            // 1、未初始化或已经清理的组件不重复访问。
+            if (_headerTip == null) return;
+            foreach (var label in GetHeaderPresentationLabels())
+            {
+                label.TextChanged -= OnHeaderPresentationChanged;
+                // 2、先移除标签上的完整反馈，再由容器释放提示资源。
+                if (label.IsDisposed) continue;
+                _headerTip.SetToolTip(label, string.Empty);
+                label.AccessibleDescription = string.Empty;
+            }
+            _headerTip = null;
+        }
     }
 }

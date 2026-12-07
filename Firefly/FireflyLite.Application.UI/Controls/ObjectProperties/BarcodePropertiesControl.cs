@@ -14,7 +14,7 @@ namespace FireflyLite.Application.UI.Controls
     {
         #region 字段与属性
 
-        /// <summary>固定说明的悬停提示，由本控件组件容器统一拥有及释放。</summary>
+        /// <summary>固定说明与动态显示反馈的悬停提示，由本控件组件容器统一拥有及释放。</summary>
         private ToolTip _captionTip;
 
         private BarcodeObject _baseline;
@@ -38,6 +38,7 @@ namespace FireflyLite.Application.UI.Controls
 
             // 先完善固定标签的纯显示配置；不改变下拉项、选择状态或原有编辑事件。
             InitializeCaptionFeedback();
+            InitializeStatusFeedback();
             Choices(_symbology, typeof(BarcodeSymbology));
             Choices(_qrCorrection, typeof(QrErrorCorrection));
             Choices(_qrMode, typeof(QrEncodingMode), new[] { "自动", "数字", "字母数字", "字节", "日文汉字" });
@@ -77,6 +78,7 @@ namespace FireflyLite.Application.UI.Controls
             //    保留原始文字、单位、页签归属和现有布局。
             var captions = new[]
             {
+                _contentCaption, _sampleCaption,
                 _label_symbology, _label_code39Gap, _label_qrCorrection,
                 _label_qrMode, _label_qrVersion, _label_qrMask,
                 _label_rows, _label_columns, _label_pdfCorrection,
@@ -101,6 +103,45 @@ namespace FireflyLite.Application.UI.Controls
             }
 
             // 4、固定说明无需订阅 TextChanged；组件容器关闭时统一清理提示。
+        }
+
+        /// <summary>连接已有状态标签的完整显示反馈，不改变实际状态判断。</summary>
+        private void InitializeStatusFeedback()
+        {
+            // 1、复用固定说明已创建的提示组件，不增加第二个 ToolTip。
+            //    两个标签均为只读显示信息，文本变化仅影响提示及辅助访问。
+            _status.TextChanged += OnStatusFeedbackChanged;
+            _fontStatus.TextChanged += OnStatusFeedbackChanged;
+
+            // 2、同步初始状态，保证首次显示和后续变化使用相同反馈入口。
+            OnStatusFeedbackChanged(this, EventArgs.Empty);
+        }
+
+        /// <summary>同步状态标签的完整文本，清空时不保留上一条提示。</summary>
+        /// <param name="sender">触发文本变化的控件。</param>
+        /// <param name="e">文本变化事件参数。</param>
+        private void OnStatusFeedbackChanged(object sender, EventArgs e)
+        {
+            // 1、宿主释放期间不再访问提示组件，避免回调操作已关闭资源。
+            if (_captionTip == null || IsDisposed || Disposing) return;
+
+            // 2、只复制当前显示原文，不读取对象数据或执行检查。
+            //    直接传入空字符串即可同步清除历史提示。
+            _captionTip.SetToolTip(_status, _status.Text);
+            _status.AccessibleDescription = _status.Text;
+            _captionTip.SetToolTip(_fontStatus, _fontStatus.Text);
+            _fontStatus.AccessibleDescription = _fontStatus.Text;
+        }
+
+        /// <summary>解除本控件增加的动态状态提示事件。</summary>
+        private void DetachStatusFeedback()
+        {
+            // 1、未初始化或重复释放时不需要再次解绑。
+            if (_captionTip == null) return;
+
+            // 2、先解除监听，后续由组件容器释放提示对象。
+            _status.TextChanged -= OnStatusFeedbackChanged;
+            _fontStatus.TextChanged -= OnStatusFeedbackChanged;
         }
 
         #region 公共方法
