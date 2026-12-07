@@ -17,7 +17,7 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>普通文档名称输入框；辅助访问名称不依赖相邻标签顺序。</summary>
         private readonly TextBox _title=new InputTextBox{Dock=DockStyle.Fill,MaxLength=255,AccessibleName="文档名称"};
         /// <summary>普通文字说明输入框；草稿及字节上限仍由编辑服务校验。</summary>
-        private readonly TextBox _notes=new InputTextBox{Dock=DockStyle.Fill,Multiline=true,ScrollBars=ScrollBars.Vertical,MaxLength=OfflineDocument.MaxNotesBytes,AccessibleName="文字说明"};
+        private readonly TextBox _notes=new InputTextBox{Dock=DockStyle.Fill,Multiline=true,AcceptsTab=false,ScrollBars=ScrollBars.Vertical,MaxLength=OfflineDocument.MaxNotesBytes,AccessibleName="文字说明"};
         /// <summary>静态图片资源列表；仅显示当前文档草稿中的资源。</summary>
         private readonly ListBox _images=new ItemListBox{Dock=DockStyle.Fill,AccessibleName="图片资源列表"};
         /// <summary>静态图片显示区域；无位图时绘制居中提示，并保留下方完整只读说明。</summary>
@@ -131,6 +131,8 @@ namespace FireflyLite.Application.UI.Controls
             right.Controls.Add(_details,0,3);
             content.Controls.Add(left,0,1);content.Controls.Add(right,1,1);
             root.Controls.Add(content,0,3);root.Controls.Add(_status,0,4);Controls.Add(root);
+            // 依据视觉分组明确设置键盘导航顺序，不依赖控件插入顺序。
+            ConfigureTabNavigation(root,tools,pathRow,content,left,edits,right,imageTools);
             // 4、集中初始化普通显示反馈，绑定与解绑使用同一组控件。
             InitializeFeedbackPresentation();
             // 预览区直接绘制空白提示，不增加覆盖控件或占位图片。
@@ -142,6 +144,54 @@ namespace FireflyLite.Application.UI.Controls
             _notes.TextChanged+=(s,e)=>TextEdited();
             _images.SelectedIndexChanged+=(s,e)=>{if(!_refreshing&&!_disposing){UpdateState();RefreshPreview();}};
             RefreshView("请新建或打开普通离线文档。");
+        }
+
+        /// <summary>配置独立普通文档的分组键盘导航，保留 WinForms 原生焦点处理。</summary>
+        /// <param name="root">窗口根布局。</param>
+        /// <param name="tools">文档工具栏。</param>
+        /// <param name="pathRow">可复制的只读路径所在行。</param>
+        /// <param name="content">左右内容分组容器。</param>
+        /// <param name="left">普通文字编辑区域。</param>
+        /// <param name="edits">文字草稿操作行。</param>
+        /// <param name="right">静态图片显示区域。</param>
+        /// <param name="imageTools">静态图片工具栏。</param>
+        private void ConfigureTabNavigation(TableLayoutPanel root,FlowLayoutPanel tools,
+            TableLayoutPanel pathRow,TableLayoutPanel content,TableLayoutPanel left,
+            FlowLayoutPanel edits,TableLayoutPanel right,FlowLayoutPanel imageTools)
+        {
+            // 1、只读标题和布局容器本身不占用 Tab 停靠位置。
+            //    容器仍保留子控件，WinForms 负责进入子组及跳过禁用控件。
+            foreach(var container in new Control[]{root,tools,pathRow,content,left,edits,right,imageTools})
+                container.TabStop=false;
+            foreach(var label in new[]{pathRow.GetControlFromPosition(0,0),
+                content.GetControlFromPosition(0,0),content.GetControlFromPosition(1,0),
+                left.GetControlFromPosition(0,0),left.GetControlFromPosition(0,2),
+                _state,_status,_textFeedback,_details,_preview})
+                label.TabStop=false;
+
+            // 2、固定各父容器内部索引；先文档命令，再路径、左侧文字和右侧资源。
+            //    静态标签也使用明确的索引，避免同级索引冲突影响顺序。
+            SetTabSequence(tools,_state,pathRow,content,_status);
+            SetTabSequence(pathRow.GetControlFromPosition(0,0),_filePath);
+            SetTabSequence(content.GetControlFromPosition(0,0),
+                content.GetControlFromPosition(1,0),left,right);
+            SetTabSequence(left.GetControlFromPosition(0,0),_title,
+                left.GetControlFromPosition(0,2),_notes,_textFeedback,edits);
+            SetTabSequence(imageTools,_images,_preview,_details);
+
+            // 3、保留只读路径的选择复制能力，以及原生多行文字和列表键盘操作。
+            //    不主动抢占焦点，不更改任何快捷键或未保存状态。
+            foreach(var control in new Control[]{_filePath,_title,_notes,_images})
+                control.TabStop=true;
+        }
+
+        /// <summary>按指定的同级控件顺序设置唯一 TabIndex。</summary>
+        /// <param name="controls">属于同一父容器的显示或输入控件。</param>
+        private static void SetTabSequence(params Control[] controls)
+        {
+            // 仅设置导航元数据，不触发选择、编辑或文件操作。
+            for(int index=0;index<controls.Length;index++)
+                controls[index].TabIndex=index;
         }
 
         /// <summary>创建普通编辑区的只读分组标题，复用现有公共字体和配色。</summary>
@@ -273,6 +323,9 @@ namespace FireflyLite.Application.UI.Controls
             button.Text=text;
             // 操作按钮的辅助访问名称沿用可见文字，不改变按钮命令及焦点顺序。
             button.AccessibleName=text;
+            // 按操作行中显示顺序固定索引，原生禁用状态仍决定是否可获得焦点。
+            button.TabIndex=host.Controls.Count;
+            button.TabStop=true;
             button.AutoSize=false;
 
             // 2、按实际公共字体测量文字宽高，保留原有 72×28 最小尺寸。
