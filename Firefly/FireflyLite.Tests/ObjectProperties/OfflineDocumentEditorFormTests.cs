@@ -194,17 +194,49 @@ namespace FireflyLite.Tests.ObjectProperties
             });
         }
 
-        /// <summary>验证窗口重复释放不重复访问已释放的预览控件。</summary>
+        /// <summary>验证带有已保存资源及未保存草稿的窗口重复释放，清理会话及预览而不写入磁盘。</summary>
         [TestMethod]
         public void WindowDisposeCanBeRepeated()
         {
-            RunSta(form=>
+            InDirectory(dir=>RunSta(form=>
             {
-                // 通过公共 Dispose 入口连续释放，测试宿主重复清理时的行为。
+                // 1、准备已保存的普通图片文档，并继续产生未保存的文字与图片草稿。
+                var editor=Field<OfflineDocumentEditor>(form,"_editor");
+                editor.TryNew("Original");Call(form,"RefreshView","new");
+                string first=Path.Combine(dir,"first.png");
+                string second=Path.Combine(dir,"second.png");
+                using(var bitmap=new Bitmap(2,3))bitmap.Save(first,ImageFormat.Png);
+                using(var bitmap=new Bitmap(5,7))bitmap.Save(second,ImageFormat.Png);
+                Assert.AreEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",first));
+                string path=Path.Combine(dir,"sample.odoc");
+                Assert.AreEqual(true,Call(form,"SaveToPath",path,false));
+                Field<TextBox>(form,"_notes").Text="unsaved";
+                Assert.AreEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",second));
+                var preview=Field<PictureBox>(form,"_preview");
+                Assert.IsNotNull(preview.Image);
+                Assert.IsTrue(editor.IsDirty);
+                Assert.AreEqual(2,editor.DraftImages.Count);
+
+                // 2、模拟宿主最终释放窗口，继续保留窗体及编辑服务引用以检查清理结果。
+                //    Dispose 不替代正常关闭时的用户确认，不应弹窗或自动写入文件。
                 form.Dispose();
                 form.Dispose();
                 Assert.IsTrue(form.IsDisposed);
-            });
+                Assert.IsNull(preview.Image);
+                Assert.IsFalse(editor.HasDocument);
+                Assert.IsNull(editor.Current);
+                Assert.IsNull(editor.FilePath);
+                Assert.AreEqual(0,editor.DraftImages.Count);
+                Assert.AreEqual(string.Empty,editor.DraftNotes);
+                Assert.IsFalse(editor.IsDirty);
+
+                // 3、磁盘仅包含最后成功保存的内容，外部原始图片均仍存在。
+                var saved=OfflineDocumentFile.Open(path);
+                Assert.AreEqual(string.Empty,saved.Notes);
+                Assert.AreEqual(1,saved.Images.Resources.Count);
+                Assert.IsTrue(File.Exists(first));
+                Assert.IsTrue(File.Exists(second));
+            }));
         }
 
         /// <summary>验证长反馈不会扩大布局列宽，并保留完整提示供查看。</summary>
