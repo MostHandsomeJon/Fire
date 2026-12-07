@@ -850,5 +850,278 @@ namespace FireflyLite.Tests.Project
             }
         }
 
+        /// <summary>正式清单与对象引用均保护，未登记到清单的仓库版本才可能成为候选。</summary>
+        [TestMethod]
+        public void UsageAudit_ProtectsManifestAndDocument()
+        {
+            var empty = FireflyProject.CreateNew("工程");
+            var a = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var b = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "b.png", ImageAssetFormat.Png);
+            var extra = new ProjectResourceDescriptor(new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "extra.stl"));
+            var image = new ImageObject();
+            image.ReplaceAsset(a);
+            var project = new FireflyProject(empty.Info, new ProjectObjectDocument(new[] { image }),
+                new ProjectResourceManifest(new[] { a, b }), empty.Workspace);
+            using (var store = new ProjectResourceStore())
+            {
+                store.Register(new ProjectResourceDescriptor(a), new byte[] { 1 });
+                store.Register(new ProjectResourceDescriptor(b), new byte[] { 2 });
+                store.Register(extra, new byte[] { 3 });
+                // 1、默认不声明完整范围，即使没有问题也不列出候选。
+                var partial = ProjectResourceUsageAudit.Inspect(project, null, new ObjectEditSession[0],
+                    new ProjectResourceDescriptor[0], store);
+                Assert.IsFalse(partial.CanReviewCandidates);
+                Assert.AreEqual(0, partial.Candidates.Count);
+
+                // 2、完整范围声明下，正式清单保留，候选只包含额外版本。
+                var report = ProjectResourceUsageAudit.Inspect(project, null, new ObjectEditSession[0],
+                    new ProjectResourceDescriptor[0], store, true);
+                Assert.IsTrue(report.CanReviewCandidates);
+                Assert.AreEqual(ProjectResourceUsage.Manifest | ProjectResourceUsage.Document,
+                    report.Entries.Single(item => item.Resource.Key.ResourceId == a.ResourceId).Usage);
+                Assert.AreEqual(ProjectResourceUsage.Manifest,
+                    report.Entries.Single(item => item.Resource.Key.ResourceId == b.ResourceId).Usage);
+                Assert.AreEqual(extra.Key, report.Candidates.Single().Key);
+                Assert.AreEqual(3, store.VersionCount);
+                Assert.AreEqual(3L, store.TotalBytes);
+            }
+        }
+
+        /// <summary>撤销重做及未应用草稿保护各自准确版本。</summary>
+        [TestMethod]
+        public void UsageAudit_ProtectsHistoryAndDraftVersions()
+        {
+            var project = FireflyProject.CreateNew("工程");
+            var id = Guid.NewGuid();
+            var a = new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var b = new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var c = new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var image = new ImageObject();
+            image.ReplaceAsset(a);
+            var editing = new ObjectCollection();
+            editing.Add(image);
+            var applied = editing.BeginEdit(image.Id);
+            ((ImageObject)applied.Draft).ReplaceAsset(b);
+            Assert.IsTrue(editing.TryApply(applied));
+            Assert.IsTrue(editing.TryUndo());
+            var draft = editing.BeginEdit(image.Id);
+            ((ImageObject)draft.Draft).ReplaceAsset(c);
+            using (var store = new ProjectResourceStore())
+            {
+                // 当前 a、重做 b、未应用草稿 c 均应受保护。
+                foreach (var asset in new[] { a, b, c })
+                    store.Register(new ProjectResourceDescriptor(asset), new byte[] { 1 });
+                var report = ProjectResourceUsageAudit.Inspect(project, editing, new[] { applied, draft },
+                    new ProjectResourceDescriptor[0], store, true);
+                Assert.IsTrue(report.CanReviewCandidates);
+                Assert.AreEqual(0, report.Candidates.Count);
+                Assert.AreEqual(ProjectResourceUsage.EditingAndHistory,
+                    report.Entries.Single(item => item.Resource.Key.ContentVersion == b.ContentVersion).Usage);
+                Assert.AreEqual(ProjectResourceUsage.Draft,
+                    report.Entries.Single(item => item.Resource.Key.ContentVersion == c.ContentVersion).Usage);
+                Assert.IsTrue(editing.CanRedo);
+            }
+        }
+
+        /// <summary>宿主额外引用与工件描述共同保护参考资料，版本不回退。</summary>
+        [TestMethod]
+        public void UsageAudit_ProtectsReferenceModelAndAdditional()
+        {
+            var empty = FireflyProject.CreateNew("工程");
+            var a = new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "a.stl");
+            var b = new ProjectResourceDescriptor(new ProjectReferenceModel(a.ResourceId, Guid.NewGuid(), "a.stl"));
+            var project = new FireflyProject(empty.Info, empty.Objects,
+                new ProjectResourceManifest(new ImageAssetReference[0], new[] { a }), empty.Workspace,
+                new WorkpieceInfo(referenceModel: a));
+            using (var store = new ProjectResourceStore())
+            {
+                store.Register(new ProjectResourceDescriptor(a), new byte[] { 1 });
+                store.Register(b, new byte[] { 2 });
+                var report = ProjectResourceUsageAudit.Inspect(project, null, new ObjectEditSession[0], new[] { b }, store, true);
+                Assert.AreEqual(0, report.Candidates.Count);
+                Assert.AreEqual(ProjectResourceUsage.Manifest | ProjectResourceUsage.Document,
+                    report.Entries.Single(item => item.Resource.Key.ContentVersion == a.ContentVersion).Usage);
+                Assert.AreEqual(ProjectResourceUsage.Additional,
+                    report.Entries.Single(item => item.Resource.Key.Equals(b.Key)).Usage);
+            }
+        }
+
+        /// <summary>缺失、冲突引用均阻止候选输出，不修改原数据。</summary>
+        [TestMethod]
+        public void UsageAudit_RejectsCandidatesOnReferenceIssues()
+        {
+            var project = FireflyProject.CreateNew("工程");
+            var id = Guid.NewGuid();
+            var a = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var conflict = new ProjectResourceDescriptor(new ImageAssetReference(id, a.Key.ContentVersion, "b.png", ImageAssetFormat.Png));
+            var missing = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var cross = new ProjectResourceDescriptor(new ProjectReferenceModel(id, Guid.NewGuid(), "a.stl"));
+            var extra = new ProjectResourceDescriptor(new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "b.stl"));
+            using (var store = new ProjectResourceStore())
+            {
+                store.Register(a, new byte[] { 1 });
+                store.Register(extra, new byte[] { 2 });
+                var report = ProjectResourceUsageAudit.Inspect(project, null, new ObjectEditSession[0],
+                    new[] { conflict, missing, cross }, store, true);
+                CollectionAssert.AreEqual(new[] { ProjectResourceUsageIssueKind.MetadataConflict,
+                    ProjectResourceUsageIssueKind.MissingVersion, ProjectResourceUsageIssueKind.KindConflict },
+                    report.Issues.Select(item => item.Kind).ToArray());
+                Assert.IsFalse(report.CanReviewCandidates);
+                Assert.AreEqual(0, report.Candidates.Count);
+                Assert.IsTrue(report.Entries.Single(item => item.Resource.Key.Equals(a.Key)).IsReferenced);
+                Assert.AreEqual(2, store.VersionCount);
+            }
+        }
+
+        /// <summary>草稿范围必须明确，不接受其他编辑集合的会话。</summary>
+        [TestMethod]
+        public void UsageAudit_RejectsInvalidScopeInputs()
+        {
+            var project = FireflyProject.CreateNew("工程");
+            var editing = new ObjectCollection();
+            var other = new ObjectCollection();
+            var image = new ImageObject();
+            other.Add(image);
+            using (var store = new ProjectResourceStore())
+            {
+                Assert.ThrowsException<ArgumentNullException>(() => ProjectResourceUsageAudit.Inspect(
+                    project, editing, null, new ProjectResourceDescriptor[0], store));
+                Assert.ThrowsException<ArgumentException>(() => ProjectResourceUsageAudit.Inspect(
+                    project, editing, new[] { other.BeginEdit(image.Id) }, new ProjectResourceDescriptor[0], store, true));
+                Assert.ThrowsException<ArgumentException>(() => ProjectResourceUsageAudit.Inspect(
+                    project, editing, new ObjectEditSession[0], new ProjectResourceDescriptor[] { null }, store, true));
+            }
+        }
+
+        /// <summary>仓库元数据枚举与旧报告均为独立只读快照。</summary>
+        [TestMethod]
+        public void UsageAudit_SnapshotIsReadOnlyAndNotLive()
+        {
+            var project = FireflyProject.CreateNew("工程");
+            var a = new ProjectResourceDescriptor(new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "a.stl"));
+            var b = new ProjectResourceDescriptor(new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "b.stl"));
+            using (var store = new ProjectResourceStore())
+            {
+                store.Register(a, new byte[] { 1 });
+                var inventory = store.GetResources();
+                var report = ProjectResourceUsageAudit.Inspect(project, null, new ObjectEditSession[0],
+                    new ProjectResourceDescriptor[0], store, true);
+                store.Register(b, new byte[] { 2 });
+                Assert.AreEqual(1, inventory.Count);
+                Assert.AreEqual(1, report.Candidates.Count);
+                Assert.AreEqual(2, store.GetResources().Count);
+                Assert.ThrowsException<NotSupportedException>(() =>
+                    ((System.Collections.Generic.IList<ProjectResourceDescriptor>)inventory).Clear());
+                Assert.ThrowsException<NotSupportedException>(() =>
+                    ((System.Collections.Generic.IList<ProjectResourceDescriptor>)report.Candidates).Clear());
+            }
+        }
+
+        /// <summary>正式清单和额外资料均校验内容，额外资料不是删除候选。</summary>
+        [TestMethod]
+        public void IntegrityReport_VerifiesListedAndUnlistedResources()
+        {
+            var a = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var b = new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "b.stl");
+            var extra = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "c.png", ImageAssetFormat.Png));
+            var manifest = new ProjectResourceManifest(new[] { a }, new[] { b });
+            using (var store = new ProjectResourceStore())
+            {
+                // 1、登记两类正式资料和一个额外版本，仅使用人工字节。
+                store.Register(new ProjectResourceDescriptor(a), new byte[] { 1 });
+                store.Register(new ProjectResourceDescriptor(b), new byte[] { 2 });
+                store.Register(extra, new byte[] { 3 });
+                var report = store.InspectManifest(manifest);
+
+                // 2、所有资源均核对成功；额外资料单独计数且不清理。
+                Assert.IsFalse(report.HasErrors);
+                Assert.AreEqual(2, report.ListedCount);
+                Assert.AreEqual(1, report.UnlistedCount);
+                Assert.AreEqual(extra.Key, report.Entries.Last().Resource.Key);
+                Assert.IsFalse(report.Entries.Last().IsListed);
+                Assert.IsTrue(report.Entries.All(item => item.Status == ProjectResourceStoreStatus.Ready));
+                Assert.AreEqual(3, store.VersionCount);
+                Assert.AreEqual(3L, store.TotalBytes);
+            }
+        }
+
+        /// <summary>一次报告缺失身份、版本、类别及元数据冲突，不在首个错误处停止。</summary>
+        [TestMethod]
+        public void IntegrityReport_AggregatesDistinctLookupFailures()
+        {
+            var a = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var b = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "b.png", ImageAssetFormat.Png);
+            var c = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "c.png", ImageAssetFormat.Png);
+            var d = new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "d.stl");
+            var manifest = new ProjectResourceManifest(new[] { a, b, c }, new[] { d });
+            using (var store = new ProjectResourceStore())
+            {
+                // 1、a 完全缺失；b 只有另一版本；c 同键不同名称；d 的身份被另一类别占用。
+                store.Register(new ProjectResourceDescriptor(new ImageAssetReference(b.ResourceId, Guid.NewGuid(), b.FileName, b.Format)), new byte[] { 1 });
+                store.Register(new ProjectResourceDescriptor(new ImageAssetReference(c.ResourceId, c.ContentVersion, "other.png", c.Format)), new byte[] { 2 });
+                store.Register(new ProjectResourceDescriptor(new ImageAssetReference(d.ResourceId, Guid.NewGuid(), "d.png", ImageAssetFormat.Png)), new byte[] { 3 });
+                var report = store.InspectManifest(manifest);
+                var listed = report.Entries.Where(item => item.IsListed).ToDictionary(item => item.Resource.Key.ResourceId);
+
+                // 2、四个正式错误均精确定位，两个额外版本仍被单独检查。
+                Assert.AreEqual(4, report.ErrorCount);
+                Assert.AreEqual(4, report.ListedCount);
+                Assert.AreEqual(2, report.UnlistedCount);
+                Assert.AreEqual(ProjectResourceStoreStatus.NotFound, listed[a.ResourceId].Status);
+                Assert.AreEqual(ProjectResourceStoreStatus.VersionNotFound, listed[b.ResourceId].Status);
+                Assert.AreEqual(ProjectResourceStoreStatus.MetadataMismatch, listed[c.ResourceId].Status);
+                Assert.AreEqual(ProjectResourceStoreStatus.KindConflict, listed[d.ResourceId].Status);
+                Assert.AreEqual(3, store.VersionCount);
+            }
+        }
+
+        /// <summary>空清单和报告快照遵循真实空状态、只读及释放边界。</summary>
+        [TestMethod]
+        public void IntegrityReport_EmptyAndSnapshotSemantics()
+        {
+            var manifest = FireflyProject.CreateNew("工程").Resources;
+            var asset = new ProjectResourceDescriptor(new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "a.stl"));
+            using (var store = new ProjectResourceStore())
+            {
+                // 1、空仓库不虚构检查项；报告独立于后续登记。
+                var empty = store.InspectManifest(manifest);
+                Assert.AreEqual(0, empty.Entries.Count);
+                Assert.IsFalse(empty.HasErrors);
+                store.Register(asset, new byte[] { 1 });
+                var next = store.InspectManifest(manifest);
+                Assert.AreEqual(0, empty.Entries.Count);
+                Assert.AreEqual(1, next.UnlistedCount);
+                Assert.IsFalse(next.HasErrors);
+                Assert.ThrowsException<NotSupportedException>(() =>
+                    ((System.Collections.Generic.IList<ProjectResourceIntegrityEntry>)next.Entries).Clear());
+
+                // 2、空清单参数及已释放仓库均明确拒绝。
+                Assert.ThrowsException<ArgumentNullException>(() => store.InspectManifest(null));
+                store.Dispose();
+                Assert.ThrowsException<ObjectDisposedException>(() => store.InspectManifest(manifest));
+                Assert.AreEqual(1, next.Entries.Count);
+            }
+        }
+
+        /// <summary>完整性检查和引用生命周期分析的语义保持分离。</summary>
+        [TestMethod]
+        public void IntegrityReport_DoesNotAuthorizeResourceCleanup()
+        {
+            var project = FireflyProject.CreateNew("工程");
+            var asset = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            using (var store = new ProjectResourceStore())
+            {
+                // 已登记但未列入清单的资源仍被宿主额外引用保护。
+                store.Register(asset, new byte[] { 1 });
+                var integrity = store.InspectManifest(project.Resources);
+                Assert.AreEqual(1, integrity.UnlistedCount);
+                Assert.IsFalse(integrity.HasErrors);
+                var usage = ProjectResourceUsageAudit.Inspect(project, null, new ObjectEditSession[0], new[] { asset }, store, true);
+                Assert.AreEqual(0, usage.Candidates.Count);
+                Assert.AreEqual(ProjectResourceUsage.Additional, usage.Entries.Single().Usage);
+                Assert.AreEqual(1, store.VersionCount);
+            }
+        }
+
     }
 }

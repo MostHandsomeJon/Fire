@@ -183,7 +183,11 @@ namespace FireflyLite.Application.UI.Controls
             foreach(var control in GetFeedbackControls())
             {
                 control.TextChanged-=FeedbackTextChanged;
-                if(!control.IsDisposed)control.AccessibleDescription=string.Empty;
+                // 2、仅清理仍有效的显示控件，避免解绑后留下历史悬停提示。
+                //    原有显示文字保持不变；其他窗口拥有自己的提示组件。
+                if(control.IsDisposed)continue;
+                _feedbackTip?.SetToolTip(control,string.Empty);
+                control.AccessibleDescription=string.Empty;
             }
         }
 
@@ -429,7 +433,23 @@ namespace FireflyLite.Application.UI.Controls
             var result=OfflineImageThumbnail.Create(selected,OfflineImageThumbnail.MaxSide,out var bitmap,out var size);
             _preview.Image=bitmap;
             _details.Text=selected.Reference.FileName+" | "+selected.ByteLength+" bytes | "+
-                (result==ImagePreviewStatus.Drawn?size.Width+" × "+size.Height:OfflineImageRaster.Describe(result));
+                DescribeImagePreviewResult(result,size);
+        }
+
+        /// <summary>生成当前静态图片的预览说明，与文件导入结果明确区分。</summary>
+        /// <param name="result">现有静态缩略图服务返回的状态。</param>
+        /// <param name="size">服务返回的原始图片尺寸。</param>
+        /// <returns>仅用于图片详情区域的显示说明。</returns>
+        private static string DescribeImagePreviewResult(ImagePreviewStatus result,Size size)
+        {
+            // 1、仅绘制完成时展示实际尺寸；预检通过不代表已经显示图片。
+            if(result==ImagePreviewStatus.Drawn)return size.Width+" × "+size.Height;
+            if(result==ImagePreviewStatus.Ready)return "静态图片尚未绘制。";
+
+            // 2、预览失败只说明显示结果，不推断原始文件损坏或资源已经丢失。
+            //    使用现有静态图片状态描述，不修改解码、资源选择或文档内容。
+            if(result==ImagePreviewStatus.Failed)return "静态图片预览失败。";
+            return "静态图片未显示："+OfflineImageRaster.Describe(result)+"。";
         }
 
         /// <summary>显示当前没有图片选择的原因，不改变文档、图片或选择状态。</summary>
@@ -769,8 +789,13 @@ namespace FireflyLite.Application.UI.Controls
                 case ImagePreviewStatus.AdapterUnavailable:
                     message="当前图片格式不受支持；请选择 PNG、JPEG、BMP、GIF、TIFF 或 TGA 图片。";
                     break;
+                case ImagePreviewStatus.NoAsset:
+                    // 同一状态也用于无文档会话；只依据现有会话区分显示语义。
+                    message=_editor.HasDocument?"尚未提供待导入图片资源。":"尚未打开文档；无法导入图片。";
+                    break;
                 default:
-                    message=OfflineImageRaster.Describe(result)+"。";
+                    // 未识别为导入成功的状态不能借用预览完成等文字作为导入结果。
+                    message="图片导入未完成；请检查当前资源后重试。";
                     break;
             }
 

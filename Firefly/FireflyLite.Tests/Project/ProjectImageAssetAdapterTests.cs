@@ -153,6 +153,109 @@ namespace FireflyLite.Tests.Project
             Assert.IsFalse(truncated.CanRead);
         }
 
+
+        /// <summary>读取器赋值输出流后异常退出时，仍释放流并保留异常。</summary>
+        [TestMethod]
+        public void Capture_DisposesStreamWhenResolverThrowsAfterAssignment()
+        {
+            // 模拟第三方读取器在创建流后失败，不能泄漏已取得的流。
+            var stream = new MemoryStream(new byte[] { 1 });
+            Assert.ThrowsException<IOException>(() => ProjectImageAssetAdapter.Capture(
+                new[] { NewAsset() }, new ThrowingResolver(stream)));
+            Assert.IsFalse(stream.CanRead);
+        }
+
+        /// <summary>违反流读取计数或游标约定的内容不得登记。</summary>
+        [TestMethod]
+        public void Capture_RejectsInvalidReadCountsAndPosition()
+        {
+            // 分别模拟负数、超额计数和没有推进游标的实现。
+            foreach (int mode in new[] { 0, 1, 2 })
+            {
+                var stream = new InvalidReadStream(mode);
+                Assert.ThrowsException<InvalidDataException>(() => ProjectImageAssetAdapter.Capture(
+                    new[] { NewAsset() }, new FixedResolver(ImagePreviewStatus.Ready, stream)));
+                Assert.IsFalse(stream.CanRead);
+            }
+        }
+
+        /// <summary>合法短读取可组合完整原始内容，并验证真实摘要。</summary>
+        [TestMethod]
+        public void Capture_AcceptsValidPartialReads()
+        {
+            // 流每次最多返回一个字节，但正确推进游标；不能误判为截断。
+            var asset = NewAsset();
+            var stream = new PartialReadStream();
+            using (var store = ProjectImageAssetAdapter.Capture(new[] { asset },
+                new FixedResolver(ImagePreviewStatus.Ready, stream)))
+            {
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.VerifyContent(
+                    new ProjectResourceDescriptor(asset), ProjectResourceDigest.Compute(new byte[] { 1, 2, 3 })));
+                Assert.AreEqual(3L, store.TotalBytes);
+            }
+            Assert.IsFalse(stream.CanRead);
+        }
+
+        /// <summary>模拟在输出流赋值后抛出异常的读取接口。</summary>
+        private sealed class ThrowingResolver : IImageAssetResolver
+        {
+            /// <summary>已创建但尚未成功返回的测试流。</summary>
+            private readonly Stream _stream;
+
+            /// <summary>接收待释放的测试流。</summary>
+            /// <param name="stream">模拟已取得的资源流。</param>
+            public ThrowingResolver(Stream stream) { _stream = stream; }
+
+            /// <summary>先赋值再抛出异常，覆盖异常资源释放。</summary>
+            /// <param name="asset">请求的图片引用。</param>
+            /// <param name="stream">已取得的输出流。</param>
+            /// <returns>本替身不正常返回。</returns>
+            public ImagePreviewStatus TryOpen(ImageAssetReference asset, out Stream stream)
+            {
+                stream = _stream;
+                throw new IOException("模拟资源读取器异常。");
+            }
+        }
+
+        /// <summary>模拟不遵循读取契约的内存流。</summary>
+        private sealed class InvalidReadStream : MemoryStream
+        {
+            /// <summary>异常行为分类。</summary>
+            private readonly int _mode;
+
+            /// <summary>创建具有两字节声明长度的测试流。</summary>
+            /// <param name="mode">负数、超额或错误游标模式。</param>
+            public InvalidReadStream(int mode) : base(new byte[] { 1, 2 }) { _mode = mode; }
+
+            /// <summary>返回非法计数或不推进游标。</summary>
+            /// <param name="buffer">目标缓冲区。</param>
+            /// <param name="offset">缓冲区偏移。</param>
+            /// <param name="count">请求字节数。</param>
+            /// <returns>故意违反契约的计数。</returns>
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                // 不写入任何缓冲区，只模拟异常返回值。
+                return _mode == 0 ? -1 : _mode == 1 ? count + 1 : 1;
+            }
+        }
+
+        /// <summary>模拟合法的分段短读取。</summary>
+        private sealed class PartialReadStream : MemoryStream
+        {
+            /// <summary>提供三字节测试内容。</summary>
+            public PartialReadStream() : base(new byte[] { 1, 2, 3 }) { }
+
+            /// <summary>每次最多读取一字节，复用基类游标及长度行为。</summary>
+            /// <param name="buffer">目标缓冲区。</param>
+            /// <param name="offset">缓冲区偏移。</param>
+            /// <param name="count">请求字节数。</param>
+            /// <returns>实际读取字节数。</returns>
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                return base.Read(buffer, offset, Math.Min(count, 1));
+            }
+        }
+
         /// <summary>创建测试用的离线图片元数据，不访问文件。</summary>
         /// <returns>独立资源引用。</returns>
         private static ImageAssetReference NewAsset()

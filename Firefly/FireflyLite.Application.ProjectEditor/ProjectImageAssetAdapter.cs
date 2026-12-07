@@ -127,9 +127,12 @@ namespace FireflyLite.Application.ProjectEditor
         private static byte[] ReadSource(IImageAssetResolver source, ImageAssetReference asset,
             int maxBytes, long remaining)
         {
-            var status = source.TryOpen(asset, out var stream);
-            using (stream)
+            // 先建立输出流变量再进入保护范围；即使读取器赋值后抛出异常，
+            // finally 也能释放已取得的流，不能只依赖正常返回后的 using。
+            Stream stream = null;
+            try
             {
+                var status = source.TryOpen(asset, out stream);
                 // 1、仅接收旧接口约定的完整起点流，失败也释放已返回的流。
                 if (status != ImagePreviewStatus.Ready || stream == null ||
                     !stream.CanRead || !stream.CanSeek || stream.Position != 0)
@@ -145,13 +148,24 @@ namespace FireflyLite.Application.ProjectEditor
                 int offset = 0;
                 while (offset < bytes.Length)
                 {
-                    int count = stream.Read(bytes, offset, bytes.Length - offset);
-                    if (count <= 0) throw new EndOfStreamException("图片资源提前结束。");
+                    int remainingBytes = bytes.Length - offset;
+                    int count = stream.Read(bytes, offset, remainingBytes);
+                    if (count == 0) throw new EndOfStreamException("图片资源提前结束。");
+
+                    // 防御违反 Stream.Read 约定的实现，拒绝负数、超额返回或错误游标。
+                    // 先校验计数再更新偏移，避免溢出或误将未读字节当作有效内容。
+                    if (count < 0 || count > remainingBytes || stream.Position != (long)offset + count)
+                        throw new InvalidDataException("图片资源读取计数或位置异常。");
                     offset += count;
                 }
                 if (stream.ReadByte() != -1 || stream.Length != length)
                     throw new InvalidDataException("图片资源长度发生变化。");
                 return bytes;
+            }
+            finally
+            {
+                // 无论打开、长度查询、读取还是内容校验失败，均释放已取得的流。
+                if (stream != null) stream.Dispose();
             }
         }
     }
