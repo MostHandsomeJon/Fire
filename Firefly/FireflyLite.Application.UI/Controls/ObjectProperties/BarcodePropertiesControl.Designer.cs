@@ -111,10 +111,30 @@ namespace FireflyLite.Application.UI.Controls
         private CheckBox _variableEnabled;
         private DataGridView _variables;
 
+        /// <summary>释放属性面板拥有的提示组件及子控件，不释放应用共享主题资源。</summary>
+        /// <param name="disposing">是否显式释放托管资源。</param>
         protected override void Dispose(bool disposing)
         {
-            if (disposing && components != null) components.Dispose();
-            base.Dispose(disposing);
+            try
+            {
+                if (disposing)
+                {
+                    // 1、固定说明没有额外事件订阅；清除提示字段和组件容器引用。
+                    //    提示归组件容器所有，不单独再次释放 ToolTip。
+                    _captionTip = null;
+                    var ownedComponents = components;
+                    components = null;
+
+                    // 2、统一释放独占组件；重复调用时容器已为空。
+                    ownedComponents?.Dispose();
+                }
+            }
+            finally
+            {
+                // 3、始终由基类释放子控件及原有控件树。
+                //    FireflyTheme.UiFont 属于应用，不能由局部属性面板释放。
+                base.Dispose(disposing);
+            }
         }
 
         #region 组件设计器生成的代码
