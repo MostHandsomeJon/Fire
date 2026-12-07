@@ -13,6 +13,9 @@ namespace FireflyLite.Application.UI.Controls
     {
         #region 字段与属性
 
+        /// <summary>由组件容器拥有的字体状态提示；仅用于完整显示，不参与属性数据。</summary>
+        private ToolTip _fontFeedbackTip;
+
         private TextObject _baseline;
         private string _loadedContent;
         private bool _loading;
@@ -30,6 +33,10 @@ namespace FireflyLite.Application.UI.Controls
         public TextPropertiesControl()
         {
             InitializeComponent();
+
+            // 先连接纯显示反馈，再装入已有下拉项和字体检查事件。
+            // 后续状态文本无论来自输入变化、显式检查还是加载，均走同一显示入口。
+            InitializeFontFeedback();
             Choices(_fontKind, typeof(TextFontKind), new[] { "TrueType", "单线字型", "点阵字型", "SHX" });
             FontResourceField.Attach(_fontKind, _family, _bold, _italic, _fontCheck, _fontStatus);
             Choices(_spacingMode, typeof(TextSpacingMode), new[] { "字体默认", "额外间隔", "固定前进距离" });
@@ -175,6 +182,50 @@ namespace FireflyLite.Application.UI.Controls
         #endregion
 
         #region 私有方法
+
+        /// <summary>初始化字体名称和检查状态的完整显示提示。</summary>
+        private void InitializeFontFeedback()
+        {
+            // 1、复用 WinForms 组件容器管理提示资源，不创建独立窗口或共享字体。
+            //    系统悬停提示由 Windows 绘制，属性栏正文仍使用原有公共主题。
+            if (components == null) components = new Container();
+            _fontFeedbackTip = new ToolTip(components);
+            _fontStatus.AccessibleName = "字体检查状态";
+            _family.AccessibleName = "字体名称";
+
+            // 2、监听两个显示字段的文本变化，不介入字体检查或原稿数据。
+            //    初次创建时同步一次，使默认状态也具有完整辅助说明。
+            _fontStatus.TextChanged += OnFontFeedbackChanged;
+            _family.TextChanged += OnFontFeedbackChanged;
+            OnFontFeedbackChanged(this, EventArgs.Empty);
+        }
+
+        /// <summary>同步字体名称与检查状态的完整提示；不改变输入或状态原文。</summary>
+        /// <param name="sender">触发显示文字变化的控件。</param>
+        /// <param name="e">文本变化事件参数。</param>
+        private void OnFontFeedbackChanged(object sender, EventArgs e)
+        {
+            // 1、释放阶段不再写入提示组件，避免控件关闭后继续访问资源。
+            if (_fontFeedbackTip == null || IsDisposed || Disposing) return;
+
+            // 2、直接使用当前显示文字，不重新判断字体是否可用。
+            //    新的检查结果或“待检查”状态覆盖旧提示，避免残留过期信息。
+            _fontFeedbackTip.SetToolTip(_fontStatus, _fontStatus.Text);
+            _fontFeedbackTip.SetToolTip(_family, _family.Text);
+            _fontStatus.AccessibleDescription = _fontStatus.Text;
+        }
+
+        /// <summary>解除本控件拥有的字体提示事件，提示对象由组件容器统一释放。</summary>
+        private void DetachFontFeedback()
+        {
+            // 1、未初始化或重复释放时直接返回。
+            if (_fontFeedbackTip == null) return;
+
+            // 2、先解绑显示事件，再清除引用；后续组件释放由设计器 Dispose 处理。
+            _fontStatus.TextChanged -= OnFontFeedbackChanged;
+            _family.TextChanged -= OnFontFeedbackChanged;
+            _fontFeedbackTip = null;
+        }
 
         /// <summary>刷新字段适用状态，禁用不生效的输入而不清除草稿。</summary>
         private void UpdateModes()
