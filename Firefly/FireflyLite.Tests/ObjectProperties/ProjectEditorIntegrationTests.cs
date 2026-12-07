@@ -570,7 +570,8 @@ namespace FireflyLite.Tests.ObjectProperties
             {
                 var canvas=Field<DrawingCanvasControl>(form,"drawingCanvas");
                 var gesture=Field<CanvasEditGesture>(canvas,"_gesture");
-                var tools=Field<ComboBox>(canvas,"_editTool");
+                // 读取正式公共选择框，保留原有草稿保护及工具切换断言。
+                var tools=Field<DarkComboBox>(canvas,"_editTool");
                 var view=Field<CanvasViewport>(canvas,"_view");
                 tools.SelectedIndex=(int)CanvasEditTool.Line;
                 view.Set(4,5,8);

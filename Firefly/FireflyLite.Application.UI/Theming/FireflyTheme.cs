@@ -354,6 +354,22 @@ namespace FireflyLite.Application.UI.Theming
 
         #endregion
 
+        #region 公共标签页
+
+        /// <summary>选中标签页背景。</summary>
+        public static Color TabSelectedBack { get { return Color.FromArgb(54, 58, 90); } }
+
+        /// <summary>普通标签页悬停背景。</summary>
+        public static Color TabHoverBack { get { return Color.FromArgb(48, 50, 78); } }
+
+        /// <summary>禁止操作时的标签页背景。</summary>
+        public static Color TabDisabledBack { get { return Color.FromArgb(43, 46, 66); } }
+
+        /// <summary>选中标签页的文字与强调线。</summary>
+        public static Color TabAccent { get { return Color.FromArgb(130, 216, 234); } }
+
+        #endregion
+
         #region 字体与套用
 
         /// <summary>
