@@ -383,5 +383,142 @@ namespace FireflyLite.Tests.Project
             Assert.ThrowsException<ArgumentNullException>(() => ProjectValidator.Inspect(null));
         }
 
+        /// <summary>统一资源键同时比较身份与版本，并支持字典查询。</summary>
+        [TestMethod]
+        public void ResourceKey_UsesIdentityAndVersion()
+        {
+            // 1、相同双标识但不同实例应具有相等性与一致哈希。
+            var id = Guid.NewGuid();
+            var version = Guid.NewGuid();
+            var first = new ProjectResourceKey(id, version);
+            var same = new ProjectResourceKey(id, version);
+            Assert.AreEqual(first, same);
+            Assert.AreEqual(first.GetHashCode(), same.GetHashCode());
+            var map = new System.Collections.Generic.Dictionary<ProjectResourceKey, string>();
+            map.Add(first, "资料");
+            Assert.AreEqual("资料", map[same]);
+
+            // 2、任意标识不同均是独立键；空标识拒绝。
+            Assert.AreNotEqual(first, new ProjectResourceKey(id, Guid.NewGuid()));
+            Assert.AreNotEqual(first, new ProjectResourceKey(Guid.NewGuid(), version));
+            Assert.IsFalse(first.Equals((object)null));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectResourceKey(Guid.Empty, version));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectResourceKey(id, Guid.Empty));
+        }
+
+        /// <summary>统一视图保留原有专属元数据，且类别互斥。</summary>
+        [TestMethod]
+        public void ResourceDescriptor_PreservesTypedReferences()
+        {
+            // 1、建立两种纯内存资料引用，不读取文件。
+            var image = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.svg", ImageAssetFormat.Svg, 2.5);
+            var reference = new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "b.stl");
+            var a = new ProjectResourceDescriptor(image);
+            var b = new ProjectResourceDescriptor(reference);
+
+            // 2、检查类别、双标识、原始文件名及专属引用。
+            Assert.AreEqual(ProjectResourceKind.Image, a.Kind);
+            Assert.AreSame(image, a.Image);
+            Assert.IsNull(a.ReferenceModel);
+            Assert.AreEqual("a.svg", a.FileName);
+            Assert.AreEqual(2.5, a.Image.NativeAspectRatio.Value);
+            Assert.AreEqual(image.ResourceId, a.Key.ResourceId);
+            Assert.AreEqual(image.ContentVersion, a.Key.ContentVersion);
+            Assert.AreEqual(ProjectResourceKind.ReferenceModel, b.Kind);
+            Assert.AreSame(reference, b.ReferenceModel);
+            Assert.IsNull(b.Image);
+            Assert.AreEqual("b.stl", b.FileName);
+            Assert.ThrowsException<ArgumentNullException>(() => new ProjectResourceDescriptor((ImageAssetReference)null));
+            Assert.ThrowsException<ArgumentNullException>(() => new ProjectResourceDescriptor((ProjectReferenceModel)null));
+        }
+
+        /// <summary>同一联合键不等同于元数据一致，所有专属字段均需核对。</summary>
+        [TestMethod]
+        public void ResourceDescriptor_DetectsConflictingMetadata()
+        {
+            // 1、逐项变更显示名称、格式与可选原始比例。
+            var id = Guid.NewGuid();
+            var version = Guid.NewGuid();
+            var first = new ProjectResourceDescriptor(new ImageAssetReference(id, version, "a.png", ImageAssetFormat.Png, 2));
+            Assert.IsTrue(first.HasSameMetadata(new ProjectResourceDescriptor(
+                new ImageAssetReference(id, version, "a.png", ImageAssetFormat.Png, 2))));
+            Assert.IsFalse(first.HasSameMetadata(new ProjectResourceDescriptor(
+                new ImageAssetReference(id, version, "b.png", ImageAssetFormat.Png, 2))));
+            Assert.IsFalse(first.HasSameMetadata(new ProjectResourceDescriptor(
+                new ImageAssetReference(id, version, "a.png", ImageAssetFormat.Jpeg, 2))));
+            Assert.IsFalse(first.HasSameMetadata(new ProjectResourceDescriptor(
+                new ImageAssetReference(id, version, "a.png", ImageAssetFormat.Png))));
+            Assert.IsFalse(first.HasSameMetadata(new ProjectResourceDescriptor(
+                new ProjectReferenceModel(id, version, "a.stl"))));
+            Assert.IsFalse(first.HasSameMetadata(null));
+
+            // 2、参考资料同样要求准确版本及名称。
+            var reference = new ProjectResourceDescriptor(new ProjectReferenceModel(id, version, "a.stl"));
+            Assert.IsTrue(reference.HasSameMetadata(new ProjectResourceDescriptor(new ProjectReferenceModel(id, version, "a.stl"))));
+            Assert.IsFalse(reference.HasSameMetadata(new ProjectResourceDescriptor(new ProjectReferenceModel(id, version, "b.stl"))));
+            Assert.IsFalse(reference.HasSameMetadata(new ProjectResourceDescriptor(new ProjectReferenceModel(id, Guid.NewGuid(), "a.stl"))));
+        }
+
+        /// <summary>统一查找准确版本，不回退到同名或其他版本。</summary>
+        [TestMethod]
+        public void Manifest_ResourceLookupDoesNotFallback()
+        {
+            // 1、构造同名资源的不同版本及另一类别资料。
+            var id = Guid.NewGuid();
+            var a = new ImageAssetReference(id, Guid.NewGuid(), "same.png", ImageAssetFormat.Png);
+            var b = new ImageAssetReference(id, Guid.NewGuid(), "same.png", ImageAssetFormat.Png);
+            var reference = new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "a.stl");
+            var manifest = new ProjectResourceManifest(new[] { a, b }, new[] { reference });
+
+            // 2、精确查找两种类别，并验证不存在的版本明确返回空。
+            Assert.IsTrue(manifest.TryGetResource(new ProjectResourceKey(id, b.ContentVersion), out var found));
+            Assert.AreSame(b, found.Image);
+            Assert.IsTrue(manifest.TryGetResource(new ProjectResourceKey(reference.ResourceId, reference.ContentVersion), out found));
+            Assert.AreSame(reference, found.ReferenceModel);
+            Assert.IsFalse(manifest.TryGetResource(new ProjectResourceKey(id, Guid.NewGuid()), out found));
+            Assert.IsNull(found);
+            Assert.ThrowsException<ArgumentNullException>(() => manifest.TryGetResource(null, out var ignored));
+        }
+
+        /// <summary>统一资源清单枚举稳定排序，保留原有计数与分类接口。</summary>
+        [TestMethod]
+        public void Manifest_ResourceEnumerationIsStableAndCompatible()
+        {
+            // 1、使用确定身份及版本，以不同插入顺序建立清单。
+            var low = new Guid("00000000-0000-0000-0000-000000000001");
+            var high = new Guid("00000000-0000-0000-0000-000000000002");
+            var a = new ImageAssetReference(high, low, "a.png", ImageAssetFormat.Png);
+            var b = new ImageAssetReference(high, high, "a.png", ImageAssetFormat.Png);
+            var reference = new ProjectReferenceModel(low, high, "a.stl");
+            var manifest = new ProjectResourceManifest(new[] { b, a }, new[] { reference });
+            var reversed = new ProjectResourceManifest(new[] { a, b }, new[] { reference });
+
+            // 2、跨类别排序一致；Count 保持只统计图片的既有约定。
+            Assert.AreEqual(2, manifest.Count);
+            Assert.AreEqual(1, manifest.ReferenceModelCount);
+            Assert.AreEqual(3L, manifest.TotalResourceCount);
+            var resources = manifest.GetResources();
+            CollectionAssert.AreEqual(new[] { low, high, high }, resources.Select(item => item.Key.ResourceId).ToArray());
+            CollectionAssert.AreEqual(new[] { high, low, high }, resources.Select(item => item.Key.ContentVersion).ToArray());
+            CollectionAssert.AreEqual(resources.Select(item => item.Key).ToArray(),
+                reversed.GetResources().Select(item => item.Key).ToArray());
+            Assert.IsTrue(manifest.Contains(a));
+            Assert.IsTrue(manifest.ContainsReferenceModel(reference));
+            Assert.ThrowsException<NotSupportedException>(() =>
+                ((System.Collections.Generic.IList<ProjectResourceDescriptor>)resources).Clear());
+        }
+
+        /// <summary>空资源清单保留真实空状态，不创建占位资源。</summary>
+        [TestMethod]
+        public void Manifest_EmptyUnifiedResourceView()
+        {
+            // 新建工程不含资源；统一查询与旧分类计数保持一致。
+            var manifest = FireflyProject.CreateNew("工程").Resources;
+            Assert.AreEqual(0L, manifest.TotalResourceCount);
+            Assert.AreEqual(0, manifest.GetResources().Count);
+            Assert.IsFalse(manifest.TryGetResource(new ProjectResourceKey(Guid.NewGuid(), Guid.NewGuid()), out var result));
+            Assert.IsNull(result);
+        }
+
     }
 }

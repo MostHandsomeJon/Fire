@@ -122,6 +122,7 @@
     <Compile Include="Project\ProjectImageData.cs" />
     <Compile Include="Project\ProjectObjectAudit.cs" />
     <Compile Include="Project\ProjectValidator.cs" />
+    <Compile Include="Project\ProjectResourceDescriptor.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>

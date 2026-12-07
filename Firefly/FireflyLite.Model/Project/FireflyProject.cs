@@ -117,6 +117,9 @@ namespace FireflyLite.Model.Project
         /// <summary>参考模型内容版本数量。</summary>
         public int ReferenceModelCount => _referenceModels.Count;
 
+        /// <summary>全部离线资源内容版本数量；原 Count 仍仅统计图片。</summary>
+        public long TotalResourceCount => (long)_images.Count + _referenceModels.Count;
+
         /// <summary>从已有图片引用构造索引。</summary>
         /// <param name="images">图片内容引用集合。</param>
         public ProjectResourceManifest(IEnumerable<ImageAssetReference> images)
@@ -185,6 +188,41 @@ namespace FireflyLite.Model.Project
             return reference != null && _referenceModels.TryGetValue(
                 Tuple.Create(reference.ResourceId, reference.ContentVersion), out var stored) &&
                 stored.HasSameReference(reference);
+        }
+
+        /// <summary>按统一资源键查找准确内容版本，不按文件名或最新版本回退。</summary>
+        /// <param name="key">待查找的资源联合键。</param>
+        /// <param name="descriptor">找到时返回独立只读元数据视图，否则为空。</param>
+        /// <returns>登记了准确版本时返回 true。</returns>
+        public bool TryGetResource(ProjectResourceKey key, out ProjectResourceDescriptor descriptor)
+        {
+            // 1、空键没有查找语义，未找到时必须返回空视图。
+            if (key == null) throw new ArgumentNullException(nameof(key));
+            descriptor = null;
+            var lookup = Tuple.Create(key.ResourceId, key.ContentVersion);
+
+            // 2、复用已有分类索引，避免维护第二套可能不同步的资源数据。
+            // 原有构造规则已禁止同一资源身份跨类别使用。
+            if (_images.TryGetValue(lookup, out var image))
+                descriptor = new ProjectResourceDescriptor(image);
+            else if (_referenceModels.TryGetValue(lookup, out var referenceModel))
+                descriptor = new ProjectResourceDescriptor(referenceModel);
+
+            // 3、没有对应版本时不自动选择其他版本，也不尝试磁盘查找。
+            return descriptor != null;
+        }
+
+        /// <summary>枚举全部已登记资源的独立只读元数据视图。</summary>
+        /// <returns>按资源身份及内容版本稳定排序的列表。</returns>
+        public IReadOnlyList<ProjectResourceDescriptor> GetResources()
+        {
+            // 1、从既有分类索引创建统一视图，不改变原资源清单。
+            var images = _images.Values.Select(item => new ProjectResourceDescriptor(item));
+            var references = _referenceModels.Values.Select(item => new ProjectResourceDescriptor(item));
+
+            // 2、统一排序，不依赖分类或字典插入顺序，便于后续文件适配。
+            return images.Concat(references).OrderBy(item => item.Key.ResourceId)
+                .ThenBy(item => item.Key.ContentVersion).ToList().AsReadOnly();
         }
 
         /// <summary>读取参考模型的只读引用列表。</summary>
