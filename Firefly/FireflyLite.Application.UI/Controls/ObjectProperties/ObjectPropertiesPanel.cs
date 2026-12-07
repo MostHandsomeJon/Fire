@@ -26,17 +26,22 @@ namespace FireflyLite.Application.UI.Controls
 
         private ObjectPropertyProfile _profile;
 
+        /// <summary>当前独占属性栏的绑定器；不作为设计器序列化数据。</summary>
+        private object _bindingOwner;
+
         /// <summary>
         /// 正在由代码写入基本信息。这段时间不当成用户编辑。
         /// </summary>
         private bool _updating;
 
+        /// <summary>初始化属性分组及显示事件；运行时默认没有选中对象。</summary>
         public ObjectPropertiesPanel()
         {
             InitializeComponent();
 
             _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Basic, _basicTab));
             _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.PositionAndSize, _transformTab));
+            _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Specific, _specificTab));
             _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Hatch, _hatchTab));
             _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Projection, _projectionTab));
             _sectionTabs.Add(new KeyValuePair<ObjectPropertySections, TabPage>(ObjectPropertySections.Laser, _laserTab));
@@ -44,6 +49,18 @@ namespace FireflyLite.Application.UI.Controls
             _nameBox.TextChanged += OnBasicInfoEdited;
             _showBox.CheckedChanged += OnBasicInfoEdited;
             _simulateBox.CheckedChanged += OnBasicInfoEdited;
+            _basicApplyButton.Click += (sender, args) => BasicApplyRequested?.Invoke(this, EventArgs.Empty);
+            _basicCancelButton.Click += (sender, args) => BasicCancelRequested?.Invoke(this, EventArgs.Empty);
+            _specificCancel.Click += (sender, args) => SpecificCancelRequested?.Invoke(this, EventArgs.Empty);
+            ConfigureOfflineBasicEditing(false);
+
+            // 设计器保留示例页签供排版；实际运行时立即清理默认示例状态，
+            // 不依赖宿主先绑定对象或等待控件 Load 事件。
+            if (LicenseManager.UsageMode != LicenseUsageMode.Designtime && !DesignMode)
+            {
+                _nameBox.Text = string.Empty;
+                ApplyProfile();
+            }
         }
 
         /// <summary>
@@ -94,7 +111,7 @@ namespace FireflyLite.Application.UI.Controls
                 try
                 {
                     _nameBox.Text = value ?? string.Empty;
-                    _title.Text = _nameBox.Text;
+                    UpdateHeaderTitle();
                 }
                 finally
                 {
@@ -238,6 +255,92 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        /// <summary>离线基本信息提交请求。</summary>
+        public event EventHandler BasicApplyRequested;
+
+        /// <summary>离线基本信息取消请求。</summary>
+        public event EventHandler BasicCancelRequested;
+
+        /// <summary>切换通用离线绑定模式，旧绑定保持原有布局。</summary>
+        /// <param name="enabled">是否启用显式基本信息编辑。</param>
+        public void ConfigureOfflineBasicEditing(bool enabled)
+        {
+            _basicApplyButton.Visible = enabled;
+            _basicCancelButton.Visible = enabled;
+            _simulateBox.Enabled = !enabled;
+            _basicBody.RowStyles[3].Height = enabled ? 36F : 0F;
+            _basicCard.Height = enabled ? 180 : 144;
+        }
+
+        /// <summary>复用现有矩形圆角控件。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public RectangleCornersControl RectangleCornersPanel => _rectangleCorners;
+
+        /// <summary>圆与椭圆的角度属性控件。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public ArcPropertiesControl ArcPanel => _arcProperties;
+
+        /// <summary>取消当前专属属性页的未提交输入。</summary>
+        public event EventHandler SpecificCancelRequested;
+
+        /// <summary>切换实际专属编辑控件，不根据继承 Visible 状态判断模型能力。</summary>
+        /// <param name="rectangle">是否显示矩形圆角。</param>
+        /// <param name="arc">是否显示角度属性。</param>
+        public void ConfigureSpecificEditing(bool rectangle, bool arc, bool primitive = false, bool text = false, bool barcode = false, bool image = false)
+        {
+            _rectangleCorners.Visible = rectangle;
+            _arcProperties.Visible = arc;
+            _primitiveDetails.Visible = primitive;
+            _textProperties.Visible = text;
+            _barcodeProperties.Visible = barcode;
+            _imageProperties.Visible = image;
+            _specificCancel.Enabled = rectangle || arc || primitive || text || barcode || image;
+        }
+
+        /// <summary>直线、曲线、多边形及螺旋线专属属性表。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public PrimitiveDetailsControl PrimitiveDetailsPanel => _primitiveDetails;
+
+        /// <summary>统一文字专属属性编辑器。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public TextPropertiesControl TextPanel => _textProperties;
+
+        /// <summary>统一条码专属属性编辑器。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public BarcodePropertiesControl BarcodePanel => _barcodeProperties;
+
+        /// <summary>统一图片专属属性编辑器。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public ImagePropertiesControl ImagePanel => _imageProperties;
+
+        /// <summary>确保旧绑定器与统一绑定器不会同时订阅一个属性栏。</summary>
+        internal void AcquireBinding(object owner)
+        {
+            if (IsDisposed) throw new ObjectDisposedException(nameof(ObjectPropertiesPanel));
+            if (_bindingOwner != null) throw new InvalidOperationException("属性栏已经存在绑定器。");
+            _bindingOwner = owner;
+        }
+
+        /// <summary>只允许所属绑定器释放独占资格。</summary>
+        internal void ReleaseBinding(object owner)
+        {
+            if (ReferenceEquals(_bindingOwner, owner)) _bindingOwner = null;
+        }
+
+        /// <summary>显示非阻塞离线编辑错误；空文本隐藏状态区。</summary>
+        internal void SetOfflineStatus(string message)
+        {
+            if (IsDisposed) return;
+            _offlineStatus.Text = message ?? string.Empty;
+            _offlineStatus.Visible = !string.IsNullOrEmpty(message);
+        }
+
         private TabPage PageOf(ObjectPropertySections section)
         {
             foreach (KeyValuePair<ObjectPropertySections, TabPage> pair in _sectionTabs)
@@ -268,7 +371,7 @@ namespace FireflyLite.Application.UI.Controls
         /// </summary>
         private void ApplyProfile()
         {
-            // 设计页面里五个页签都留着，只在运行时按能力取舍。
+            // 设计页面保留全部页签，只在运行时按能力取舍。
             if (DesignMode)
             {
                 return;
@@ -312,6 +415,7 @@ namespace FireflyLite.Application.UI.Controls
             string caption = profile == null ? string.Empty : profile.TypeCaption;
             _typeBadge.Text = caption;
             _typeBadge.Visible = caption.Length > 0;
+            UpdateHeaderTitle();
 
             // 4、位置与尺寸面板知道对象有没有尺寸。
             if (profile != null)
@@ -320,6 +424,18 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        /// <summary>同步属性栏显示标题；空选择提示不写回真实对象名称。</summary>
+        private void UpdateHeaderTitle()
+        {
+            // 未选择对象时只展示提示，不使用设计器示例名称。
+            // 选中对象后保留完整名称文字，标题自身负责省略显示；实际输入值不截断。
+            _title.Text = _profile == null ? "未选择对象" : _nameBox.Text;
+            _title.AccessibleName = _title.Text;
+        }
+
+        /// <summary>响应基本信息输入变化，程序化加载不通知外部编辑事件。</summary>
+        /// <param name="sender">触发变化的控件。</param>
+        /// <param name="e">事件参数。</param>
         private void OnBasicInfoEdited(object sender, EventArgs e)
         {
             if (_updating)
@@ -327,8 +443,8 @@ namespace FireflyLite.Application.UI.Controls
                 return;
             }
 
-            // 名称改了，顶部的名称跟着变。
-            _title.Text = _nameBox.Text;
+            // 名称改了，只更新显示标题，不修改属性输入内容。
+            UpdateHeaderTitle();
 
             if (BasicInfoChanged != null)
             {

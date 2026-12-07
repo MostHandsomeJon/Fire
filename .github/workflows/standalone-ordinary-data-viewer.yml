@@ -1,0 +1,42 @@
+name: Standalone ordinary data viewer
+
+on:
+  push:
+    branches:
+      - feature/vision-framework
+    paths:
+      - 'Firefly/FireflyLite.OfflineDataViewer.Standalone/**'
+      - '.github/workflows/standalone-ordinary-data-viewer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  standalone-viewer:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build independent viewer
+        shell: pwsh
+        run: |
+          msbuild Firefly/FireflyLite.OfflineDataViewer.Standalone/FireflyLite.OfflineDataViewer.Standalone.csproj /p:Configuration=Release /p:Platform=x64 /m
+          if ($LASTEXITCODE -ne 0) { throw "独立查看器编译失败：$LASTEXITCODE" }
+      - name: Verify read-only sample presentation
+        shell: pwsh
+        run: |
+          $exe = Join-Path $PWD 'Firefly/FireflyLite.OfflineDataViewer.Standalone/bin/x64/Release/FireflyLite.OfflineDataViewer.Standalone.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw '未找到独立查看器' }
+          $process = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru
+          try {
+            if (-not $process.WaitForExit(30000)) {
+              $process.Kill()
+              throw '独立查看器自检超时'
+            }
+            if ($process.ExitCode -ne 0) { throw "独立查看器自检失败：$($process.ExitCode)" }
+            Write-Host 'Standalone ordinary viewer self-check passed: ExitCode=0'
+          } finally {
+            $process.Dispose()
+          }

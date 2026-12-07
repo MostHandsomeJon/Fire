@@ -27,6 +27,8 @@ namespace FireflyLite.Application.UI.Controls
             }
 
             _panel = panel;
+            _panel.AcquireBinding(this);
+            _panel.Disposed += OnPanelDisposed;
             _panel.PositionPanel.ApplyRequested += OnPositionApply;
             _panel.HatchPanel.SettingsChanged += OnHatchChanged;
             _panel.ProjectionPanel.SettingsChanged += OnProjectionChanged;
@@ -51,6 +53,7 @@ namespace FireflyLite.Application.UI.Controls
         /// </summary>
         public void Bind(PointObject point)
         {
+            if (_disposed) throw new ObjectDisposedException(nameof(PointPropertiesBinder));
             // 1、先清掉旧绑定，避免装入过程中的事件写到旧点上。
             _point = null;
 
@@ -95,10 +98,15 @@ namespace FireflyLite.Application.UI.Controls
 
             _disposed = true;
             _point = null;
+            _panel.Disposed -= OnPanelDisposed;
             _panel.PositionPanel.ApplyRequested -= OnPositionApply;
             _panel.HatchPanel.SettingsChanged -= OnHatchChanged;
             _panel.ProjectionPanel.SettingsChanged -= OnProjectionChanged;
+            _panel.ReleaseBinding(this);
         }
+
+        /// <summary>面板销毁时释放事件连接。</summary>
+        private void OnPanelDisposed(object sender, EventArgs e) => Dispose();
 
         /// <summary>
         /// 点了「应用」：把面板里的位置写入点，再告诉面板提交成功。

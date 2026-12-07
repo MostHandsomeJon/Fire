@@ -1,0 +1,478 @@
+using System;
+using System.Reflection;
+using System.Windows.Forms;
+using FireflyLite.Application.UI.Controls;
+using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Application.UI.Theming;
+using FireflyLite.Model.Objects;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace FireflyLite.Tests.ObjectProperties
+{
+    /// <summary>统一图片原稿配置及离线绑定测试，不读取文件。</summary>
+    [TestClass]
+    public sealed class ImagePropertyBinderTests
+    {
+        #region 测试方法
+
+        /// <summary>无资源和两类资源完整配置往返。</summary>
+        [TestMethod]
+        public void Control_RoundTrip()
+        {
+            var item = new ImageObject();
+            using (var control = new ImagePropertiesControl())
+            {
+                AssertRoundTrip(control, item);
+                item.ReplaceAsset(Asset(ImageAssetFormat.Png));
+                item.SetDisplay(new ImageDisplaySettings(20, 15, false, 0.123456789));
+                item.SetRaster(new RasterImageSettings(RasterPreviewMode.Binary, true, 0.123456789, -0.5, 123));
+                AssertRoundTrip(control, item);
+                item.ReplaceAsset(Asset(ImageAssetFormat.Svg));
+                item.SetVector(new VectorImageSettings(false, false, new[] { " Layer 1 ", "Layer 2" }));
+                AssertRoundTrip(control, item);
+            }
+        }
+
+        /// <summary>资源暂存、跨类别切换及清除不直接修改原稿。</summary>
+        [TestMethod]
+        public void Control_StageAndClear()
+        {
+            var item = new ImageObject();
+            item.ReplaceAsset(Asset(ImageAssetFormat.Png));
+            using (var control = new ImagePropertiesControl())
+            {
+                control.LoadObject(item);
+                Field<TextBox>(control, "_brightness").Text = "0.5";
+                Assert.IsTrue(control.TryStageAsset(item, Asset(ImageAssetFormat.Jpeg), out var error), error);
+                Assert.IsTrue(control.TryBuild(item, out var raster, out error), error);
+                Assert.AreEqual(0.5, raster.Raster.Brightness);
+                Assert.IsTrue(control.TryStageAsset(item, Asset(ImageAssetFormat.Svg), out error), error);
+                Assert.IsTrue(control.TryBuild(item, out var vector, out error), error);
+                Assert.IsNull(vector.Raster);
+                Assert.IsNotNull(vector.Vector);
+                Assert.IsTrue(control.TryStageAsset(item, null, out error), error);
+                Assert.IsTrue(control.TryBuild(item, out var empty, out error), error);
+                Assert.IsFalse(empty.HasAsset);
+                Assert.AreEqual(ImageAssetFormat.Png, item.Asset.Format);
+            }
+        }
+
+        /// <summary>替换矢量内容版本后不保留旧图层。</summary>
+        [TestMethod]
+        public void Control_VectorNewContentClearsLayers()
+        {
+            var item = new ImageObject();
+            var asset = Asset(ImageAssetFormat.Svg);
+            item.ReplaceAsset(asset);
+            item.SetVector(new VectorImageSettings(false, false, new[] { "Layer" }));
+            using (var control = new ImagePropertiesControl())
+            {
+                control.LoadObject(item);
+                var next = new ImageAssetReference(asset.ResourceId, Guid.NewGuid(), asset.FileName, asset.Format);
+                Assert.IsTrue(control.TryStageAsset(item, next, out var error), error);
+                Assert.IsTrue(control.TryBuild(item, out var copy, out error), error);
+                Assert.AreEqual(0, copy.Vector.SelectedLayers.Count);
+                Assert.IsFalse(copy.Vector.PreserveSourceColors);
+                Assert.AreEqual(1, item.Vector.SelectedLayers.Count);
+            }
+        }
+
+        /// <summary>非法配置不生成候选，也不静默丢弃草稿。</summary>
+        [TestMethod]
+        public void Control_InvalidDraft()
+        {
+            var item = new ImageObject();
+            item.ReplaceAsset(Asset(ImageAssetFormat.Png));
+            using (var control = new ImagePropertiesControl())
+            {
+                control.LoadObject(item);
+                Field<TextBox>(control, "_opacity").Text = "2";
+                Assert.IsFalse(control.TryBuild(item, out var copy, out var error));
+                Assert.IsNull(copy);
+                Assert.IsFalse(control.TryStageAsset(item, Asset(ImageAssetFormat.Svg), out error));
+                Assert.AreEqual("2", Field<TextBox>(control, "_opacity").Text);
+                Assert.AreEqual(1.0, item.Display.Opacity);
+            }
+        }
+
+        /// <summary>宿主回调只暂存资源，应用后才修改集合；取消恢复正式引用。</summary>
+        [TestMethod]
+        public void Binder_StageCommitCancel()
+        {
+            var item = new ImageObject();
+            var items = new ObjectCollection();
+            items.Add(item);
+            using (var panel = new ObjectPropertiesPanel())
+            using (var binder = new ObjectPropertyBinder(panel, items))
+            {
+                binder.Bind(item.Id);
+                ImageAssetRequestEventArgs requested = null;
+                binder.ImageAssetRequested += (sender, args) => requested = args;
+                Invoke(binder, "OnImageAssetRequested");
+                Assert.IsNotNull(requested);
+                var asset = Asset(ImageAssetFormat.Png);
+                Assert.IsTrue(binder.TryStageImageAsset(requested, asset));
+                Assert.IsFalse(((ImageObject)items.GetSnapshot()[0]).HasAsset);
+                Invoke(binder, "OnImageApply");
+                Assert.AreEqual(asset.ResourceId, ((ImageObject)items.GetSnapshot()[0]).Asset.ResourceId);
+                Assert.AreEqual(2L, items.Revision);
+                Assert.IsFalse(binder.TryStageImageAsset(requested, null));
+                Invoke(binder, "OnImageAssetRequested");
+                Assert.IsTrue(binder.TryStageImageAsset(requested, null));
+                Invoke(binder, "OnSpecificCancel");
+                Invoke(binder, "OnImageApply");
+                Assert.AreEqual(2L, items.Revision);
+            }
+        }
+
+        /// <summary>跨对象及无宿主请求不能虚构资源。</summary>
+        [TestMethod]
+        public void Binder_RejectsWrongObjectAndMissingHost()
+        {
+            var a = new ImageObject();
+            var b = new ImageObject();
+            var items = new ObjectCollection();
+            items.Add(a);
+            items.Add(b);
+            using (var panel = new ObjectPropertiesPanel())
+            using (var binder = new ObjectPropertyBinder(panel, items))
+            {
+                binder.Bind(a.Id);
+                Invoke(binder, "OnImageAssetRequested");
+                Assert.IsNotNull(binder.LastError);
+                var stamp = new ImageAssetRequestEventArgs(items.BeginEdit(a.Id).BaseVersion);
+                binder.Bind(b.Id);
+                Assert.IsFalse(binder.TryStageImageAsset(stamp, Asset(ImageAssetFormat.Svg)));
+                Assert.AreEqual(2L, items.Revision);
+            }
+        }
+
+        /// <summary>公共比例锁可独立提交，图片不透明度草稿不被覆盖。</summary>
+        [TestMethod]
+        public void Binder_RatioAndOpacityIndependent()
+        {
+            var item = new ImageObject();
+            var items = new ObjectCollection();
+            items.Add(item);
+            using (var panel = new ObjectPropertiesPanel())
+            using (var binder = new ObjectPropertyBinder(panel, items))
+            {
+                binder.Bind(item.Id);
+                Field<TextBox>(panel.ImagePanel, "_opacity").Text = "0.5";
+                panel.PositionPanel.KeepAspectRatio = false;
+                Invoke(binder, "OnPositionApply");
+                Assert.IsFalse(((ImageObject)items.GetSnapshot()[0]).Display.LockAspectRatio);
+                Assert.AreEqual(2L, items.Revision);
+                Invoke(binder, "OnImageApply");
+                var saved = (ImageObject)items.GetSnapshot()[0];
+                Assert.AreEqual(0.5, saved.Display.Opacity);
+                Assert.IsFalse(saved.Display.LockAspectRatio);
+                Assert.AreEqual(3L, items.Revision);
+                panel.PositionPanel.KeepAspectRatio = true;
+                Invoke(binder, "OnPositionCancel");
+                Assert.IsFalse(panel.PositionPanel.KeepAspectRatio);
+            }
+        }
+
+        /// <summary>公共尺寸提交后专属配置不回写旧宽高。</summary>
+        [TestMethod]
+        public void Binder_ResizeDoesNotLoseImageDraft()
+        {
+            var item = new ImageObject();
+            var items = new ObjectCollection();
+            items.Add(item);
+            using (var panel = new ObjectPropertiesPanel())
+            using (var binder = new ObjectPropertyBinder(panel, items))
+            {
+                binder.Bind(item.Id);
+                Field<TextBox>(panel.ImagePanel, "_opacity").Text = "0.25";
+                panel.PositionPanel.KeepAspectRatio = false;
+                var width = Field<object>(panel.PositionPanel, "_width");
+                width.GetType().GetMethod("Assign", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(width, new object[] { 20m, true });
+                Invoke(binder, "OnPositionApply");
+                Invoke(binder, "OnImageApply");
+                var saved = (ImageObject)items.GetSnapshot()[0];
+                Assert.AreEqual(20.0, saved.Display.Width);
+                Assert.AreEqual(10.0, saved.Display.Height);
+                Assert.AreEqual(0.25, saved.Display.Opacity);
+            }
+        }
+
+        /// <summary>核对图片属性面板的公共显示样式及只读资源信息配置。</summary>
+        [TestMethod]
+        public void Presentation_UsesSharedThemeForImagePanel()
+        {
+            using (var control = new ImagePropertiesControl())
+            {
+                // 1、检查真实控件的外壳背景及共享字体，不装入业务对象或读取图片文件。
+                Assert.AreEqual(FireflyTheme.ContentBack, control.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, control.ForeColor);
+                Assert.AreEqual(FireflyTheme.UiFont.Name, control.Font.Name);
+                Assert.AreEqual(FireflyTheme.ContentBack, Field<TableLayoutPanel>(control, "_root").BackColor);
+
+                // 2、初始仅显示资源页；暂时移出的两个页签仍采用同一主题。
+                //    直接核对设计器字段，不触发资源切换或图像处理。
+                var tabs = Field<TabControl>(control, "_tabs");
+                Assert.IsInstanceOfType(tabs, typeof(PageTabControl));
+                Assert.IsTrue(tabs.Multiline);
+                Assert.AreEqual("图片属性页签", tabs.AccessibleName);
+                Assert.AreEqual(1, tabs.TabPages.Count);
+                Assert.AreSame(Field<TabPage>(control, "_resourceTab"), tabs.TabPages[0]);
+                foreach (string name in new[] { "resource", "raster", "vector" })
+                {
+                    var page = Field<TabPage>(control, "_" + name + "Tab");
+                    Assert.AreEqual(FireflyTheme.ContentBack, page.BackColor);
+                    Assert.AreEqual(page.Text, page.AccessibleName);
+                    Assert.IsTrue(page.AutoScroll);
+                    Assert.AreEqual(FireflyTheme.ContentBack,
+                        Field<TableLayoutPanel>(control, "_" + name + "Layout").BackColor);
+                }
+
+                // 3、验证公共按钮的实际类型、辅助访问名称及字体，不触发点击操作。
+                var apply = Field<Button>(control, "_apply");
+                var select = Field<Button>(control, "_select");
+                var clear = Field<Button>(control, "_clear");
+                Assert.IsInstanceOfType(apply, typeof(PrimaryButton));
+                Assert.IsInstanceOfType(select, typeof(SecondaryButton));
+                Assert.IsInstanceOfType(clear, typeof(SecondaryButton));
+                foreach (var button in new[] { apply, select, clear })
+                {
+                    Assert.AreEqual(button.Text, button.AccessibleName);
+                    Assert.AreEqual(FireflyTheme.UiFont.Name, button.Font.Name);
+                }
+
+                // 4、资源文字只读且支持多行滚动；表格仅检查显示配置和原列数。
+                var resource = Field<TextBox>(control, "_resource");
+                Assert.IsTrue(resource.ReadOnly);
+                Assert.IsTrue(resource.Multiline);
+                Assert.AreEqual(ScrollBars.Vertical, resource.ScrollBars);
+                Assert.AreEqual(FireflyTheme.PrimaryButton, resource.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, resource.ForeColor);
+                Assert.AreEqual(BorderStyle.FixedSingle, resource.BorderStyle);
+                var grid = Field<DataGridView>(control, "_layers");
+                Assert.IsFalse(grid.EnableHeadersVisualStyles);
+                Assert.AreEqual(FireflyTheme.ContentBack, grid.BackgroundColor);
+                Assert.AreEqual(FireflyTheme.GridLine, grid.GridColor);
+                Assert.AreEqual(FireflyTheme.GridHeaderBack, grid.ColumnHeadersDefaultCellStyle.BackColor);
+                Assert.AreEqual(FireflyTheme.GridHeaderText, grid.ColumnHeadersDefaultCellStyle.ForeColor);
+                Assert.AreEqual(FireflyTheme.SelectionBack, grid.DefaultCellStyle.SelectionBackColor);
+                Assert.AreEqual(FireflyTheme.SelectionText, grid.DefaultCellStyle.SelectionForeColor);
+                Assert.AreEqual(FireflyTheme.GridRowAlt, grid.AlternatingRowsDefaultCellStyle.BackColor);
+                Assert.AreEqual(1, grid.Columns.Count);
+                // 本测试仅验证控件属性，实际 Windows 绘制和 DPI 效果仍需实测。
+            }
+        }
+
+        /// <summary>验证图片只读资源说明的初始状态、布局及长文本显示配置。</summary>
+        [TestMethod]
+        public void Presentation_ResourceInformationKeepsReadableText()
+        {
+            using (var control = new ImagePropertiesControl())
+            {
+                // 1、核对资源信息标题及各控件的显示位置。
+                //    不装入对象、不选择资源、不读取真实文件。
+                var layout = Field<TableLayoutPanel>(control, "_resourceLayout");
+                var caption = Field<Label>(control, "_resourceCaption");
+                var resource = Field<TextBox>(control, "_resource");
+                Assert.AreEqual(6, layout.RowCount);
+                Assert.AreEqual(0, layout.GetRow(caption));
+                Assert.AreEqual(1, layout.GetRow(resource));
+                Assert.AreEqual(2, layout.GetRow(Field<Button>(control, "_select")));
+                Assert.AreEqual(3, layout.GetRow(Field<Button>(control, "_clear")));
+                Assert.AreEqual(4, layout.GetRow(Field<Label>(control, "_hint")));
+                Assert.AreEqual(5, layout.GetRow(Field<TextBox>(control, "_opacity")));
+                Assert.IsInstanceOfType(caption, typeof(MutedLabel));
+                Assert.AreEqual(FireflyTheme.MutedText, caption.ForeColor);
+                Assert.AreEqual(caption.Text, caption.AccessibleName);
+                Assert.AreEqual(caption.Text, resource.AccessibleName);
+                Assert.AreEqual("尚未选择资源", resource.Text);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(resource.AccessibleDescription));
+
+                // 2、仅写入人工显示样本，模拟较长名称及多行资源说明。
+                //    检查完整文字保留，不将文件后缀或显示文本当作真实格式验证结果。
+                string description = new string('名', 120) + ".png" + Environment.NewLine +
+                    "格式：PNG（人工样本）" + Environment.NewLine + "原始宽高比：未知";
+                resource.Text = description;
+                Assert.AreEqual(description, resource.Text);
+                Assert.IsTrue(resource.ReadOnly);
+                Assert.IsTrue(resource.Multiline);
+                Assert.IsTrue(resource.WordWrap);
+                Assert.AreEqual(ScrollBars.Vertical, resource.ScrollBars);
+                Assert.AreEqual(FireflyTheme.PrimaryButton, resource.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, resource.ForeColor);
+
+                // 3、固定说明采用共享次要文字颜色，缩窄面板时保留原始显示内容。
+                //    此处仅核对显示属性，实际换行、滚动及 DPI 效果需桌面验收。
+                foreach (string name in new[] { "_hint", "_layerHint" })
+                {
+                    var hint = Field<Label>(control, name);
+                    Assert.AreEqual(FireflyTheme.MutedText, hint.ForeColor);
+                    Assert.IsTrue(hint.AutoEllipsis);
+                    Assert.AreEqual(hint.Text, hint.AccessibleName);
+                }
+                foreach (int width in new[] { 320, 460 })
+                {
+                    control.Width = width;
+                    control.PerformLayout();
+                    Assert.AreEqual(description, resource.Text);
+                    Assert.IsTrue(resource.ReadOnly);
+                }
+            }
+        }
+
+        /// <summary>验证图片面板固定说明、完整状态反馈及独占提示的释放边界。</summary>
+        [TestMethod]
+        public void Presentation_DisplayFeedbackKeepsFullStatus()
+        {
+            using (var control = new ImagePropertiesControl())
+            {
+                // 1、核对固定说明完整提示；仅操作显示控件，不读取文件或触发预览。
+                var tip = Field<ToolTip>(control, "_feedbackTip");
+                Assert.IsNotNull(tip);
+                foreach (string name in new[] { "_resourceCaption", "_hint", "_layerHint",
+                    "_label_opacity", "_label_mode", "_label_brightness", "_label_contrast",
+                    "_label_threshold" })
+                {
+                    var caption = Field<Label>(control, name);
+                    Assert.IsTrue(caption.AutoEllipsis, name);
+                    Assert.AreEqual(caption.Text, caption.AccessibleName, name);
+                    Assert.AreEqual(caption.Text, tip.GetToolTip(caption), name);
+                }
+
+                // 2、使用人工状态样本验证原文同步、辅助访问及清空行为。
+                //    不将这些文字当作真实图像预览结果或文件校验结果。
+                var status = Field<Label>(control, "_status");
+                var resource = Field<TextBox>(control, "_resource");
+                string original = resource.Text;
+                Assert.AreEqual("图片属性反馈", status.AccessibleName);
+                Assert.IsTrue(status.AutoEllipsis);
+                string message = "人工显示状态：" + new string('字', 120);
+                status.Text = message;
+                Assert.AreEqual(message, tip.GetToolTip(status));
+                Assert.AreEqual(message, status.AccessibleDescription);
+                status.Text = "第二条显示状态";
+                Assert.AreEqual(status.Text, tip.GetToolTip(status));
+                status.Text = string.Empty;
+                Assert.AreEqual(string.Empty, tip.GetToolTip(status));
+                Assert.AreEqual(string.Empty, status.AccessibleDescription);
+                Assert.AreEqual(original, resource.Text);
+
+                // 3、初始未附着的两个动态页也需要随宿主清理。
+                //    重复释放仅验证引用及控件状态，不代替长期内存或实际绘制验收。
+                var raster = Field<TabPage>(control, "_rasterTab");
+                var vector = Field<TabPage>(control, "_vectorTab");
+                Assert.IsNull(raster.Parent);
+                Assert.IsNull(vector.Parent);
+                control.Dispose();
+                control.Dispose();
+                Assert.IsTrue(control.IsDisposed);
+                Assert.IsTrue(raster.IsDisposed);
+                Assert.IsTrue(vector.IsDisposed);
+                Assert.IsNull(Field<ToolTip>(control, "_feedbackTip"));
+                Assert.IsNull(Field<System.ComponentModel.IContainer>(control, "components"));
+                Assert.IsTrue(TextRenderer.MeasureText("图片属性", FireflyTheme.UiFont).Width > 0);
+            }
+        }
+
+        /// <summary>验证图片显示布局的公共配色及独立面板资源所有权。</summary>
+        [TestMethod]
+        public void Presentation_LayoutAndFeedbackResourcesStayIndependent()
+        {
+            using (var first = new ImagePropertiesControl())
+            using (var second = new ImagePropertiesControl())
+            {
+                // 1、仅检查现有输入控件的外观及原有控件类型。
+                //    不装入图片对象，不读取文件，不执行图像处理或属性提交。
+                foreach (string name in new[] { "_opacity", "_brightness", "_contrast", "_threshold" })
+                {
+                    var box = Field<TextBox>(second, name);
+                    Assert.AreEqual(FireflyTheme.PrimaryButton, box.BackColor, name);
+                    Assert.AreEqual(FireflyTheme.Text, box.ForeColor, name);
+                    Assert.AreEqual(BorderStyle.FixedSingle, box.BorderStyle, name);
+                }
+                var mode = Field<ComboBox>(second, "_mode");
+                Assert.AreEqual(FireflyTheme.PrimaryButton, mode.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, mode.ForeColor);
+                Assert.AreEqual(ComboBoxStyle.DropDownList, mode.DropDownStyle);
+
+                // 2、两个普通显示面板分别拥有独立提示；直接检查布局配置，
+                //    不将程序化宽度调整等同于真实页签绘制或 DPI 验收。
+                var firstTip = Field<ToolTip>(first, "_feedbackTip");
+                var secondTip = Field<ToolTip>(second, "_feedbackTip");
+                Assert.IsNotNull(firstTip);
+                Assert.IsNotNull(secondTip);
+                Assert.AreNotSame(firstTip, secondTip);
+                var tabs = Field<TabControl>(second, "_tabs");
+                var resourcePage = Field<TabPage>(second, "_resourceTab");
+                foreach (int width in new[] { 320, 460 })
+                {
+                    second.Width = width;
+                    second.PerformLayout();
+                    Assert.AreEqual(1, tabs.TabPages.Count);
+                    Assert.AreSame(resourcePage, tabs.TabPages[0]);
+                    Assert.IsTrue(resourcePage.AutoScroll);
+                    Assert.AreEqual(FireflyTheme.ContentBack, resourcePage.BackColor);
+                    Assert.AreSame(secondTip, Field<ToolTip>(second, "_feedbackTip"));
+                }
+
+                // 3、首个面板释放时，第二个面板及其未附着的页签仍然有效。
+                //    用普通人工状态文字核对独立提示，不触发资源选择或预览。
+                var firstRaster = Field<TabPage>(first, "_rasterTab");
+                var firstVector = Field<TabPage>(first, "_vectorTab");
+                var secondRaster = Field<TabPage>(second, "_rasterTab");
+                var secondVector = Field<TabPage>(second, "_vectorTab");
+                first.Dispose();
+                first.Dispose();
+                Assert.IsTrue(firstRaster.IsDisposed);
+                Assert.IsTrue(firstVector.IsDisposed);
+                Assert.IsNull(Field<ToolTip>(first, "_feedbackTip"));
+                Assert.IsFalse(second.IsDisposed);
+                Assert.IsFalse(secondRaster.IsDisposed);
+                Assert.IsFalse(secondVector.IsDisposed);
+                var status = Field<Label>(second, "_status");
+                status.Text = "独立面板显示样本";
+                Assert.AreEqual(status.Text, secondTip.GetToolTip(status));
+                status.Text = string.Empty;
+                Assert.AreEqual(string.Empty, secondTip.GetToolTip(status));
+
+                // 4、最后关闭第二个面板，确认其独占资源清理且共享字体仍可使用。
+                second.Dispose();
+                second.Dispose();
+                Assert.IsTrue(secondRaster.IsDisposed);
+                Assert.IsTrue(secondVector.IsDisposed);
+                Assert.IsNull(Field<ToolTip>(second, "_feedbackTip"));
+                Assert.IsNull(Field<System.ComponentModel.IContainer>(second, "components"));
+                Assert.IsTrue(TextRenderer.MeasureText("图片属性", FireflyTheme.UiFont).Width > 0);
+            }
+        }
+
+        #endregion
+
+        #region 私有方法
+
+        /// <summary>仅构建测试资源引用，不创建真实文件。</summary>
+        private static ImageAssetReference Asset(ImageAssetFormat format) =>
+            new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "sample." + format.ToString().ToLowerInvariant(), format);
+
+        /// <summary>验证完整往返且不改变对象身份。</summary>
+        private static void AssertRoundTrip(ImagePropertiesControl control, ImageObject item)
+        {
+            control.LoadObject(item);
+            Assert.IsTrue(control.TryBuild(item, out var copy, out var error), error);
+            Assert.IsTrue(ImagePropertyData.Equivalent(item, copy));
+            Assert.AreEqual(item.Id, copy.Id);
+        }
+
+        /// <summary>读取设计器字段以核对输入状态。</summary>
+        private static T Field<T>(object owner, string name) =>
+            (T)owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(owner);
+
+        /// <summary>直接调用事件处理器，非完整窗体消息循环测试。</summary>
+        private static void Invoke(ObjectPropertyBinder binder, string method) =>
+            binder.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(binder, new object[] { null, EventArgs.Empty });
+
+        #endregion
+    }
+}

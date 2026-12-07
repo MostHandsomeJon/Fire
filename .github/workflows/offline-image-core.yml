@@ -1,0 +1,121 @@
+name: Offline image core regression
+on:
+  push:
+    branches: [feature/vision-framework]
+    paths:
+      - '.github/workflows/offline-image-core.yml'
+      - 'Firefly/FireflyLite.OfflineImage.Core.Tests/**'
+      - 'Firefly/FireflyLite.OfflineDocument.Standalone/**'
+      - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/OfflineImage*.cs'
+      - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/OfflineDocument*.cs'
+      - 'Firefly/FireflyLite.Application.UI/Theming/FireflyTheme.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/ListView/DetailListView.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/ProgressBar/TaskProgressBar.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/CheckBox/FlatCheckBox.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/CheckBox/FlatCheckBox.Designer.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/CheckBox/FlatCheckSurface.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/Button/PrimaryButton.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/Button/SecondaryButton.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/TextBox/InputTextBox.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/ListBox/ItemListBox.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/Label/BodyLabel.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/Label/MutedLabel.cs'
+      - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/ImageAssetStore.cs'
+      - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/ImagePreviewStatus.cs'
+      - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/TgaScreenReader.cs'
+      - 'Firefly/FireflyLite.Model/Objects/Image/ImageAssetReference.cs'
+      - 'Firefly/FireflyLite.Tests/ObjectProperties/OfflineImage*Tests.cs'
+      - 'Firefly/FireflyLite.Tests/ObjectProperties/OfflineDocument*Tests.cs'
+      - 'Firefly/FireflyLite.Application.ProjectEditor/Run-OfflineEditorChecks.ps1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Restore test dependencies
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          nuget restore Firefly/FireflyLite.OfflineImage.Core.Tests/packages.config -PackagesDirectory Firefly/packages -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw 'NuGet restore failed.' }
+      - name: Build standalone offline image tests
+        shell: powershell
+        run: |
+          msbuild Firefly/FireflyLite.OfflineImage.Core.Tests/FireflyLite.OfflineImage.Core.Tests.csproj /t:Rebuild /p:Configuration=Release /p:Platform=x64 /nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Core test build failed.' }
+      - name: Verify shared source baseline and build standalone document host
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $testProject = 'Firefly/FireflyLite.OfflineImage.Core.Tests/FireflyLite.OfflineImage.Core.Tests.csproj'
+          $hostProject = 'Firefly/FireflyLite.OfflineDocument.Standalone/FireflyLite.OfflineDocument.Standalone.csproj'
+          # 两个项目使用相同的普通文档生产源码；仅测试方法与宿主入口不同。
+          [xml]$tests = Get-Content -LiteralPath $testProject -Raw
+          [xml]$hostXml = Get-Content -LiteralPath $hostProject -Raw
+          $testSources = @($tests.SelectNodes("//*[local-name()='Compile']") | ForEach-Object { $_.GetAttribute('Include') } | Where-Object { $_ -notlike '..\FireflyLite.Tests\*' } | Sort-Object)
+          $hostSources = @($hostXml.SelectNodes("//*[local-name()='Compile']") | ForEach-Object { $_.GetAttribute('Include') } | Where-Object { $_ -ne 'Program.cs' } | Sort-Object)
+          if ($testSources.Count -ne $hostSources.Count -or (Compare-Object $testSources $hostSources)) { throw 'Standalone production source baseline differs from tests.' }
+          if ($hostXml.SelectNodes("//*[local-name()='ProjectReference']").Count -ne 0) { throw 'Standalone host must not reference other projects.' }
+          msbuild $hostProject /t:Rebuild /p:Configuration=Release /p:Platform=x64 /nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Standalone document host build failed.' }
+          $exe = 'Firefly/FireflyLite.OfflineDocument.Standalone/bin/x64/Release/FireflyLite.OfflineDocument.Standalone.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Standalone executable missing.' }
+      - name: Run exact standalone offline baseline
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vsTest = & $vswhere -latest -products '*' -find 'Common7/IDE/Extensions/TestPlatform/vstest.console.exe' | Select-Object -First 1
+          if (-not $vsTest -or -not (Test-Path -LiteralPath $vsTest)) { throw 'VSTest not found.' }
+          & ./Firefly/FireflyLite.Application.ProjectEditor/Run-OfflineEditorChecks.ps1 -ImageStandalone -TestAssembly Firefly/FireflyLite.OfflineImage.Core.Tests/bin/x64/Release/FireflyLite.OfflineImage.Core.Tests.dll -VsTest $vsTest -ResultsDirectory offline-core-results
+      - name: Upload actual TRX
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-image-core-trx
+          path: offline-core-results/**/*.trx
+          if-no-files-found: warn
+      - name: Run standalone executable startup smoke
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 1、只启动本次编译的普通离线文档 EXE，不调用主应用或其他项目。
+          $exe = (Get-Item -LiteralPath 'Firefly/FireflyLite.OfflineDocument.Standalone/bin/x64/Release/FireflyLite.OfflineDocument.Standalone.exe').FullName
+          $process = Start-Process -FilePath $exe -ArgumentList '--startup-smoke' -PassThru
+          try {
+            # 2、必须在限定时间内正常退出；仅清理本次明确启动的进程。
+            if (-not $process.WaitForExit(20000)) {
+              $process.Kill()
+              $process.WaitForExit()
+              throw 'Standalone startup smoke timed out.'
+            }
+            # 3、非零退出码阻止交付；不能仅以进程存在或编译成功作为通过条件。
+            if ($process.ExitCode -ne 0) { throw "Standalone startup smoke failed: exit $($process.ExitCode)" }
+            Write-Host 'Standalone startup smoke passed: ExitCode=0'
+          } finally {
+            $process.Dispose()
+          }
+      - name: Stage verified standalone executable
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 仅在构建、精确白名单回归及启动冒烟全部成功后准备独立程序产物。
+          $source = 'Firefly/FireflyLite.OfflineDocument.Standalone/bin/x64/Release/FireflyLite.OfflineDocument.Standalone.exe'
+          $stage = New-Item -ItemType Directory -Force -Path 'offline-document-release'
+          $target = Join-Path $stage.FullName 'FireflyLite.OfflineDocument.Standalone.exe'
+          Copy-Item -LiteralPath $source -Destination $target
+          $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
+          # 保存构建提交及文件摘要，方便核对下载产物和源码版本。
+          @("Commit=$env:GITHUB_SHA", "SHA256=$hash", "Configuration=Release", "Platform=x64", "StartupSmoke=Passed") | Set-Content -LiteralPath (Join-Path $stage.FullName 'BuildInfo.txt') -Encoding UTF8
+          Copy-Item -LiteralPath 'Firefly/FireflyLite.OfflineDocument.Standalone/README.md' -Destination $stage.FullName
+      - name: Upload verified standalone document host
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-document-standalone-x64
+          path: offline-document-release/
+          if-no-files-found: error

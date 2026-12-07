@@ -40,6 +40,10 @@
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.Drawing" />
+    <Reference Include="zxing">
+      <HintPath>..\packages\ZXing.Net.0.16.11\lib\net48\zxing.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml.Linq" />
     <Reference Include="System.Data.DataSetExtensions" />
@@ -57,6 +61,14 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Geometry\GeometryMathTests.cs" />
+    <Compile Include="Geometry\GeometryMeshTests.cs" />
+    <Compile Include="Geometry\MeshImportTests.cs" />
+    <Compile Include="Vision\VisionWorkflowTests.cs" />
+    <Compile Include="Vision\OperatorEditDraftTests.cs" />
+    <Compile Include="Vision\VisionChoiceTests.cs" />
+    <Compile Include="Vision\WorkflowOutputTests.cs" />
+    <Compile Include="Vision\OfflineExecutionReportTests.cs" />
     <Compile Include="Devices\DeviceAssemblyIssueTests.cs" />
     <Compile Include="DeviceSettings\DeviceSettingsPresenterTests.cs" />
     <Compile Include="DeviceSettings\DeviceEditSessionTests.cs" />
@@ -64,6 +76,52 @@
     <Compile Include="ControlStyle\ScrollBarTests.cs" />
     <Compile Include="ObjectProperties\ObjectPropertiesPanelTests.cs" />
     <Compile Include="ObjectProperties\PointPropertiesTests.cs" />
+    <Compile Include="ObjectProperties\ObjectCollectionTests.cs" />
+    <Compile Include="ObjectProperties\ObjectHistoryTests.cs" />
+    <Compile Include="ObjectProperties\PrimitiveObjectTests.cs" />
+    <Compile Include="ObjectProperties\PrimitiveAppearanceTests.cs" />
+    <Compile Include="ObjectProperties\TextObjectTests.cs" />
+    <Compile Include="ObjectProperties\BarcodeObjectTests.cs" />
+    <Compile Include="ObjectProperties\ImageObjectTests.cs" />
+    <Compile Include="ObjectProperties\ImagePreviewServiceTests.cs" />
+    <Compile Include="ObjectProperties\OfflineImageResourceSetTests.cs" />
+    <Compile Include="ObjectProperties\OfflineImagePackageTests.cs" />
+    <Compile Include="ObjectProperties\OfflineImagePackageFileTests.cs" />
+    <Compile Include="ObjectProperties\OfflineDocumentTests.cs" />
+    <Compile Include="ObjectProperties\OfflineDocumentEditorTests.cs" />
+    <Compile Include="ObjectProperties\OfflineDocumentEditorFormTests.cs" />
+    <Compile Include="ObjectProperties\OfflineImageDocumentSessionTests.cs" />
+    <Compile Include="ObjectProperties\OfflineImageLibraryTests.cs" />
+    <Compile Include="ObjectProperties\OfflineImageThumbnailTests.cs" />
+    <Compile Include="ObjectProperties\RasterImageScreenTests.cs" />
+    <Compile Include="ObjectProperties\SvgImageScreenTests.cs" />
+    <Compile Include="ObjectProperties\DxfImageScreenTests.cs" />
+    <Compile Include="ObjectProperties\AdditionalImageScreenTests.cs" />
+    <Compile Include="ObjectProperties\ImageAssetImporterTests.cs" />
+    <Compile Include="ObjectProperties\ObjectPlacementTests.cs" />
+    <Compile Include="ObjectProperties\DisplayTransformTests.cs" />
+    <Compile Include="ObjectProperties\ObjectVersionTests.cs" />
+    <Compile Include="ObjectProperties\OfflinePropertyBinderTests.cs" />
+    <Compile Include="ObjectProperties\SpecificPropertyBinderTests.cs" />
+    <Compile Include="ObjectProperties\PrimitiveDetailTests.cs" />
+    <Compile Include="ObjectProperties\TextPropertyBinderTests.cs" />
+    <Compile Include="ObjectProperties\BarcodePropertyBinderTests.cs" />
+    <Compile Include="ObjectProperties\ImagePropertyBinderTests.cs" />
+    <Compile Include="ObjectProperties\ObjectPropertyIntegrationTests.cs" />
+    <Compile Include="ObjectProperties\ObjectListCoordinatorTests.cs" />
+    <Compile Include="ObjectProperties\CanvasFoundationTests.cs" />
+    <Compile Include="ObjectProperties\ProjectEditorIntegrationTests.cs" />
+    <Compile Include="ObjectProperties\CanvasRenderingTests.cs" />
+    <Compile Include="ObjectProperties\CanvasEditGestureTests.cs" />
+    <Compile Include="ObjectProperties\BasicShapePreviewTests.cs" />
+    <Compile Include="ObjectProperties\ExtendedShapePreviewTests.cs" />
+    <Compile Include="ObjectProperties\TextScreenPreviewTests.cs" />
+    <Compile Include="ObjectProperties\FontResourceManagerTests.cs" />
+    <Compile Include="ObjectProperties\BarcodePreviewServiceTests.cs" />
+    <Compile Include="ObjectProperties\LinearBarcodeScreenTests.cs" />
+    <Compile Include="ObjectProperties\QrBarcodeScreenTests.cs" />
+    <Compile Include="ObjectProperties\BarcodeScreenAppearanceTests.cs" />
+    <Compile Include="ObjectProperties\MatrixStackedBarcodeScreenTests.cs" />
     <Compile Include="Hatch\HatchSettingsTests.cs" />
     <Compile Include="Hatch\HatchTestData.cs" />
     <Compile Include="Hatch\HatchUiCapabilitiesTests.cs" />
@@ -77,6 +135,14 @@
     <None Include="packages.config" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\FireflyLite.Geometry\FireflyLite.Geometry.csproj">
+      <Project>{C8555E28-2D5C-4C62-9EBD-1AA63EB4B973}</Project>
+      <Name>FireflyLite.Geometry</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Vision\FireflyLite.Vision.csproj">
+      <Project>{6C9B61F5-332B-4EAB-A680-8F5E71F4A3C2}</Project>
+      <Name>FireflyLite.Vision</Name>
+    </ProjectReference>
     <ProjectReference Include="..\FireflyLite.Business\FireflyLite.Business.csproj">
       <Project>{D1E2F3A4-B5C6-4D7E-8F9A-0B1C2D3E4F5A}</Project>
       <Name>FireflyLite.Business</Name>
@@ -92,6 +158,10 @@
     <ProjectReference Include="..\FireflyLite.Application.Settings\FireflyLite.Application.Settings.csproj">
       <Project>{2E977205-6C7E-4C95-891C-D26A6B230B64}</Project>
       <Name>FireflyLite.Application.Settings</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Application.ProjectEditor\FireflyLite.Application.ProjectEditor.csproj">
+      <Project>{8D7F9C8E-ED86-41F2-BC42-275AF320B3F4}</Project>
+      <Name>FireflyLite.Application.ProjectEditor</Name>
     </ProjectReference>
     <ProjectReference Include="..\FireflyLite.Application.UI\FireflyLite.Application.UI.csproj">
       <Project>{F0E1F2A3-B4C5-4D6E-7F8A-9B0C1D2E3F4A}</Project>

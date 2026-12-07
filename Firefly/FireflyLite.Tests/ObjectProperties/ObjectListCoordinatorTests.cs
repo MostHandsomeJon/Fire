@@ -1,0 +1,438 @@
+using System;
+using System.Drawing;
+using System.Linq;
+using System.Reflection;
+using System.Windows.Forms;
+using FireflyLite.Application.UI.Controls;
+using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Application.UI.Theming;
+using FireflyLite.Model.Objects;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace FireflyLite.Tests.ObjectProperties
+{
+    /// <summary>离线对象列表与统一属性栏的宿主契约测试。</summary>
+    [TestClass]
+    public sealed class ObjectListCoordinatorTests
+    {
+        #region 测试方法
+
+        /// <summary>全部已登记对象可通过工厂添加，列表只显示正式身份和版本。</summary>
+        [TestMethod]
+        public void Add_AllTypes()
+        {
+            using (var view = new ObjectListControl())
+            using (var panel = new ObjectPropertiesPanel())
+            {
+                var items = new ObjectCollection();
+                using (var coordinator = new ObjectListCoordinator(items, view, panel))
+                {
+                    foreach (var type in ObjectFactory.SupportedTypes)
+                    {
+                        Assert.IsTrue(coordinator.TryAdd(type));
+                        Assert.AreEqual(coordinator.SelectedId, view.SelectedId);
+                    }
+                    Assert.AreEqual(11, view.ObjectCount);
+                    Assert.AreEqual(11, items.Count);
+                    Assert.IsTrue(view.GetRows().All(r => r.Version.Version == 1));
+                    Assert.AreEqual(11, view.GetRows().Select(r => r.Id).Distinct().Count());
+                }
+            }
+        }
+
+        /// <summary>复制产生新身份并插在原对象之后；排序不改变对象版本。</summary>
+        [TestMethod]
+        public void DuplicateAndMove_PreserveVersions()
+        {
+            using (var view = new ObjectListControl())
+            using (var panel = new ObjectPropertiesPanel())
+            {
+                var items = new ObjectCollection();
+                using (var c = new ObjectListCoordinator(items, view, panel))
+                {
+                    Assert.IsTrue(c.TryAdd(GeometryObjectType.Rectangle));
+                    var source = c.SelectedId.Value;
+                    Assert.IsTrue(c.TryAdd(GeometryObjectType.Point));
+                    Assert.IsTrue(c.TrySelect(source));
+                    Assert.IsTrue(c.TryDuplicate());
+                    var copy = c.SelectedId.Value;
+                    Assert.AreNotEqual(source, copy);
+                    Assert.AreEqual(copy, view.GetRows()[1].Id);
+                    var stamp = view.GetRows()[1].Version;
+                    panel.ObjectName = "未应用名称";
+                    Assert.IsTrue(c.TryMove(0));
+                    Assert.AreEqual(copy, view.GetRows()[0].Id);
+                    Assert.AreSame(stamp, view.GetRows()[0].Version);
+                    Assert.AreEqual("未应用名称", panel.ObjectName);
+                    Assert.IsTrue(c.Properties.HasPendingEdits);
+                    long revision = items.Revision;
+                    Assert.IsTrue(c.TryMove(0));
+                    Assert.AreEqual(revision, items.Revision);
+                }
+            }
+        }
+
+        /// <summary>选择、添加、复制、可见性及删除均保护未提交草稿。</summary>
+        [TestMethod]
+        public void Pending_BlocksReplacement()
+        {
+            using (var view = new ObjectListControl())
+            using (var panel = new ObjectPropertiesPanel())
+            {
+                var items = new ObjectCollection();
+                using (var c = new ObjectListCoordinator(items, view, panel))
+                {
+                    Assert.IsTrue(c.TryAdd(GeometryObjectType.Text));
+                    var first = c.SelectedId.Value;
+                    Assert.IsTrue(c.TryAdd(GeometryObjectType.Rectangle));
+                    var second = c.SelectedId.Value;
+                    panel.ObjectName = "草稿";
+                    Assert.IsFalse(c.TrySelect(first));
+                    Assert.IsFalse(c.TryAdd(GeometryObjectType.Circle));
+                    Assert.IsFalse(c.TryDuplicate());
+                    Assert.IsFalse(c.TryToggleVisibility());
+                    Assert.IsFalse(c.TryRemove(view.GetRows()[1].Version, true));
+                    Assert.AreEqual(second, view.SelectedId);
+                    Assert.AreEqual("草稿", panel.ObjectName);
+                    Assert.AreEqual(2L, items.Revision);
+                    Assert.IsTrue(c.TrySelect(first, true));
+                    Assert.IsFalse(c.Properties.HasPendingEdits);
+                }
+            }
+        }
+
+        /// <summary>属性栏提交触发列表正式名称更新及一次分类通知。</summary>
+        [TestMethod]
+        public void PropertyCommit_UpdatesList()
+        {
+            using (var view = new ObjectListControl())
+            using (var panel = new ObjectPropertiesPanel())
+            using (var c = new ObjectListCoordinator(new ObjectCollection(), view, panel))
+            {
+                Assert.IsTrue(c.TryAdd(GeometryObjectType.Text));
+                var id = c.SelectedId;
+                ObjectListChangedEventArgs notice = null;
+                int count = 0;
+                c.CollectionChanged += (sender, args) => { notice = args; count++; };
+                panel.ObjectName = "新名称";
+                Assert.AreNotEqual("新名称", view.GetRows()[0].Name);
+                Invoke(c.Properties, "OnBasicApply");
+                Assert.AreEqual("新名称", view.GetRows()[0].Name);
+                Assert.AreEqual(2L, view.GetRows()[0].Version.Version);
+                Assert.AreEqual(id, view.SelectedId);
+                Assert.AreEqual(1, count);
+                Assert.AreEqual(ObjectPropertySections.Basic, notice.PropertyCommit.Section);
+                Assert.IsTrue(c.TryToggleVisibility());
+                Assert.IsFalse(view.GetRows()[0].Visible);
+                Assert.IsFalse(panel.ShowObject);
+                Assert.AreEqual(2, count);
+            }
+        }
+
+        /// <summary>删除确认拒绝错选和过期凭据，成功后清除选择。</summary>
+        [TestMethod]
+        public void Delete_RequiresCurrentConfirmation()
+        {
+            using (var view = new ObjectListControl())
+            using (var panel = new ObjectPropertiesPanel())
+            {
+                var items = new ObjectCollection();
+                using (var c = new ObjectListCoordinator(items, view, panel))
+                {
+                    Assert.IsTrue(c.TryAdd(GeometryObjectType.Point));
+                    var stamp = view.GetRows()[0].Version;
+                    Assert.IsFalse(c.TryRemove(stamp, false));
+                    Assert.IsTrue(c.TryAdd(GeometryObjectType.Circle));
+                    Assert.IsFalse(c.TryRemove(stamp, true));
+                    Assert.IsTrue(c.TrySelect(stamp.ObjectId));
+                    Assert.IsTrue(c.TryToggleVisibility());
+                    Assert.IsFalse(c.TryRemove(stamp, true));
+                    Assert.IsTrue(c.TryRemove(view.GetRows()[0].Version, true));
+                    Assert.IsNull(c.SelectedId);
+                    Assert.IsNull(view.SelectedId);
+                    Assert.AreEqual(1, items.Count);
+                }
+            }
+        }
+
+        /// <summary>外部集合操作需刷新；其他对象变更不丢弃当前草稿。</summary>
+        [TestMethod]
+        public void ExternalRefresh_PreservesCurrentDraft()
+        {
+            using (var view = new ObjectListControl())
+            using (var panel = new ObjectPropertiesPanel())
+            {
+                var items = new ObjectCollection();
+                using (var c = new ObjectListCoordinator(items, view, panel))
+                {
+                    Assert.IsTrue(c.TryAdd(GeometryObjectType.Text));
+                    var id = c.SelectedId.Value;
+                    panel.ObjectName = "草稿";
+                    items.Add(new PointObject());
+                    Assert.IsFalse(c.TryMove(1));
+                    Assert.IsTrue(c.TryRefresh());
+                    Assert.AreEqual("草稿", panel.ObjectName);
+                    Assert.AreEqual(2, view.ObjectCount);
+                    items.Remove(id);
+                    Assert.IsFalse(c.TryRefresh());
+                    Assert.AreEqual("草稿", panel.ObjectName);
+                    Assert.IsTrue(c.TryRefresh(true));
+                    Assert.IsNull(c.SelectedId);
+                    Assert.AreEqual(1, view.ObjectCount);
+                }
+            }
+        }
+
+        /// <summary>工具栏删除未接入确认时不执行实际删除。</summary>
+        [TestMethod]
+        public void Toolbar_DeleteOnlyRequests()
+        {
+            using (var view = new ObjectListControl())
+            using (var panel = new ObjectPropertiesPanel())
+            {
+                var items = new ObjectCollection();
+                using (var c = new ObjectListCoordinator(items, view, panel))
+                {
+                    Assert.IsTrue(c.TryAdd(GeometryObjectType.Point));
+                    var handler = c.GetType().GetMethod("OnActionRequested", BindingFlags.Instance | BindingFlags.NonPublic);
+                    var args = new ObjectListActionEventArgs(ObjectListAction.Remove, c.SelectedId);
+                    handler.Invoke(c, new object[] { view, args });
+                    Assert.AreEqual(1, items.Count);
+                    Assert.IsNotNull(c.LastError);
+                    ObjectVersionStamp requested = null;
+                    c.RemoveRequested += (sender, e) => requested = e.Version;
+                    handler.Invoke(c, new object[] { view, args });
+                    Assert.AreSame(view.GetRows()[0].Version, requested);
+                    Assert.AreEqual(1, items.Count);
+                    Assert.IsTrue(c.TryRemove(requested, true));
+                    Assert.AreEqual(0, items.Count);
+                }
+            }
+        }
+
+        /// <summary>列表协调器独占绑定，控件销毁后不允许继续操作。</summary>
+        [TestMethod]
+        public void Lifetime_ExclusiveAndAutoRelease()
+        {
+            using (var view = new ObjectListControl())
+            using (var panel = new ObjectPropertiesPanel())
+            using (var other = new ObjectPropertiesPanel())
+            {
+                var items = new ObjectCollection();
+                using (var c = new ObjectListCoordinator(items, view, panel))
+                {
+                    Assert.ThrowsException<InvalidOperationException>(() => new ObjectListCoordinator(items, view, other));
+                    view.Dispose();
+                    Assert.ThrowsException<ObjectDisposedException>(() => c.TrySelect(null));
+                }
+                using (var binder = new ObjectPropertyBinder(panel, items))
+                    Assert.IsTrue(binder.TryBind(null));
+            }
+        }
+
+        #endregion
+
+        [TestMethod]
+        public void History_ResyncsSelectionAndRejectsPendingAttributes()
+        {
+            using(var view=new ObjectListControl())
+            using(var panel=new ObjectPropertiesPanel())
+            {
+                var items=new ObjectCollection();
+                using(var c=new ObjectListCoordinator(items,view,panel))
+                {
+                    Assert.IsTrue(c.TryAdd(GeometryObjectType.Point));
+                    var id=c.SelectedId.Value;
+                    panel.ObjectName="草稿";
+                    Assert.IsFalse(c.TryUndo());
+                    Assert.AreEqual(1,items.Count);
+                    Assert.IsTrue(c.TrySelect(id,true));
+                    Assert.IsTrue(c.TryUndo());
+                    Assert.AreEqual(0,view.ObjectCount);
+                    Assert.IsNull(c.SelectedId);
+                    Assert.IsTrue(c.CanRedo);
+                    Assert.IsTrue(c.TryRedo());
+                    Assert.AreEqual(id,c.SelectedId.Value);
+                    Assert.AreEqual(id,view.SelectedId.Value);
+                    Assert.AreEqual(1,view.ObjectCount);
+                    Assert.AreEqual(3L,items.Revision);
+                }
+            }
+        }
+
+        /// <summary>核对空对象列表的公共显示主题及原生列表配置。</summary>
+        [TestMethod]
+        public void Presentation_EmptyListUsesSharedTheme()
+        {
+            using (var view = new ObjectListControl())
+            {
+                // 1、检查空白列表的外壳和工具区域，不装入对象或执行任何操作。
+                Assert.AreEqual(FireflyTheme.ContentBack, view.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, view.ForeColor);
+                Assert.AreEqual(FireflyTheme.UiFont.Name, view.Font.Name);
+                var layout = PresentationField<TableLayoutPanel>(view, "_layout");
+                var tools = PresentationField<FlowLayoutPanel>(view, "_tools");
+                Assert.AreEqual(FireflyTheme.ContentBack, layout.BackColor);
+                Assert.AreEqual(FireflyTheme.ContentBack, tools.BackColor);
+                Assert.IsTrue(tools.WrapContents);
+                Assert.IsTrue(tools.AutoScroll);
+
+                // 2、检查已有原生控件的颜色、名称及列配置，不触发选择或命令事件。
+                var type = PresentationField<ComboBox>(view, "_type");
+                Assert.AreEqual(FireflyTheme.PrimaryButton, type.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, type.ForeColor);
+                Assert.AreEqual("对象类型", type.AccessibleName);
+                Assert.AreEqual(ComboBoxStyle.DropDownList, type.DropDownStyle);
+                var list = PresentationField<DetailListView>(view, "_list");
+                Assert.AreEqual(FireflyTheme.ContentBack, list.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, list.ForeColor);
+                Assert.AreEqual(FireflyTheme.UiFont.Name, list.Font.Name);
+                Assert.AreEqual("对象列表", list.AccessibleName);
+                Assert.AreEqual(View.Details, list.View);
+                Assert.IsTrue(list.FullRowSelect);
+                Assert.IsFalse(list.HideSelection);
+                Assert.IsFalse(list.MultiSelect);
+                Assert.AreEqual(ColumnHeaderStyle.Nonclickable, list.HeaderStyle);
+                Assert.AreEqual(5, list.Columns.Count);
+                Assert.AreEqual(0, list.Items.Count);
+
+                // 3、只检查工具按钮的公共显示属性，保留原有类型及自适应尺寸。
+                foreach (string name in new[] { "_add", "_duplicate", "_remove", "_up", "_down",
+                    "_top", "_bottom", "_visibility", "_clear" })
+                {
+                    var button = PresentationField<Button>(view, name);
+                    Assert.AreEqual(typeof(Button), button.GetType(), name);
+                    Assert.AreEqual(FireflyTheme.GridHeaderBack, button.BackColor, name);
+                    Assert.AreEqual(FireflyTheme.Text, button.ForeColor, name);
+                    Assert.AreEqual(button.Text, button.AccessibleName, name);
+                    Assert.IsTrue(button.AutoSize, name);
+                }
+
+                // 4、空列表状态仅作为只读说明呈现；不把配置检查当作桌面绘制验收。
+                var status = PresentationField<Label>(view, "_status");
+                Assert.AreEqual(FireflyTheme.MutedText, status.ForeColor);
+                Assert.AreEqual("对象列表状态", status.AccessibleName);
+                Assert.IsFalse(status.TabStop);
+            }
+        }
+
+        /// <summary>验证普通列表的完整名称提示与原生选择显示配置。</summary>
+        [TestMethod]
+        public void Presentation_LongNameAndNativeSelectionSettings()
+        {
+            using (var view = new ObjectListControl())
+            {
+                // 1、只检查显示配置，不连接协调器或发布对象操作。
+                var list = PresentationField<DetailListView>(view, "_list");
+                Assert.IsTrue(list.ShowItemToolTips);
+                Assert.IsTrue(list.FullRowSelect);
+                Assert.IsFalse(list.HideSelection);
+                Assert.IsFalse(list.MultiSelect);
+                Assert.IsFalse(list.LabelEdit);
+                Assert.AreEqual(ColumnHeaderStyle.Nonclickable, list.HeaderStyle);
+                Assert.AreEqual(SortOrder.None, list.Sorting);
+                Assert.AreEqual("对象名称", list.Columns[1].Text);
+                Assert.AreEqual(125, list.Columns[1].Width);
+
+                // 2、人工构造纯显示行，核对原生控件保留完整文字及独立行提示。
+                //    不设置业务身份，不调用正式行加载或选择处理接口。
+                string name = "普通文档显示样本_" + new string('字', 120);
+                var sample = new ListViewItem("1") { ToolTipText = name };
+                sample.SubItems.Add(name);
+                list.Items.Add(sample);
+                Assert.AreEqual(name, list.Items[0].SubItems[1].Text);
+                Assert.AreEqual(name, list.Items[0].ToolTipText);
+
+                // 3、改变宿主宽度时，保留既有名称列宽和显示原文。
+                //    这些断言只检查属性，真实悬停、失焦及 DPI 绘制需 Windows 验收。
+                foreach (int width in new[] { 320, 460 })
+                {
+                    view.Width = width;
+                    view.PerformLayout();
+                    Assert.AreEqual(125, list.Columns[1].Width);
+                    Assert.AreEqual(name, sample.SubItems[1].Text);
+                    Assert.AreEqual(name, sample.ToolTipText);
+                    Assert.IsFalse(list.HideSelection);
+                }
+
+                // 4、删除人工显示行并核对列表恢复为空，不改变正式对象数据。
+                list.Items.Clear();
+                Assert.AreEqual(0, list.Items.Count);
+                Assert.AreEqual(0, view.ObjectCount);
+                Assert.IsNull(view.SelectedId);
+            }
+        }
+
+        /// <summary>验证普通列表状态原文、辅助访问说明及提示资源在两个窗口之间相互独立。</summary>
+        [TestMethod]
+        public void Presentation_ListStatusKeepsFullTextAndIndependentHints()
+        {
+            using (var first = new ObjectListControl())
+            using (var second = new ObjectListControl())
+            {
+                // 1、仅访问空白显示面板，不绑定协调器、不执行对象或设备操作。
+                var firstStatus = PresentationField<Label>(first, "_status");
+                var secondStatus = PresentationField<Label>(second, "_status");
+                var firstTip = PresentationField<ToolTip>(first, "_statusTip");
+                var secondTip = PresentationField<ToolTip>(second, "_statusTip");
+                Assert.AreNotSame(firstTip, secondTip);
+                Assert.IsTrue(firstStatus.AutoEllipsis);
+                Assert.IsFalse(firstStatus.AutoSize);
+                Assert.IsFalse(firstStatus.TabStop);
+                Assert.AreEqual(ContentAlignment.MiddleLeft, firstStatus.TextAlign);
+                Assert.AreEqual(AccessibleRole.StaticText, firstStatus.AccessibleRole);
+                Assert.AreEqual(FireflyTheme.ContentBack, firstStatus.BackColor);
+                Assert.AreEqual(firstStatus.Text, firstTip.GetToolTip(firstStatus));
+                Assert.AreEqual(firstStatus.Text, firstStatus.AccessibleDescription);
+
+                // 2、直接赋予纯显示样本，检查长文字、空白及换行原文完整同步。
+                //    另一个窗口的提示不得受到本窗口变化影响。
+                string secondMessage = secondStatus.Text;
+                string message = "普通列表状态：" + new string('字', 160) + "\r\n第二行说明";
+                firstStatus.Text = message;
+                foreach (int width in new[] { 320, 460 })
+                {
+                    first.Width = width;
+                    first.PerformLayout();
+                    Assert.AreEqual(message, firstStatus.Text);
+                    Assert.AreEqual(message, firstTip.GetToolTip(firstStatus));
+                    Assert.AreEqual(message, firstStatus.AccessibleDescription);
+                    Assert.AreEqual(secondMessage, secondTip.GetToolTip(secondStatus));
+                }
+                firstStatus.Text = string.Empty;
+                Assert.AreEqual(string.Empty, firstTip.GetToolTip(firstStatus));
+                Assert.AreEqual(string.Empty, firstStatus.AccessibleDescription);
+
+                // 3、重复释放第一个面板，验证独占提示引用已清理。
+                //    第二个面板继续显示自身反馈，共享字体仍可使用。
+                first.Dispose();
+                first.Dispose();
+                Assert.IsNull(PresentationField<ToolTip>(first, "_statusTip"));
+                secondStatus.Text = "独立显示反馈";
+                Assert.AreEqual(secondStatus.Text, secondTip.GetToolTip(secondStatus));
+                Assert.AreEqual(secondStatus.Text, secondStatus.AccessibleDescription);
+                Assert.IsTrue(TextRenderer.MeasureText("普通文字", FireflyTheme.UiFont).Width > 0);
+            }
+        }
+
+        #region 私有方法
+
+        /// <summary>读取指定显示控件字段，仅用于界面属性回归核查。</summary>
+        /// <typeparam name="T">预期控件类型。</typeparam>
+        /// <param name="owner">拥有该显示控件的面板。</param>
+        /// <param name="name">设计器字段名称。</param>
+        /// <returns>现有控件实例。</returns>
+        private static T PresentationField<T>(object owner, string name)
+        {
+            // 只读取设计器字段，不修改其值或绑定关系。
+            return (T)owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(owner);
+        }
+
+        /// <summary>调用绑定器事件处理器验证正式提交，不替代真实窗体测试。</summary>
+        private static void Invoke(ObjectPropertyBinder binder, string method) =>
+            binder.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(binder, new object[] { null, EventArgs.Empty });
+
+        #endregion
+    }
+}
