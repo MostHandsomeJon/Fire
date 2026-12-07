@@ -949,6 +949,65 @@ namespace FireflyLite.Tests.ObjectProperties
             });
         }
 
+        /// <summary>验证独立普通文档空白、无图片及无选择时的明确显示与提示。</summary>
+        [TestMethod]
+        public void Presentation_EmptyDocumentAndImageSelection()
+        {
+            InDirectory(dir=>RunSta(form=>
+            {
+                // 1、空白窗口应给出明确说明，不创建占位图、不保留历史图片信息。
+                var editor=Field<OfflineDocumentEditor>(form,"_editor");
+                var details=Field<Label>(form,"_details");
+                var tip=Field<ToolTip>(form,"_feedbackTip");
+                var preview=Field<PictureBox>(form,"_preview");
+                var list=Field<ListBox>(form,"_images");
+                Assert.AreEqual("静态图片预览",preview.AccessibleName);
+                Assert.AreEqual("尚未打开文档。",details.Text);
+                Assert.AreEqual(details.Text,tip.GetToolTip(details));
+                Assert.AreEqual(details.Text,details.AccessibleDescription);
+                Assert.IsNull(preview.Image);
+
+                // 2、新建空普通文档时，两次空引用比较也不能跳过新的显示说明。
+                editor.TryNew("普通文档");
+                Call(form,"RefreshView","new");
+                Assert.AreEqual("当前文档暂无图片资源。",details.Text);
+                Assert.AreEqual(details.Text,tip.GetToolTip(details));
+                Assert.AreEqual(details.Text,details.AccessibleDescription);
+                Assert.AreEqual(0,list.Items.Count);
+                Assert.IsNull(preview.Image);
+
+                // 3、使用临时静态图片验证真实选择与取消选择的显示切换。
+                //    取消选择仅改变显示，不移除资源、不写入原始图片。
+                string png=Path.Combine(dir,"sample.png");
+                using(var bitmap=new Bitmap(2,3))bitmap.Save(png,ImageFormat.Png);
+                Assert.AreEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",png));
+                Assert.IsNotNull(preview.Image);
+                Assert.IsTrue(details.Text.Contains("sample.png"));
+                var resource=editor.DraftImages[0];
+                list.SelectedIndex=-1;
+                Assert.AreEqual("尚未选择图片资源。",details.Text);
+                Assert.AreEqual(details.Text,tip.GetToolTip(details));
+                Assert.AreEqual(details.Text,details.AccessibleDescription);
+                Assert.IsNull(preview.Image);
+                Assert.AreEqual(1,list.Items.Count);
+                Assert.AreSame(resource,editor.DraftImages[0]);
+                Assert.IsTrue(File.Exists(png));
+
+                // 4、再次选择恢复静态图片详情；关闭文档后仅呈现无文档说明。
+                list.SelectedIndex=0;
+                Assert.IsNotNull(preview.Image);
+                Assert.IsTrue(details.Text.Contains("sample.png"));
+                Call(form,"ShowResult",editor.TryClose(true));
+                Assert.AreEqual("尚未打开文档。",details.Text);
+                Assert.AreEqual(details.Text,tip.GetToolTip(details));
+                Assert.AreEqual(details.Text,details.AccessibleDescription);
+                Assert.AreEqual(0,list.Items.Count);
+                Assert.IsNull(preview.Image);
+                Assert.AreEqual(string.Empty,Field<TextBox>(form,"_filePath").Text);
+                Assert.IsTrue(File.Exists(png));
+            }));
+        }
+
         /// <summary>核对普通文档窗口的原生文件选择器配置，不打开系统对话框。</summary>
         private static void VerifyFileDialogOptions()
         {
