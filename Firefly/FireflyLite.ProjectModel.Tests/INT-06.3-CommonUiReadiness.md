@@ -48,3 +48,48 @@ B TRX 产物 common-ui-trx 16038294322、integration-project-model-trx 160384435
 双方基于共同基线的唯一共同修改路径仍为 .github/workflows/integration-offline-project.yml。保留三个分支触发条件、双方独立清单、B 的冻结审查、UI Debug/Release 构建与 100 项限定测试及两个 TRX 上传入口。
 本轮不创建集成分支、不合并、不移动任何原有分支，不修改 A 的 Form、Presenter、文件格式或冻结业务源码。由统一集成负责人授权并固定新的候选后再执行真实联合验证。
 冻结源码和测试编译项保留；完整解决方案及正式测试程序集、真实工程窗口、真实 DPI 环境仍待验收。当前记录仅确认 B 侧专项可提交联合审查，不批准最终统一基线或发布。
+
+
+## 5. INT-06.4 — 后续候选差异复核（2026-12-07）
+
+本节更新第 1–4 节的历史快照，不替代其原始证据。
+
+- 最新 A 输入：8a2a4aa0b6d3e0ffecf30b933b1449271f8d5a6d；CI 47774032558 / Job 146476908871，实际 288/288，0 警告、0 错误。
+- 最新 B 输入：56a1ee2a18ab047277df6c4bb50f3a85c3c8a211；CI 47774214450 / Job 146477508555，实际 277/277 + 100/100，UI Debug/Release 和测试构建均 0 警告、0 错误，冻结字面引用未分类 0 文件/0 行。
+- 已存在的旧联合候选：integration/firefly-project-ui-int063 / ba0d54e9936943cc3ebfe3ee75d0790f9d084cdf；CI 47772616386 / Job 146472342006，实际 283/283，冻结审查 1 个未分类文件/9 行。旧候选未验证完整 UI。
+- 原 integration/firefly-project-ui 仍为 8e7ab546。未创建、修改或合并任何候选分支。
+
+### 文件树精确对照
+
+四个提交的非截断 Git blob 文件树分别包含 1456（共同基线）、1465（A）、1461（B）、1466（旧候选）个文件。相对共同基线 A 变更 21 文件，B 变更 19 文件，旧候选变更 26 文件。A/B 唯一共同修改路径为 .github/workflows/integration-offline-project.yml。旧候选有 17 个单侧最新变更文件的 Blob 未匹配其所有者分支：
+
+| 所有者 | 未同步路径（相对 Firefly/） |
+| --- | --- |
+| A | FireflyLite.Application.Main/FireflyLite.Application.Main.csproj |
+| A | FireflyLite.Application.Main/Presenters/MainPresenter.cs |
+| A | FireflyLite.Application.Main/Services/IWindowService.cs |
+| A | FireflyLite.ProjectModel.Tests/FireflyLite.ProjectModel.Tests.csproj |
+| A | FireflyLite.ProjectModel.Tests/Run-ProjectModelChecks.ps1 |
+| A | FireflyLite.Shell/FireflyLite.Shell.csproj |
+| A | FireflyLite.Shell/Services/WindowService.cs |
+| A | FireflyLite.ProjectModel.Tests/INT-07.1-HostCloseGuard.md |
+| A | FireflyLite.ProjectModel.Tests/INT-07.2-SessionHost.md |
+| A | FireflyLite.ProjectModel.Tests/IntegrationMainProjectSwitchTests.cs |
+| B | FireflyLite.Application.UI/Controls/ObjectProperties/ObjectPropertiesPanel.cs |
+| B | FireflyLite.Tests/ObjectProperties/ObjectPropertiesPanelTests.cs |
+| B | FireflyLite.ProjectModel.Tests/B-02-FrozenDependencyReview.md |
+| B | FireflyLite.ProjectModel.Tests/B-04-CommonUiHandoff.md |
+| B | FireflyLite.ProjectModel.Tests/INT-06.3-CommonUiReadiness.md |
+| B | FireflyLite.ProjectModel.Tests/Inspect-FrozenModuleReferences.ps1 |
+| B | FireflyLite.ProjectModel.Tests/Run-CommonUiChecks.ps1 |
+
+其中 16 个仍与共同基线一致（包括基线不存在的文件），1 个为旧版本（Inspect-FrozenModuleReferences.ps1）。旧候选另有 3 个自身交接文档，应保留历史记录。上述 17 项不含共同修改的 CI 文件；CI 必须单独协调，保留现有四分支触发、A 的测试白名单和 B 的完整 UI 构建/限定测试步骤。
+
+### 更新测试并集
+
+实际读取最新 A/B 测试方法全名：共同 272、A 独有 16、B 独有 5，并集 293；A 的 IntegrationMainProjectSwitchTests 由 5 项增至 10 项。联合预期 293 项独立专项 + 100 项真实 UI 限定专项 = 393 项，以未来固定候选的实际 TRX 为准，不是已执行结果。
+
+### 仍需联合验收
+
+A 的 INT-07.2 已记录正式会话宿主接入，并已取得上述独立测试证据；W02 不再描述为完全未实现，但真实窗口及完整解决方案仍未验收。A 的 ProjectEditorForm 尚未绑定 W04 显示配置，HasEditorChanges 仍仅比较对象集合修订，需由 A 侧接入加载、采集、状态比较、释放和保存重开测试。公共 UI 侧不重复实现此功能。
+本轮只记录固定快照和候选差异，不自行合并、不操作其他分支。统一集成负责人应固定新输入并确认实际候选，再做 393 项专项回归与真实窗口验收。
