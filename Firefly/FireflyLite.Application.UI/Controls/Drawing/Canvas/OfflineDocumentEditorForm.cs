@@ -38,6 +38,8 @@ namespace FireflyLite.Application.UI.Controls
         private bool _refreshing;
         /// <summary>当前缩略图对应的资源。</summary>
         private OfflineImageResource _previewed;
+        /// <summary>显式检查当前已保存文件；不自动保存或重新加载草稿。</summary>
+        private readonly Button _checkFile=new SecondaryButton();
         private const string DocumentFilter="普通离线文档 (*.odoc)|*.odoc";
 
         private sealed class ResourceItem
@@ -74,6 +76,7 @@ namespace FireflyLite.Application.UI.Controls
             AddButton(tools,new SecondaryButton(),"导入旧资源包",ImportLegacy);
             AddButton(tools,_save,"保存",()=>SaveDocument(false));
             AddButton(tools,_saveAs,"另存为",()=>SaveDocument(true));
+            AddButton(tools,_checkFile,"检查文件",()=>CheckSavedFile());
             AddButton(tools,_reload,"重新加载",()=>RestoreDocument(true));
             AddButton(tools,_revert,"恢复已保存",()=>RestoreDocument(false));
             AddButton(tools,new SecondaryButton(),"关闭",Close);
@@ -172,7 +175,7 @@ namespace FireflyLite.Application.UI.Controls
             // 2、应用/放弃只针对草稿，恢复类操作要求存在保存路径。
             _apply.Enabled=_discard.Enabled=active&&_editor.HasDraft;
             _remove.Enabled=active&&SelectedResource!=null;
-            _reload.Enabled=_revert.Enabled=active&&_editor.FilePath!=null;
+            _reload.Enabled=_revert.Enabled=_checkFile.Enabled=active&&_editor.FilePath!=null;
             // 3、未保存状态由编辑服务统一提供，界面不维护额外的脏标记。
             Text="独立普通文档编辑器"+(_editor.IsDirty?" *":string.Empty);
             UpdateTextFeedback();
@@ -317,6 +320,40 @@ namespace FireflyLite.Application.UI.Controls
                 result==OfflineImageDocumentResult.InvalidContent?"文档内容无效或损坏，请检查名称、文字长度及文件。":
                 OfflineImageLibraryForm.Describe(result);
             UpdateState();return false;
+        }
+
+        /// <summary>主动核对磁盘文件与最后一次成功保存或打开的基线是否一致。</summary>
+        /// <returns>文件检查结果；成功仅表示磁盘基线一致，不代表当前草稿已保存。</returns>
+        private OfflineImageDocumentResult CheckSavedFile()
+        {
+            // 1、复用会话的只读文件检查，不重复实现摘要校验或文件冲突规则。
+            //    检查由用户显式触发，避免每次文字编辑都读取整个文档文件。
+            var result=_editor.CheckExternalChange();
+
+            // 2、分别反馈磁盘一致性和草稿状态。即使文件没有外部变化，
+            //    用户仍可能有未保存草稿，不能使用通用的“操作成功”替代保存结果。
+            switch(result)
+            {
+                case OfflineImageDocumentResult.Success:
+                    _status.Text=_editor.IsDirty
+                        ?"磁盘文件与保存基线一致；当前修改尚未保存。"
+                        :"磁盘文件与保存基线一致。";
+                    break;
+                case OfflineImageDocumentResult.ExternalChange:
+                    _status.Text="磁盘文件已修改、移除或损坏；当前内容已保留，请另存为或确认重新加载。";
+                    break;
+                case OfflineImageDocumentResult.SavePathRequired:
+                    _status.Text="尚未保存，暂无可检查的文件。";
+                    break;
+                default:
+                    _status.Text=OfflineImageLibraryForm.Describe(result);
+                    break;
+            }
+
+            // 3、只刷新状态与按钮，不重建文本及图片列表，保留选区和已有缩略图。
+            //    此检查只反映读取时刻的磁盘状态，正式保存仍会重新检查冲突。
+            UpdateState();
+            return result;
         }
 
         /// <summary>处理未保存提示；取消或保存失败时阻止离开。</summary>

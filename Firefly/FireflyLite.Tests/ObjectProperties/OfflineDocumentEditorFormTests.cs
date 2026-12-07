@@ -319,6 +319,60 @@ namespace FireflyLite.Tests.ObjectProperties
             });
         }
 
+        /// <summary>验证显式文件检查的只读语义，以及磁盘变化后的草稿和路径保护。</summary>
+        [TestMethod]
+        public void WindowFileCheckPreservesDraftAndSelectionOnExternalChange()
+        {
+            InDirectory(dir=>RunSta(form=>
+            {
+                // 1、建立普通文档，未保存之前不允许触发工具栏文件检查。
+                var editor=Field<OfflineDocumentEditor>(form,"_editor");
+                var check=Field<Button>(form,"_checkFile");
+                var status=Field<Label>(form,"_status");
+                Assert.IsInstanceOfType(check,typeof(SecondaryButton));
+                Assert.IsFalse(check.Enabled);
+                editor.TryNew("Original");Call(form,"RefreshView","new");
+                Assert.IsFalse(check.Enabled);
+                string path=Path.Combine(dir,"sample.odoc");
+                Assert.AreEqual(true,Call(form,"SaveToPath",path,false));
+                Assert.IsTrue(check.Enabled);
+
+                // 2、检查无外部变化时只报告磁盘基线，不将未保存文字草稿误报为已保存。
+                var notes=Field<TextBox>(form,"_notes");
+                notes.Text="abcdef";notes.Select(2,3);
+                var current=editor.Current;
+                Assert.AreEqual(OfflineImageDocumentResult.Success,Call(form,"CheckSavedFile"));
+                Assert.IsTrue(status.Text.Contains("尚未保存"));
+                Assert.IsTrue(editor.HasDraft);
+                Assert.AreSame(current,editor.Current);
+                Assert.AreEqual(2,notes.SelectionStart);
+                Assert.AreEqual(3,notes.SelectionLength);
+
+                // 3、由另一个普通文档会话改写同一路径；检查与保存均不得覆盖外部内容。
+                var external=new OfflineDocumentEditor();
+                Assert.AreEqual(OfflineImageDocumentResult.Success,external.TryOpen(path));
+                external.TryEditText("External","external notes");
+                Assert.AreEqual(OfflineImageDocumentResult.Success,external.TrySave(true));
+                Assert.AreEqual(OfflineImageDocumentResult.ExternalChange,Call(form,"CheckSavedFile"));
+                Assert.IsTrue(status.Text.Contains("当前内容已保留"));
+                Assert.AreEqual(false,Call(form,"SaveToPath",path,true));
+                Assert.AreEqual("External",OfflineDocumentFile.Open(path).Title);
+                Assert.AreSame(current,editor.Current);
+                Assert.AreEqual("abcdef",editor.DraftNotes);
+                Assert.AreEqual(path,Field<TextBox>(form,"_filePath").Text);
+                Assert.AreEqual(2,notes.SelectionStart);
+                Assert.AreEqual(3,notes.SelectionLength);
+
+                // 4、另存为成功后切换至新保存基线，重新检查应恢复正常。
+                string second=Path.Combine(dir,"second.odoc");
+                Assert.AreEqual(true,Call(form,"SaveToPath",second,false));
+                Assert.AreEqual(OfflineImageDocumentResult.Success,Call(form,"CheckSavedFile"));
+                Assert.IsFalse(editor.IsDirty);
+                Assert.AreEqual("abcdef",OfflineDocumentFile.Open(second).Notes);
+                Assert.AreEqual("External",OfflineDocumentFile.Open(path).Title);
+            }));
+        }
+
         private static T Field<T>(OfflineDocumentEditorForm form,string name)=>
             (T)typeof(OfflineDocumentEditorForm).GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(form);
         private static object Call(OfflineDocumentEditorForm form,string name,params object[] args)=>

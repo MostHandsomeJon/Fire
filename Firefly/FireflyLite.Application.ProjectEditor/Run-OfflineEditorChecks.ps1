@@ -105,6 +105,7 @@ $imageMethods = @(
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.WindowShowsOnlyCommittedFilePath'
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.WindowPreservesSelectionAcrossReloadOnlyForSameDocument'
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.WindowUnchangedTextRefreshPreservesSelection'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.WindowFileCheckPreservesDraftAndSelectionOnExternalChange'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.NewAndCloseRequireExplicitDiscard'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.SaveAsAndReplaceSnapshotTrackSavedState'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.FailedOpenAndSavePreserveState'
@@ -152,7 +153,7 @@ if ($ImageCoreOnly) {
         'OfflineImageThumbnailTests'
     )
     $classes += @('OfflineDocumentEditorTests','OfflineDocumentEditorFormTests')
-    if ($imageMethods.Count -ne 72) { throw 'Standalone image method baseline mismatch.' }
+    if ($imageMethods.Count -ne 73) { throw 'Standalone image method baseline mismatch.' }
     $filter = ($imageMethods | ForEach-Object { 'FullyQualifiedName=' + $_ }) -join '|'
 } else {
     $filter = ($classes | ForEach-Object {
