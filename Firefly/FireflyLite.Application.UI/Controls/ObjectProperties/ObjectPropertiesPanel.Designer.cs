@@ -109,11 +109,15 @@
             // 
             // _title
             // 
-            this._title.AutoSize = true;
+            // 标题固定在类型标签左侧，长名称只省略显示，不改变名称输入值。
+            this._title.AutoSize = false;
+            this._title.AutoEllipsis = true;
+            this._title.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+            this._title.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             this._title.Font = new System.Drawing.Font("Microsoft YaHei UI", 10.5F, System.Drawing.FontStyle.Bold);
             this._title.Location = new System.Drawing.Point(12, 10);
             this._title.Name = "_title";
-            this._title.Size = new System.Drawing.Size(40, 20);
+            this._title.Size = new System.Drawing.Size(344, 22);
             this._title.TabIndex = 0;
             this._title.Text = "点_7";
             // 
@@ -122,9 +126,11 @@
             this._typeBadge.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
             this._typeBadge.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(56)))), ((int)(((byte)(60)))), ((int)(((byte)(92)))));
             this._typeBadge.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(214)))), ((int)(((byte)(218)))), ((int)(((byte)(236)))));
-            this._typeBadge.Location = new System.Drawing.Point(420, 10);
+            // 为多字类型名称预留宽度，右侧始终保留边距。
+            this._typeBadge.Location = new System.Drawing.Point(368, 10);
             this._typeBadge.Name = "_typeBadge";
-            this._typeBadge.Size = new System.Drawing.Size(28, 22);
+            this._typeBadge.Size = new System.Drawing.Size(80, 22);
+            this._typeBadge.AutoEllipsis = true;
             this._typeBadge.TabIndex = 1;
             this._typeBadge.Text = "点";
             this._typeBadge.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
