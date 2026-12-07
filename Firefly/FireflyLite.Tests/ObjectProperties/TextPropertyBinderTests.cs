@@ -365,6 +365,60 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证文字属性窄面板的显示配置、固定说明完整提示及重复释放。</summary>
+        [TestMethod]
+        public void Presentation_NarrowPanelKeepsCaptionFeedback()
+        {
+            // 1、重复创建普通文字界面，核对同一提示组件负责固定说明及动态反馈。
+            //    只验证显示配置，不触发对象计算或提交。
+            for (int i = 0; i < 3; i++)
+            {
+                using (var control = new TextPropertiesControl())
+                {
+                    var tabs = Field<TabControl>(control, "_tabs");
+                    var tip = Field<ToolTip>(control, "_fontFeedbackTip");
+                    Assert.IsTrue(tabs.Multiline);
+                    Assert.AreEqual(4, tabs.TabPages.Count);
+                    foreach (TabPage page in tabs.TabPages)
+                    {
+                        Assert.IsTrue(page.AutoScroll);
+                        Assert.AreEqual(FireflyTheme.ContentBack, page.BackColor);
+                    }
+
+                    // 2、核对四个内容布局的公共背景及固定说明的完整文字。
+                    foreach (string name in new[] { "_contentLayout", "_fontLayout", "_shapeLayout", "_variableLayout" })
+                        Assert.AreEqual(FireflyTheme.ContentBack, Field<TableLayoutPanel>(control, name).BackColor, name);
+                    foreach (string name in new[] { "_contentCaption", "_sampleCaption", "_label_fontKind",
+                        "_label_family", "_label_height", "_label_width", "_label_space", "_label_slant",
+                        "_label_spacingMode", "_label_spacing", "_label_lineSpacing", "_label_alignment",
+                        "_label_arrangement", "_label_fixedLength", "_label_shapeKind", "_label_diameter",
+                        "_label_referenceAngle", "_label_angleLimit" })
+                    {
+                        var caption = Field<Label>(control, name);
+                        Assert.IsTrue(caption.AutoEllipsis, name);
+                        Assert.AreEqual(caption.Text, caption.AccessibleName, name);
+                        Assert.AreEqual(caption.Text, tip.GetToolTip(caption), name);
+                    }
+
+                    // 3、程序化调整宽度后，保留页签和提示配置；不将属性断言当成 DPI 绘制验收。
+                    foreach (int width in new[] { 320, 460 })
+                    {
+                        control.Width = width;
+                        control.PerformLayout();
+                        Assert.AreEqual(4, tabs.TabPages.Count);
+                        Assert.IsTrue(tabs.Multiline);
+                        Assert.AreSame(tip, Field<ToolTip>(control, "_fontFeedbackTip"));
+                    }
+
+                    // 4、同一组件随宿主释放，重复调用不保留提示字段。
+                    control.Dispose();
+                    control.Dispose();
+                    Assert.IsTrue(control.IsDisposed);
+                    Assert.IsNull(Field<ToolTip>(control, "_fontFeedbackTip"));
+                }
+            }
+        }
+
         #endregion
 
         #region 私有方法
