@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using FireflyLite.Model.Objects;
 using FireflyLite.Model.Project;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -214,6 +215,172 @@ namespace FireflyLite.Tests.Project
             // 2、失败候选不能污染已经建立的快照。
             Assert.ThrowsException<ArgumentException>(() => edited.WithDescription(" ", null, new WorkpieceInfo()));
             Assert.AreEqual("新名称", edited.Info.Name);
+        }
+
+        /// <summary>空白新建工程仅报告可选数据未填写，不产生虚假错误。</summary>
+        [TestMethod]
+        public void Validation_EmptyDraftHasInformationOnly()
+        {
+            // 空文档与未选择参考资料是正常的分阶段编辑状态。
+            var result = ProjectValidator.Inspect(FireflyProject.CreateNew("新建"));
+            Assert.IsFalse(result.HasErrors);
+            Assert.AreEqual(0, result.ErrorCount);
+            Assert.AreEqual(0, result.WarningCount);
+            Assert.AreEqual(2, result.InformationCount);
+            CollectionAssert.AreEqual(new[] { ProjectValidationCode.EmptyDocument,
+                ProjectValidationCode.NoReferenceModel }, result.Issues.Select(item => item.Code).ToArray());
+        }
+
+        /// <summary>缺失的模块一次性报告，依赖检查不产生连锁误报。</summary>
+        [TestMethod]
+        public void Validation_MissingSectionsAreAggregated()
+        {
+            // 五个必需模块都缺失，不构造假数据，也不报告不存在的对象或资源。
+            var result = ProjectValidator.InspectCandidate(null, null, null, null, null);
+            Assert.AreEqual(5, result.ErrorCount);
+            Assert.AreEqual(5, result.Issues.Count);
+            Assert.IsTrue(result.Issues.All(item => item.Code == ProjectValidationCode.MissingSection));
+            CollectionAssert.AreEqual(new[] { "Info", "Objects", "Resources", "Workspace", "Workpiece" },
+                result.Issues.Select(item => item.Section).ToArray());
+        }
+
+        /// <summary>构造前区分缺失图片版本与相同版本的元数据冲突。</summary>
+        [TestMethod]
+        public void Validation_DistinguishesMissingAndConflictingImageReferences()
+        {
+            // 1、同一资源的两个版本分别构成缺失和冲突；清单不允许同名替代。
+            var empty = FireflyProject.CreateNew("工程");
+            var id = Guid.NewGuid();
+            var first = new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var second = new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var a = new ImageObject();
+            var b = new ImageObject();
+            a.ReplaceAsset(first);
+            b.ReplaceAsset(second);
+            var conflict = new ImageAssetReference(id, second.ContentVersion, "b.png", ImageAssetFormat.Png);
+            var document = new ProjectObjectDocument(new IGeometryObject[] { a, b });
+            var manifest = new ProjectResourceManifest(new[] { conflict });
+
+            // 2、同时取得两个错误的源对象、资源和版本身份，不先构造正式聚合。
+            var result = ProjectValidator.InspectCandidate(empty.Info, document, manifest, empty.Workspace, empty.Workpiece);
+            var errors = result.Issues.Where(item => item.Severity == ProjectValidationSeverity.Error).ToArray();
+            Assert.AreEqual(2, errors.Length);
+            Assert.AreEqual(ProjectValidationCode.MissingImageReference, errors[0].Code);
+            Assert.AreEqual(a.Id, errors[0].ObjectId.Value);
+            Assert.AreEqual(first.ContentVersion, errors[0].ContentVersion.Value);
+            Assert.AreEqual(ProjectValidationCode.ConflictingImageReference, errors[1].Code);
+            Assert.AreEqual(b.Id, errors[1].ObjectId.Value);
+            Assert.AreEqual(id, errors[1].ResourceId.Value);
+            Assert.AreEqual(second.ContentVersion, errors[1].ContentVersion.Value);
+            Assert.AreEqual(2, document.Count);
+        }
+
+        /// <summary>参考资料缺失与元数据冲突明确区分，原聚合保护不放宽。</summary>
+        [TestMethod]
+        public void Validation_DistinguishesModelReferenceErrors()
+        {
+            // 1、建立参考资料描述并分别使用空清单和冲突清单。
+            var empty = FireflyProject.CreateNew("工程");
+            var reference = new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "a.stl");
+            var workpiece = new WorkpieceInfo(referenceModel: reference);
+            var missing = ProjectValidator.InspectCandidate(empty.Info, empty.Objects,
+                empty.Resources, empty.Workspace, workpiece);
+            Assert.AreEqual(ProjectValidationCode.MissingModelReference,
+                missing.Issues.Single(item => item.Severity == ProjectValidationSeverity.Error).Code);
+            var conflict = new ProjectReferenceModel(reference.ResourceId, reference.ContentVersion, "b.stl");
+            var manifest = new ProjectResourceManifest(new ImageAssetReference[0], new[] { conflict });
+            var result = ProjectValidator.InspectCandidate(empty.Info, empty.Objects, manifest, empty.Workspace, workpiece);
+            var error = result.Issues.Single(item => item.Severity == ProjectValidationSeverity.Error);
+            Assert.AreEqual(ProjectValidationCode.ConflictingModelReference, error.Code);
+            Assert.AreEqual(reference.ResourceId, error.ResourceId.Value);
+            Assert.AreEqual(reference.ContentVersion, error.ContentVersion.Value);
+
+            // 2、构造前诊断并不替代既有正式工程的严格引用检查。
+            Assert.ThrowsException<ArgumentException>(() =>
+                new FireflyProject(empty.Info, empty.Objects, manifest, empty.Workspace, workpiece));
+        }
+
+        /// <summary>对象诊断统一汇总，并保留不同严重级别及草稿状态。</summary>
+        [TestMethod]
+        public void Validation_AggregatesObjectIssuesWithoutMutation()
+        {
+            // 1、构造缺失引用、类型待确认、未适配点和无资源图片。
+            var empty = FireflyProject.CreateNew("工程");
+            var point = new PointObject();
+            var missingText = new TextObject();
+            var missingId = Guid.NewGuid();
+            missingText.SetTextProperties("原稿", missingText.Font, missingText.Layout,
+                TextShapeSettings.AlongCurve(new CurveTextSettings(missingId)), missingText.Variables);
+            var rectangle = new RectangleObject();
+            var uncertainText = new TextObject();
+            uncertainText.SetTextProperties("原稿", uncertainText.Font, uncertainText.Layout,
+                TextShapeSettings.AlongCurve(new CurveTextSettings(rectangle.Id)), uncertainText.Variables);
+            var image = new ImageObject();
+            var document = new ProjectObjectDocument(new IGeometryObject[] { point, missingText, uncertainText, rectangle, image });
+            var project = new FireflyProject(empty.Info, document, empty.Resources, empty.Workspace);
+
+            // 2、错误和警告分别统计；诊断不删除或重绑定原稿。
+            var result = ProjectValidator.Inspect(project);
+            Assert.AreEqual(2, result.ErrorCount);
+            Assert.AreEqual(1, result.WarningCount);
+            Assert.AreEqual(2, result.InformationCount);
+            Assert.AreEqual(point.Id, result.Issues[0].ObjectId.Value);
+            Assert.AreEqual(ProjectValidationCode.MissingObjectReference, result.Issues[1].Code);
+            Assert.AreEqual(missingId, result.Issues[1].ReferenceObjectId.Value);
+            Assert.AreEqual(ProjectValidationCode.UnconfirmedObjectReferenceType, result.Issues[2].Code);
+            Assert.AreEqual(image.Id, result.Issues[3].ObjectId.Value);
+            Assert.AreEqual(5, project.Objects.Count);
+        }
+
+        /// <summary>正确引用与未引用旧版本可以共存，不自动清理清单。</summary>
+        [TestMethod]
+        public void Validation_UnreferencedVersionsAreOnlyInformation()
+        {
+            // 1、每种资源各保留一个当前版本及一个未引用版本。
+            var empty = FireflyProject.CreateNew("工程");
+            var current = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var old = new ImageAssetReference(current.ResourceId, Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var reference = new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "a.stl");
+            var oldReference = new ProjectReferenceModel(reference.ResourceId, Guid.NewGuid(), "a.stl");
+            var image = new ImageObject();
+            image.ReplaceAsset(current);
+            var other = new ImageObject();
+            other.ReplaceAsset(current);
+            var document = new ProjectObjectDocument(new IGeometryObject[] { image, other });
+            var manifest = new ProjectResourceManifest(new[] { old, current }, new[] { oldReference, reference });
+            var project = new FireflyProject(empty.Info, document, manifest, empty.Workspace,
+                new WorkpieceInfo(referenceModel: reference));
+
+            // 2、共享资源不重复报错；未引用版本只提示，不删除资源。
+            var result = ProjectValidator.Inspect(project);
+            Assert.IsFalse(result.HasErrors);
+            Assert.AreEqual(0, result.WarningCount);
+            Assert.AreEqual(2, result.InformationCount);
+            Assert.AreEqual(ProjectValidationCode.UnreferencedImage, result.Issues[0].Code);
+            Assert.AreEqual(old.ContentVersion, result.Issues[0].ContentVersion.Value);
+            Assert.AreEqual(ProjectValidationCode.UnreferencedModel, result.Issues[1].Code);
+            Assert.AreEqual(oldReference.ContentVersion, result.Issues[1].ContentVersion.Value);
+            Assert.AreEqual(2, project.Resources.Count);
+            Assert.AreEqual(2, project.Resources.ReferenceModelCount);
+        }
+
+        /// <summary>引用完整的文档无已知诊断事项，重复检查结果独立且稳定。</summary>
+        [TestMethod]
+        public void Validation_CompleteMetadataHasNoKnownIssues()
+        {
+            // 构造一个只含普通图形和已登记参考资料的纯内存工程。
+            var empty = FireflyProject.CreateNew("工程");
+            var reference = new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "a.stl");
+            var project = new FireflyProject(empty.Info,
+                new ProjectObjectDocument(new IGeometryObject[] { new RectangleObject() }),
+                new ProjectResourceManifest(new ImageAssetReference[0], new[] { reference }),
+                empty.Workspace, new WorkpieceInfo(referenceModel: reference));
+            var first = ProjectValidator.Inspect(project);
+            var second = ProjectValidator.Inspect(project);
+            Assert.AreEqual(0, first.Issues.Count);
+            Assert.AreEqual(0, second.Issues.Count);
+            Assert.AreNotSame(first, second);
+            Assert.ThrowsException<ArgumentNullException>(() => ProjectValidator.Inspect(null));
         }
 
     }
