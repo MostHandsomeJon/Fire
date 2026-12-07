@@ -1,6 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.IO;
+using FireflyLite.Application.Main.Presenters;
+using FireflyLite.Application.Main.Services;
+using FireflyLite.Application.ProjectEditor;
+using FireflyLite.Model.Project;
 using System.Windows.Forms;
 using FireflyLite.Application.Main.Views;
 using FireflyLite.Application.UI.ControlStyle;
@@ -86,6 +91,183 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.IsFalse(Field<Control>(view, "_editProjectButton").Enabled);
                 Assert.AreEqual(1, Field<DarkComboBox>(view, "darkComboBox1").Items.Count);
             }
+        }
+
+        /// <summary>真实主界面及编辑窗通过正式 Presenter 完成新建、连续保存和摘要同步。</summary>
+        [TestMethod]
+        public void MainProject_RealEditorSaveRefreshesMainView()
+        {
+            var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                using (var view = new MainView())
+                using (var windows = new OfflineEditorWindows())
+                {
+                    StartIsolatedPresenter(view, windows);
+                    Click(view, "newProjectButton");
+                    var editor = windows.Editor;
+                    Assert.IsNotNull(editor);
+                    var name = EditorField<TextBox>(editor, "_projectNameInput");
+                    var description = EditorField<TextBox[]>(editor, "_workpieceInputs");
+                    name.Text = "普通文档 A";
+                    description[1].Text = "样品材质";
+                    description[2].Text = "蓝色";
+                    var target = Path.Combine(directory, "a.firefly");
+                    // 1、仅替代系统文件对话框；保存仍执行真实窗口的归档事务及回调。
+                    Assert.IsTrue(SaveEditor(editor, target));
+                    Assert.AreSame(editor, windows.Editor);
+                    Assert.AreEqual(target, view.SelectedProjectPath);
+                    Assert.AreEqual("样品材质", Field<Label>(view, "currentProjectValue").Text);
+                    Assert.AreEqual("蓝色", Field<Label>(view, "modelSourceValue").Text);
+                    Assert.IsFalse(editor.HasUnsavedWork);
+                    Assert.IsTrue(windows.Session.HasActiveDraft);
+                    // 2、第二次保存不重建窗口，主界面立即更新正式摘要。
+                    name.Text = "普通文档 A 修订";
+                    description[2].Text = "绿色";
+                    Assert.IsTrue(SaveEditor(editor, null));
+                    Assert.AreEqual("普通文档 A 修订", Field<DarkComboBox>(view, "darkComboBox1").SelectedItem.ToString());
+                    Assert.AreEqual("绿色", Field<Label>(view, "modelSourceValue").Text);
+                    Assert.IsTrue(windows.CloseProjectEditor());
+                    Click(view, "_editProjectButton");
+                    Assert.IsNotNull(windows.Editor);
+                    Assert.AreEqual("普通文档 A 修订", EditorField<TextBox>(windows.Editor, "_projectNameInput").Text);
+                    Assert.IsFalse(windows.Editor.HasUnsavedWork);
+                }
+                using (var saved = ProjectSession.OpenSaved(Path.Combine(directory, "a.firefly")))
+                    Assert.AreEqual("普通文档 A 修订", saved.Current.Info.Name);
+            }
+            finally { Directory.Delete(directory, true); }
+        }
+
+        /// <summary>真实编辑窗存在未保存描述时，取消切换恢复主界面选中项；明确放弃后可切换。</summary>
+        [TestMethod]
+        public void MainProject_RealEditorCancelAndDiscardSelection()
+        {
+            var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                using (var view = new MainView())
+                using (var windows = new OfflineEditorWindows())
+                {
+                    StartIsolatedPresenter(view, windows);
+                    var first = Path.Combine(directory, "a.firefly");
+                    var second = Path.Combine(directory, "b.firefly");
+                    Click(view, "newProjectButton");
+                    EditorField<TextBox>(windows.Editor, "_projectNameInput").Text = "A";
+                    Assert.IsTrue(SaveEditor(windows.Editor, first));
+                    Click(view, "newProjectButton");
+                    EditorField<TextBox>(windows.Editor, "_projectNameInput").Text = "B";
+                    Assert.IsTrue(SaveEditor(windows.Editor, second));
+                    var editor = windows.Editor;
+                    EditorField<TextBox>(editor, "_projectNameInput").Text = "未保存 B";
+                    Assert.IsTrue(editor.HasUnsavedWork);
+                    // 1、模拟用户提交下拉选择；真实 Presenter 请求关闭，真实窗体执行确认。
+                    windows.AllowDiscard = false;
+                    SelectPath(view, first);
+                    Assert.AreEqual(second, view.SelectedProjectPath);
+                    Assert.AreSame(editor, windows.Editor);
+                    Assert.AreEqual("未保存 B", EditorField<TextBox>(editor, "_projectNameInput").Text);
+                    // 2、用户明确同意放弃后才释放旧窗体并加载目标归档。
+                    windows.AllowDiscard = true;
+                    SelectPath(view, first);
+                    Assert.AreEqual(first, view.SelectedProjectPath);
+                    Assert.IsNull(windows.Editor);
+                    Assert.IsTrue(editor.IsDisposed);
+                    Click(view, "_editProjectButton");
+                    Assert.AreEqual("A", EditorField<TextBox>(windows.Editor, "_projectNameInput").Text);
+                }
+                using (var saved = ProjectSession.OpenSaved(Path.Combine(directory, "b.firefly")))
+                    Assert.AreEqual("B", saved.Current.Info.Name);
+            }
+            finally { Directory.Delete(directory, true); }
+        }
+
+        /// <summary>使用正式 Presenter 的隔离构造入口，禁止读写真实用户工程索引。</summary>
+        private static void StartIsolatedPresenter(MainView view, IWindowService windows)
+        {
+            var constructor = typeof(MainPresenter).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
+                null, new[] { typeof(IMainView), typeof(IWindowService), typeof(string) }, null);
+            Assert.IsNotNull(constructor);
+            ((MainPresenter)constructor.Invoke(new object[] { view, windows, null })).Start();
+        }
+
+        /// <summary>模拟普通工程按钮的 Click 事件，不要求测试桌面处于前台。</summary>
+        private static void Click(MainView view, string field)
+        {
+            typeof(Control).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(Field<Control>(view, field), new object[] { EventArgs.Empty });
+        }
+
+        /// <summary>模拟用户提交已登记路径的选择，仍通过真实主界面事件转发。</summary>
+        private static void SelectPath(MainView view, string path)
+        {
+            var choices = Field<DarkComboBox>(view, "darkComboBox1");
+            // 两项按名称排序为 A、B；选择 A，不直接改正式会话。
+            choices.SelectedIndex = 0;
+            Assert.AreEqual(path, view.SelectedProjectPath);
+            typeof(MainView).GetMethod("OnProjectChoiceCommitted", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(view, new object[] { choices, EventArgs.Empty });
+        }
+
+        /// <summary>读取正式编辑窗口的普通界面字段。</summary>
+        private static T EditorField<T>(ProjectEditorForm editor, string name) where T : class
+        {
+            var field = typeof(ProjectEditorForm).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(field, name);
+            var value = field.GetValue(editor) as T;
+            Assert.IsNotNull(value, name);
+            return value;
+        }
+
+        /// <summary>执行与真实普通保存按钮相同的归档入口，仅代替系统路径选择框。</summary>
+        private static bool SaveEditor(ProjectEditorForm editor, string path) =>
+            (bool)typeof(ProjectEditorForm).GetMethod("TrySaveProjectAndContinue", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(editor, new object[] { path });
+
+        /// <summary>纯离线窗口服务替身；持有实际编辑窗，不创建 Shell 或其他业务窗口。</summary>
+        private sealed class OfflineEditorWindows : IWindowService, IDisposable
+        {
+            public ProjectEditorForm Editor { get; private set; }
+            public ProjectSession Session { get; private set; }
+            public bool AllowDiscard { get; set; }
+
+            /// <summary>建立实际普通编辑窗口并转发保存、释放通知。</summary>
+            public void ShowProjectEditor(ProjectSession session, Action closed, Action saved = null)
+            {
+                if (Editor != null)
+                {
+                    Assert.AreSame(Session, session);
+                    return;
+                }
+                var editor = new ProjectEditorForm(session, message => AllowDiscard);
+                Editor = editor;
+                Session = session;
+                editor.ProjectSaved += (sender, args) => saved?.Invoke();
+                editor.Disposed += (sender, args) =>
+                {
+                    Editor = null;
+                    Session = null;
+                    closed?.Invoke();
+                };
+            }
+
+            /// <summary>模拟窗口关闭请求，尊重真实窗体的关闭确认结果。</summary>
+            public bool CloseProjectEditor()
+            {
+                if (Editor == null) return true;
+                var editor = Editor;
+                var args = new FormClosingEventArgs(CloseReason.UserClosing, false);
+                typeof(ProjectEditorForm).GetMethod("OnFormClosing", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(editor, new object[] { args });
+                if (args.Cancel) return false;
+                editor.Dispose();
+                return true;
+            }
+
+            public void ShowSettings() { }
+            public void Dispose() => Editor?.Dispose();
         }
 
         /// <summary>读取真实窗体控件，确保测试失败时能定位缺失或类型错误的字段。</summary>

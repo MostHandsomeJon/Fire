@@ -37,7 +37,9 @@ if (@($expected | Sort-Object -Unique).Count -ne $expected.Count) { throw 'Dupli
 $reviewed = @(
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_InitialEmptySummary',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_ChoicesPreservePathIdentityAndSilentRefresh',
-    'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_SummaryDoesNotClearChoices'
+    'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_SummaryDoesNotClearChoices',
+    'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_RealEditorSaveRefreshesMainView',
+    'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_RealEditorCancelAndDiscardSelection'
 )
 if ($expected.Count -ne $reviewed.Count -or (Compare-Object $reviewed $expected)) { throw 'Main project view test allowlist changed; review required.' }
 Write-Host "Main project view expected tests: $($expected.Count)"
@@ -53,12 +55,12 @@ $kept = @($project.SelectNodes("//*[local-name()='Compile']") | ForEach-Object {
 if ($kept.Count -ne $includes.Count -or (Compare-Object $includes $kept)) {
     throw 'Selected test files are not registered exactly once in the formal test project.'
 }
-$allowedProjects = @('..\FireflyLite.Application.UI\FireflyLite.Application.UI.csproj', '..\FireflyLite.Model\FireflyLite.Model.csproj', '..\FireflyLite.Application.Main\FireflyLite.Application.Main.csproj')
+$allowedProjects = @('..\FireflyLite.Application.UI\FireflyLite.Application.UI.csproj', '..\FireflyLite.Model\FireflyLite.Model.csproj', '..\FireflyLite.Application.Main\FireflyLite.Application.Main.csproj', '..\FireflyLite.Application.ProjectEditor\FireflyLite.Application.ProjectEditor.csproj')
 foreach ($item in @($project.SelectNodes("//*[local-name()='ProjectReference']"))) {
     if ($item.GetAttribute('Include') -notin $allowedProjects) { [void]$item.ParentNode.RemoveChild($item) }
 }
 $refs = @($project.SelectNodes("//*[local-name()='ProjectReference']") | ForEach-Object { $_.GetAttribute('Include') })
-if ($refs.Count -ne 3 -or (Compare-Object $allowedProjects $refs)) { throw 'Required production project references missing.' }
+if ($refs.Count -ne 4 -or (Compare-Object $allowedProjects $refs)) { throw 'Required production project references missing.' }
 foreach ($item in $project.SelectNodes("//*[local-name()='OutputPath']")) { $item.InnerText = 'bin\main-project-view\x64\Release\' }
 foreach ($item in $project.SelectNodes("//*[local-name()='ProjectGuid']")) { $item.InnerText = '{' + [Guid]::NewGuid().ToString().ToUpperInvariant() + '}' }
 # 仅派生项目使用独立中间目录，避免污染正式项目原有 obj。
@@ -82,7 +84,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Selected main view test build failed.' }
     $assembly = (Get-Item -LiteralPath (Join-Path $testDir 'bin\main-project-view\x64\Release\FireflyLite.Tests.dll')).FullName
     # 核对真实主界面库、公共控件及模型程序集，避免派生测试项目使用旧 DLL。
-    foreach ($name in @('FireflyLite.Application.Main','FireflyLite.Application.UI','FireflyLite.Model')) {
+    foreach ($name in @('FireflyLite.Application.Main','FireflyLite.Application.ProjectEditor','FireflyLite.Application.UI','FireflyLite.Model')) {
         $formal = Join-Path $firefly "$name\bin\x64\Release\$name.dll"
         $copied = Join-Path ([IO.Path]::GetDirectoryName($assembly)) "$name.dll"
         $hash = (Get-FileHash -LiteralPath $formal -Algorithm SHA256).Hash
