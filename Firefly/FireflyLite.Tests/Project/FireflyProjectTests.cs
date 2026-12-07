@@ -4115,6 +4115,148 @@ namespace FireflyLite.Tests.Project
             });
         }
 
+
+        /// <summary>真实磁盘归档损坏时准确区分物理目录、固定元数据及资源目录错误。</summary>
+        [TestMethod]
+        public void PackageRoundTrip_DamagedDiskArchivesKeepAccurateDiagnostics()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var project = FireflyProject.CreateNew("普通离线文档");
+                var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(
+                    Guid.NewGuid(), Guid.NewGuid(), "sample.png", ImageAssetFormat.Png));
+                var payload = new byte[] { 1, 0, 255 };
+                var entries = CreateMetadataEntries(project);
+                SetDocumentResource(entries, descriptor, payload);
+                var valid = CreateMetadataZip(entries);
+                var path = System.IO.Path.Combine(directory, "damaged.firefly");
+                // 1、独立构造三类损坏文件：物理归档、固定 JSON、资源声明与目录不一致。
+                var malformed = valid.Take(valid.Length - 1).ToArray();
+                var originalObjects = entries[ProjectPackageLayout.ObjectsEntry];
+                entries[ProjectPackageLayout.ObjectsEntry] = new byte[] { 123 };
+                var invalidObjects = CreateMetadataZip(entries);
+                entries[ProjectPackageLayout.ObjectsEntry] = originalObjects;
+                var resourceName = ProjectPackageLayout.GetResourcePath(descriptor.Key);
+                entries[resourceName] = new byte[] { 1 };
+                var invalidLength = CreateMetadataZip(entries);
+                entries.Remove(resourceName);
+                var missingResource = CreateMetadataZip(entries);
+                var cases = new[] { malformed, invalidObjects, invalidLength, missingResource };
+                for (int i = 0; i < cases.Length; i++)
+                {
+                    // 2、使用真实磁盘输入验证完整文档读取入口，不依赖内部解码器调用。
+                    System.IO.File.WriteAllBytes(path, cases[i]);
+                    using (var input = System.IO.File.OpenRead(path))
+                    {
+                        var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                            ProjectPackageDocumentReader.Read(input));
+                        if (i == 0)
+                            AssertPackageReadFailure(ex, ProjectPackageReadStage.Directory, null);
+                        else if (i == 1)
+                            AssertPackageReadFailure(ex, ProjectPackageReadStage.Objects, ProjectPackageLayout.ObjectsEntry);
+                        else
+                        {
+                            AssertPackageReadFailure(ex, ProjectPackageReadStage.ResourceDirectory,
+                                ProjectPackageLayout.ResourcesEntry);
+                            if (i == 2)
+                                AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.Directory,
+                                    ProjectResourceFailureCode.DirectoryLengthMismatch,
+                                    ProjectResourceStoreStatus.ContentLengthMismatch);
+                            else
+                                AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.Directory,
+                                    ProjectResourceFailureCode.MissingEntry);
+                        }
+                        Assert.IsFalse(ProjectPackageDocumentReader.TryGetValidation(ex, out var report));
+                        Assert.IsNull(report);
+                        Assert.IsTrue(input.CanRead);
+                    }
+                    // 3、失败不改写、不修复、不删除原始文件，也不留下辅助文件。
+                    CollectionAssert.AreEqual(cases[i], System.IO.File.ReadAllBytes(path));
+                    CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                }
+                // 4、显式提供正确文件后，独立读取应恢复原始内容及身份。
+                System.IO.File.WriteAllBytes(path, valid);
+                using (var input = System.IO.File.OpenRead(path))
+                using (var restored = ProjectPackageDocumentReader.Read(input))
+                {
+                    Assert.AreEqual(project.Info.Id, restored.Document.Info.Id);
+                    AssertCandidateBytes(restored, descriptor, payload);
+                    Assert.IsFalse(restored.Validation.HasErrors);
+                }
+            });
+        }
+
+        /// <summary>后续资源摘要失败不污染既有候选，修正归档后仍可恢复独立完整候选。</summary>
+        [TestMethod]
+        public void PackageRoundTrip_LaterResourceFailurePreservesExistingCandidate()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var project = FireflyProject.CreateNew("普通离线文档");
+                var a = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+                var b = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "b.png", ImageAssetFormat.Png);
+                var imageA = new ImageObject();
+                var imageB = new ImageObject();
+                imageA.ReplaceAsset(a);
+                imageB.ReplaceAsset(b);
+                var entries = CreateMetadataEntries(project, new ProjectObjectDocument(new[] { imageA, imageB }));
+                var payload = new byte[] { 2, 0, 8 };
+                var digest = ProjectResourceDigest.Compute(payload);
+                var resources = new ProjectPackageResources(new[] {
+                    new ProjectPackageResource(new ProjectResourceDescriptor(a), digest),
+                    new ProjectPackageResource(new ProjectResourceDescriptor(b), digest) });
+                entries[ProjectPackageLayout.ResourcesEntry] = ProjectResourceManifestCodec.Encode(resources);
+                foreach (var item in resources.Entries)
+                    entries[item.EntryName] = payload;
+                var valid = CreateMetadataZip(entries);
+                var firstPath = System.IO.Path.Combine(directory, "original.firefly");
+                var secondPath = System.IO.Path.Combine(directory, "candidate.firefly");
+                System.IO.File.WriteAllBytes(firstPath, valid);
+                ProjectPackageDocumentCandidate original;
+                using (var input = System.IO.File.OpenRead(firstPath))
+                    original = ProjectPackageDocumentReader.Read(input);
+                using (original)
+                {
+                    // 1、保持已发布候选独立；仅破坏规范读取顺序中的第二份原始资源。
+                    var later = resources.Entries[1];
+                    entries[later.EntryName] = new byte[] { 2, 0, 9 };
+                    var damaged = CreateMetadataZip(entries);
+                    System.IO.File.WriteAllBytes(secondPath, damaged);
+                    using (var input = System.IO.File.OpenRead(secondPath))
+                    {
+                        var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                            ProjectPackageDocumentReader.Read(input));
+                        AssertResourceFailure(ex, later.Descriptor.Key, ProjectResourceFailureStage.ReadEntry,
+                            ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.ContentDigestMismatch);
+                        Assert.IsFalse(ProjectPackageReadFailure.TryGet(ex, out var metadataFailure));
+                        Assert.IsFalse(ProjectPackageDocumentReader.TryGetValidation(ex, out var validation));
+                        Assert.IsTrue(input.CanRead);
+                    }
+                    // 2、失败归档及既有文件保持原字节；旧候选的两份资源仍可读取。
+                    CollectionAssert.AreEqual(valid, System.IO.File.ReadAllBytes(firstPath));
+                    CollectionAssert.AreEqual(damaged, System.IO.File.ReadAllBytes(secondPath));
+                    Assert.AreEqual(2, original.ResourceCount);
+                    foreach (var item in resources.Entries)
+                        AssertCandidateBytes(original, item.Descriptor, payload);
+                    // 3、修正测试文件后重新打开，不复用失败候选或共享资源生命周期。
+                    System.IO.File.WriteAllBytes(secondPath, valid);
+                    using (var input = System.IO.File.OpenRead(secondPath))
+                    using (var recovered = ProjectPackageDocumentReader.Read(input))
+                    {
+                        Assert.AreNotSame(original.Document, recovered.Document);
+                        Assert.AreEqual(project.Info.Id, recovered.Document.Info.Id);
+                        CollectionAssert.AreEqual(new[] { imageA.Id, imageB.Id },
+                            recovered.Document.Objects.GetSnapshot().Select(item => item.Id).ToArray());
+                        original.Dispose();
+                        foreach (var item in resources.Entries)
+                            AssertCandidateBytes(recovered, item.Descriptor, payload);
+                        Assert.IsFalse(recovered.Validation.HasErrors);
+                    }
+                }
+                Assert.AreEqual(2, System.IO.Directory.GetFiles(directory).Length);
+            });
+        }
+
         /// <summary>检查磁盘候选的准确资源内容；只使用人工不透明测试字节。</summary>
         /// <param name="candidate">已经验证的独立文档候选。</param>
         /// <param name="descriptor">准确资源描述。</param>
