@@ -202,6 +202,45 @@ namespace FireflyLite.Tests.ObjectProperties
             });
         }
 
+        /// <summary>验证长反馈不会扩大布局列宽，并保留完整提示供查看。</summary>
+        [TestMethod]
+        public void WindowLongFeedbackPreservesBoundedLayout()
+        {
+            RunSta(form=>
+            {
+                // 1、按两种窗口客户区尺寸执行实际 WinForms 布局；不模拟系统 DPI。
+                var notes=Field<TextBox>(form,"_notes");
+                var preview=Field<PictureBox>(form,"_preview");
+                var details=Field<Label>(form,"_details");
+                var status=Field<Label>(form,"_status");
+                var tip=Field<ToolTip>(form,"_feedbackTip");
+                foreach(var size in new[]{new Size(1080,680),new Size(780,500)})
+                {
+                    form.ClientSize=size;
+                    form.PerformLayout();
+                    // 2、记录长提示写入前的编辑区边界。
+                    var notesBefore=notes.Bounds;
+                    var previewBefore=preview.Bounds;
+                    string longText=new string('界',255);
+                    details.Text=longText;
+                    status.Text=longText+"；文件操作失败。";
+                    form.PerformLayout();
+                    // 3、固定高度与省略号防止长反馈撑开列宽；完整文本仍可查询。
+                    Assert.IsFalse(details.AutoSize);
+                    Assert.IsTrue(details.AutoEllipsis);
+                    Assert.IsTrue(status.AutoEllipsis);
+                    Assert.AreEqual(details.Text,tip.GetToolTip(details));
+                    Assert.AreEqual(status.Text,tip.GetToolTip(status));
+                    Assert.AreEqual(notesBefore,notes.Bounds);
+                    Assert.AreEqual(previewBefore,preview.Bounds);
+                    Assert.IsTrue(notes.Width>0&&notes.Height>0);
+                    Assert.IsTrue(preview.Width>0&&preview.Height>0);
+                    details.Text=string.Empty;
+                    status.Text=string.Empty;
+                }
+            });
+        }
+
         private static T Field<T>(OfflineDocumentEditorForm form,string name)=>
             (T)typeof(OfflineDocumentEditorForm).GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(form);
         private static object Call(OfflineDocumentEditorForm form,string name,params object[] args)=>

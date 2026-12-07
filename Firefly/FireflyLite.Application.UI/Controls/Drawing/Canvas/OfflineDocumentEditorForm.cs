@@ -17,11 +17,15 @@ namespace FireflyLite.Application.UI.Controls
         private readonly TextBox _notes=new InputTextBox{Dock=DockStyle.Fill,Multiline=true,ScrollBars=ScrollBars.Vertical,MaxLength=OfflineDocument.MaxNotesBytes};
         private readonly ListBox _images=new ItemListBox{Dock=DockStyle.Fill};
         private readonly PictureBox _preview=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BackColor=FireflyTheme.ContentBack,BorderStyle=BorderStyle.FixedSingle};
-        private readonly Label _details=new MutedLabel{Dock=DockStyle.Fill,AutoSize=true};
-        private readonly Label _status=new MutedLabel{Dock=DockStyle.Fill,AutoSize=true};
-        private readonly Label _state=new BodyLabel{Dock=DockStyle.Fill,AutoSize=true};
+        /// <summary>图片详情，长文件名只在当前列宽内显示，完整信息保留在工具提示中。</summary>
+        private readonly Label _details=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24};
+        /// <summary>底部操作反馈，固定为一行，避免长错误消息挤压编辑区域。</summary>
+        private readonly Label _status=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24};
+        private readonly Label _state=new BodyLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24};
+        /// <summary>窗口拥有的完整文本提示；随窗口释放。</summary>
+        private readonly ToolTip _feedbackTip=new ToolTip();
         /// <summary>文字草稿的实时 UTF-8 长度及校验反馈；不参与正式文档保存。</summary>
-        private readonly Label _textFeedback=new MutedLabel{Dock=DockStyle.Fill,AutoSize=true};
+        private readonly Label _textFeedback=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24};
         /// <summary>防止重复释放位图以及窗口释放后继续处理预览事件。</summary>
         private bool _disposing;
         private readonly Button _save=new PrimaryButton(),_saveAs=new SecondaryButton(),_apply=new PrimaryButton(),_discard=new SecondaryButton(),
@@ -95,11 +99,28 @@ namespace FireflyLite.Application.UI.Controls
             right.Controls.Add(_details,0,3);
             content.Controls.Add(left,0,0);content.Controls.Add(right,1,0);
             root.Controls.Add(content,0,2);root.Controls.Add(_status,0,3);Controls.Add(root);
-            // 4、所有文本及选择事件都只更新编辑服务和当前窗口状态。
+            // 4、状态标签限制在布局列宽内，完整反馈由原生提示提供，不改变公共主题色。
+            foreach(var label in new[]{_state,_status,_details,_textFeedback})
+            {
+                label.TextAlign=ContentAlignment.MiddleLeft;
+                label.TextChanged+=FeedbackTextChanged;
+            }
+            // 5、所有文本及选择事件都只更新编辑服务和当前窗口状态。
             _title.TextChanged+=(s,e)=>TextEdited();
             _notes.TextChanged+=(s,e)=>TextEdited();
             _images.SelectedIndexChanged+=(s,e)=>{if(!_refreshing&&!_disposing){UpdateState();RefreshPreview();}};
             RefreshView("请新建或打开普通离线文档。");
+        }
+
+        /// <summary>同步状态标签完整文字到悬停提示，不改变当前文档或布局尺寸。</summary>
+        /// <param name="sender">发生文字变化的状态标签。</param>
+        /// <param name="e">文本变化事件参数。</param>
+        private void FeedbackTextChanged(object sender,EventArgs e)
+        {
+            // 窗口释放时不再访问 ToolTip；只对明确绑定的标签更新提示。
+            if(_disposing)return;
+            if(sender is Label label)
+                _feedbackTip.SetToolTip(label,label.Text);
         }
 
         /// <summary>创建操作按钮并绑定指定回调，尺寸随中文文字长度调整。</summary>
@@ -415,6 +436,8 @@ namespace FireflyLite.Application.UI.Controls
             {
                 _disposing=true;
                 ReleasePreview();
+                // ToolTip 不属于 Controls 集合，需要由窗口单独释放。
+                _feedbackTip.Dispose();
             }
             base.Dispose(disposing);
         }
