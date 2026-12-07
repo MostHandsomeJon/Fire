@@ -57,8 +57,7 @@ namespace FireflyLite.Application.UI.ControlStyle
                 if (_blank)
                 {
                     _blank = false;
-                    _text.ReadOnly = _readOnly;
-                    _text.ForeColor = _readOnly ? Color.FromArgb(150, 156, 176) : ForeColor;
+                    UpdateTextAccess();
                 }
 
                 Assign(value, false);
@@ -164,23 +163,18 @@ namespace FireflyLite.Application.UI.ControlStyle
                     SetInvalid(false);
                 }
 
+                // 2、访问权限取决于两个状态，显示内容仍由 Blank 单独决定。
+                //    恢复数字时不能解除宿主设置的只读限制。
+                UpdateTextAccess();
                 _suppress = true;
-                if (_blank)
+                try
                 {
-                    // 2、没有对象或这一轴不适用时，只显示破折号，不让人改。
-                    _text.Text = "—";
-                    _text.ReadOnly = true;
-                    _text.ForeColor = Color.FromArgb(150, 156, 176);
+                    _text.Text = _blank ? "—" : Format(_value);
                 }
-                else
+                finally
                 {
-                    // 3、恢复成当前数值。只读仍按 ReadOnly 决定。
-                    _text.ReadOnly = _readOnly;
-                    _text.ForeColor = _readOnly ? Color.FromArgb(150, 156, 176) : ForeColor;
-                    _text.Text = Format(_value);
+                    _suppress = false;
                 }
-
-                _suppress = false;
                 Invalidate();
             }
         }
@@ -196,9 +190,8 @@ namespace FireflyLite.Application.UI.ControlStyle
             set
             {
                 _readOnly = value;
-                _text.ReadOnly = value;
-                _text.TabStop = !value;
-                _text.ForeColor = value ? Color.FromArgb(150, 156, 176) : ForeColor;
+                // 不能因宿主取消只读而解除未选中/不适用状态的输入保护。
+                UpdateTextAccess();
                 Invalidate();
             }
         }
@@ -443,9 +436,23 @@ namespace FireflyLite.Application.UI.ControlStyle
             }
         }
 
+        /// <summary>统一同步内部文本框的可编辑状态、Tab 焦点及现有主题颜色。</summary>
+        private void UpdateTextAccess()
+        {
+            // 空值及只读各自独立限制编辑；两者都解除时才恢复普通输入。
+            bool blocked = _blank || _readOnly;
+            _text.ReadOnly = blocked;
+            _text.TabStop = !blocked;
+            _text.ForeColor = blocked ? Color.FromArgb(150, 156, 176) : ForeColor;
+        }
+
+        /// <summary>处理可编辑数字文本的变化，保留非法输入反馈。</summary>
+        /// <param name="sender">内部文本框。</param>
+        /// <param name="e">文本变化事件参数。</param>
         private void OnTextChanged(object sender, EventArgs e)
         {
-            if (_suppress || _readOnly)
+            // 空值状态的占位符不是数字输入，不允许改变保存的数值。
+            if (_suppress || _readOnly || _blank)
             {
                 return;
             }
@@ -462,8 +469,14 @@ namespace FireflyLite.Application.UI.ControlStyle
             Assign(parsed, true);
         }
 
+        /// <summary>处理数字输入的接受、恢复及步进按键。</summary>
+        /// <param name="sender">内部文本框。</param>
+        /// <param name="e">键盘事件参数。</param>
         private void OnTextKeyDown(object sender, KeyEventArgs e)
         {
+            // 即使空值框仍保有鼠标焦点，按键也不能将占位符恢复为数字或触发应用。
+            if (_blank) return;
+
             if (e.KeyCode == Keys.Enter)
             {
                 e.Handled = true;
