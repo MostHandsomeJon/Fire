@@ -505,48 +505,69 @@
 
         #endregion
 
-        /// <summary>为普通名称标题、类别标签和固定说明提供完整文字提示。</summary>
+        /// <summary>获取当前属性面板独占的四个只读说明标签，不包含任何可编辑控件。</summary>
+        /// <returns>用于统一注册、同步及解绑的标签数组。</returns>
+        private System.Windows.Forms.Label[] GetHeaderPresentationLabels()
+        {
+            // 固定标签范围，避免不同生命周期阶段遗漏某个标签。
+            return new System.Windows.Forms.Label[] { _title, _typeBadge, _basicHeader, _nameLabel };
+        }
+
+        /// <summary>为普通名称标题、类别标签和说明文字提供一致的完整文字反馈。</summary>
         private void InitializeHeaderPresentation()
         {
-            // 1、仅创建一个独占提示组件；不修改对象数据、名称输入或页签配置。
+            // 1、提示由当前面板的组件容器管理，不重复创建或注册。
+            if (_headerTip != null) return;
             if (components == null) components = new System.ComponentModel.Container();
             _headerTip = new System.Windows.Forms.ToolTip(components);
 
-            // 2、固定说明沿用原有文字，辅助访问与悬停使用同一原文。
-            foreach (var caption in new System.Windows.Forms.Label[] { _basicHeader, _nameLabel })
+            // 2、名称标题和类别采用稳定的辅助访问名称，实际内容通过说明提供。
+            _title.AccessibleName = "对象名称标题";
+            _typeBadge.AccessibleName = "对象类型";
+            foreach (var label in GetHeaderPresentationLabels())
             {
-                caption.AccessibleName = caption.Text;
-                _headerTip.SetToolTip(caption, caption.Text);
+                // 3、仅统一只读说明的呈现属性，不访问对象数据及输入控件。
+                label.AccessibleRole = System.Windows.Forms.AccessibleRole.StaticText;
+                label.TabStop = false;
+                label.TextChanged += OnHeaderPresentationChanged;
+                OnHeaderPresentationChanged(label, System.EventArgs.Empty);
             }
-
-            // 3、普通标题及类别显示随现有文字变化同步，不引入新的选择事件。
-            _title.TextChanged += OnHeaderPresentationChanged;
-            _typeBadge.TextChanged += OnHeaderPresentationChanged;
-            OnHeaderPresentationChanged(this, System.EventArgs.Empty);
         }
 
-        /// <summary>仅同步现有标题及类别的完整文字，空文字同时清除提示。</summary>
-        /// <param name="sender">触发文字变化的显示控件。</param>
-        /// <param name="e">文字变化事件参数。</param>
+        /// <summary>同步发生变化的只读标签原文，空文字同时清除旧反馈。</summary>
+        /// <param name="sender">触发文字变化的显示标签。</param>
+        /// <param name="e">原生文字变化事件参数。</param>
         private void OnHeaderPresentationChanged(object sender, System.EventArgs e)
         {
-            // 1、关闭期间不再访问独占提示组件。
-            if (_headerTip == null || IsDisposed || Disposing) return;
+            // 1、关闭期间不再访问提示组件，并排除非当前面板的标签。
+            if (_headerTip == null || _ownedResourcesDisposed || IsDisposed || Disposing) return;
+            var label = sender as System.Windows.Forms.Label;
+            if (label == null || label.IsDisposed ||
+                System.Array.IndexOf(GetHeaderPresentationLabels(), label) < 0) return;
 
-            // 2、复制现有原文，不解析名称、不修改对象身份或属性值。
-            _headerTip.SetToolTip(_title, _title.Text);
-            _title.AccessibleDescription = _title.Text;
-            _headerTip.SetToolTip(_typeBadge, _typeBadge.Text);
-            _typeBadge.AccessibleDescription = _typeBadge.Text;
+            // 2、完整原文独立于可见区域的省略显示，不重新布局或修改输入内容。
+            string message = label.Text;
+            _headerTip.SetToolTip(label, message);
+            label.AccessibleDescription = message;
+
+            // 3、说明标签的名称随显示文字更新；标题和类别保留稳定名称。
+            if (ReferenceEquals(label, _basicHeader) || ReferenceEquals(label, _nameLabel))
+                label.AccessibleName = message;
         }
 
-        /// <summary>解除普通标题显示监听并清空提示引用，容器负责实际释放。</summary>
+        /// <summary>解除所有只读说明的监听并清理反馈引用，容器负责实际释放。</summary>
         private void DetachHeaderPresentation()
         {
-            // 未初始化或已释放时不重复解绑。
+            // 1、未初始化或已经清理的组件不重复访问。
             if (_headerTip == null) return;
-            _title.TextChanged -= OnHeaderPresentationChanged;
-            _typeBadge.TextChanged -= OnHeaderPresentationChanged;
+            foreach (var label in GetHeaderPresentationLabels())
+            {
+                label.TextChanged -= OnHeaderPresentationChanged;
+                // 2、先移除标签上的完整反馈，再由容器释放提示资源。
+                if (label.IsDisposed) continue;
+                _headerTip.SetToolTip(label, string.Empty);
+                label.AccessibleDescription = string.Empty;
+            }
             _headerTip = null;
         }
     }
