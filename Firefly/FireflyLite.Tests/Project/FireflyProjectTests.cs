@@ -1967,5 +1967,198 @@ namespace FireflyLite.Tests.Project
             Assert.IsNull(unrelated);
         }
 
+        /// <summary>真实框架异常不依赖 Data 可序列化对象，诊断按异常实例隔离。</summary>
+        [TestMethod]
+        public void ResourceRegression_DiagnosticsAreInstanceScoped()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var resources = new ProjectPackageResources(new[] { new ProjectPackageResource(descriptor,
+                ProjectResourceDigest.Compute(new byte[] { 1 })) });
+            using (var store = new ProjectResourceStore())
+            {
+                var a = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectPackageResourceContent.WriteEntries(resources, store, name => null));
+                var b = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectPackageResourceContent.WriteEntries(resources, store, name => null));
+                Assert.IsTrue(ProjectResourceFailure.TryGet(a, out var first));
+                Assert.IsTrue(ProjectResourceFailure.TryGet(b, out var second));
+                Assert.AreNotSame(first, second);
+                Assert.AreEqual(first.Key, second.Key);
+                Assert.IsFalse(ProjectResourceFailure.TryGet(null, out var unused));
+                Assert.IsFalse(ProjectResourceFailure.TryGet(new System.IO.InvalidDataException(a.Message), out unused));
+                Assert.IsFalse(ProjectResourceFailure.TryGetCloseFailure(a, out var close));
+                Assert.IsNull(close);
+            }
+        }
+
+        /// <summary>内容摘要错误与关闭异常同时发生时，保留主诊断和附加失败。</summary>
+        [TestMethod]
+        public void ResourceRegression_ReadAndCloseFailurePreserved()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var resource = new ProjectPackageResource(descriptor, ProjectResourceDigest.Compute(new byte[] { 1 }));
+            var resources = new ProjectPackageResources(new[] { resource });
+            var closeCause = new System.IO.IOException("测试关闭异常");
+            var input = new FailingEntryStream(new byte[] { 9 }, null, closeCause);
+            var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageResourceContent.ReadEntries(
+                resources, ResourceContentDirectory(resources), name => input));
+            AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.ReadEntry,
+                ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.ContentDigestMismatch);
+            Assert.IsTrue(ProjectResourceFailure.TryGetCloseFailure(ex, out var close));
+            AssertResourceFailure(close, descriptor.Key, ProjectResourceFailureStage.CloseEntry, ProjectResourceFailureCode.IoFailure);
+            Assert.AreSame(closeCause, close.InnerException);
+            Assert.AreEqual(1, input.CloseCalls);
+            Assert.IsFalse(input.CanRead);
+        }
+
+        /// <summary>内容正确但关闭失败时，候选仓库不得返回。</summary>
+        [TestMethod]
+        public void ResourceRegression_CloseOnlyPreventsCandidate()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var resource = new ProjectPackageResource(descriptor, ProjectResourceDigest.Compute(new byte[] { 1 }));
+            var resources = new ProjectPackageResources(new[] { resource });
+            var closeCause = new System.IO.IOException("测试关闭异常");
+            var input = new FailingEntryStream(new byte[] { 1 }, null, closeCause);
+            var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageResourceContent.ReadEntries(
+                resources, ResourceContentDirectory(resources), name => input));
+            AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.CloseEntry, ProjectResourceFailureCode.IoFailure);
+            Assert.AreSame(closeCause, ex.InnerException);
+            Assert.IsFalse(ProjectResourceFailure.TryGetCloseFailure(ex, out var unused));
+            Assert.AreEqual(1, input.CloseCalls);
+            using (var restored = ProjectPackageResourceContent.ReadEntries(resources, ResourceContentDirectory(resources),
+                name => new System.IO.MemoryStream(new byte[] { 1 }, false)))
+                Assert.AreEqual(1, restored.VersionCount);
+        }
+
+        /// <summary>写入及关闭同时失败时保留真实原因，不修改源仓库。</summary>
+        [TestMethod]
+        public void ResourceRegression_WriteAndCloseFailurePreserved()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var writeCause = new System.IO.IOException("测试写入异常");
+            var closeCause = new System.IO.IOException("测试关闭异常");
+            var target = new FailingEntryStream(null, writeCause, closeCause);
+            using (var store = new ProjectResourceStore())
+            {
+                store.Register(descriptor, new byte[] { 1, 2 });
+                var resources = ProjectPackageResources.Capture(new ProjectResourceManifest(new[] { descriptor.Image }), store);
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectPackageResourceContent.WriteEntries(resources, store, name => target));
+                AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.WriteEntry, ProjectResourceFailureCode.IoFailure);
+                Assert.AreSame(writeCause, ex.InnerException);
+                Assert.IsTrue(ProjectResourceFailure.TryGetCloseFailure(ex, out var close));
+                AssertResourceFailure(close, descriptor.Key, ProjectResourceFailureStage.CloseEntry, ProjectResourceFailureCode.IoFailure);
+                Assert.AreSame(closeCause, close.InnerException);
+                Assert.AreEqual(1, target.CloseCalls);
+                Assert.AreEqual(1, store.VersionCount);
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.VerifyContent(descriptor, resources.Entries[0].Digest));
+            }
+        }
+
+        /// <summary>非预期程序异常保持原实例，关闭失败不替换该异常。</summary>
+        [TestMethod]
+        public void ResourceRegression_UnexpectedFailureNotMasked()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var cause = new ArgumentException("测试调用错误");
+            var closeCause = new System.IO.IOException("测试关闭异常");
+            var target = new FailingEntryStream(null, cause, closeCause);
+            using (var store = new ProjectResourceStore())
+            {
+                store.Register(descriptor, new byte[] { 1 });
+                var resources = ProjectPackageResources.Capture(new ProjectResourceManifest(new[] { descriptor.Image }), store);
+                var ex = Assert.ThrowsException<ArgumentException>(() =>
+                    ProjectPackageResourceContent.WriteEntries(resources, store, name => target));
+                Assert.AreSame(cause, ex);
+                Assert.IsFalse(ProjectResourceFailure.TryGet(ex, out var unused));
+                Assert.IsTrue(ProjectResourceFailure.TryGetCloseFailure(ex, out var close));
+                Assert.AreSame(closeCause, close.InnerException);
+                Assert.AreEqual(1, target.CloseCalls);
+            }
+        }
+
+        /// <summary>人工原始字节的清单编解码、目录、传输和完整性联合往返。</summary>
+        [TestMethod]
+        public void ResourceRegression_ManifestAndContentRoundTrip()
+        {
+            var id = Guid.NewGuid();
+            var a = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var b = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            using (var store = new ProjectResourceStore())
+            {
+                store.Register(a, new byte[] { 1, 2 });
+                store.Register(b, new byte[] { 3, 4, 5 });
+                var original = ProjectPackageResources.Capture(new ProjectResourceManifest(new[] { a.Image, b.Image }), store);
+                var json = ProjectResourceManifestCodec.Encode(original);
+                var declarations = ProjectResourceManifestCodec.Decode(json);
+                var streams = new System.Collections.Generic.Dictionary<string, System.IO.MemoryStream>();
+                ProjectPackageResourceContent.WriteEntries(declarations, store, name =>
+                {
+                    var stream = new System.IO.MemoryStream();
+                    streams.Add(name, stream);
+                    return stream;
+                });
+                using (var restored = ProjectPackageResourceContent.ReadEntries(declarations,
+                    ResourceContentDirectory(declarations), name => new SequentialIntegrityStream(streams[name].ToArray(), 1)))
+                {
+                    var captured = ProjectPackageResources.Capture(declarations.Manifest, restored);
+                    CollectionAssert.AreEqual(json, ProjectResourceManifestCodec.Encode(captured));
+                    Assert.AreEqual(2, restored.VersionCount);
+                    foreach (var entry in captured.Entries)
+                        Assert.AreEqual(ProjectResourceStoreStatus.Ready, restored.VerifyContent(entry.Descriptor, entry.Digest));
+                }
+            }
+        }
+
+        /// <summary>测试用内存流，可独立模拟写入及关闭失败。</summary>
+        private sealed class FailingEntryStream : System.IO.MemoryStream
+        {
+            /// <summary>可选写入异常。</summary>
+            private readonly Exception _writeFailure;
+            /// <summary>可选关闭异常。</summary>
+            private readonly Exception _closeFailure;
+            /// <summary>关闭尝试次数。</summary>
+            public int CloseCalls { get; private set; }
+
+            /// <summary>创建测试流，空输入表示可写的空白条目。</summary>
+            /// <param name="bytes">可选初始字节。</param>
+            /// <param name="writeFailure">可选写入失败。</param>
+            /// <param name="closeFailure">可选关闭失败。</param>
+            public FailingEntryStream(byte[] bytes, Exception writeFailure, Exception closeFailure)
+            {
+                // 使用基础可扩展内存流；初始化时直接调用基类以避免模拟写入故障。
+                if (bytes != null)
+                {
+                    base.Write(bytes, 0, bytes.Length);
+                    Position = 0;
+                }
+                _writeFailure = writeFailure;
+                _closeFailure = closeFailure;
+            }
+
+            /// <summary>执行正常写入或抛出指定测试异常。</summary>
+            /// <param name="buffer">原始字节。</param>
+            /// <param name="offset">源偏移。</param>
+            /// <param name="count">字节数量。</param>
+            public override void Write(byte[] buffer, int offset, int count)
+            {
+                if (_writeFailure != null) throw _writeFailure;
+                base.Write(buffer, offset, count);
+            }
+
+            /// <summary>先释放基础流，再模拟关闭异常。</summary>
+            /// <param name="disposing">是否释放托管对象。</param>
+            protected override void Dispose(bool disposing)
+            {
+                base.Dispose(disposing);
+                if (disposing)
+                {
+                    CloseCalls++;
+                    if (_closeFailure != null) throw _closeFailure;
+                }
+            }
+        }
+
     }
 }

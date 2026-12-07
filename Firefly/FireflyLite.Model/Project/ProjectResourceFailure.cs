@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.CompilerServices;
 
 namespace FireflyLite.Model.Project
 {
@@ -53,8 +54,13 @@ namespace FireflyLite.Model.Project
     /// </summary>
     public sealed class ProjectResourceFailure
     {
-        /// <summary>异常 Data 中的固定诊断键。</summary>
-        private const string DiagnosticKey = "Firefly.OfflineResourceFailure";
+        /// <summary>按异常实例关联进程内诊断，不要求领域对象支持框架异常序列化。</summary>
+        private static readonly ConditionalWeakTable<Exception, ProjectResourceFailure> Diagnostics =
+            new ConditionalWeakTable<Exception, ProjectResourceFailure>();
+
+        /// <summary>按主异常实例保留首次附加关闭异常；不延长主异常的生命周期。</summary>
+        private static readonly ConditionalWeakTable<Exception, Exception> CloseFailures =
+            new ConditionalWeakTable<Exception, Exception>();
 
         /// <summary>准确资源联合键。</summary>
         public ProjectResourceKey Key { get; }
@@ -87,8 +93,10 @@ namespace FireflyLite.Model.Project
         /// <returns>异常包含本服务的诊断时返回 true。</returns>
         public static bool TryGet(Exception exception, out ProjectResourceFailure failure)
         {
-            failure = exception?.Data[DiagnosticKey] as ProjectResourceFailure;
-            return failure != null;
+            // .NET Framework 的 Exception.Data 限制非序列化对象。
+            // 诊断只服务于当前进程，不写入异常序列化数据或文档文件。
+            failure = null;
+            return exception != null && Diagnostics.TryGetValue(exception, out failure);
         }
 
         /// <summary>创建保持原异常类型兼容的结构化资源错误。</summary>
@@ -105,8 +113,27 @@ namespace FireflyLite.Model.Project
             // 错误信息只包含规范名称和稳定分类；原始底层信息保留在 InnerException。
             var exception = new InvalidDataException("离线资源处理失败：" + failure.EntryName +
                 " / " + stage + " / " + code + (status.HasValue ? " / " + status.Value : string.Empty), inner);
-            exception.Data[DiagnosticKey] = failure;
+            Diagnostics.Add(exception, failure);
             return exception;
+        }
+
+        /// <summary>取得主异常关联的附加关闭异常；主异常及其原始诊断保持不变。</summary>
+        /// <param name="exception">主异常实例。</param>
+        /// <param name="closeFailure">成功时为附加关闭异常，否则为空。</param>
+        /// <returns>存在附加关闭失败时返回 true。</returns>
+        public static bool TryGetCloseFailure(Exception exception, out Exception closeFailure)
+        {
+            closeFailure = null;
+            return exception != null && CloseFailures.TryGetValue(exception, out closeFailure);
+        }
+
+        /// <summary>记录关闭时发生的附加失败，不覆盖主异常。</summary>
+        /// <param name="primary">已经发生的主异常。</param>
+        /// <param name="closeFailure">关闭时发生的异常。</param>
+        internal static void RecordCloseFailure(Exception primary, Exception closeFailure)
+        {
+            // 正常每次传输仅有一次关闭。若调用方复用同一个异常实例，保留首次附加失败。
+            CloseFailures.GetValue(primary, key => closeFailure);
         }
 
         /// <summary>将预期的条目流异常映射为稳定分类，不吞掉编程错误。</summary>
