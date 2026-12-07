@@ -1035,7 +1035,7 @@ namespace FireflyLite.Tests.ObjectProperties
         {
             InDirectory(dir=>RunSta(form=>
             {
-                // 1、空白窗口应给出明确说明，不创建占位图、不保留历史图片信息。
+                // 1、空白窗口应给出明确说明，预览区居中提示复用详情原文，不创建占位图。
                 var editor=Field<OfflineDocumentEditor>(form,"_editor");
                 var details=Field<Label>(form,"_details");
                 var tip=Field<ToolTip>(form,"_feedbackTip");
@@ -1045,6 +1045,8 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual("尚未打开文档。",details.Text);
                 Assert.AreEqual(details.Text,tip.GetToolTip(details));
                 Assert.AreEqual(details.Text,details.AccessibleDescription);
+                Assert.AreEqual(details.Text,Call(form,"GetEmptyPreviewCaption"));
+                Assert.AreEqual(details.Text,preview.AccessibleDescription);
                 Assert.IsNull(preview.Image);
 
                 // 2、新建空普通文档时，两次空引用比较也不能跳过新的显示说明。
@@ -1053,8 +1055,32 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual("当前文档暂无图片资源。",details.Text);
                 Assert.AreEqual(details.Text,tip.GetToolTip(details));
                 Assert.AreEqual(details.Text,details.AccessibleDescription);
+                Assert.AreEqual(details.Text,Call(form,"GetEmptyPreviewCaption"));
+                Assert.AreEqual(details.Text,preview.AccessibleDescription);
                 Assert.AreEqual(0,list.Items.Count);
                 Assert.IsNull(preview.Image);
+
+                // 2a、使用独立绘制目标调用空状态绘制，不将测试图赋予 PictureBox。
+                //     测试正常及极窄客户区，确保尺寸不足时安全跳过，不修改文档资源。
+                var oldDock=preview.Dock;
+                preview.Dock=DockStyle.None;
+                try
+                {
+                    foreach(var dimensions in new[]{new Size(220,100),new Size(4,4)})
+                    {
+                        preview.Size=dimensions;
+                        using(var target=new Bitmap(220,100))
+                        using(var graphics=Graphics.FromImage(target))
+                        using(var args=new PaintEventArgs(graphics,new Rectangle(Point.Empty,target.Size)))
+                        {
+                            Call(form,"PaintEmptyPreview",preview,args);
+                        }
+                        Assert.AreEqual(details.Text,Call(form,"GetEmptyPreviewCaption"));
+                        Assert.IsNull(preview.Image);
+                        Assert.AreEqual(0,editor.DraftImages.Count);
+                    }
+                }
+                finally{preview.Dock=oldDock;}
 
                 // 3、使用临时静态图片验证真实选择与取消选择的显示切换。
                 //    取消选择仅改变显示，不移除资源、不写入原始图片。
@@ -1063,11 +1089,15 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",png));
                 Assert.IsNotNull(preview.Image);
                 Assert.IsTrue(details.Text.Contains("sample.png"));
+                Assert.AreEqual(string.Empty,Call(form,"GetEmptyPreviewCaption"));
+                Assert.AreEqual(details.Text,preview.AccessibleDescription);
                 var resource=editor.DraftImages[0];
                 list.SelectedIndex=-1;
                 Assert.AreEqual("尚未选择图片资源。",details.Text);
                 Assert.AreEqual(details.Text,tip.GetToolTip(details));
                 Assert.AreEqual(details.Text,details.AccessibleDescription);
+                Assert.AreEqual(details.Text,Call(form,"GetEmptyPreviewCaption"));
+                Assert.AreEqual(details.Text,preview.AccessibleDescription);
                 Assert.IsNull(preview.Image);
                 Assert.AreEqual(1,list.Items.Count);
                 Assert.AreSame(resource,editor.DraftImages[0]);
@@ -1077,10 +1107,14 @@ namespace FireflyLite.Tests.ObjectProperties
                 list.SelectedIndex=0;
                 Assert.IsNotNull(preview.Image);
                 Assert.IsTrue(details.Text.Contains("sample.png"));
+                Assert.AreEqual(string.Empty,Call(form,"GetEmptyPreviewCaption"));
+                Assert.AreEqual(details.Text,preview.AccessibleDescription);
                 Call(form,"ShowResult",editor.TryClose(true));
                 Assert.AreEqual("尚未打开文档。",details.Text);
                 Assert.AreEqual(details.Text,tip.GetToolTip(details));
                 Assert.AreEqual(details.Text,details.AccessibleDescription);
+                Assert.AreEqual(details.Text,Call(form,"GetEmptyPreviewCaption"));
+                Assert.AreEqual(details.Text,preview.AccessibleDescription);
                 Assert.AreEqual(0,list.Items.Count);
                 Assert.IsNull(preview.Image);
                 Assert.AreEqual(string.Empty,Field<TextBox>(form,"_filePath").Text);
