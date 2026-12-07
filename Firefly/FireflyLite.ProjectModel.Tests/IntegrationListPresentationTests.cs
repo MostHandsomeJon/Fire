@@ -73,6 +73,77 @@ namespace FireflyLite.Tests.Integration
             }
         }
 
+        /// <summary>非空列表的正式选择、原生选中行及键盘焦点必须一致。</summary>
+        [TestMethod]
+        public void ConfirmedSelectionSynchronizesNativeFocusWithoutPublishingRequests()
+        {
+            // 1、在 STA 上建立真实列表句柄，不启动正式应用。
+            Exception failure = null;
+            var thread = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    using (var host = new Form { ShowInTaskbar = false, Width = 540, Height = 320 })
+                    using (var view = new ObjectListControl { Dock = DockStyle.Fill })
+                    {
+                        host.Controls.Add(view);
+                        host.Show();
+                        host.PerformLayout();
+                        var list = Field<DetailListView>(view, "_list");
+                        Assert.IsTrue(list.IsHandleCreated);
+
+                        // 2、使用真实模型身份和版本，选中依据不能依赖显示名称。
+                        var items = new FireflyLite.Model.Objects.ObjectCollection();
+                        items.Add(FireflyLite.Model.Objects.ObjectFactory.Create(
+                            FireflyLite.Model.Objects.GeometryObjectType.Rectangle));
+                        items.Add(FireflyLite.Model.Objects.ObjectFactory.Create(
+                            FireflyLite.Model.Objects.GeometryObjectType.Rectangle));
+                        var rows = new System.Collections.Generic.List<ObjectListRow>();
+                        foreach (var item in items.GetSnapshot())
+                        {
+                            Assert.IsTrue(items.TryGetVersion(item.Id, out var version));
+                            rows.Add(new ObjectListRow(item, version));
+                        }
+                        var firstId = rows[0].Id;
+                        var secondId = rows[1].Id;
+                        int requests = 0;
+                        view.SelectionRequested += (sender, args) => requests++;
+                        view.LoadRows(rows, firstId);
+                        Assert.AreEqual(firstId, view.SelectedId);
+                        Assert.IsNotNull(list.FocusedItem, "首次刷新没有同步焦点行。");
+                        Assert.AreEqual(firstId, (Guid)list.FocusedItem.Tag);
+                        Assert.IsTrue(list.Items[0].Selected);
+
+                        // 3、外部确认选择、反向排序和未知身份均须保持原生状态一致。
+                        view.ConfirmSelection(secondId);
+                        Assert.AreEqual(secondId, (Guid)list.FocusedItem.Tag);
+                        Assert.IsTrue(list.Items[1].Selected);
+                        view.LoadRows(new[] { rows[1], rows[0] }, secondId);
+                        Assert.AreEqual(secondId, view.SelectedId);
+                        Assert.AreEqual(secondId, (Guid)list.FocusedItem.Tag);
+                        Assert.IsTrue(list.Items[0].Selected);
+                        view.ConfirmSelection(Guid.NewGuid());
+                        Assert.IsNull(view.SelectedId);
+                        Assert.AreEqual(0, list.SelectedItems.Count);
+                        Assert.IsNull(list.FocusedItem);
+                        Assert.IsFalse(Field<Button>(view, "_remove").Enabled);
+                        Assert.AreEqual(0, requests);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+            });
+            thread.SetApartmentState(System.Threading.ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+
+            // 原生控件断言必须传回测试运行器。
+            if (failure != null)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
         /// <summary>空行刷新及未知选中身份不产生虚假的用户选择事件。</summary>
         [TestMethod]
         public void EmptyRefreshDoesNotPublishSelection()
