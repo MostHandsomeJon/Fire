@@ -439,6 +439,76 @@ namespace FireflyLite.Tests.Integration
             }
         }
 
+        /// <summary>跨进程式重建 Presenter 后恢复列表，不自动打开工程或选择当前项。</summary>
+        [TestMethod]
+        public void ProjectIndexRestoresChoicesWithoutOpeningArchive()
+        {
+            using (var f = new Fixture())
+            {
+                var index = Path.Combine(f.DirectoryPath, "index.xml");
+                var first = new TestView { OpenPath = f.Old };
+                new MainPresenter(first, new TestWindows(), index).Start();
+                first.Open();
+                first.OpenPath = f.Next;
+                first.Open();
+                first.DisposeView();
+                Assert.IsTrue(File.Exists(index));
+
+                var restored = new TestView();
+                var windows = new TestWindows();
+                new MainPresenter(restored, windows, index).Start();
+                Assert.AreEqual(2, restored.Choices.Count);
+                Assert.IsNull(restored.SelectedProjectPath);
+                Assert.IsNull(restored.Name);
+                Assert.AreEqual(0, restored.BrowseCount);
+                Assert.IsNull(windows.EditorSession);
+                restored.Select(f.Old);
+                Assert.AreEqual("old", restored.Name);
+                restored.DisposeView();
+            }
+        }
+
+        /// <summary>损坏索引保持原字节；浏览成功不覆盖索引，工程仍正常使用。</summary>
+        [TestMethod]
+        public void CorruptProjectIndexDoesNotBlockDocumentOrOverwriteFile()
+        {
+            using (var f = new Fixture())
+            {
+                string index = Path.Combine(f.DirectoryPath, "index.xml");
+                File.WriteAllText(index, "<invalid>");
+                var before = File.ReadAllBytes(index);
+                var view = new TestView { OpenPath = f.Old };
+                new MainPresenter(view, new TestWindows(), index).Start();
+                Assert.AreEqual(0, view.Choices.Count);
+                view.Open();
+                Assert.AreEqual("old", view.Name);
+                Assert.AreEqual(1, view.Choices.Count);
+                CollectionAssert.AreEqual(before, File.ReadAllBytes(index));
+                StringAssert.Contains(view.Log, "索引");
+                view.DisposeView();
+            }
+        }
+
+        /// <summary>索引写入失败独立于工程读取，当前正式工程与内存列表仍然有效。</summary>
+        [TestMethod]
+        public void ProjectIndexWriteFailureKeepsOpenedProject()
+        {
+            using (var f = new Fixture())
+            {
+                // 父路径是普通文件，不能创建索引目录；不依赖管理员权限。
+                var blocker = Path.Combine(f.DirectoryPath, "blocker");
+                File.WriteAllText(blocker, "keep");
+                var view = new TestView { OpenPath = f.Old };
+                new MainPresenter(view, new TestWindows(), Path.Combine(blocker, "index.xml")).Start();
+                view.Open();
+                Assert.AreEqual("old", view.Name);
+                Assert.AreEqual(f.Old, view.SelectedProjectPath);
+                Assert.AreEqual("keep", File.ReadAllText(blocker));
+                StringAssert.Contains(view.Log, "索引");
+                view.DisposeView();
+            }
+        }
+
         /// <summary>独立临时目录及被动视图，隔离每个测试的磁盘文件。</summary>
         private sealed class Fixture : IDisposable
         {
@@ -454,7 +524,7 @@ namespace FireflyLite.Tests.Integration
                 Directory.CreateDirectory(DirectoryPath);
                 using (var old = ProjectSession.CreateNew("old")) old.SaveAs(Old);
                 using (var next = ProjectSession.CreateNew("next")) next.SaveAs(Next);
-                new MainPresenter(View, Windows).Start();
+                new MainPresenter(View, Windows, null).Start();
             }
 
             /// <summary>建立初始正式工程并清零窗口调用计数。</summary>

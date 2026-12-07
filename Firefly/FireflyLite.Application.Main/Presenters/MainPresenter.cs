@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
+using System.Xml;
+using System.Xml.Linq;
 using FireflyLite.Application.Main.Services;
 using FireflyLite.Application.Main.Views;
 using FireflyLite.Application.UI.Mvp;
@@ -26,6 +28,15 @@ namespace FireflyLite.Application.Main.Presenters
         private readonly Dictionary<string, string> _projectChoices =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>用户级工程索引文件；空值仅用于隔离测试。</summary>
+        private readonly string _projectIndexPath;
+        /// <summary>索引读取失败后禁止覆盖原文件，保留本次内存列表。</summary>
+        private bool _indexReadFailed;
+        /// <summary>索引持久化警告，不影响已提交的工程文件。</summary>
+        private string _indexWarning;
+        /// <summary>限制索引文档读取大小；只保存名称及路径。</summary>
+        private const long MaxIndexBytes = 4 * 1024 * 1024;
+
         /// <summary>工程切换事务防重入标记。</summary>
         private bool _switchingProject;
 
@@ -38,9 +49,24 @@ namespace FireflyLite.Application.Main.Presenters
         /// <summary>注入被动视图及窗口服务。</summary>
         /// <param name="view">主界面视图。</param>
         /// <param name="windows">窗口服务。</param>
-        public MainPresenter(IMainView view, IWindowService windows) : base(view)
+        public MainPresenter(IMainView view, IWindowService windows)
+            : this(view, windows, GetDefaultProjectIndexPath())
+        {
+        }
+
+        /// <summary>允许专项测试使用独立临时索引，不访问实际用户目录。</summary>
+        internal MainPresenter(IMainView view, IWindowService windows, string projectIndexPath) : base(view)
         {
             _windows = windows ?? throw new ArgumentNullException(nameof(windows));
+            _projectIndexPath = projectIndexPath;
+        }
+
+        /// <summary>索引与工程文件隔离，保存于当前用户的本地应用数据目录。</summary>
+        private static string GetDefaultProjectIndexPath()
+        {
+            var folder = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return string.IsNullOrWhiteSpace(folder) ? null :
+                Path.Combine(folder, "FireflyLite", "recent-projects.xml");
         }
 
         /// <summary>只绑定一次视图事件及其生命周期通知。</summary>
@@ -55,6 +81,10 @@ namespace FireflyLite.Application.Main.Presenters
             View.EditProjectRequested += OnEditProject;
             View.SettingsRequested += OnSettings;
             View.BindDisposed(OnViewDisposed);
+            // 仅恢复列表，不自动加载工程或创建编辑窗口。
+            LoadProjectIndex();
+            RefreshProjectChoices();
+            if (_indexWarning != null) Report("工程列表已初始化。");
         }
 
         /// <summary>请求新建普通离线工程。</summary>
@@ -281,7 +311,13 @@ namespace FireflyLite.Application.Main.Presenters
             View.SetProject(project.Info.Name, Display(workpiece.Material), Display(workpiece.Color),
                 size, project.Objects.Count);
             // 首次保存、另存、重命名或成功浏览均更新路径索引；失败不登记。
-            if (_session.FilePath != null) _projectChoices[_session.FilePath] = project.Info.Name;
+            if (_session.FilePath != null && !_session.IsDirty &&
+                (!_projectChoices.TryGetValue(_session.FilePath, out var oldName) ||
+                 !string.Equals(oldName, project.Info.Name, StringComparison.Ordinal)))
+            {
+                _projectChoices[_session.FilePath] = project.Info.Name;
+                SaveProjectIndex();
+            }
             RefreshProjectChoices();
         }
 
@@ -294,6 +330,119 @@ namespace FireflyLite.Application.Main.Presenters
             View.SetProjectChoices(choices, _session?.FilePath);
         }
 
+        /// <summary>恢复用户级工程索引，严格区分缺失条目、不可访问文件及损坏索引。</summary>
+        private void LoadProjectIndex()
+        {
+            if (_projectIndexPath == null) return;
+            var recovered = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            bool removed = false;
+            try
+            {
+                // 1、首次使用时没有索引属于正常情况。禁止 DTD 与外部资源读取。
+                using (var stream = new FileStream(_projectIndexPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    if (stream.Length > MaxIndexBytes) throw new InvalidDataException("工程索引超出限制。");
+                    using (var reader = XmlReader.Create(stream, new XmlReaderSettings
+                    {
+                        DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
+                        MaxCharactersInDocument = MaxIndexBytes
+                    }))
+                    {
+                        var root = XDocument.Load(reader).Root;
+                        if (root == null || root.Name != "projects" || (string)root.Attribute("version") != "1")
+                            throw new InvalidDataException("工程索引格式不正确。");
+                        foreach (var entry in root.Elements())
+                        {
+                            string path = (string)entry.Attribute("path");
+                            string name = (string)entry.Attribute("name");
+                            if (entry.Name != "project" || string.IsNullOrWhiteSpace(path) ||
+                                string.IsNullOrWhiteSpace(name) || !Path.IsPathRooted(path) ||
+                                !string.Equals(Path.GetExtension(path), ".firefly", StringComparison.OrdinalIgnoreCase) ||
+                                !string.Equals(path, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase))
+                                throw new InvalidDataException("工程索引条目无效。");
+                            // 2、只清理确认不存在的固定本地磁盘条目；不可访问或移动介质保留。
+                            if (IsDefinitelyMissingLocalFile(path)) { removed = true; continue; }
+                            if (recovered.ContainsKey(path)) throw new InvalidDataException("工程索引包含重复路径。");
+                            recovered.Add(path, name);
+                        }
+                    }
+                }
+                // 3、整个索引通过校验后才发布，避免部分恢复。
+                foreach (var item in recovered) _projectChoices.Add(item.Key, item.Value);
+                if (removed) SaveProjectIndex();
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
+                ex is XmlException || ex is ArgumentException || ex is NotSupportedException ||
+                ex is System.Security.SecurityException)
+            {
+                // 4、损坏或不可读的索引不自动覆盖；本次仍可正常浏览和保存工程。
+                _indexReadFailed = true;
+                _indexWarning = "工程索引未恢复，原文件已保留：" + ex.Message;
+            }
+        }
+
+        /// <summary>仅固定本地磁盘上的明确不存在才允许自动移除索引项，不删除任何工程文件。</summary>
+        private static bool IsDefinitelyMissingLocalFile(string path)
+        {
+            try
+            {
+                // UNC、移动盘及无法判断的介质不进行自动清理。
+                if (path.StartsWith(@"\\", StringComparison.Ordinal) ||
+                    new DriveInfo(Path.GetPathRoot(path)).DriveType != DriveType.Fixed) return false;
+                File.GetAttributes(path);
+                return false;
+            }
+            catch (FileNotFoundException) { return true; }
+            catch (DirectoryNotFoundException) { return true; }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
+                ex is ArgumentException || ex is System.Security.SecurityException) { return false; }
+        }
+
+        /// <summary>以同目录临时文件提交索引，失败时保留旧索引及当前内存列表。</summary>
+        private void SaveProjectIndex()
+        {
+            if (_projectIndexPath == null || _indexReadFailed) return;
+            string temp = null;
+            try
+            {
+                // 1、独立生成完整索引，不保存工程内容或临时草稿。
+                Directory.CreateDirectory(Path.GetDirectoryName(_projectIndexPath));
+                var document = new XDocument(new XElement("projects", new XAttribute("version", "1"),
+                    _projectChoices.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+                        .Select(x => new XElement("project", new XAttribute("path", x.Key),
+                            new XAttribute("name", x.Value)))));
+                temp = _projectIndexPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    document.Save(stream);
+                    if (stream.Length > MaxIndexBytes) throw new InvalidDataException("工程索引超出限制。");
+                    stream.Flush(true);
+                }
+                // 2、仅完整写入成功后替换原索引，不修改任何工程文件。
+                if (File.Exists(_projectIndexPath)) File.Replace(temp, _projectIndexPath, null);
+                else File.Move(temp, _projectIndexPath);
+                _indexWarning = null;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
+                ex is ArgumentException || ex is XmlException || ex is InvalidOperationException ||
+                ex is NotSupportedException || ex is System.Security.SecurityException)
+            {
+                _indexWarning = "工程索引未保存，本次列表仍可使用：" + ex.Message;
+            }
+            finally
+            {
+                // 3、只删除本次创建的临时索引文件，不掩盖原始失败原因。
+                if (temp != null)
+                {
+                    try { File.Delete(temp); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+            }
+        }
+
         /// <summary>未填写的描述显示为横线，不虚构内容。</summary>
         private static string Display(string value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
 
@@ -304,7 +453,7 @@ namespace FireflyLite.Application.Main.Presenters
         /// <summary>视图仍有效时才报告普通工程操作结果。</summary>
         private void Report(string message)
         {
-            if (!_viewDisposed) View.LogText = message;
+            if (!_viewDisposed) View.LogText = _indexWarning == null ? message : message + " | " + _indexWarning;
         }
 
         /// <summary>解除视图事件；存在编辑草稿时由窗口释放通知接续清理。</summary>
