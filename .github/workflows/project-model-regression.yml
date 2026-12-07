@@ -1,0 +1,47 @@
+name: Project model regression
+on:
+  push:
+    branches: [feature/firefly-project-file]
+    paths:
+      - '.github/workflows/project-model-regression.yml'
+      - 'Firefly/FireflyLite.ProjectModel.Tests/**'
+      - 'Firefly/FireflyLite.Model/**'
+      - 'Firefly/FireflyLite.Tests/Project/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  model:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - uses: NuGet/setup-nuget@v2
+      - name: Restore MSTest dependencies
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          nuget restore Firefly/FireflyLite.ProjectModel.Tests/packages.config -PackagesDirectory Firefly/packages -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw 'NuGet restore failed.' }
+      - name: Build actual model and independent regression project
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          msbuild Firefly/FireflyLite.ProjectModel.Tests/FireflyLite.ProjectModel.Tests.csproj /t:Rebuild /p:Configuration=Release /p:Platform=x64 /nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Project model build failed.' }
+      - name: Run exact offline project model test baseline
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vsTest = & $vswhere -latest -products '*' -find 'Common7/IDE/Extensions/TestPlatform/vstest.console.exe' | Select-Object -First 1
+          if (-not $vsTest -or -not (Test-Path -LiteralPath $vsTest)) { throw 'VSTest not found.' }
+          & ./Firefly/FireflyLite.ProjectModel.Tests/Run-ProjectModelChecks.ps1 -TestAssembly Firefly/FireflyLite.ProjectModel.Tests/bin/x64/Release/FireflyLite.ProjectModel.Tests.dll -VsTest $vsTest -ResultsDirectory project-model-results
+      - name: Upload actual test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-model-trx
+          path: project-model-results/**/*.trx
+          if-no-files-found: warn
