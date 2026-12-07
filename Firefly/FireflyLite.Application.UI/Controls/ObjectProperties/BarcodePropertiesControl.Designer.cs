@@ -898,18 +898,8 @@ namespace FireflyLite.Application.UI.Controls
             this._sample.ScrollBars = ScrollBars.Vertical;
             // 4、仅统一普通人工示例表格的显示样式，不调整列、行操作或数据来源。
             //    关闭系统表头主题，使公共深色表头和选择色能够生效。
-            this._variables.BackgroundColor = FireflyTheme.ContentBack;
-            this._variables.EnableHeadersVisualStyles = false;
-            this._variables.GridColor = FireflyTheme.GridLine;
-            this._variables.DefaultCellStyle.BackColor = FireflyTheme.ContentBack;
-            this._variables.DefaultCellStyle.ForeColor = FireflyTheme.Text;
-            this._variables.DefaultCellStyle.SelectionBackColor = FireflyTheme.SelectionBack;
-            this._variables.DefaultCellStyle.SelectionForeColor = FireflyTheme.SelectionText;
-            this._variables.AlternatingRowsDefaultCellStyle.BackColor = FireflyTheme.GridRowAlt;
-            this._variables.ColumnHeadersDefaultCellStyle.BackColor = FireflyTheme.GridHeaderBack;
-            this._variables.ColumnHeadersDefaultCellStyle.ForeColor = FireflyTheme.GridHeaderText;
-            this._variables.RowHeadersDefaultCellStyle.BackColor = FireflyTheme.GridHeaderBack;
-            this._variables.RowHeadersDefaultCellStyle.ForeColor = FireflyTheme.GridHeaderText;
+            // 复用公共表格主题；本页的列定义、编辑和选择方式仍独立配置。
+            DataTableGrid.ApplyTheme(this._variables);
             this._variables.AllowUserToAddRows = true;
             this._variables.AllowUserToDeleteRows = true;
             this._variables.AllowUserToOrderColumns = false;

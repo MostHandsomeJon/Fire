@@ -351,18 +351,8 @@ namespace FireflyLite.Application.UI.Controls
             this._resource.AccessibleDescription = "仅显示资源引用信息，不代表文件已读取或预览成功。";
             // 4、统一表格显示颜色，保留原有列、行操作和数据规则。
             //    关闭系统表头样式，确保公共深色表头可生效。
-            this._layers.BackgroundColor = FireflyTheme.ContentBack;
-            this._layers.EnableHeadersVisualStyles = false;
-            this._layers.GridColor = FireflyTheme.GridLine;
-            this._layers.DefaultCellStyle.BackColor = FireflyTheme.ContentBack;
-            this._layers.DefaultCellStyle.ForeColor = FireflyTheme.Text;
-            this._layers.DefaultCellStyle.SelectionBackColor = FireflyTheme.SelectionBack;
-            this._layers.DefaultCellStyle.SelectionForeColor = FireflyTheme.SelectionText;
-            this._layers.AlternatingRowsDefaultCellStyle.BackColor = FireflyTheme.GridRowAlt;
-            this._layers.ColumnHeadersDefaultCellStyle.BackColor = FireflyTheme.GridHeaderBack;
-            this._layers.ColumnHeadersDefaultCellStyle.ForeColor = FireflyTheme.GridHeaderText;
-            this._layers.RowHeadersDefaultCellStyle.BackColor = FireflyTheme.GridHeaderBack;
-            this._layers.RowHeadersDefaultCellStyle.ForeColor = FireflyTheme.GridHeaderText;
+            // 复用公共表格主题；本页的列定义、编辑和选择方式仍独立配置。
+            DataTableGrid.ApplyTheme(this._layers);
             this._layers.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             this._layers.AllowUserToAddRows = true;
             this._layers.AllowUserToDeleteRows = true;

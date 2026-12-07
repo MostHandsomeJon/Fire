@@ -93,9 +93,8 @@ namespace FireflyLite.Application.UI.Controls
             this._grid.Dock = DockStyle.Fill;
             this._grid.Name = "_grid";
             // 4、统一表格外观，保持原有列宽策略、行操作限制和数据规则。
-            this._grid.BackgroundColor = FireflyTheme.ContentBack;
-            this._grid.EnableHeadersVisualStyles = false;
-            this._grid.GridColor = FireflyTheme.GridLine;
+            // 复用公共表格主题；本页的列定义、编辑和选择方式仍独立配置。
+            DataTableGrid.ApplyTheme(this._grid, true);
             this._grid.AccessibleName = "图形属性表格";
             // 显式保留原生表格双向滚动配置；列宽不随宿主宽度被强制重分配。
             // 仅设置显示属性，不修改现有列定义、单元格内容及行操作规则。
@@ -105,20 +104,7 @@ namespace FireflyLite.Application.UI.Controls
             this._grid.AllowUserToOrderColumns = false;
             this._grid.AllowUserToAddRows = false;
             this._grid.AllowUserToDeleteRows = false;
-            this._grid.DefaultCellStyle.BackColor = FireflyTheme.ContentBack;
-            this._grid.DefaultCellStyle.ForeColor = FireflyTheme.Text;
-            this._grid.DefaultCellStyle.SelectionBackColor = FireflyTheme.SelectionBack;
-            this._grid.DefaultCellStyle.SelectionForeColor = FireflyTheme.SelectionText;
-            this._grid.AlternatingRowsDefaultCellStyle.BackColor = FireflyTheme.GridRowAlt;
-            this._grid.ColumnHeadersDefaultCellStyle.BackColor = FireflyTheme.GridHeaderBack;
-            this._grid.ColumnHeadersDefaultCellStyle.ForeColor = FireflyTheme.GridHeaderText;
-            this._grid.RowHeadersDefaultCellStyle.BackColor = FireflyTheme.GridHeaderBack;
-            this._grid.RowHeadersDefaultCellStyle.ForeColor = FireflyTheme.GridHeaderText;
             // 表头选中时仍采用公共主题，避免系统默认高亮色与深色背景冲突。
-            this._grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = FireflyTheme.SelectionBack;
-            this._grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = FireflyTheme.SelectionText;
-            this._grid.RowHeadersDefaultCellStyle.SelectionBackColor = FireflyTheme.SelectionBack;
-            this._grid.RowHeadersDefaultCellStyle.SelectionForeColor = FireflyTheme.SelectionText;
             this._apply.Dock = DockStyle.Fill;
             this._apply.Name = "_apply";
             this._apply.Text = "应用";

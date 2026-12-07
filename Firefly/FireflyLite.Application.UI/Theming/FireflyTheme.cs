@@ -380,6 +380,16 @@ namespace FireflyLite.Application.UI.Theming
 
         #endregion
 
+        #region 公共列表状态
+
+        /// <summary>未选中列表行悬停背景。</summary>
+        public static Color ListHoverBack { get { return Color.FromArgb(57, 62, 91); } }
+
+        /// <summary>禁用列表行背景。</summary>
+        public static Color ListDisabledBack { get { return Color.FromArgb(43, 46, 66); } }
+
+        #endregion
+
         #region 字体与套用
 
         /// <summary>
