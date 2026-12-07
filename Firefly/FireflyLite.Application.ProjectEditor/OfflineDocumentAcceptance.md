@@ -201,3 +201,28 @@ WINDOW_LIFECYCLE_SAMPLE Iterations=24 ElapsedMs=257 PrivateBefore=306470912 Priv
 GitHub Actions 元数据登记 ZIP SHA-256：程序 d6c84836cda1b24ef2b545b5ae6d773e7bc61aa5d2074d2cf6b2457c054070a8；TRX 4c55557318d5ac981bd07df22572acc6697110587c96b1f2e2ba61f2424c0282。此处仅转录服务端摘要，未下载解包独立复算新 ZIP 或 EXE 哈希；交付时仍需按包内 BuildInfo.txt 核对 Commit 与 SHA256，不沿用 G11 旧产物哈希。
 
 G12 自动化回归闭环完成。实际系统对话框及工作目录恢复、DPI、真实键鼠、长期内存、跨进程竞争、完整解决方案 Debug/x64 和 Release/x64 构建均未由本次独立 CI 验证。后续按真实缺陷或新增需求开展，不为增加阶段编号重复修改。此次只维护独立模块验收记录，不修改生产代码、测试、公共主题、工程接入或设备业务。
+
+
+## G22.3：历史证据独立复核及当前基线索引（2026-12-07）
+
+本节是历史验收资料补充，不改变 G11、G12 原始阶段的范围或结论。上述各节中的“当前”仅指该节记录时的基线；当前独立普通文档实际 CI 基线为 84 项，详细的 G19—G22 验收记录见 ../FireflyLite.Tests/ObjectProperties/PresentationAcceptance.md，当前使用说明及 19 项待执行人工检查见 ../FireflyLite.OfflineDocument.Standalone/README.md。
+
+本轮实际从 GitHub 获取 G11.5 的两个归档并在检查环境读取原始字节，重新计算 SHA-256、检查 ZIP 条目 CRC、读取 BuildInfo.txt 和 EXE 字节、解析 TRX XML。没有执行下载的 EXE。
+
+| 历史产物 | 实测字节数 | 实测 SHA-256 |
+| --- | ---: | --- |
+| 程序 ZIP 16021301361 | 47444 | 0f11c7ba1dfff09473ba88f2d924b0a04218ac419cb07dabf5bcf1f3c8f7a5fd |
+| TRX ZIP 16020444720 | 15905 | 7980cdf53bcfdee20a950556ee69f54b92b16757a654c910f539ed6687d41456 |
+| 包内 EXE | 92160 | f6a41b4e34f7b7f4f680a615f0ae950ff7c1830e67d8a2a77ccab24129343251 |
+
+两归档摘要与 GitHub 元数据一致，testzip 均返回 None。BuildInfo 的 Commit 为 7e5e7b05fb5054ba9cacd61cd8a62a661f7077c3、SHA256 与实测 EXE 一致。历史 TRX 的 Counters total=75、executed=75、passed=75、failed=0；WindowDisposeCanBeRepeated outcome=Passed、duration=00:00:00.2864461，StdOut 与 G11.5 补充记录的原始采样完全一致。原历史记录可保留，但仅对应 Run 47729096101。
+
+同时实际读取当前 G22.1 归档 16027721132、16027132839，两个 ZIP 大小及 SHA-256 与 G22.1 记录一致，CRC 无错误，EXE SHA-256 与 BuildInfo 一致，Commit=dd2172986205c4049505aac5328ba7fe0c5dddd1，TRX total=84、executed=84、passed=84、failed=0。当前构建对应 Run 47744389539，不使用 G11 历史 EXE 摘要替代。
+
+当前 TRX 的 WindowDisposeCanBeRepeated outcome=Passed、duration=00:00:00.1496485，StdOut 为：
+
+```text
+WINDOW_LIFECYCLE_SAMPLE Iterations=24 ElapsedMs=128 PrivateBefore=247758848 PrivateAfter=247910400 WorkingSetBefore=275845120 WorkingSetAfter=275968000
+```
+
+本次采样私有内存增量 151552 字节，工作集增量 122880 字节；128 ms 为循环计时，149.6485 ms 为测试方法耗时。与 G11.5 样本来自不同构建、测试进程及运行时刻，不以两次单样本计算性能改善率或宣称无内存泄漏。19 项 Windows 桌面人工验收仍未执行，真实长期运行、全解决方案及未执行公共面板回归仍待独立验证。本轮仅修订独立普通文档验收记录，不修改生产代码或测试。
