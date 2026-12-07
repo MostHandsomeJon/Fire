@@ -3,6 +3,8 @@ using System.Linq;
 using System.Reflection;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Controls;
+using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Application.UI.Theming;
 using FireflyLite.Model.Objects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -257,7 +259,74 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>核对空对象列表的公共显示主题及原生列表配置。</summary>
+        [TestMethod]
+        public void Presentation_EmptyListUsesSharedTheme()
+        {
+            using (var view = new ObjectListControl())
+            {
+                // 1、检查空白列表的外壳和工具区域，不装入对象或执行任何操作。
+                Assert.AreEqual(FireflyTheme.ContentBack, view.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, view.ForeColor);
+                Assert.AreEqual(FireflyTheme.UiFont.Name, view.Font.Name);
+                var layout = PresentationField<TableLayoutPanel>(view, "_layout");
+                var tools = PresentationField<FlowLayoutPanel>(view, "_tools");
+                Assert.AreEqual(FireflyTheme.ContentBack, layout.BackColor);
+                Assert.AreEqual(FireflyTheme.ContentBack, tools.BackColor);
+                Assert.IsTrue(tools.WrapContents);
+                Assert.IsTrue(tools.AutoScroll);
+
+                // 2、检查已有原生控件的颜色、名称及列配置，不触发选择或命令事件。
+                var type = PresentationField<ComboBox>(view, "_type");
+                Assert.AreEqual(FireflyTheme.PrimaryButton, type.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, type.ForeColor);
+                Assert.AreEqual("对象类型", type.AccessibleName);
+                Assert.AreEqual(ComboBoxStyle.DropDownList, type.DropDownStyle);
+                var list = PresentationField<DetailListView>(view, "_list");
+                Assert.AreEqual(FireflyTheme.ContentBack, list.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, list.ForeColor);
+                Assert.AreEqual(FireflyTheme.UiFont.Name, list.Font.Name);
+                Assert.AreEqual("对象列表", list.AccessibleName);
+                Assert.AreEqual(View.Details, list.View);
+                Assert.IsTrue(list.FullRowSelect);
+                Assert.IsFalse(list.HideSelection);
+                Assert.IsFalse(list.MultiSelect);
+                Assert.AreEqual(ColumnHeaderStyle.Nonclickable, list.HeaderStyle);
+                Assert.AreEqual(5, list.Columns.Count);
+                Assert.AreEqual(0, list.Items.Count);
+
+                // 3、只检查工具按钮的公共显示属性，保留原有类型及自适应尺寸。
+                foreach (string name in new[] { "_add", "_duplicate", "_remove", "_up", "_down",
+                    "_top", "_bottom", "_visibility", "_clear" })
+                {
+                    var button = PresentationField<Button>(view, name);
+                    Assert.AreEqual(typeof(Button), button.GetType(), name);
+                    Assert.AreEqual(FireflyTheme.GridHeaderBack, button.BackColor, name);
+                    Assert.AreEqual(FireflyTheme.Text, button.ForeColor, name);
+                    Assert.AreEqual(button.Text, button.AccessibleName, name);
+                    Assert.IsTrue(button.AutoSize, name);
+                }
+
+                // 4、空列表状态仅作为只读说明呈现；不把配置检查当作桌面绘制验收。
+                var status = PresentationField<Label>(view, "_status");
+                Assert.AreEqual(FireflyTheme.MutedText, status.ForeColor);
+                Assert.AreEqual("对象列表状态", status.AccessibleName);
+                Assert.IsFalse(status.TabStop);
+            }
+        }
+
         #region 私有方法
+
+        /// <summary>读取指定显示控件字段，仅用于界面属性回归核查。</summary>
+        /// <typeparam name="T">预期控件类型。</typeparam>
+        /// <param name="owner">拥有该显示控件的面板。</param>
+        /// <param name="name">设计器字段名称。</param>
+        /// <returns>现有控件实例。</returns>
+        private static T PresentationField<T>(object owner, string name)
+        {
+            // 只读取设计器字段，不修改其值或绑定关系。
+            return (T)owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(owner);
+        }
 
         /// <summary>调用绑定器事件处理器验证正式提交，不替代真实窗体测试。</summary>
         private static void Invoke(ObjectPropertyBinder binder, string method) =>
