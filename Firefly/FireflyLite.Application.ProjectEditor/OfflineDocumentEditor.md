@@ -35,3 +35,9 @@ b56be0a 的 62 项 Windows CI（47717797727）已通过。独立窗口直接采�
 已验证 d8ef6d5 的 Windows CI（47719053145）67 项全部通过。新增独立普通文档宿主项目 FireflyLite.OfflineDocument.Standalone，采用 .NET Framework 4.8.1、Release x64 WinExe；仅链接与测试项目完全一致的 27 个普通文档生产源码和公共样式源码，无其他项目引用、第三方 SDK 或主应用启动入口。Program.Main 含中文职责、关键步骤及资源释放注释。窗口沿用已有主题，不新增颜色或控件实现。
 
 Windows CI 增加链接源码集合一致性校验及独立宿主构建、EXE 存在检查；67 项精确白名单保持不变。不启动宿主进程或主应用；实际窗口交互、系统对话框、DPI 和性能仍需人工验证。是否成功构建以本次提交的 CI 记录为准。未提供安装包，不涉及设备或工业工程运行配置。
+
+## 阶段六：独立宿主构建修正及产物交付
+
+62615ed 的 Windows CI（47719348736）失败：测试程序集成功编译，独立宿主 Program.cs 的 Application 名称被解析为 FireflyLite.Application，导致三处 CS0234，后续 67 项回归被跳过。依据实际构建日志修正为全限定 WinFormsApplication 类型别名，保留原窗口、主题及全部启动行为。
+
+CI 在独立宿主构建与 67 项精确回归全部成功后才上传 offline-document-standalone-x64，包含独立 EXE、README、BuildInfo.txt（源码提交、SHA-256、构建配置及平台）。不上传失败构建的程序，不修改文件契约或生产编辑逻辑。最新构建及上传结果以本次 CI 为准；实际窗口操作、DPI 和性能仍需人工验收。

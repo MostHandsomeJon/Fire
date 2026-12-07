@@ -80,3 +80,22 @@ jobs:
           name: offline-image-core-trx
           path: offline-core-results/**/*.trx
           if-no-files-found: warn
+      - name: Stage verified standalone executable
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 仅在构建及精确白名单回归全部成功后准备独立程序产物。
+          $source = 'Firefly/FireflyLite.OfflineDocument.Standalone/bin/x64/Release/FireflyLite.OfflineDocument.Standalone.exe'
+          $stage = New-Item -ItemType Directory -Force -Path 'offline-document-release'
+          $target = Join-Path $stage.FullName 'FireflyLite.OfflineDocument.Standalone.exe'
+          Copy-Item -LiteralPath $source -Destination $target
+          $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
+          # 保存构建提交及文件摘要，方便核对下载产物和源码版本。
+          @("Commit=$env:GITHUB_SHA", "SHA256=$hash", "Configuration=Release", "Platform=x64") | Set-Content -LiteralPath (Join-Path $stage.FullName 'BuildInfo.txt') -Encoding UTF8
+          Copy-Item -LiteralPath 'Firefly/FireflyLite.OfflineDocument.Standalone/README.md' -Destination $stage.FullName
+      - name: Upload verified standalone document host
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-document-standalone-x64
+          path: offline-document-release/
+          if-no-files-found: error

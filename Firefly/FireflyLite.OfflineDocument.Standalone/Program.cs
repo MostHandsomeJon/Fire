@@ -1,5 +1,6 @@
 using System;
-using System.Windows.Forms;
+// 显式使用 WinForms 类型别名，避免与 FireflyLite.Application 命名空间冲突。
+using WinFormsApplication = global::System.Windows.Forms.Application;
 using FireflyLite.Application.UI.Controls;
 
 namespace FireflyLite.OfflineDocument.Standalone
@@ -18,8 +19,8 @@ namespace FireflyLite.OfflineDocument.Standalone
         {
             // 1、在创建任何窗口之前初始化 WinForms 基础视觉样式和文字绘制模式。
             //    窗口颜色、字体和业务控件仍由原有 FireflyTheme 统一提供。
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
+            WinFormsApplication.EnableVisualStyles();
+            WinFormsApplication.SetCompatibleTextRenderingDefault(false);
 
             // 2、直接使用已经通过回归的独立普通文档窗口。
             //    启动为空白会话，不自动打开文件、不启动其他应用。
@@ -28,7 +29,7 @@ namespace FireflyLite.OfflineDocument.Standalone
             {
                 // 3、运行正常的 UI 消息循环；关闭窗口后自然退出，
                 //    using 确保宿主持有的窗体资源得到释放。
-                Application.Run(form);
+                WinFormsApplication.Run(form);
             }
         }
     }

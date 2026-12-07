@@ -15,3 +15,7 @@ Windows 上使用安装了 .NET Framework 4.8.1 开发包的 Visual Studio 打�
 5. 在实际 Windows 环境检查不同 DPI、窗口缩放和预览释放。
 
 自动化基线为 67 项独立回归；宿主仅进行构建及输出检查，不声称上述人工操作已通过。原生标题栏和系统对话框仍由 Windows 绘制。
+
+## CI 构建产物
+
+构建和 67 项回归全部通过后，对应 GitHub Actions 运行记录将提供 offline-document-standalone-x64 产物。BuildInfo.txt 记录源码提交及 EXE 的 SHA-256，供下载后核对。该产物不是签名安装包；需要 Windows 和 .NET Framework 4.8.1 运行环境。构建成功不等于实际窗口交互验收通过。
