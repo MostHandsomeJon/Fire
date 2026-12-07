@@ -10,9 +10,14 @@ namespace FireflyLite.Application.UI.Controls
         private System.ComponentModel.IContainer components = null;
         /// <summary>属性显示布局容器，沿用公共主题。</summary>
         private TableLayoutPanel _layout;
+        /// <summary>固定属性说明标签，完整原文由本面板提示组件提供。</summary>
         private Label _rotationLabel;
+        /// <summary>固定属性说明标签，不参与输入值处理。</summary>
         private Label _startLabel;
+        /// <summary>固定属性说明标签，保留设计器原有名称及单位。</summary>
         private Label _sweepLabel;
+        /// <summary>固定说明提示，由本面板组件容器独占管理。</summary>
+        private ToolTip _captionTip;
         private TextBox _rotation;
         private TextBox _start;
         private TextBox _sweep;
@@ -21,14 +26,27 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>原有只读状态反馈标签，仅呈现已有信息。</summary>
         private Label _status;
 
+        /// <summary>释放固定说明提示及本面板的普通控件资源。</summary>
+        /// <param name="disposing">是否显式释放托管资源。</param>
         protected override void Dispose(bool disposing)
         {
-            if (disposing && components != null)
+            try
             {
-                components.Dispose();
+                if (disposing)
+                {
+                    // 1、固定说明没有动态事件；先清除引用，再释放独占组件容器。
+                    //    不单独释放容器拥有的提示组件，也不释放应用共享字体。
+                    _captionTip = null;
+                    var ownedComponents = components;
+                    components = null;
+                    ownedComponents?.Dispose();
+                }
             }
-
-            base.Dispose(disposing);
+            finally
+            {
+                // 2、即使组件清理出现异常，也继续由基类释放控件树。
+                base.Dispose(disposing);
+            }
         }
 
         #region 组件设计器生成的代码
@@ -123,11 +141,36 @@ namespace FireflyLite.Application.UI.Controls
             this.Controls.Add(this._layout);
             this.Name = "ArcPropertiesControl";
             this.Size = new Size(350, 210);
+            // 在固定文字与主题设置完成后统一补充完整说明提示。
+            InitializeCaptionPresentation();
             this._layout.ResumeLayout(false);
             this._layout.PerformLayout();
             this.ResumeLayout(false);
         }
 
         #endregion
+
+        /// <summary>统一三个固定说明标签的显示范围、辅助访问与完整原文提示。</summary>
+        private void InitializeCaptionPresentation()
+        {
+            // 1、为当前面板创建一个独占提示组件，由设计器容器负责释放。
+            if (components == null) components = new System.ComponentModel.Container();
+            _captionTip = new ToolTip(components);
+
+            // 2、标签填满已有单元格，避免长说明侵占相邻输入区。
+            //    不修改原有名称、单位、行列尺寸或输入内容。
+            foreach (var caption in new[] { _rotationLabel, _startLabel, _sweepLabel })
+            {
+                caption.AutoSize = false;
+                caption.Dock = DockStyle.Fill;
+                caption.TextAlign = ContentAlignment.MiddleLeft;
+                caption.AutoEllipsis = true;
+                caption.ForeColor = FireflyTheme.MutedText;
+                caption.AccessibleName = caption.Text;
+                _captionTip.SetToolTip(caption, caption.Text);
+            }
+
+            // 3、固定说明不订阅动态事件；完整原文始终保留在标签及提示中。
+        }
     }
 }
