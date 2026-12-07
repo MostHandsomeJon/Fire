@@ -53,10 +53,9 @@ namespace FireflyLite.Shell.Services
             // 不把旧临时草稿直接换成其他工程名称。
             if (_editor != null && !_editor.IsDisposed && _editor.Text != title)
             {
-                CloseProjectEditor();
-                if (_editor != null && !_editor.IsDisposed)
+                if (!CloseProjectEditor())
                 {
-                    _editor.Activate();
+                    _editor?.Activate();
                     return;
                 }
             }
@@ -75,16 +74,22 @@ namespace FireflyLite.Shell.Services
         }
 
         /// <summary>
-        /// 关闭并释放编辑窗。
+        /// 请求正常关闭编辑窗，并返回真实关闭结果。
         /// </summary>
-        public void CloseProjectEditor()
+        /// <returns>窗口已关闭或不存在为 true；取消关闭为 false。</returns>
+        public bool CloseProjectEditor()
         {
-            if (_editor != null)
-            {
-                // 普通关闭走 FormClosing；取消关闭时保留原窗口。
-                if (!_editor.IsDisposed) _editor.Close();
-                if (_editor.IsDisposed) _editor = null;
-            }
+            // 1、保存本次请求的窗口身份，避免关闭回调改变引用后误清理其他窗口。
+            var editor = _editor;
+            if (editor == null) return true;
+
+            // 2、普通关闭必须经过 FormClosing；不能通过强制释放绕过取消。
+            if (!editor.IsDisposed) editor.Close();
+            if (!editor.IsDisposed) return false;
+
+            // 3、只清理已经释放的原窗口；仍有其他活动窗口时保守地拒绝切换。
+            if (ReferenceEquals(_editor, editor)) _editor = null;
+            return _editor == null || _editor.IsDisposed;
         }
 
         /// <summary>

@@ -36,7 +36,7 @@ foreach ($file in @('FireflyProjectTests.cs', 'ProjectObjectRecordTests.cs', 'Pr
 }
 # 集成分支使用明确的测试文件清单，逐项读取普通 TestMethod 声明。
 # 与原有模型基线一样，禁止遗漏、重复或无结果测试；不自动扫描其他测试项目。
-foreach ($file in @('IntegrationListPresentationTests.cs', 'IntegrationPropertyInputTests.cs')) {
+foreach ($file in @('IntegrationListPresentationTests.cs', 'IntegrationPropertyInputTests.cs', 'IntegrationMainProjectSwitchTests.cs')) {
     $source = Get-Content -LiteralPath (Join-Path $PSScriptRoot $file) -Raw
     $matches = [regex]::Matches($source, '\[TestMethod\]\s*public\s+void\s+(\w+)\s*\(')
     $attributeCount = [regex]::Matches($source, '\[TestMethod\]').Count

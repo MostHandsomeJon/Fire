@@ -30,6 +30,9 @@ namespace FireflyLite.Application.Main.Presenters
         /// </summary>
         private string _file;
 
+        /// <summary>工程切换事务是否正在执行；确认回调重入时拒绝重复切换。</summary>
+        private bool _switchingProject;
+
         /// <summary>
         /// 视图和窗口服务由容器注入。
         /// </summary>
@@ -55,56 +58,58 @@ namespace FireflyLite.Application.Main.Presenters
             View.SettingsRequested += OnSettings;
         }
 
-        /// <summary>
-        /// 新建：选路径，写出空工程，关掉旧编辑窗，并直接打开编辑窗。
-        /// </summary>
+        /// <summary>新建：关闭确认通过后才允许写入目标文件并切换。</summary>
         private void OnNewProject(object sender, EventArgs e)
         {
-            string path = View.ChooseNewProjectPath();
-            if (path == null)
-            {
-                return;
-            }
-
-            try
-            {
-                var next = new XDocument(new XElement("FireflyProject", new XElement("Objects")));
-                WriteProject(next, path);
-                Switch(next, path);
-                View.LogText = "已新建工程 " + Path.GetFileName(path);
-                OnEditProject(this, EventArgs.Empty);
-            }
-            catch (Exception ex)
-            {
-                View.LogText = ex.Message;
-            }
+            ExecuteProjectSwitch(true);
         }
 
-        /// <summary>
-        /// 打开：选路径，读取并校验，换成当前工程。
-        /// </summary>
+        /// <summary>打开：先读取独立候选，关闭确认通过后再切换。</summary>
         private void OnOpenProject(object sender, EventArgs e)
         {
-            string path = View.ChooseOpenProjectPath();
-            if (path == null)
-            {
-                return;
-            }
+            ExecuteProjectSwitch(false);
+        }
 
+        /// <summary>统一协调普通离线工程的新建、打开及取消，避免重复进入切换事务。</summary>
+        /// <param name="create">true 表示新建；false 表示打开已有工程。</param>
+        private void ExecuteProjectSwitch(bool create)
+        {
+            // 1、文件选择及关闭确认都可能进入消息循环，整个事务只允许执行一次。
+            if (_switchingProject) return;
+            _switchingProject = true;
             try
             {
-                var next = XDocument.Load(path);
+                string path = create ? View.ChooseNewProjectPath() : View.ChooseOpenProjectPath();
+                if (path == null) return;
+
+                // 2、先构建或验证独立候选；无效文件不能导致旧窗口被关闭。
+                var next = create
+                    ? new XDocument(new XElement("FireflyProject", new XElement("Objects")))
+                    : XDocument.Load(path);
                 if (next.Root == null || next.Root.Name != "FireflyProject")
-                {
                     throw new InvalidDataException("无法识别此工程文件。");
+
+                // 3、必须得到实际关闭结果。取消时不写文件、不切换数据、不刷新摘要。
+                if (!_windows.CloseProjectEditor())
+                {
+                    View.LogText = "已取消工程切换，保留当前工程。";
+                    return;
                 }
 
+                // 4、新建文件在确认之后才写入；写入失败时仍保留原正式工程。
+                if (create) WriteProject(next, path);
                 Switch(next, path);
-                View.LogText = "已打开工程 " + Path.GetFileName(path);
+                View.LogText = (create ? "已新建工程 " : "已打开工程 ") + Path.GetFileName(path);
+                if (create) _windows.ShowProjectEditor(Path.GetFileNameWithoutExtension(path));
             }
             catch (Exception ex)
             {
                 View.LogText = ex.Message;
+            }
+            finally
+            {
+                // 5、取消、异常或成功均释放事务标记，允许用户再次操作。
+                _switchingProject = false;
             }
         }
 
@@ -113,7 +118,8 @@ namespace FireflyLite.Application.Main.Presenters
         /// </summary>
         private void OnSaveProject(object sender, EventArgs e)
         {
-            if (_project == null)
+            // 切换确认期间禁止保存旧数据，防止重入改变正式文件。
+            if (_switchingProject || _project == null)
             {
                 return;
             }
@@ -134,7 +140,8 @@ namespace FireflyLite.Application.Main.Presenters
         /// </summary>
         private void OnEditProject(object sender, EventArgs e)
         {
-            if (_project == null)
+            // 切换事务拥有编辑窗口的生命周期，期间不再接受重复编辑请求。
+            if (_switchingProject || _project == null)
             {
                 return;
             }
@@ -165,9 +172,12 @@ namespace FireflyLite.Application.Main.Presenters
             View.LogText = "已保存相机参数到工程 " + Path.GetFileName(_file);
         }
 
+        /// <summary>关闭确认及候选准备完成后，切换正式工程并刷新摘要。</summary>
+        /// <param name="next">已验证的候选工程。</param>
+        /// <param name="path">候选工程的文件路径。</param>
         private void Switch(XDocument next, string path)
         {
-            _windows.CloseProjectEditor();
+            // 此处不再重复请求关闭，避免第二次确认或取消结果被忽略。
             _windows.CloseSettings();
             _file = path;
             _project = next;

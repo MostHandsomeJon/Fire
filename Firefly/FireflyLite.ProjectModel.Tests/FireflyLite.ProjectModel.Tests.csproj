@@ -19,6 +19,8 @@
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Core" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.Xml.Linq" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.IO.Compression" />
@@ -61,6 +63,13 @@
     <Compile Include="..\FireflyLite.Application.UI\Theming\FireflyTheme.cs"><Link>Theming\FireflyTheme.cs</Link></Compile>
     <Compile Include="IntegrationListPresentationTests.cs" />
     <Compile Include="IntegrationPropertyInputTests.cs" />
+    <!-- 链接真实离线主界面 Presenter 与契约；不启动实际窗口。 -->
+    <Compile Include="..\FireflyLite.Application.Main\Presenters\MainPresenter.cs"><Link>Host\MainPresenter.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.Main\Services\IWindowService.cs"><Link>Host\IWindowService.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.Main\Views\IMainView.cs"><Link>Host\IMainView.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Mvp\IView.cs"><Link>Host\IView.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Mvp\Presenter.cs"><Link>Host\Presenter.cs</Link></Compile>
+    <Compile Include="IntegrationMainProjectSwitchTests.cs" />
     <None Include="packages.config" />
   </ItemGroup>
   <Target Name="EnsureProjectTestPackages" BeforeTargets="PrepareForBuild">

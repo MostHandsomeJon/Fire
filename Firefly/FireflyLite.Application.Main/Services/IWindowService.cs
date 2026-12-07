@@ -13,9 +13,10 @@ namespace FireflyLite.Application.Main.Services
         void ShowProjectEditor(string projectName);
 
         /// <summary>
-        /// 关闭工程编辑窗。没打开时什么都不做。切换工程前调用，避免窗口还显示旧数据。
+        /// 请求关闭工程编辑窗；必须保留用户取消关闭的结果。
         /// </summary>
-        void CloseProjectEditor();
+        /// <returns>无窗口或窗口已关闭为 true；仍有活动编辑窗口为 false。</returns>
+        bool CloseProjectEditor();
 
         /// <summary>
         /// 打开系统设置窗。已打开时只切到前台。
