@@ -3073,5 +3073,144 @@ namespace FireflyLite.Tests.Project
             }
         }
 
+        /// <summary>实际无资源 ZIP 写入后可通过既有完整离线读取入口恢复。</summary>
+        [TestMethod]
+        public void ZipWriter_MetadataOnlyRoundTrip()
+        {
+            var empty = FireflyProject.CreateNew("普通文档");
+            var text = new TextObject();
+            text.SetTextProperties("示例 😀", text.Font, text.Layout, text.Shape, text.Variables);
+            var document = new FireflyProject(empty.Info, new ProjectObjectDocument(new[] { text }),
+                empty.Resources, empty.Workspace);
+            using (var store = new ProjectResourceStore())
+            using (var output = new System.IO.MemoryStream())
+            {
+                var plan = ProjectPackageSavePreflight.Prepare(document, store);
+                var directory = ProjectPackageZipWriter.WriteMetadataOnly(output, plan);
+                Assert.AreEqual(4, directory.Entries.Count);
+                Assert.AreEqual(0, directory.ResourceCount);
+                Assert.AreEqual(0L, output.Position);
+                Assert.IsTrue(output.CanWrite);
+                using (var candidate = ProjectPackageDocumentReader.Read(output))
+                {
+                    Assert.AreEqual(document.Info.Id, candidate.Document.Info.Id);
+                    Assert.AreEqual(text.Id, candidate.Document.Objects.GetSnapshot()[0].Id);
+                    Assert.AreEqual("示例 😀", ((TextObject)candidate.Document.Objects.GetSnapshot()[0]).Content);
+                    Assert.AreEqual(0, candidate.ResourceCount);
+                    Assert.IsFalse(candidate.Validation.HasErrors);
+                }
+                Assert.IsTrue(output.CanRead);
+            }
+        }
+
+        /// <summary>四项元数据按固定顺序写入，实际解压内容与冻结字节完全相同。</summary>
+        [TestMethod]
+        public void ZipWriter_PreservesFrozenMetadataBytes()
+        {
+            using (var store = new ProjectResourceStore())
+            using (var output = new System.IO.MemoryStream())
+            {
+                var plan = ProjectPackageSavePreflight.Prepare(FireflyProject.CreateNew("普通文档"), store);
+                ProjectPackageZipWriter.WriteMetadataOnly(output, plan);
+                using (var archive = new System.IO.Compression.ZipArchive(output, System.IO.Compression.ZipArchiveMode.Read, true))
+                {
+                    CollectionAssert.AreEqual(new[] { ProjectPackageLayout.FormatEntry, ProjectPackageLayout.ProjectEntry,
+                        ProjectPackageLayout.ObjectsEntry, ProjectPackageLayout.ResourcesEntry },
+                        archive.Entries.Select(x => x.FullName).ToArray());
+                    foreach (var entry in archive.Entries)
+                    {
+                        using (var input = entry.Open())
+                        using (var bytes = new System.IO.MemoryStream())
+                        {
+                            input.CopyTo(bytes);
+                            CollectionAssert.AreEqual(plan.GetMetadataBytes(entry.FullName), bytes.ToArray());
+                            Assert.AreEqual(1980, entry.LastWriteTime.Year);
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>含正式原始资源的计划不能通过只写元数据入口生成残缺归档。</summary>
+        [TestMethod]
+        public void ZipWriter_RejectsPlansWithResourcesBeforeWriting()
+        {
+            var empty = FireflyProject.CreateNew("普通文档");
+            var asset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var document = new FireflyProject(empty.Info, empty.Objects, new ProjectResourceManifest(new[] { asset }), empty.Workspace);
+            using (var store = new ProjectResourceStore())
+            using (var output = new System.IO.MemoryStream())
+            {
+                store.Register(new ProjectResourceDescriptor(asset), new byte[] { 1 });
+                var plan = ProjectPackageSavePreflight.Prepare(document, store);
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageZipWriter.WriteMetadataOnly(output, plan));
+                Assert.AreEqual(0L, output.Length);
+                Assert.AreEqual(0L, output.Position);
+                Assert.AreEqual(1, store.VersionCount);
+            }
+        }
+
+        /// <summary>非空、只读或不可定位目标在写入前拒绝，不改动现有内容。</summary>
+        [TestMethod]
+        public void ZipWriter_RejectsInvalidDestinationContracts()
+        {
+            using (var store = new ProjectResourceStore())
+            {
+                var plan = ProjectPackageSavePreflight.Prepare(FireflyProject.CreateNew("普通文档"), store);
+                using (var occupied = new System.IO.MemoryStream(new byte[] { 1, 2 }))
+                {
+                    occupied.Position = 1;
+                    Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageZipWriter.WriteMetadataOnly(occupied, plan));
+                    Assert.AreEqual(1L, occupied.Position);
+                    CollectionAssert.AreEqual(new byte[] { 1, 2 }, occupied.ToArray());
+                }
+                using (var readOnly = new System.IO.MemoryStream(new byte[0], false))
+                    Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageZipWriter.WriteMetadataOnly(readOnly, plan));
+                using (var sequential = new SequentialIntegrityStream(new byte[0], 1))
+                {
+                    Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageZipWriter.WriteMetadataOnly(sequential, plan));
+                    Assert.AreEqual(0, sequential.ReadCalls);
+                    Assert.IsTrue(sequential.CanRead);
+                }
+            }
+        }
+
+        /// <summary>物理成品上限独立验收；失败目标仍由调用方负责丢弃。</summary>
+        [TestMethod]
+        public void ZipWriter_EnforcesFinalPhysicalLimit()
+        {
+            using (var store = new ProjectResourceStore())
+            using (var output = new System.IO.MemoryStream())
+            using (var retry = new System.IO.MemoryStream())
+            {
+                var plan = ProjectPackageSavePreflight.Prepare(FireflyProject.CreateNew("普通文档"), store);
+                Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectPackageZipWriter.WriteMetadataOnly(output, plan, 1));
+                Assert.IsTrue(output.CanWrite);
+                Assert.IsTrue(output.Length > 1);
+                var directory = ProjectPackageZipWriter.WriteMetadataOnly(retry, plan);
+                Assert.AreEqual(4, directory.Entries.Count);
+                Assert.AreEqual(0L, retry.Position);
+                Assert.ThrowsException<ArgumentOutOfRangeException>(() => ProjectPackageZipWriter.WriteMetadataOnly(
+                    new System.IO.MemoryStream(), plan, 0));
+            }
+        }
+
+        /// <summary>底层写入失败不关闭宿主流，冻结计划仍可用于新临时流。</summary>
+        [TestMethod]
+        public void ZipWriter_FailureKeepsPlanAndCallerOwnership()
+        {
+            using (var store = new ProjectResourceStore())
+            using (var output = new FailingEntryStream(null, new System.IO.IOException("测试写入异常"), null))
+            using (var retry = new System.IO.MemoryStream())
+            {
+                var plan = ProjectPackageSavePreflight.Prepare(FireflyProject.CreateNew("普通文档"), store);
+                Assert.ThrowsException<System.IO.IOException>(() => ProjectPackageZipWriter.WriteMetadataOnly(output, plan));
+                Assert.IsTrue(output.CanWrite);
+                Assert.AreEqual(0, output.CloseCalls);
+                Assert.AreEqual(4, ProjectPackageZipWriter.WriteMetadataOnly(retry, plan).Entries.Count);
+            }
+        }
+
     }
 }

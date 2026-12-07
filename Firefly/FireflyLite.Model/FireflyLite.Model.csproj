@@ -149,6 +149,7 @@
     <Compile Include="Project\ProjectPackageDocumentReader.cs" />
     <Compile Include="Project\ProjectPackageReadFailure.cs" />
     <Compile Include="Project\ProjectPackageSavePreflight.cs" />
+    <Compile Include="Project\ProjectPackageZipWriter.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
