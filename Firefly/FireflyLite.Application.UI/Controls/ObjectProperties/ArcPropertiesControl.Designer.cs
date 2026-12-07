@@ -16,7 +16,7 @@ namespace FireflyLite.Application.UI.Controls
         private Label _startLabel;
         /// <summary>固定属性说明标签，保留设计器原有名称及单位。</summary>
         private Label _sweepLabel;
-        /// <summary>固定说明提示，由本面板组件容器独占管理。</summary>
+        /// <summary>固定说明与状态反馈的完整提示，由本面板组件容器独占管理。</summary>
         private ToolTip _captionTip;
         private TextBox _rotation;
         private TextBox _start;
@@ -26,7 +26,7 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>原有只读状态反馈标签，仅呈现已有信息。</summary>
         private Label _status;
 
-        /// <summary>释放固定说明提示及本面板的普通控件资源。</summary>
+        /// <summary>解除状态显示监听并释放提示及本面板普通控件资源。</summary>
         /// <param name="disposing">是否显式释放托管资源。</param>
         protected override void Dispose(bool disposing)
         {
@@ -34,8 +34,9 @@ namespace FireflyLite.Application.UI.Controls
             {
                 if (disposing)
                 {
-                    // 1、固定说明没有动态事件；先清除引用，再释放独占组件容器。
+                    // 1、先解除动态状态监听，再清除提示引用和释放独占容器。
                     //    不单独释放容器拥有的提示组件，也不释放应用共享字体。
+                    if (_captionTip != null) _status.TextChanged -= OnStatusPresentationChanged;
                     _captionTip = null;
                     var ownedComponents = components;
                     components = null;
@@ -129,7 +130,9 @@ namespace FireflyLite.Application.UI.Controls
             this._apply.TabIndex = 3;
             this._apply.Text = "应用";
             this._apply.AccessibleName = this._apply.Text;
+            // 保留原有反馈颜色及显示位置，过长文字通过完整提示查看。
             this._status.Dock = DockStyle.Fill;
+            this._status.AutoEllipsis = true;
             this._status.ForeColor = Color.FromArgb(225, 182, 118);
             this._status.Name = "_status";
             this._status.AccessibleName = "圆弧属性反馈";
@@ -170,7 +173,24 @@ namespace FireflyLite.Application.UI.Controls
                 _captionTip.SetToolTip(caption, caption.Text);
             }
 
-            // 3、固定说明不订阅动态事件；完整原文始终保留在标签及提示中。
+            // 3、复用同一提示组件同步已有状态文字，固定说明无需订阅事件。
+            //    不改变状态来源、校验规则或实际操作结果。
+            _status.TextChanged += OnStatusPresentationChanged;
+            OnStatusPresentationChanged(this, System.EventArgs.Empty);
+        }
+
+        /// <summary>同步已有状态的完整显示文字，空状态清除历史提示。</summary>
+        /// <param name="sender">触发显示文字变化的控件。</param>
+        /// <param name="e">文字变化事件参数。</param>
+        private void OnStatusPresentationChanged(object sender, System.EventArgs e)
+        {
+            // 1、面板关闭或提示未初始化时不再访问组件。
+            if (_captionTip == null || IsDisposed || Disposing) return;
+
+            // 2、仅呈现现有状态原文，不计算、不解释或改变状态含义。
+            //    空字符串同步清除旧提示，不影响固定属性标签。
+            _captionTip.SetToolTip(_status, _status.Text);
+            _status.AccessibleDescription = _status.Text;
         }
     }
 }
