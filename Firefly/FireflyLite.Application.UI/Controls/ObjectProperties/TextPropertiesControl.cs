@@ -13,7 +13,7 @@ namespace FireflyLite.Application.UI.Controls
     {
         #region 字段与属性
 
-        /// <summary>由组件容器拥有的字体状态提示；仅用于完整显示，不参与属性数据。</summary>
+        /// <summary>由组件容器拥有的字体及文字反馈提示；仅用于完整显示，不参与属性数据。</summary>
         private ToolTip _fontFeedbackTip;
 
         private TextObject _baseline;
@@ -183,7 +183,7 @@ namespace FireflyLite.Application.UI.Controls
 
         #region 私有方法
 
-        /// <summary>初始化字体名称和检查状态的完整显示提示。</summary>
+        /// <summary>初始化字体名称、检查状态及底部文字反馈的完整显示提示。</summary>
         private void InitializeFontFeedback()
         {
             // 1、复用 WinForms 组件容器管理提示资源，不创建独立窗口或共享字体。
@@ -193,14 +193,15 @@ namespace FireflyLite.Application.UI.Controls
             _fontStatus.AccessibleName = "字体检查状态";
             _family.AccessibleName = "字体名称";
 
-            // 2、监听两个显示字段的文本变化，不介入字体检查或原稿数据。
+            // 2、监听三个显示字段的文本变化，不介入字体检查、示例计算或原稿数据。
             //    初次创建时同步一次，使默认状态也具有完整辅助说明。
             _fontStatus.TextChanged += OnFontFeedbackChanged;
             _family.TextChanged += OnFontFeedbackChanged;
+            _status.TextChanged += OnFontFeedbackChanged;
             OnFontFeedbackChanged(this, EventArgs.Empty);
         }
 
-        /// <summary>同步字体名称与检查状态的完整提示；不改变输入或状态原文。</summary>
+        /// <summary>同步字体及底部反馈的完整提示；不改变输入或状态原文。</summary>
         /// <param name="sender">触发显示文字变化的控件。</param>
         /// <param name="e">文本变化事件参数。</param>
         private void OnFontFeedbackChanged(object sender, EventArgs e)
@@ -213,9 +214,14 @@ namespace FireflyLite.Application.UI.Controls
             _fontFeedbackTip.SetToolTip(_fontStatus, _fontStatus.Text);
             _fontFeedbackTip.SetToolTip(_family, _family.Text);
             _fontStatus.AccessibleDescription = _fontStatus.Text;
+
+            // 3、底部反馈同样保留完整原文；空状态直接清除旧提示。
+            //    不根据显示文本推断业务结果，也不复制多行原稿到悬停提示。
+            _fontFeedbackTip.SetToolTip(_status, _status.Text);
+            _status.AccessibleDescription = _status.Text;
         }
 
-        /// <summary>解除本控件拥有的字体提示事件，提示对象由组件容器统一释放。</summary>
+        /// <summary>解除本控件拥有的显示提示事件，提示对象由组件容器统一释放。</summary>
         private void DetachFontFeedback()
         {
             // 1、未初始化或重复释放时直接返回。
@@ -224,6 +230,7 @@ namespace FireflyLite.Application.UI.Controls
             // 2、先解绑显示事件，再清除引用；后续组件释放由设计器 Dispose 处理。
             _fontStatus.TextChanged -= OnFontFeedbackChanged;
             _family.TextChanged -= OnFontFeedbackChanged;
+            _status.TextChanged -= OnFontFeedbackChanged;
             _fontFeedbackTip = null;
         }
 
