@@ -559,6 +559,52 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>实际基本信息输入与取消即时更新底栏，独立窗口的草稿和提示资源不串扰。</summary>
+        [TestMethod]
+        public void Editor_BasicDraftFeedbackAndWindowIsolation()
+        {
+            using (var first = new ProjectEditorForm(message => false))
+            using (var second = new ProjectEditorForm(message => false))
+            {
+                first.Show();
+                second.Show();
+                var coordinator = Field<ObjectListCoordinator>(first, "_objects");
+                var panel = Field<ObjectPropertiesPanel>(first, "propertiesPanel");
+                var summary = Field<Label>(first, "sessionStatus");
+                var action = Field<Label>(first, "actionStatus");
+                var otherSummary = Field<Label>(second, "sessionStatus");
+                var otherAction = Field<Label>(second, "actionStatus");
+                string otherText = otherSummary.Text;
+                string otherFeedback = otherAction.Text;
+                Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Text));
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.Basic));
+                var name = Field<TextBox>(panel, "_nameBox");
+                string originalName = name.Text;
+                long revision = coordinator.CaptureCanvasScene().Revision;
+                var tips = Field<ToolTip>(first, "statusTips");
+                Assert.AreNotSame(tips, Field<ToolTip>(second, "statusTips"));
+
+                // 原生输入事件，不使用屏蔽通知的程序化 ObjectName 属性。
+                name.Text = originalName + " 待应用";
+                Assert.IsTrue(first.HasPendingEdits);
+                Assert.IsTrue(summary.Text.Contains("存在未应用编辑"));
+                Assert.AreEqual(FireflyTheme.ReferenceHintText, action.ForeColor);
+                Assert.AreEqual(summary.Text, tips.GetToolTip(summary));
+                Assert.AreEqual(otherText, otherSummary.Text);
+                Assert.AreEqual(otherFeedback, otherAction.Text);
+                Assert.IsFalse(second.HasPendingEdits);
+
+                // 使用真实取消按钮；绑定器恢复原始输入后，窗口应立即移除待应用提示。
+                Field<Button>(panel, "_basicCancelButton").PerformClick();
+                Assert.AreEqual(originalName, name.Text);
+                Assert.IsFalse(first.HasPendingEdits);
+                Assert.IsFalse(summary.Text.Contains("存在未应用编辑"));
+                Assert.AreEqual(revision, coordinator.CaptureCanvasScene().Revision);
+                Assert.AreEqual(otherText, otherSummary.Text);
+                Assert.AreEqual(otherFeedback, otherAction.Text);
+            }
+        }
+
         /// <summary>共享主题及页签内容保持一致；切换页签不产生工程草稿。</summary>
         [TestMethod]
         public void Editor_InfoTabsUseThemeAndKeepInputsReachable()

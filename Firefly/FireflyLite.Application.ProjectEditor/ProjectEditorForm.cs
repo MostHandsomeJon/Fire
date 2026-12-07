@@ -289,6 +289,11 @@ namespace FireflyLite.Application.ProjectEditor
             _objects.Properties.EditRejected += OnEditRejected;
             _objects.Properties.ImageAssetRequested += OnImageAssetRequested;
             _objects.Properties.ImageAssetDraftChanged += OnImageAssetDraftChanged;
+            // 在绑定器完成订阅后连接界面通知；取消事件先由绑定器恢复输入，再刷新底栏。
+            propertiesPanel.BasicInfoChanged += OnPropertyDraftPresentationChanged;
+            propertiesPanel.BasicCancelRequested += OnPropertyDraftPresentationChanged;
+            propertiesPanel.SpecificCancelRequested += OnPropertyDraftPresentationChanged;
+            propertiesPanel.PositionPanel.CancelRequested += OnPropertyDraftPresentationChanged;
             visionButton.Click += OnOpenVision;
             discardButton.Click += OnDiscardDraft;
             editorCloseButton.Click += OnCloseRequested;
@@ -724,6 +729,10 @@ namespace FireflyLite.Application.ProjectEditor
                 _objects.Properties.EditRejected -= OnEditRejected;
                 _objects.Properties.ImageAssetRequested -= OnImageAssetRequested;
                 _objects.Properties.ImageAssetDraftChanged -= OnImageAssetDraftChanged;
+                propertiesPanel.BasicInfoChanged -= OnPropertyDraftPresentationChanged;
+                propertiesPanel.BasicCancelRequested -= OnPropertyDraftPresentationChanged;
+                propertiesPanel.SpecificCancelRequested -= OnPropertyDraftPresentationChanged;
+                propertiesPanel.PositionPanel.CancelRequested -= OnPropertyDraftPresentationChanged;
             }
             _canvasBridge?.Dispose();
             _objects?.Dispose();
@@ -853,6 +862,17 @@ namespace FireflyLite.Application.ProjectEditor
             UpdateStatus(null);
         }
         private void OnCanvasDraftChanged(object sender,EventArgs e) => UpdateStatus(null);
+
+        /// <summary>已有属性输入和取消通知只触发显示刷新，不提交对象或改变草稿。</summary>
+        private void OnPropertyDraftPresentationChanged(object sender, EventArgs e)
+        {
+            if (!CanReadEditorState || _objects == null || _applied) return;
+            // 绑定器先处理取消；读取真实待应用状态，而非单独维护一个可能过期的布尔值。
+            // 仍存在的属性拒绝原因不被普通显示刷新覆盖。
+            string error = _objects.Properties.LastError;
+            if (!string.IsNullOrEmpty(error)) UpdateErrorStatus(error);
+            else UpdateStatus(null);
+        }
 
         /// <summary>将参考显示变化同步至活动工程草稿并刷新底栏，不修改对象集合。</summary>
         private void OnDisplaySettingsChanged(object sender, EventArgs e)
