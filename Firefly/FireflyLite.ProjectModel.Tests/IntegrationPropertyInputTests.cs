@@ -225,42 +225,64 @@ namespace FireflyLite.Tests.Integration
             {
                 try
                 {
-                    using (var grid = new DataGridView { AllowUserToAddRows = false })
+                    using (var host = new Form { ShowInTaskbar = false, Width = 480, Height = 300 })
+                    using (var grid = new DataGridView { AllowUserToAddRows = false, Dock = DockStyle.Fill })
                     {
-                        grid.Columns.Add("name", "名称");
-                        grid.Rows.Add("原内容");
-                        grid.CreateControl();
-                        grid.CurrentCell = grid.Rows[0].Cells[0];
-                        var snapshot = new PropertyInputSnapshot(grid);
-                        Assert.IsFalse(snapshot.IsChanged());
+                        try
+                        {
+                            grid.Columns.Add("name", "名称");
+                            grid.Rows.Add("原内容");
+                            host.Controls.Add(grid);
+                            // 创建真实窗口及编辑控件所需的布局和句柄，不启动正式软件。
+                            host.Show();
+                            host.PerformLayout();
+                            grid.Focus();
+                            grid.CurrentCell = grid.Rows[0].Cells[0];
+                            var snapshot = new PropertyInputSnapshot(grid);
+                            Assert.IsFalse(snapshot.IsChanged());
 
-                        // 1、进入单元格编辑即视为待处理，查询不得结束原生编辑。
-                        Assert.IsTrue(grid.BeginEdit(false));
-                        var editor = grid.EditingControl as TextBox;
-                        Assert.IsNotNull(editor);
-                        editor.Text = "未提交内容";
-                        Assert.IsTrue(snapshot.IsChanged());
-                        Assert.IsTrue(grid.IsCurrentCellInEditMode);
-                        Assert.AreEqual("原内容", grid.CurrentCell.Value);
-                        Assert.AreEqual("未提交内容", editor.Text);
+                            // 1、进入单元格编辑即视为待处理，查询不得结束原生编辑。
+                            Assert.IsTrue(grid.BeginEdit(false));
+                            var editor = grid.EditingControl as TextBox;
+                            Assert.IsNotNull(editor);
+                            editor.Text = "未提交内容";
+                            Assert.IsTrue(snapshot.IsChanged());
+                            Assert.IsTrue(grid.IsCurrentCellInEditMode);
+                            Assert.AreEqual("原内容", grid.CurrentCell.Value);
+                            Assert.AreEqual("未提交内容", editor.Text);
 
-                        // 2、显式取消恢复原始输入及快照状态。
-                        Assert.IsTrue(grid.CancelEdit());
-                        Assert.IsFalse(grid.IsCurrentCellInEditMode);
-                        Assert.IsFalse(snapshot.IsChanged());
+                            // 2、显式取消恢复原始输入及快照状态。
+                            Assert.IsTrue(grid.CancelEdit());
+                            Assert.IsFalse(grid.IsCurrentCellInEditMode);
+                            Assert.IsFalse(snapshot.IsChanged());
 
-                        // 3、显式结束编辑后，新单元格值仍是尚未应用的属性草稿。
-                        Assert.IsTrue(grid.BeginEdit(false));
-                        ((TextBox)grid.EditingControl).Text = "新内容";
-                        Assert.IsTrue(grid.EndEdit());
-                        Assert.AreEqual("新内容", grid.CurrentCell.Value);
-                        Assert.IsTrue(snapshot.IsChanged());
-                        Assert.IsFalse(new PropertyInputSnapshot(grid).IsChanged());
+                            // 3、显式结束编辑后，新单元格值仍是尚未应用的属性草稿。
+                            Assert.IsTrue(grid.BeginEdit(false));
+                            ((TextBox)grid.EditingControl).Text = "新内容";
+                            Assert.IsTrue(grid.EndEdit());
+                            Assert.AreEqual("新内容", grid.CurrentCell.Value);
+                            Assert.IsTrue(snapshot.IsChanged());
+                            Assert.IsFalse(new PropertyInputSnapshot(grid).IsChanged());
+                        }
+                        catch (Exception ex)
+                        {
+                            // 先保存原始断言或编辑异常，避免释放异常覆盖真正失败原因。
+                            failure = ex;
+                        }
+                        finally
+                        {
+                            // 释放列集合前结束原生编辑，防止残留编辑控件被重新定位。
+                            if (grid.IsCurrentCellInEditMode) grid.CancelEdit();
+                            grid.CurrentCell = null;
+                            host.Controls.Remove(grid);
+                            host.Close();
+                        }
                     }
                 }
                 catch (Exception ex)
                 {
-                    failure = ex;
+                    // 保留先前断言异常；清理失败本身也不能被忽略。
+                    failure = failure == null ? ex : new AggregateException(failure, ex);
                 }
             });
             thread.SetApartmentState(System.Threading.ApartmentState.STA);
