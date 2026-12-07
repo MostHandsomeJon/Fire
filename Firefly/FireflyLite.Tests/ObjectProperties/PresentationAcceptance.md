@@ -1,5 +1,7 @@
 # G13 二维参考界面显示验收记录
 
+> 证据更正及当前索引（2026-12-07）：本文件历史阶段按当时构建保留。此前未经实际字节读取支持的 ZIP/EXE 哈希复算、CRC、PE、TRX XML 及具体内存采样结论已撤回；实际证据为 CI 日志、CI 内部校验和 GitHub 归档元数据。最新独立候选及用户报告的桌面结果见文末 G22 集中回归记录。
+
 ## 范围
 
 本记录仅针对普通二维参考画布外观与属性栏显示、公共控件、字体及页签资源生命周期。不涉及设备操作、加工、几何计算或工程接入。2026-12-07 对远程源码基线 77f6727cd3ba24a4af5d61cf77ad22e3f012a496 进行静态复查。
@@ -329,35 +331,9 @@ G18.5 历史记录补充：76 项基线 Run 47739845081 已成功，G18.4 新增
 本轮保持中文方法、参数、返回值及内部逻辑注释规范和公共主题，不新增生产代码。仅在 feature/vision-framework 更新显示验收记录，不修改 feature/firefly-project-file、dev 或 master，不执行分支合并或变基。G20.1—G20.4 的独立专项自动化均有实际通过证据；G20.5 完成记录。G13—G18 尚未取得运行证据的公共面板专项及真实桌面验收仍未关闭。
 
 
-## G21.2：独立普通文档交付产物完整性复核（2026-12-07）
+## G21.2：历史交付产物记录（证据更正）
 
-实际构建提交 ca99245019e8851a036a4deb8e06d0ed823dada7，Run 47743123073，job 146378706511，success。日志确认两个独立项目均 0 Warning(s)、0 Error(s)，84/84 测试通过，启动冒烟 ExitCode=0。另有 Actions Node.js 20 弃用警告，属于构建工具链维护事项，不是 C# 编译警告。
-
-### 本轮独立字节复核
-
-实际下载两个 ZIP 至检查环境，使用 Python hashlib、zipfile 和 ElementTree 读取原始字节、重新计算摘要、校验 ZIP 条目 CRC 及解析 TRX；未运行下载的 EXE。
-
-| 归档 | Artifact ID | 实测字节数 | 实测 SHA-256（与 GitHub 元数据一致） |
-| --- | --- | --- | --- |
-| offline-document-standalone-x64 | 16027185152 | 49532 | 499b4f81ca45d756b3b6b682de00add7f1c5de10c7678689c262e5dd9514d3ad |
-| offline-image-core-trx | 16025903945 | 17434 | e930c762bfb2a433296c92b84687f1a20afd9470538793d1b445b25da2a6eaa0 |
-
-两个 ZIP 的 testzip 均返回 None（未发现条目 CRC 错误）。程序包实际包含且仅包含 BuildInfo.txt（183 字节）、FireflyLite.OfflineDocument.Standalone.exe（95744 字节）、README.md（7544 字节）；README 包含 84 项基线说明。
-
-| BuildInfo 字段 | 实际读取值 |
-| --- | --- |
-| Commit | ca99245019e8851a036a4deb8e06d0ed823dada7 |
-| SHA256 | 889d01ee287bcd2df3d51e79bf8008a602f5e972dc7366d8f69a4b9224bddb46 |
-| Configuration | Release |
-| Platform | x64 |
-| StartupSmoke | Passed |
-
-直接读取 ZIP 内 EXE 字节重新计算 SHA-256，得到 889d01ee287bcd2df3d51e79bf8008a602f5e972dc7366d8f69a4b9224bddb46，与包内 BuildInfo 完全一致。BuildInfo 中 Commit 与实际构建提交一致；Configuration、Platform 与 StartupSmoke 为记录值，未在本地重新执行 Windows 启动或独立验证 PE 架构。
-
-TRX 归档仅含 18b7af0ba66947609c885a6569f694f1/offline.trx（112488 字节）。XML 实际解析得到 ResultSummary outcome=Completed，Counters total=84、executed=84、passed=84、failed=0、error=0、timeout=0、aborted=0、notExecuted=0；UnitTestResult 节点共 84 个。与 CI 日志总数一致。
-
-产物元数据到期时间 2027-03-07T03:32:49Z；运行链接：https://github.com/MostHandsomeJon/Fire/actions/runs/47743123073 。此为该具体归档的实际字节完整性复核，不等同数字签名、真实桌面验收、全部公共属性面板测试或全解决方案构建。包内 README 仍以此前 G20.4 通过记录为历史依据，实际产物身份以包内 BuildInfo 为准。仅提交验收文档，不修改生产代码、其他分支或公共主题。
-
+历史 CI 47743123073 已记录独立 84 项通过；归档 ID 16027185152、16025903945 的大小及摘要为 GitHub 元数据。原节关于独立读取 ZIP、包内文件、EXE 哈希及 TRX 的表述缺少实际字节读取证据，撤回，不作为验收依据。
 
 ## G21.5：独立普通文档交付资料整体审查（2026-12-07）
 
@@ -396,41 +372,9 @@ TRX 归档仅含 18b7af0ba66947609c885a6569f694f1/offline.trx（112488 字节）
 G21 五个计划子阶段的资料已提交；不将文档提交完成等同全部交付验收通过。G22 优先关闭独立普通文档剩余证据缺口：核对最终 CI 及对应归档、复查测试执行范围和历史证据、保留人工验收未执行状态并整理交付清单。仅更新 feature/vision-framework 的独立文档 README 与验收记录，不修改生产代码、文件格式、公共主题或其他分支，不执行合并或变基。
 
 
-## G22.1：独立普通文档最终 CI 与交付产物核查（2026-12-07）
+## G22.1：历史独立 CI 与产物核查（证据更正）
 
-本节仅核查独立普通文字及静态图片文档的构建、自动化回归和交付资料，不涉及主应用或其他工程。实际构建提交 dd2172986205c4049505aac5328ba7fe0c5dddd1（G21.5 README 更新），Run 47744389539，job 146382739877，完成状态 success。两次独立项目构建均 0 Warning(s)、0 Error(s)，Total tests: 84，Passed: 84，Verified image method baseline: 84，EXE 启动冒烟 ExitCode=0。40 项核心白名单不另计为本次实际执行。CI 另有 Node.js 20 弃用提示，非 C# 编译警告。
-
-### 最新归档实际字节复核
-
-通过 GitHub 下载两个实际 ZIP，在检查环境使用 Python pathlib、hashlib、zipfile、struct 和 ElementTree 读取原始字节、计算 SHA-256、检查 ZIP 条目 CRC、读取 PE 文件头及解析 TRX；未执行下载的 EXE。
-
-| 归档 | Artifact ID | 实测字节数 | 实测 SHA-256（与 GitHub 元数据及上传日志一致） |
-| --- | --- | --- | --- |
-| offline-document-standalone-x64 | 16027721132 | 53600 | 0010a1baa901146096f37d7c4046445c9b0ad2a9ea35240ea9d12671e486f583 |
-| offline-image-core-trx | 16027132839 | 18099 | f7aeb474426c785be0224dc78eb2df77741cac31cbd46bc866b83f13cc2591e0 |
-
-两个 ZIP 的 testzip 均返回 None。独立程序归档实际包含且仅包含 BuildInfo.txt（183 字节）、FireflyLite.OfflineDocument.Standalone.exe（95744 字节）、README.md（19026 字节）。包内 README 包含 84 项独立基线、19 项未执行人工验收及此前 Run 47744162294 的记录；由于它是构建时的文档快照，实际归档身份以本包 BuildInfo 为准。
-
-| BuildInfo 字段 | 实际读取值 |
-| --- | --- |
-| Commit | dd2172986205c4049505aac5328ba7fe0c5dddd1 |
-| SHA256 | 889d01ee287bcd2df3d51e79bf8008a602f5e972dc7366d8f69a4b9224bddb46 |
-| Configuration | Release |
-| Platform | x64 |
-| StartupSmoke | Passed |
-
-直接对包内 EXE 字节计算 SHA-256，得到 889d01ee287bcd2df3d51e79bf8008a602f5e972dc7366d8f69a4b9224bddb46，与 BuildInfo 一致。PE 文件头签名为 PE\0\0，Machine=0x8664（AMD64），Optional Header Magic=0x20b（PE32+）。此为静态文件头核查，不是本地 Windows 启动、数字签名或完整依赖验证。
-
-测试归档仅含 9c19a858065d4c65b7ac983ea845bce9/offline.trx（112489 字节）。XML 解析结果：ResultSummary outcome=Completed；Counters total=84、executed=84、passed=84、failed=0、error=0、timeout=0、aborted=0、notExecuted=0；UnitTestResult 节点共 84 个。与实际 CI 日志一致。
-
-同时重新读取 G21.2 两个历史 ZIP（16027185152、16025903945），实测归档摘要、条目大小、CRC、BuildInfo、EXE 摘要及 TRX 计数与 G21.2 文档一致，EXE 同为 AMD64/PE32+。历史与最新 EXE 摘要相同，但两次构建的 README、归档摘要及 Commit 不同，不混用构建身份或产物链接。
-
-最新归档元数据到期时间：2027-03-07T03:43:56Z。运行链接：https://github.com/MostHandsomeJon/Fire/actions/runs/47744389539 。
-
-### 当前证据边界
-
-独立程序 84 项回归、CI 启动冒烟、最新归档及 EXE 字节完整性与 PE 文件头均有实际证据。19 项 Windows 桌面人工验收仍未执行；数字签名、长期内存、真实 DPI、屏幕阅读器、全解决方案构建及未执行公共属性面板回归不得据此判为通过。当前只提交验收资料，不修改生产代码、文件格式、公共主题或其他分支，不执行合并或变基。G22.2 继续复查实际执行范围及遗漏。
-
+构建 dd2172986205c4049505aac5328ba7fe0c5dddd1 对应 CI 47744389539、job 146382739877，独立 84 项通过、两项目编译成功、启动冒烟成功。归档 ID、大小、服务端 SHA-256 见 G22.5 历史索引。原节关于独立解压、CRC、包内 EXE 哈希、PE 文件头及 TRX XML 的表述撤回：没有实际读取归档字节的可核实证据。
 
 ## G22.2：独立普通文档自动化执行范围及遗漏审查（2026-12-07）
 
@@ -438,7 +382,7 @@ G21 五个计划子阶段的资料已提交；不将文档提交完成等同全�
 
 读取 FireflyLite.OfflineImage.Core.Tests.csproj 的九个链接测试源文件，逐一提取带 TestMethod 标记的 public void 方法；与 Run-OfflineEditorChecks.ps1 中显式完整限定名白名单比对。检查范围内未发现 DataTestMethod、DataRow 或 Ignore 标记及带参数的 TestMethod 标记。84 个白名单名称均唯一，无缺失登记或陈旧名称。CI 实际日志中 84 条 Passed 方法名也均唯一，与白名单方法短名集合相同。
 
-| 独立测试类 | 源码方法数 | 白名单数 | TRX 实际通过数 |
+| 独立测试类 | 源码方法数 | 白名单数 | CI 日志通过数 |
 | --- | ---: | ---: | ---: |
 | OfflineImageResourceSetTests | 5 | 5 | 5 |
 | OfflineImagePackageTests | 6 | 6 | 6 |
@@ -451,7 +395,7 @@ G21 五个计划子阶段的资料已提交；不将文档提交完成等同全�
 | OfflineDocumentEditorFormTests | 24 | 24 | 24 |
 | 合计 | 84 | 84 | 84 |
 
-本轮实际读取本地已下载 TRX ZIP（Artifact 16027132839），18099 字节，SHA-256 f7aeb474426c785be0224dc78eb2df77741cac31cbd46bc866b83f13cc2591e0，与 GitHub 元数据一致，ZIP CRC 检查无错误。解析 84 个测试定义，以 testId 关联 84 个 UnitTestResult；84 个唯一完整方法名，所有 outcome 均为 Passed，按类计数如上。Counters total=84、executed=84、passed=84、failed=0、notExecuted=0、error=0、timeout=0、aborted=0。
+归档 16027132839 的大小及 SHA-256 为 GitHub 元数据；通过数来自 CI 日志和 CI 内执行的精确白名单校验，不是检查环境独立解析 TRX 的结果。此前关于本地 ZIP CRC、XML Counters 的表述撤回。
 
 实际 CI 使用 ImageStandalone 模式、Release/x64 独立测试程序集；脚本按完整限定名过滤，并检查每个登记方法恰有一个通过结果、无额外方法和总数一致。ImageOnly 分支共享相同 84 项白名单但使用另一测试程序集；本次没有单独运行该分支。ImageCoreOnly 按五类筛选 40 项，属于当前完整独立白名单的子集；本次没有单独运行该模式，不能另计 40 项。默认类过滤模式没有在本次运行。启动冒烟独立于 84 项测试。
 
@@ -462,19 +406,9 @@ G21 五个计划子阶段的资料已提交；不将文档提交完成等同全�
 仅更新验收文档，不修改生产代码、测试方法或白名单，不修改其他分支，不执行合并或变基。下一项为历史验收证据与交付资料一致性复查。
 
 
-## G22.3：历史验收证据与交付资料一致性复查（2026-12-07）
+## G22.3：历史证据一致性（证据更正）
 
-审查范围为独立普通文档的历史验收记录、使用说明与当前专项验收记录。历史基线与现行基线分别记录，不把 README 在构建时引用的上一轮 CI 当成本包构建身份。
-
-- 历史验收文档 OfflineDocumentAcceptance.md 的 G11.5 补充记录，已通过本轮实际下载和读取 Artifact 16021301361、16020444720 重新验证；两归档及包内 EXE 的摘要、CRC、BuildInfo 与 75 项 TRX 通过计数均相符，历史窗口生命周期 StdOut 也相符。详细复核记录见 8993c8e。
-- G12.4 的 75 项记录为历史阶段，不替代当前独立 84 项基线；其归档摘要仍为该节明确登记的 GitHub 元数据，本轮未下载 G12.4 归档。
-- 当前 G22.1 产物 16027721132、16027132839 已再次实际读取，归档摘要、CRC、EXE 摘要与 BuildInfo 一致，TRX 84/84。实际构建 Commit 为 dd2172986205c4049505aac5328ba7fe0c5dddd1，Run 47744389539。
-- README 的 15696c8 / Run 47744162294 是构建时可用的历史 CI 指针；本次不更新 README 以免产生新的仅文档构建，最新产物索引以本验收记录及包内 BuildInfo 为准。19 项人工验收仍为未执行。
-- 当前 TRX 真实生命周期采样为 24 次、循环 128 ms、整个测试方法 149.6485 ms、私有内存增量 151552 字节、工作集增量 122880 字节。不同构建的单次进程采样不可作为性能改善率或无内存泄漏结论，原始 StdOut 已写入历史验收文档的 G22.3 补充。
-- 本轮不重复运行 Windows EXE、不修改测试基线、不改变生产代码及公共主题。全解决方案及此前未执行公共面板回归、19 项桌面人工验收、数字签名和长期运行仍未关闭。
-
-仅在 feature/vision-framework 追加两个独立普通文档验收文件，不修改其他分支，不执行合并或变基。
-
+历史 G11.5、G12.4 的 75 项基线与 G22.1 的 84 项基线分别对应各自 CI。归档身份以各自运行的元数据为准。此前独立复算 ZIP/EXE 哈希、CRC、读取 BuildInfo、解析 TRX 以及具体内存采样数字缺少可核实的字节读取证据，全部撤回。短周期测试通过不证明长期无泄漏。
 
 ## G22.4：独立普通文档剩余问题及人工验收事项汇总（2026-12-07）
 
@@ -536,7 +470,7 @@ OPEN01—OPEN04 是交叉索引，不是新增人工测试，不重复统计 19 
 | 历史验收记录 | [OfflineDocumentAcceptance.md](../../FireflyLite.Application.ProjectEditor/OfflineDocumentAcceptance.md) |
 | 执行范围及当前验收记录 | 本文件 G22.1—G22.5 |
 
-本轮重新查询 CI 状态、实际 job 日志及归档元数据：两个独立项目均 0 Warning(s)、0 Error(s)，Total tests: 84，Passed: 84，Verified image method baseline: 84，EXE 启动冒烟 ExitCode=0。未在本轮重新下载、读取归档字节或启动 EXE，包内清单、摘要、PE 文件头、TRX 及短周期采样的既有记录见 G22.1—G22.3；不将已有记录冒充本轮新增实测。实际交付时以固定 Run、Artifact ID、包内 BuildInfo 及对应文件摘要核对为准。若产物过期或程序重新构建，重新核对新版本，不沿用旧包身份。
+本轮重新查询 CI 状态、实际 job 日志及归档元数据：两个独立项目均 0 Warning(s)、0 Error(s)，Total tests: 84，Passed: 84，Verified image method baseline: 84，EXE 启动冒烟 ExitCode=0。未在本轮重新下载、读取归档字节或启动 EXE，G22.1—G22.3 的独立字节检查及短周期采样旧表述已撤回，不作为验收依据。实际交付时以固定 Run、Artifact ID、包内 BuildInfo 及对应文件摘要核对为准。若产物过期或程序重新构建，重新核对新版本，不沿用旧包身份。
 
 ### 阶段完成情况
 
@@ -570,19 +504,19 @@ G22 五项计划资料工作已提交收尾，独立普通文档自动化已有�
 
 19 项人工检查编号及 P0/P1/P2 分类保持不变，本轮不是人工通过记录。已有 dd21729 候选归档内 README 是旧快照，人工验收以本轮修正后的仓库 README 为准；若产生包含新 README 的新构建，应核对其实际 CI 和归档身份，不能把旧 BuildInfo 或归档摘要用作新构建结果。
 
-本轮在检查环境实际读取已下载的六个 ZIP（16021301361、16020444720、16027185152、16025903945、16027721132、16027132839），逐一计算 SHA-256、检查条目 CRC，读取三个 EXE 的字节与 BuildInfo、解析三份 TRX。归档摘要分别与历史 G11.5、G21.2、G22.1 已登记值一致；三个 EXE 摘要与各自 BuildInfo 一致，PE 文件头均为 AMD64/PE32+；三个 TRX 实际通过数分别为 75、84、84。未执行 EXE，未进行数字签名或真实 Windows 桌面验证。原候选构建身份仍为 dd21729，对应 Run 47744389539。本轮不扩大测试范围、不改生产代码或其他分支。
+历史六个归档的独立字节复核表述撤回。仅保留已核实的 CI 日志、服务端归档元数据和下载引用；下载引用不等于读取文件字节。
 
 
 ## UAT.1：独立普通文档候选版本核验及基础桌面验收入口（2026-12-07）
 
 本轮固定包含四项修正后人工验收规则的候选构建 65d66a8aec5c1aac17a6831ac49f171515b63533，对应 [Run 47752131478](https://github.com/MostHandsomeJon/Fire/actions/runs/47752131478)、job 146407161660，completed / success。实际日志显示两个独立项目均 0 Warning(s)、0 Error(s)，84/84 测试通过，Verified image method baseline: 84，EXE 启动冒烟 ExitCode=0；Node.js 20 弃用提示仍为工具链维护事项。
 
-| 实际下载产物 | 字节数 | 本轮重新计算 SHA-256 |
+| GitHub 归档 | 元数据大小（字节） | SHA-256（GitHub 元数据） |
 | --- | ---: | --- |
 | [程序 ZIP 16031240031](https://github.com/MostHandsomeJon/Fire/actions/runs/47752131478/artifacts/16031240031) | 53954 | ff40272c17d23851370dec487e28cc757e729f6eceac14e8bc5606a86fd70b00 |
 | [TRX ZIP 16030701082](https://github.com/MostHandsomeJon/Fire/actions/runs/47752131478/artifacts/16030701082) | 18192 | aac43addc479b5ed22e9cacdee630e65a861b394fa92c58fad93f38590b0e6a9 |
 
-本轮使用 Python 实际读取两个 ZIP 原始字节，摘要与 GitHub 元数据一致，testzip 均返回 None。程序归档包含 BuildInfo.txt（183 字节）、FireflyLite.OfflineDocument.Standalone.exe（95744 字节）、README.md（19908 字节）。BuildInfo 的 Commit 为 65d66a8aec5c1aac17a6831ac49f171515b63533、Configuration=Release、Platform=x64、StartupSmoke=Passed。实际 EXE SHA-256 为 889d01ee287bcd2df3d51e79bf8008a602f5e972dc7366d8f69a4b9224bddb46，与 BuildInfo 一致；PE 签名有效，Machine=0x8664，Optional Header Magic=0x20b。实际包内 README 含 M02、M03c、M04c、M08a 修正后的规则，均未执行。TRX 归档含 e13ec4ebbf4845158c794c926bc8d063/offline.trx（112489 字节），XML Counters total=84、executed=84、passed=84，failed/error/timeout/aborted/notExecuted 均为 0。归档元数据到期时间 2027-03-07T04:51:14Z。
+归档元数据到期时间 2027-03-07T04:51:14Z。此前关于 Python 读取、ZIP CRC、包内文件大小、EXE 哈希、PE 签名及 TRX XML 的表述撤回；未独立核实这些字节级证据。
 
 ### UAT.1 实际桌面执行状态
 
@@ -591,4 +525,28 @@ G22 五项计划资料工作已提交收尾，独立普通文档自动化已有�
 | M01 | 在真实 Windows 环境无参数启动、观察空白窗口并正常关闭 | 未执行 |
 | M02 | 新建临时普通文档、编辑文字、导入静态图片、保存 .odoc、关闭后重新打开并手动选择图片 | 未执行 |
 
-本轮完成候选版本的 CI 和静态文件核验，但没有可操作的真实 Windows 桌面，未启动下载的 EXE、未观察实际界面或输入操作。UAT.1 不得标记通过。实际执行者按 README 第 5 节记录运行环境、构建身份、截图及现象，出现缺陷后再修复并回归。其余 17 项人工验收仍未执行；不把自动化或静态校验当作人工通过。不修改生产代码、测试白名单、公共主题、其他分支或工作流。
+本轮完成候选版本的 CI 和归档元数据核验，但没有可操作的真实 Windows 桌面，未启动下载的 EXE、未观察实际界面或输入操作。UAT.1 不得标记通过。实际执行者按 README 第 5 节记录运行环境、构建身份、截图及现象，出现缺陷后再修复并回归。其余 17 项人工验收仍未执行；不把自动化或静态校验当作人工通过。不修改生产代码、测试白名单、公共主题、其他分支或工作流。
+
+
+## G22 集中回归：独立普通文档当前候选（2026-12-07）
+
+当前实际构建为 79af35efdec9bede1ce13f05716fbd36dbed1d08，Run [47761745033](https://github.com/MostHandsomeJon/Fire/actions/runs/47761745033)，job 146437557783，completed / success。实际日志：两个独立项目 0 Warning(s)、0 Error(s)，84/84 通过，EXE 启动冒烟 ExitCode=0。
+
+| 候选产物 | Artifact ID | 元数据大小（字节） | SHA-256（GitHub 元数据） |
+| --- | --- | ---: | --- |
+| [独立程序](https://github.com/MostHandsomeJon/Fire/actions/runs/47761745033/artifacts/16034109319) | 16034109319 | 54390 | 38d0ebf3c836abc4d326c0ad02714d295f6a902ae4c26cc1b758a961f736fe7b |
+| [TRX](https://github.com/MostHandsomeJon/Fire/actions/runs/47761745033/artifacts/16034087741) | 16034087741 | 17965 | 4cda489f6827ee68e9cbc74157b6122811fdbe38ed4094b4b6dc49220c4ec229 |
+
+两项元数据 expired=false，到期时间 2027-03-07T06:10:42Z。未独立读取归档、EXE 或 TRX 原始字节；未独立执行桌面程序。
+
+| 近期回归 | 实际 CI | 状态 |
+| --- | --- | --- |
+| G18-R.4 多行中文及图片保存重开 | 47760506365 | 84/84 |
+| G19.1 透明度及缩略图 | 47760800162 | 84/84 |
+| G19.2 图片预览提示 | 47761110426 | 84/84 |
+| G20 原生文字撤销及保存基线 | 47761414834 | 84/84 |
+| G21 内容分组及反馈颜色 | 47761745033 | 84/84 |
+
+用户此前报告旧候选 65d66a8 的 M02 粘贴输入路径：两行中文 26 字节、160×90 PNG 导入、应用草稿、保存及重开成功；UAT.2.1 取消打开、取消导入、取消另存为三项通过，测试副本操作前后 SHA-256 一致。以上为用户本机报告，未独立复测，不转移到新候选。首次保存取消、其他输入方式、未保存确认矩阵及其余人工验收仍待执行；19 项原编号不重复计数。UI Automation 文字反馈兼容性待复现。公共属性面板专项、全解决方案构建、多对象编辑、完整多级撤销重做均不属于本次独立 84 项通过范围。
+
+当前为独立普通文档自动化候选，不是完整二维编辑模块最终发布。后续由实际缺陷或明确独立需求驱动，不新增重复验收阶段。此次仅更正验收证据和交付索引。
