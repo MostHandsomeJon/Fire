@@ -825,6 +825,75 @@ namespace FireflyLite.Tests.ObjectProperties
             Assert.IsTrue(File.Exists(imagePath));
         }
 
+        /// <summary>核对独立普通文档工具栏和反馈区域的辅助访问及完整提示。</summary>
+        [TestMethod]
+        public void Presentation_ToolbarAndFeedbackAccessibility()
+        {
+            RunSta(form=>
+            {
+                // 1、仅检查空白普通文档窗口的显示配置，不执行任何文件或资源操作。
+                var root=(TableLayoutPanel)form.Controls[0];
+                var content=(TableLayoutPanel)root.GetControlFromPosition(0,3);
+                var left=(TableLayoutPanel)content.GetControlFromPosition(0,0);
+                var right=(TableLayoutPanel)content.GetControlFromPosition(1,0);
+                var rows=new[]{(FlowLayoutPanel)root.GetControlFromPosition(0,0),
+                    (FlowLayoutPanel)left.GetControlFromPosition(0,5),
+                    (FlowLayoutPanel)right.GetControlFromPosition(0,0)};
+                var rowNames=new[]{"文档工具栏","文字编辑工具栏","图片资源工具栏"};
+                var counts=new[]{9,2,2};
+                for(int i=0;i<rows.Length;i++)
+                {
+                    Assert.AreEqual(rowNames[i],rows[i].AccessibleName);
+                    Assert.AreEqual(FireflyTheme.ContentBack,rows[i].BackColor);
+                    Assert.IsTrue(rows[i].AutoSize);
+                    Assert.IsTrue(rows[i].WrapContents);
+                    Assert.AreEqual(counts[i],rows[i].Controls.Count);
+                    foreach(Button button in rows[i].Controls)
+                    {
+                        Assert.AreEqual(button.Text,button.AccessibleName);
+                        Assert.AreEqual(FireflyTheme.UiFont.Name,button.Font.Name);
+                    }
+                }
+
+                // 2、核对四类反馈的只读显示配置及初始文字说明。
+                var feedback=new[]{Field<Label>(form,"_state"),Field<Label>(form,"_status"),
+                    Field<Label>(form,"_details"),Field<Label>(form,"_textFeedback")};
+                var names=new[]{"文档状态","文档操作反馈","图片详情","文字说明反馈"};
+                var tip=Field<ToolTip>(form,"_feedbackTip");
+                var path=Field<TextBox>(form,"_filePath");
+                for(int i=0;i<feedback.Length;i++)
+                {
+                    Assert.AreEqual(names[i],feedback[i].AccessibleName);
+                    Assert.IsFalse(feedback[i].TabStop);
+                    Assert.IsFalse(feedback[i].AutoSize);
+                    Assert.IsTrue(feedback[i].AutoEllipsis);
+                    Assert.AreEqual(feedback[i].Text,tip.GetToolTip(feedback[i]));
+                    Assert.AreEqual(feedback[i].Text,feedback[i].AccessibleDescription);
+                }
+                Assert.IsTrue(path.ReadOnly);
+                Assert.AreEqual(path.Text,path.AccessibleDescription);
+
+                // 3、直接写入人工显示样本，验证完整提示及清空，不读取磁盘。
+                //    不将这些人工文字解释为真实文件状态或图片预览结果。
+                foreach(Control control in new Control[]{feedback[0],feedback[1],feedback[2],feedback[3],path})
+                {
+                    string sample="人工显示样本："+new string('字',120);
+                    control.Text=sample;
+                    Assert.AreEqual(sample,tip.GetToolTip(control));
+                    Assert.AreEqual(sample,control.AccessibleDescription);
+                    control.Text=string.Empty;
+                    Assert.AreEqual(string.Empty,tip.GetToolTip(control));
+                    Assert.AreEqual(string.Empty,control.AccessibleDescription);
+                }
+
+                // 4、重复释放窗口只验证显示生命周期边界，不代替长期内存测试。
+                form.Dispose();
+                form.Dispose();
+                Assert.IsTrue(form.IsDisposed);
+                Assert.IsTrue(TextRenderer.MeasureText("普通说明",FireflyTheme.UiFont).Width>0);
+            });
+        }
+
         /// <summary>核对普通文档窗口的原生文件选择器配置，不打开系统对话框。</summary>
         private static void VerifyFileDialogOptions()
         {
