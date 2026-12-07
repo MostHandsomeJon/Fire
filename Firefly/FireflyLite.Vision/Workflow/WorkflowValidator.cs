@@ -215,7 +215,8 @@ namespace FireflyLite.Vision.Workflow
             var result = new List<Guid>();
             while (remaining.Count > 0)
             {
-                int index = remaining.FindIndex(id => counts[id] == 0);
+                // 使用独立的候选节点变量名，避免与下方选中节点的局部变量 id 发生作用域冲突。
+                int index = remaining.FindIndex(candidateId => counts[candidateId] == 0);
                 // 3、没有可执行节点但仍有剩余节点时停止，由上层识别循环。
                 if (index < 0) break;
                 var id = remaining[index];
