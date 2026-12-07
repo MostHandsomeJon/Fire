@@ -2,6 +2,8 @@ using System;
 using System.Reflection;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Controls;
+using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Application.UI.Theming;
 using FireflyLite.Model.Objects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -191,6 +193,64 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(BarcodeSymbology.DataMatrix,
                     Field<ComboBox>(panel.BarcodePanel, "_symbology").SelectedItem);
                 Assert.AreEqual(item.Content, Field<TextBox>(panel.BarcodePanel, "_content").Text);
+            }
+        }
+
+        /// <summary>核对条码属性界面的公共显示主题及只读示例配置，不执行编码或业务操作。</summary>
+        [TestMethod]
+        public void Presentation_UsesSharedThemeForBarcodePanel()
+        {
+            using (var control = new BarcodePropertiesControl())
+            {
+                // 1、检查实际控件的外壳背景与共享字体，避免独立配色或局部字体资源。
+                Assert.AreEqual(FireflyTheme.ContentBack, control.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, control.ForeColor);
+                Assert.AreEqual(FireflyTheme.UiFont.Name, control.Font.Name);
+                Assert.AreEqual(FireflyTheme.ContentBack, Field<TableLayoutPanel>(control, "_root").BackColor);
+
+                // 2、按设计器字段核对既有页签顺序、换行配置和内容背景。
+                //    不通过显示文字推断对象类型，也不触发任何属性提交。
+                var tabs = Field<TabControl>(control, "_tabs");
+                Assert.IsInstanceOfType(tabs, typeof(PageTabControl));
+                Assert.IsTrue(tabs.Multiline);
+                Assert.AreEqual(5, tabs.TabPages.Count);
+                var names = new[] { "content", "encoding", "appearance", "human", "variable" };
+                for (int i = 0; i < names.Length; i++)
+                {
+                    var page = Field<TabPage>(control, "_" + names[i] + "Tab");
+                    Assert.AreSame(page, tabs.TabPages[i]);
+                    Assert.AreEqual(FireflyTheme.ContentBack, page.BackColor);
+                    Assert.IsTrue(page.AutoScroll);
+                    Assert.AreEqual(FireflyTheme.ContentBack,
+                        Field<TableLayoutPanel>(control, "_" + names[i] + "Layout").BackColor);
+                }
+
+                // 3、主、次操作按钮沿用公共控件及辅助访问名称。
+                var apply = Field<Button>(control, "_apply");
+                var preview = Field<Button>(control, "_previewButton");
+                var fontCheck = Field<Button>(control, "_fontCheck");
+                Assert.IsInstanceOfType(apply, typeof(PrimaryButton));
+                Assert.IsInstanceOfType(preview, typeof(SecondaryButton));
+                Assert.IsInstanceOfType(fontCheck, typeof(SecondaryButton));
+                foreach (var button in new[] { apply, preview, fontCheck })
+                {
+                    Assert.AreEqual(button.Text, button.AccessibleName);
+                    Assert.AreEqual(FireflyTheme.UiFont.Name, button.Font.Name);
+                }
+
+                // 4、验证普通人工示例表格的显示色及原有只读文本配置。
+                //    此处仅检查控件属性，不执行编码计算，不代替实际 Windows 绘制验收。
+                var grid = Field<DataGridView>(control, "_variables");
+                Assert.IsFalse(grid.EnableHeadersVisualStyles);
+                Assert.AreEqual(FireflyTheme.ContentBack, grid.BackgroundColor);
+                Assert.AreEqual(FireflyTheme.GridLine, grid.GridColor);
+                Assert.AreEqual(FireflyTheme.GridHeaderBack, grid.ColumnHeadersDefaultCellStyle.BackColor);
+                Assert.AreEqual(FireflyTheme.GridHeaderText, grid.ColumnHeadersDefaultCellStyle.ForeColor);
+                Assert.AreEqual(FireflyTheme.SelectionBack, grid.DefaultCellStyle.SelectionBackColor);
+                Assert.AreEqual(FireflyTheme.SelectionText, grid.DefaultCellStyle.SelectionForeColor);
+                Assert.AreEqual(FireflyTheme.GridRowAlt, grid.AlternatingRowsDefaultCellStyle.BackColor);
+                Assert.AreEqual(3, grid.Columns.Count);
+                Assert.IsTrue(Field<TextBox>(control, "_sample").ReadOnly);
             }
         }
 
