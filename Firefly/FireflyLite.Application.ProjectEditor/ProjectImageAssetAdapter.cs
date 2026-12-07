@@ -1,0 +1,158 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using FireflyLite.Application.UI.Controls;
+using FireflyLite.Model.Objects;
+using FireflyLite.Model.Project;
+
+namespace FireflyLite.Application.ProjectEditor
+{
+    /// <summary>
+    /// 将统一离线资源仓库适配为已有图片读取接口。
+    /// 不拥有仓库生命周期，不复制常规读取的资源字节，不解析图片。
+    /// </summary>
+    public sealed class ProjectImageAssetAdapter : IImageAssetResolver
+    {
+        /// <summary>由工程宿主拥有和释放的统一资源仓库。</summary>
+        private readonly ProjectResourceStore _store;
+
+        /// <summary>建立非拥有型图片读取适配器。</summary>
+        /// <param name="store">工程资源仓库，不能为空。</param>
+        public ProjectImageAssetAdapter(ProjectResourceStore store)
+        {
+            // 只保存已有仓库引用，不建立第二套长期字节索引。
+            _store = store ?? throw new ArgumentNullException(nameof(store));
+        }
+
+        /// <summary>通过现有图片接口读取准确的资源版本。</summary>
+        /// <param name="asset">原始图片引用，可为空。</param>
+        /// <param name="stream">成功时返回独立只读流，由调用者释放。</param>
+        /// <returns>兼容已有预览接口的资源读取状态。</returns>
+        public ImagePreviewStatus TryOpen(ImageAssetReference asset, out Stream stream)
+        {
+            // 1、保留旧接口的无资源语义；非空引用交给统一仓库完整校验。
+            stream = null;
+            if (asset == null) return ImagePreviewStatus.NoAsset;
+
+            // 2、统一仓库直接提供只读流，不经过旧仓库再次登记。
+            var status = _store.TryOpen(new ProjectResourceDescriptor(asset), out stream);
+            return MapStatus(status);
+        }
+
+        /// <summary>将工程仓库状态映射到已有图片接口状态。</summary>
+        /// <param name="status">统一仓库返回值。</param>
+        /// <returns>现有图片状态；未知状态按失败处理。</returns>
+        private static ImagePreviewStatus MapStatus(ProjectResourceStoreStatus status)
+        {
+            // 旧接口没有独立的元数据和摘要错误码，映射为最接近的既有状态。
+            // 工程宿主需要精确诊断时应直接读取统一仓库状态。
+            switch (status)
+            {
+                case ProjectResourceStoreStatus.Ready: return ImagePreviewStatus.Ready;
+                case ProjectResourceStoreStatus.NotFound: return ImagePreviewStatus.AssetNotFound;
+                case ProjectResourceStoreStatus.VersionNotFound: return ImagePreviewStatus.AssetVersionMismatch;
+                case ProjectResourceStoreStatus.VersionConflict: return ImagePreviewStatus.AssetVersionConflict;
+                case ProjectResourceStoreStatus.KindConflict:
+                case ProjectResourceStoreStatus.MetadataMismatch: return ImagePreviewStatus.FormatMismatch;
+                case ProjectResourceStoreStatus.InvalidContent:
+                case ProjectResourceStoreStatus.ContentLengthMismatch:
+                case ProjectResourceStoreStatus.ContentDigestMismatch: return ImagePreviewStatus.InvalidContent;
+                case ProjectResourceStoreStatus.LimitExceeded: return ImagePreviewStatus.ResourceLimitExceeded;
+                default: return ImagePreviewStatus.Failed;
+            }
+        }
+
+        /// <summary>
+        /// 将明确提供的旧图片引用及内容捕获到独立候选仓库。
+        /// 全部成功才返回仓库；失败时释放候选，不修改源仓库。
+        /// </summary>
+        /// <param name="references">必须完整提供的引用集合，允许重复的相同引用，不允许空元素。</param>
+        /// <param name="source">现有原始图片读取接口。</param>
+        /// <param name="limits">可选工程容量策略；默认采用旧图片仓库限制。</param>
+        /// <returns>独立候选仓库，由调用者拥有及释放。</returns>
+        public static ProjectResourceStore Capture(IEnumerable<ImageAssetReference> references,
+            IImageAssetResolver source, ProjectResourceLimits limits = null)
+        {
+            if (references == null) throw new ArgumentNullException(nameof(references));
+            if (source == null) throw new ArgumentNullException(nameof(source));
+
+            // 1、迁移默认沿用旧仓库容量；明确传入策略时由工程宿主决定上限。
+            // 不枚举未知源资源、不读取磁盘，也不擅自清理历史记录。
+            var candidate = new ProjectResourceStore(limits ?? new ProjectResourceLimits(
+                ImageAssetStore.MaxAssetBytes, ImageAssetStore.MaxTotalBytes, ImageAssetStore.MaxVersions));
+            var seen = new Dictionary<ProjectResourceKey, ProjectResourceDescriptor>();
+            try
+            {
+                foreach (var asset in references)
+                {
+                    // 2、同一版本只捕获一次；同键不同元数据必须拒绝整个候选。
+                    if (asset == null) throw new InvalidDataException("图片资源引用不能为空。");
+                    var descriptor = new ProjectResourceDescriptor(asset);
+                    if (seen.TryGetValue(descriptor.Key, out var existing))
+                    {
+                        if (!existing.HasSameMetadata(descriptor))
+                            throw new InvalidDataException("同一图片版本的元数据冲突。");
+                        continue;
+                    }
+
+                    // 3、在打开和分配前检查版本数量；流长度检查在读取方法内完成。
+                    if (candidate.VersionCount >= candidate.Limits.MaxVersions)
+                        throw new InvalidDataException("图片资源版本数量超限。");
+                    var bytes = ReadSource(source, asset, candidate.Limits.MaxResourceBytes,
+                        candidate.Limits.MaxTotalBytes - candidate.TotalBytes);
+
+                    // 4、统一仓库负责复制、计算摘要和登记，失败不得发布部分仓库。
+                    var status = candidate.Register(descriptor, bytes);
+                    if (status != ProjectResourceStoreStatus.Ready)
+                        throw new InvalidDataException("图片资源登记失败：" + status);
+                    seen.Add(descriptor.Key, descriptor);
+                }
+
+                // 5、仅全部通过时转移仓库所有权，源仓库保持不变。
+                return candidate;
+            }
+            catch
+            {
+                candidate.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>从旧接口读取一份准确、受容量约束的原始字节。</summary>
+        /// <param name="source">已有图片读取接口。</param>
+        /// <param name="asset">准确资源引用。</param>
+        /// <param name="maxBytes">单项容量上限。</param>
+        /// <param name="remaining">仓库剩余容量。</param>
+        /// <returns>独立字节数组。</returns>
+        private static byte[] ReadSource(IImageAssetResolver source, ImageAssetReference asset,
+            int maxBytes, long remaining)
+        {
+            var status = source.TryOpen(asset, out var stream);
+            using (stream)
+            {
+                // 1、仅接收旧接口约定的完整起点流，失败也释放已返回的流。
+                if (status != ImagePreviewStatus.Ready || stream == null ||
+                    !stream.CanRead || !stream.CanSeek || stream.Position != 0)
+                    throw new InvalidDataException("图片资源不可读取：" + status);
+
+                // 2、先检查正长度、单项容量和剩余总容量，再分配数组。
+                long length = stream.Length;
+                if (length <= 0 || length > maxBytes || length > remaining)
+                    throw new InvalidDataException("图片资源长度无效或超出容量。");
+                var bytes = new byte[(int)length];
+
+                // 3、处理短读取；提前结束或声明长度之外的内容均拒绝。
+                int offset = 0;
+                while (offset < bytes.Length)
+                {
+                    int count = stream.Read(bytes, offset, bytes.Length - offset);
+                    if (count <= 0) throw new EndOfStreamException("图片资源提前结束。");
+                    offset += count;
+                }
+                if (stream.ReadByte() != -1 || stream.Length != length)
+                    throw new InvalidDataException("图片资源长度发生变化。");
+                return bytes;
+            }
+        }
+    }
+}

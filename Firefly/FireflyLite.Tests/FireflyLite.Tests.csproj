@@ -67,6 +67,7 @@
     <Compile Include="Vision\VisionWorkflowTests.cs" />
     <Compile Include="Project\FireflyProjectTests.cs" />
     <Compile Include="Project\ProjectObjectRecordTests.cs" />
+    <Compile Include="Project\ProjectImageAssetAdapterTests.cs" />
     <Compile Include="Vision\OperatorEditDraftTests.cs" />
     <Compile Include="Vision\VisionChoiceTests.cs" />
     <Compile Include="Vision\WorkflowOutputTests.cs" />

@@ -19,10 +19,10 @@ $run = (New-Item -ItemType Directory -Path (Join-Path $root ([Guid]::NewGuid().T
 $trx = Join-Path $run 'project-model.trx'
 
 # 2、以本次源码的测试方法为白名单，拒绝未发现测试、少执行或重复执行。
-# 当前两份测试文件使用普通 TestMethod，不含 DataRow 或动态数据测试。
+# 当前三份测试文件使用普通 TestMethod，不含 DataRow 或动态数据测试。
 $sourceDir = Join-Path $PSScriptRoot '..\FireflyLite.Tests\Project'
 $expected = @()
-foreach ($file in @('FireflyProjectTests.cs', 'ProjectObjectRecordTests.cs')) {
+foreach ($file in @('FireflyProjectTests.cs', 'ProjectObjectRecordTests.cs', 'ProjectImageAssetAdapterTests.cs')) {
     $source = Get-Content -LiteralPath (Join-Path $sourceDir $file) -Raw
     $matches = [regex]::Matches($source, '\[TestMethod\]\s*public\s+void\s+(\w+)\s*\(')
     $attributeCount = [regex]::Matches($source, '\[TestMethod\]').Count

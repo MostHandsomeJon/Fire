@@ -7,6 +7,9 @@ on:
       - 'Firefly/FireflyLite.ProjectModel.Tests/**'
       - 'Firefly/FireflyLite.Model/**'
       - 'Firefly/FireflyLite.Tests/Project/**'
+      - 'Firefly/FireflyLite.Application.ProjectEditor/ProjectImageAssetAdapter.cs'
+      - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/ImageAssetStore.cs'
+      - 'Firefly/FireflyLite.Application.UI/Controls/Drawing/Canvas/ImagePreviewStatus.cs'
   workflow_dispatch:
 permissions:
   contents: read
