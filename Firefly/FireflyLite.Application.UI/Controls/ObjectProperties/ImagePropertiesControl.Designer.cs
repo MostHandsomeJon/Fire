@@ -17,6 +17,9 @@ namespace FireflyLite.Application.UI.Controls
         private DataGridViewTextBoxColumn _layerName;
         private TabPage _resourceTab;
         private TableLayoutPanel _resourceLayout;
+        /// <summary>只读资源引用区域的可见标题，用于区分引用信息和实际图片预览。</summary>
+        private Label _resourceCaption;
+        /// <summary>只读多行资源说明；仅呈现已有文字，不解析文件。</summary>
         private TextBox _resource;
         /// <summary>资源选择的公共次要操作按钮。</summary>
         private Button _select;
@@ -69,6 +72,8 @@ namespace FireflyLite.Application.UI.Controls
             this._layerName = new DataGridViewTextBoxColumn();
             this._resourceTab = new TabPage();
             this._resourceLayout = new TableLayoutPanel();
+            // 资源信息增加可见标题，复用公共说明标签，不新增独立字体资源。
+            this._resourceCaption = new MutedLabel();
             this._resource = new TextBox();
             this._select = new SecondaryButton();
             this._clear = new SecondaryButton();
@@ -126,12 +131,26 @@ namespace FireflyLite.Application.UI.Controls
             this._resourceLayout.ColumnCount = 2;
             this._resourceLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48F));
             this._resourceLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52F));
-            this._resourceLayout.RowCount = 5;
+            // 将只读资源说明与操作按钮明确区分，新增标题行，保持原有信息区高度。
+            // 内容高度不足时仍由资源页签滚动，不挤压信息文本区域。
+            this._resourceLayout.RowCount = 6;
+            this._resourceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
+            this._resourceCaption.Name = "_resourceCaption";
+            this._resourceCaption.Text = "资源引用信息（只读）";
+            this._resourceCaption.AccessibleName = this._resourceCaption.Text;
+            this._resourceCaption.AutoSize = false;
+            this._resourceCaption.AutoEllipsis = true;
+            this._resourceCaption.Dock = DockStyle.Fill;
+            this._resourceCaption.TextAlign = ContentAlignment.MiddleLeft;
+            this._resourceLayout.Controls.Add(this._resourceCaption, 0, 0);
+            this._resourceLayout.SetColumnSpan(this._resourceCaption, 2);
             this._resourceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 160F));
             this._resource.Name = "_resource";
-            this._resource.AccessibleName = "资源引用信息";
+            this._resource.AccessibleName = this._resourceCaption.Text;
+            // 初始无资源时给出明确占位文字；与既有无资源回显保持一致。
+            this._resource.Text = "尚未选择资源";
             this._resource.Dock = DockStyle.Fill;
-            this._resourceLayout.Controls.Add(this._resource, 0, 0);
+            this._resourceLayout.Controls.Add(this._resource, 0, 1);
             this._resourceLayout.SetColumnSpan(this._resource, 2);
             // 只读资源信息统一深色文本区域的配色，不更改原文及只读状态。
             this._resource.BackColor = FireflyTheme.PrimaryButton;
@@ -141,7 +160,7 @@ namespace FireflyLite.Application.UI.Controls
             this._select.Name = "_select";
             this._select.AccessibleName = "选择资源（由宿主提供）";
             this._select.Dock = DockStyle.Fill;
-            this._resourceLayout.Controls.Add(this._select, 0, 1);
+            this._resourceLayout.Controls.Add(this._select, 0, 2);
             this._resourceLayout.SetColumnSpan(this._select, 2);
             this._select.Text = "选择资源（由宿主提供）";
             this._select.AccessibleName = this._select.Text;
@@ -149,7 +168,7 @@ namespace FireflyLite.Application.UI.Controls
             this._clear.Name = "_clear";
             this._clear.AccessibleName = "清除引用";
             this._clear.Dock = DockStyle.Fill;
-            this._resourceLayout.Controls.Add(this._clear, 0, 2);
+            this._resourceLayout.Controls.Add(this._clear, 0, 3);
             this._resourceLayout.SetColumnSpan(this._clear, 2);
             this._clear.Text = "清除引用";
             this._clear.AccessibleName = this._clear.Text;
@@ -157,9 +176,11 @@ namespace FireflyLite.Application.UI.Controls
             this._hint.Name = "_hint";
             this._hint.AccessibleName = "宽高及比例锁位于公共位置尺寸页";
             this._hint.Dock = DockStyle.Fill;
-            this._resourceLayout.Controls.Add(this._hint, 0, 3);
+            this._resourceLayout.Controls.Add(this._hint, 0, 4);
             this._resourceLayout.SetColumnSpan(this._hint, 2);
             this._hint.Text = "宽高及比例锁位于公共位置尺寸页";
+            this._hint.ForeColor = FireflyTheme.MutedText;
+            this._hint.AutoEllipsis = true;
             this._resourceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
             this._opacity.Name = "_opacity";
             this._opacity.AccessibleName = "不透明度 (0—1)";
@@ -167,8 +188,8 @@ namespace FireflyLite.Application.UI.Controls
             this._label_opacity.Text = "不透明度 (0—1)";
             this._label_opacity.Dock = DockStyle.Fill;
             this._label_opacity.TextAlign = ContentAlignment.MiddleLeft;
-            this._resourceLayout.Controls.Add(this._label_opacity, 0, 4);
-            this._resourceLayout.Controls.Add(this._opacity, 1, 4);
+            this._resourceLayout.Controls.Add(this._label_opacity, 0, 5);
+            this._resourceLayout.Controls.Add(this._opacity, 1, 5);
             this._opacity.BackColor = Color.FromArgb(32, 43, 62);
             this._opacity.ForeColor = Color.White;
             this._rasterTab.Text = "像素外观";
@@ -276,6 +297,8 @@ namespace FireflyLite.Application.UI.Controls
             this._vectorLayout.Controls.Add(this._layerHint, 0, 2);
             this._vectorLayout.SetColumnSpan(this._layerHint, 2);
             this._layerHint.Text = "图层逻辑名称（需后续解析确认）";
+            this._layerHint.ForeColor = FireflyTheme.MutedText;
+            this._layerHint.AutoEllipsis = true;
             this._vectorLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 180F));
             this._layers.Name = "_layers";
             this._layers.AccessibleName = "选定图层";
@@ -284,7 +307,10 @@ namespace FireflyLite.Application.UI.Controls
             this._vectorLayout.SetColumnSpan(this._layers, 2);
             this._resource.Multiline = true;
             this._resource.ReadOnly = true;
+            // 长文件名及格式说明允许自动折行，完整文本仍可选择复制或滚动查看。
+            this._resource.WordWrap = true;
             this._resource.ScrollBars = ScrollBars.Vertical;
+            this._resource.AccessibleDescription = "仅显示资源引用信息，不代表文件已读取或预览成功。";
             // 4、统一表格显示颜色，保留原有列、行操作和数据规则。
             //    关闭系统表头样式，确保公共深色表头可生效。
             this._layers.BackgroundColor = FireflyTheme.ContentBack;
