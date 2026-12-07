@@ -6,6 +6,7 @@ using FireflyLite.Application.ProjectEditor;
 using FireflyLite.Application.Settings;
 using FireflyLite.Business.Devices;
 using FireflyLite.Shell.Views;
+using FireflyLite.Model.Project;
 
 namespace FireflyLite.Shell.Services
 {
@@ -30,6 +31,9 @@ namespace FireflyLite.Shell.Services
         /// </summary>
         private ProjectEditorForm _editor;
 
+        /// <summary>当前编辑窗对应的会话身份；窗口不拥有其释放责任。</summary>
+        private ProjectSession _editorSession;
+
         /// <summary>
         /// 系统设置窗。已打开时再次请求只激活，不新建。
         /// </summary>
@@ -44,30 +48,51 @@ namespace FireflyLite.Shell.Services
             _deviceAssembly = deviceAssembly;
         }
 
-        /// <summary>
-        /// 打开或激活工程编辑窗，并用工程名刷新标题。
-        /// </summary>
-        public void ShowProjectEditor(string projectName)
+        /// <summary>依据会话引用打开或激活真实工程编辑窗，而非按名称识别。</summary>
+        /// <param name="session">宿主持有的工程会话。</param>
+        /// <param name="closed">完成窗口释放后的通知。</param>
+        public void ShowProjectEditor(ProjectSession session, Action closed)
         {
-            string title = "编辑工程 · " + projectName;
-            // 不把旧临时草稿直接换成其他工程名称。
-            if (_editor != null && !_editor.IsDisposed && _editor.Text != title)
+            if (session == null) throw new ArgumentNullException(nameof(session));
+
+            // 1、同名不同会话仍属于不同文档，不能直接复用旧编辑窗。
+            if (_editor != null && !_editor.IsDisposed && !ReferenceEquals(_editorSession, session))
             {
-                CloseProjectEditor();
-                if (_editor != null && !_editor.IsDisposed)
+                if (!CloseProjectEditor())
                 {
-                    _editor.Activate();
+                    _editor?.Activate();
                     return;
                 }
             }
 
             if (_editor == null || _editor.IsDisposed)
             {
-                _editor = new ProjectEditorForm { Text = title };
-                _editor.Show(_owner);
+                // 2、真实编辑窗在构造期间开启独占草稿，失败不保留部分窗口。
+                var editor = new ProjectEditorForm(session, null);
+                _editor = editor;
+                _editorSession = session;
+
+                // 3、释放事件发生在编辑窗释放自己拥有的草稿之后。
+                // 清理仅属于本次窗口的引用，避免误清理其他窗口。
+                editor.Disposed += (sender, args) =>
+                {
+                    if (ReferenceEquals(_editor, editor))
+                    {
+                        _editor = null;
+                        _editorSession = null;
+                    }
+                    closed?.Invoke();
+                };
+                try { editor.Show(_owner); }
+                catch
+                {
+                    editor.Dispose();
+                    throw;
+                }
             }
             else
             {
+                // 4、同一活动窗口仅激活，不重复创建草稿或订阅回调。
                 if (_editor.WindowState == FormWindowState.Minimized)
                     _editor.WindowState = FormWindowState.Normal;
                 _editor.Activate();
@@ -75,16 +100,26 @@ namespace FireflyLite.Shell.Services
         }
 
         /// <summary>
-        /// 关闭并释放编辑窗。
+        /// 请求正常关闭编辑窗，并返回真实关闭结果。
         /// </summary>
-        public void CloseProjectEditor()
+        /// <returns>窗口已关闭或不存在为 true；取消关闭为 false。</returns>
+        public bool CloseProjectEditor()
         {
-            if (_editor != null)
+            // 1、保存本次请求的窗口身份，避免关闭回调改变引用后误清理其他窗口。
+            var editor = _editor;
+            if (editor == null) return true;
+
+            // 2、普通关闭必须经过 FormClosing；不能通过强制释放绕过取消。
+            if (!editor.IsDisposed) editor.Close();
+            if (!editor.IsDisposed) return false;
+
+            // 3、只清理已经释放的原窗口；仍有其他活动窗口时保守地拒绝切换。
+            if (ReferenceEquals(_editor, editor))
             {
-                // 普通关闭走 FormClosing；取消关闭时保留原窗口。
-                if (!_editor.IsDisposed) _editor.Close();
-                if (_editor.IsDisposed) _editor = null;
+                _editor = null;
+                _editorSession = null;
             }
+            return _editor == null || _editor.IsDisposed;
         }
 
         /// <summary>
@@ -140,6 +175,7 @@ namespace FireflyLite.Shell.Services
             {
                 _editor.Dispose();
                 _editor = null;
+                _editorSession = null;
             }
             CloseSettings();
         }

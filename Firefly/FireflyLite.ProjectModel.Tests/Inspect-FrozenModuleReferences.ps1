@@ -43,6 +43,8 @@ $known['Firefly/FireflyLite.OfflineDataViewer.Standalone/Program.cs'] = 'FrozenE
 $known['Firefly/FireflyLite.OfflineDataViewer.Standalone/OfflineDataViewerForm.cs'] = 'FrozenEntry'
 $known['Firefly/FireflyLite.OfflineDataViewer.Standalone/ViewerSelfCheck.cs'] = 'FrozenEntry'
 $known['Firefly/FireflyLite.Application.ProjectEditor/Run-OfflineEditorChecks.ps1'] = 'FrozenTestRunner'
+# 仅登记已逐行复核的历史独立工具 CI，不扩大到整个工作流目录。
+$known['.github/workflows/offline-image-core.yml'] = 'FrozenWorkflow'
 $known['Firefly/FireflyLite.ProjectModel.Tests/Inspect-FrozenModuleReferences.ps1'] = 'AuditSelf'
 
 # 3、直接扫描当前提交中已跟踪的文本文件，避免默认分支索引、未跟踪文件和本地输出干扰。

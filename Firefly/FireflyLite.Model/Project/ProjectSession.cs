@@ -321,6 +321,51 @@ namespace FireflyLite.Model.Project
             return true;
         }
 
+        /// <summary>将活动草稿直接保存为正式归档；磁盘提交成功前不发布正式数据。</summary>
+        /// <param name="draft">本会话持有的活动草稿。</param>
+        /// <param name="newPath">空值表示原路径保存；非空表示仅创建新的目标归档。</param>
+        /// <param name="validation">候选工程校验报告。</param>
+        /// <returns>成功提交并结束草稿为 true；身份或校验失败为 false。</returns>
+        public bool TrySaveDraft(ProjectEditDraft draft, string newPath, out ProjectValidationResult validation)
+        {
+            ThrowIfDisposed();
+            validation = null;
+            // 1、只接受本会话当前草稿，不能借保存入口替换工程身份。
+            if (draft == null || !ReferenceEquals(draft, _activeDraft) || draft.IsClosed ||
+                !ReferenceEquals(draft.BaseSnapshot, _current) ||
+                (draft.Info != null && draft.Info.Id != _current.Info.Id)) return false;
+
+            validation = ProjectValidator.InspectCandidate(draft.Info, draft.Objects, draft.Resources,
+                draft.Workspace, draft.Workpiece);
+            if (validation.HasErrors) return false;
+
+            // 2、原路径保存沿用已有文件指纹；另存仅创建新文件，不隐式覆盖。
+            var target = newPath == null ? _filePath : Path.GetFullPath(newPath);
+            if (string.IsNullOrWhiteSpace(target) ||
+                !string.Equals(Path.GetExtension(target), ProjectPackageLayout.Extension, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("请选择有效的 .firefly 工程路径。", nameof(newPath));
+            if (newPath != null && string.Equals(target, _filePath, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("当前工程路径请使用普通保存。");
+            if (newPath == null && _savedFingerprint == null)
+                throw new InvalidOperationException("新建工程必须选择保存路径。");
+
+            // 3、完整验证与磁盘提交均在候选上执行；异常保留旧快照、路径及活动草稿。
+            var candidate = draft.HasChanges ? new FireflyProject(draft.Info, draft.Objects, draft.Resources,
+                draft.Workspace, draft.Workpiece) : _current;
+            var plan = ProjectPackageSavePreflight.Prepare(candidate, _resources, _resources.Limits);
+            ProjectPackageFileSaver.SaveChecked(target, plan, _resources,
+                newPath == null ? ProjectPackageFileSaveMode.ReplaceExisting : ProjectPackageFileSaveMode.CreateNew,
+                newPath == null ? _savedFingerprint : null, out var fingerprint);
+
+            // 4、磁盘事务完成才同步发布正式快照、保存基线与文件身份。
+            validation = plan.Validation;
+            _current = _savedBaseline = candidate;
+            _filePath = target;
+            _savedFingerprint = fingerprint;
+            EndDraft();
+            return true;
+        }
+
         /// <summary>明确放弃本次活动草稿，不恢复磁盘、不删除已登记资源。</summary>
         /// <param name="draft">本会话当前活动草稿。</param>
         /// <returns>成功结束活动草稿为 true；其他草稿不产生任何修改。</returns>

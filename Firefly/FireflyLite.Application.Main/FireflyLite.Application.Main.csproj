@@ -62,6 +62,10 @@
     <Service Include="{94E38DFF-614B-4cbd-B67C-F211BB35CE8B}" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\FireflyLite.Model\FireflyLite.Model.csproj">
+      <Project>{C3D4E5F6-A7B8-9012-CDEF-123456789012}</Project>
+      <Name>FireflyLite.Model</Name>
+    </ProjectReference>
     <ProjectReference Include="..\FireflyLite.Application.UI\FireflyLite.Application.UI.csproj">
       <Project>{F0E1F2A3-B4C5-4D6E-7F8A-9B0C1D2E3F4A}</Project>
       <Name>FireflyLite.Application.UI</Name>

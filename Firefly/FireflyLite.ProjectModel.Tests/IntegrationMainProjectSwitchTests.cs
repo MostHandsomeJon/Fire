@@ -1,0 +1,412 @@
+using System;
+using System.IO;
+using System.Xml.Linq;
+using FireflyLite.Application.Main.Presenters;
+using FireflyLite.Application.Main.Services;
+using FireflyLite.Application.Main.Views;
+using FireflyLite.Model.Project;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace FireflyLite.Tests.Integration
+{
+    /// <summary>真实主界面 Presenter 的离线工程切换回归；不创建实际窗体。</summary>
+    [TestClass]
+    public sealed class IntegrationMainProjectSwitchTests
+    {
+        /// <summary>取消打开后保留原文件、摘要及编辑窗口身份。</summary>
+        [TestMethod]
+        public void OpenCancelledKeepsPreviousProject()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.OpenPath = f.Next;
+                f.Windows.AllowClose = false;
+                f.View.Open();
+                Assert.AreEqual("old", f.View.Name);
+                Assert.AreEqual(1, f.View.SummaryCount);
+                Assert.AreEqual(0, f.Windows.SettingsCloseCount);
+                f.View.Edit();
+                Assert.AreEqual("old", f.Windows.LastEditorName);
+                StringAssert.Contains(f.View.Log, "已取消");
+            }
+        }
+
+        /// <summary>取消新建不创建新文件，也不覆盖已经存在的目标文件。</summary>
+        [TestMethod]
+        public void NewCancelledDoesNotCreateOrOverwrite()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.Windows.AllowClose = false;
+                f.View.NewPath = f.Next;
+                var bytes = File.ReadAllBytes(f.Next);
+                f.View.New();
+                CollectionAssert.AreEqual(bytes, File.ReadAllBytes(f.Next));
+                f.View.NewPath = Path.Combine(f.DirectoryPath, "absent.firefly");
+                f.View.New();
+                Assert.IsFalse(File.Exists(f.View.NewPath));
+                Assert.AreEqual("old", f.View.Name);
+                Assert.AreEqual(1, f.View.SummaryCount);
+            }
+        }
+
+        /// <summary>无效候选不关闭原窗口；确认后可正常重试切换。</summary>
+        [TestMethod]
+        public void InvalidCandidateAndRetryKeepCorrectState()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                var invalid = Path.Combine(f.DirectoryPath, "invalid.firefly");
+                File.WriteAllText(invalid, "<Invalid/>");
+                f.View.OpenPath = invalid;
+                f.View.Open();
+                Assert.AreEqual(0, f.Windows.CloseCount);
+                Assert.AreEqual("old", f.View.Name);
+                f.View.OpenPath = f.Next;
+                f.View.Open();
+                Assert.AreEqual(1, f.Windows.CloseCount);
+                Assert.AreEqual("next", f.View.Name);
+                Assert.AreEqual(2, f.View.SummaryCount);
+            }
+        }
+
+        /// <summary>关闭回调重入时不发生第二次切换；外层取消后允许再次新建。</summary>
+        [TestMethod]
+        public void ReentrantSwitchIsRejectedAndRetryWorks()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.NewPath = Path.Combine(f.DirectoryPath, "created.firefly");
+                f.Windows.AllowClose = false;
+                f.Windows.OnClose = () => f.View.New();
+                f.View.OpenPath = f.Next;
+                f.View.Open();
+                Assert.AreEqual(1, f.Windows.CloseCount);
+                Assert.IsFalse(File.Exists(f.View.NewPath));
+                Assert.AreEqual("old", f.View.Name);
+
+                f.Windows.OnClose = null;
+                f.Windows.AllowClose = true;
+                f.View.New();
+                Assert.AreEqual(2, f.Windows.CloseCount);
+                Assert.AreEqual("old", f.View.Name);
+                Assert.AreEqual("新建工程", f.Windows.LastEditorName);
+                Assert.IsFalse(File.Exists(f.View.NewPath));
+                var candidate = f.Windows.EditorSession;
+                var draft = candidate.BeginDraft();
+                draft.SetProjectInfo("created", "");
+                Assert.IsTrue(candidate.TrySaveDraft(draft, f.View.NewPath, out var validation));
+                f.Windows.CloseEditorForTest();
+                Assert.AreEqual("created", f.View.Name);
+                using (var saved = ProjectSession.OpenSaved(f.View.NewPath))
+                    Assert.AreEqual("created", saved.Current.Info.Name);
+            }
+        }
+
+        /// <summary>新建写入失败时不切换正式工程或摘要。</summary>
+        [TestMethod]
+        public void FailedNewWriteKeepsFormalProject()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.NewPath = Path.Combine(f.DirectoryPath, "missing", "new.firefly");
+                f.View.New();
+                var candidate = f.Windows.EditorSession;
+                var draft = candidate.BeginDraft();
+                bool failed = false;
+                try { candidate.TrySaveDraft(draft, f.View.NewPath, out var validation); }
+                catch (IOException) { failed = true; }
+                Assert.IsTrue(failed);
+                Assert.IsTrue(candidate.HasActiveDraft);
+                Assert.IsNull(candidate.FilePath);
+                candidate.DiscardDraft(draft);
+                f.Windows.CloseEditorForTest();
+                Assert.AreEqual("old", f.View.Name);
+                Assert.AreEqual(1, f.View.SummaryCount);
+                Assert.AreEqual(0, f.Windows.SettingsCloseCount);
+                f.View.Edit();
+                Assert.AreEqual("old", f.Windows.LastEditorName);
+            }
+        }
+
+        /// <summary>打开归档后编辑器收到同一会话，切换时旧会话才释放。</summary>
+        [TestMethod]
+        public void EditorReceivesActualSessionAndOldSessionIsDisposed()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.Edit();
+                var old = f.Windows.EditorSession;
+                Assert.AreEqual(f.Old, old.FilePath);
+                f.View.Edit();
+                Assert.AreSame(old, f.Windows.EditorSession);
+                f.View.OpenPath = f.Next;
+                f.View.Open();
+                Assert.ThrowsException<ObjectDisposedException>(() => { var unused = old.Current; });
+                f.View.Edit();
+                Assert.AreEqual(f.Next, f.Windows.EditorSession.FilePath);
+            }
+        }
+
+        /// <summary>应用后刷新正式摘要；未保存时禁止切换，保存后可以重新打开。</summary>
+        [TestMethod]
+        public void AppliedDocumentRefreshesAndDirtySessionBlocksSwitch()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.Edit();
+                var session = f.Windows.EditorSession;
+                var draft = session.BeginDraft();
+                draft.SetProjectInfo("renamed", "offline");
+                Assert.IsTrue(session.TryApplyDraft(draft, out var validation));
+                f.Windows.CloseEditorForTest();
+                Assert.AreEqual("renamed", f.View.Name);
+                f.View.OpenPath = f.Next;
+                f.View.Open();
+                Assert.AreEqual("renamed", f.View.Name);
+                Assert.AreEqual(0, f.Windows.CloseCount);
+                f.View.Save();
+                Assert.IsFalse(session.IsDirty);
+                using (var reopened = ProjectSession.OpenSaved(f.Old))
+                    Assert.AreEqual("renamed", reopened.Current.Info.Name);
+                f.View.Open();
+                Assert.AreEqual("next", f.View.Name);
+            }
+        }
+
+        /// <summary>活动草稿阻止保存；旧文件不包含未应用信息。</summary>
+        [TestMethod]
+        public void ActiveDraftCannotBeSavedImplicitly()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.Edit();
+                var session = f.Windows.EditorSession;
+                var draft = session.BeginDraft();
+                draft.SetProjectInfo("pending", "");
+                var bytes = File.ReadAllBytes(f.Old);
+                f.View.Save();
+                CollectionAssert.AreEqual(bytes, File.ReadAllBytes(f.Old));
+                Assert.IsTrue(session.HasActiveDraft);
+                Assert.IsTrue(session.DiscardDraft(draft));
+            }
+        }
+
+        /// <summary>旧 XML 与已存在的目标不被自动转换或覆盖。</summary>
+        [TestMethod]
+        public void LegacyFileAndExistingNewTargetArePreserved()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                var legacy = Path.Combine(f.DirectoryPath, "legacy.firefly");
+                File.WriteAllText(legacy, "<FireflyProject/>");
+                f.View.OpenPath = legacy;
+                f.View.Open();
+                Assert.AreEqual(0, f.Windows.CloseCount);
+                var bytes = File.ReadAllBytes(f.Next);
+                f.View.NewPath = f.Next;
+                f.View.New();
+                var candidate = f.Windows.EditorSession;
+                var draft = candidate.BeginDraft();
+                bool failed = false;
+                try { candidate.TrySaveDraft(draft, f.Next, out var validation); }
+                catch (IOException) { failed = true; }
+                catch (InvalidOperationException) { failed = true; }
+                Assert.IsTrue(failed);
+                Assert.IsTrue(candidate.HasActiveDraft);
+                candidate.DiscardDraft(draft);
+                f.Windows.CloseEditorForTest();
+                CollectionAssert.AreEqual(bytes, File.ReadAllBytes(f.Next));
+                Assert.AreEqual("old", f.View.Name);
+            }
+        }
+
+        /// <summary>视图先释放时延迟结束会话，等待编辑草稿释放通知。</summary>
+        [TestMethod]
+        public void ViewDisposalWaitsForActiveEditorDraft()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.Edit();
+                var session = f.Windows.EditorSession;
+                var draft = session.BeginDraft();
+                f.View.DisposeView();
+                Assert.IsTrue(session.HasActiveDraft);
+                Assert.IsTrue(session.DiscardDraft(draft));
+                f.Windows.CloseEditorForTest();
+                Assert.ThrowsException<ObjectDisposedException>(() => { var unused = session.Current; });
+            }
+        }
+
+        /// <summary>直接保存草稿失败不发布快照；重试成功才更新文件及正式数据。</summary>
+        [TestMethod]
+        public void DraftSaveFailurePreservesSnapshotAndRetryCommits()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.Edit();
+                var session = f.Windows.EditorSession;
+                var original = session.Current;
+                var draft = session.BeginDraft();
+                draft.SetProjectInfo("new name", "");
+                bool failed = false;
+                try { session.TrySaveDraft(draft, Path.Combine(f.DirectoryPath, "missing", "x.firefly"), out var invalid); }
+                catch (IOException) { failed = true; }
+                Assert.IsTrue(failed);
+                Assert.AreSame(original, session.Current);
+                Assert.IsFalse(session.IsDirty);
+                Assert.IsTrue(session.HasActiveDraft);
+                Assert.IsTrue(session.TrySaveDraft(draft, null, out var validation));
+                Assert.IsFalse(session.HasActiveDraft);
+                Assert.IsFalse(session.IsDirty);
+                using (var opened = ProjectSession.OpenSaved(f.Old))
+                    Assert.AreEqual("new name", opened.Current.Info.Name);
+            }
+        }
+
+        /// <summary>另存成功后保留源文件，正式会话指向新归档。</summary>
+        [TestMethod]
+        public void DraftSaveAsPreservesOriginalFile()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.Edit();
+                var session = f.Windows.EditorSession;
+                var before = File.ReadAllBytes(f.Old);
+                var draft = session.BeginDraft();
+                draft.SetProjectInfo("copy", "");
+                string target = Path.Combine(f.DirectoryPath, "copy.firefly");
+                Assert.IsTrue(session.TrySaveDraft(draft, target, out var validation));
+                Assert.AreEqual(target, session.FilePath);
+                CollectionAssert.AreEqual(before, File.ReadAllBytes(f.Old));
+                using (var opened = ProjectSession.OpenSaved(target))
+                    Assert.AreEqual("copy", opened.Current.Info.Name);
+            }
+        }
+
+        /// <summary>独立临时目录及被动视图，隔离每个测试的磁盘文件。</summary>
+        private sealed class Fixture : IDisposable
+        {
+            public readonly string DirectoryPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            public readonly TestView View = new TestView();
+            public readonly TestWindows Windows = new TestWindows();
+            public string Old => Path.Combine(DirectoryPath, "old.firefly");
+            public string Next => Path.Combine(DirectoryPath, "next.firefly");
+
+            /// <summary>创建两个真实的新格式普通工程候选并绑定实际 Presenter。</summary>
+            public Fixture()
+            {
+                Directory.CreateDirectory(DirectoryPath);
+                using (var old = ProjectSession.CreateNew("old")) old.SaveAs(Old);
+                using (var next = ProjectSession.CreateNew("next")) next.SaveAs(Next);
+                new MainPresenter(View, Windows).Start();
+            }
+
+            /// <summary>建立初始正式工程并清零窗口调用计数。</summary>
+            public void OpenInitial()
+            {
+                View.OpenPath = Old;
+                View.Open();
+                Assert.AreEqual("old", View.Name);
+                Windows.CloseCount = 0;
+                Windows.SettingsCloseCount = 0;
+            }
+
+            /// <summary>清理本测试创建的临时文件。</summary>
+            public void Dispose()
+            {
+                Windows.CloseEditorForTest();
+                View.DisposeView();
+                Directory.Delete(DirectoryPath, true);
+            }
+        }
+
+        /// <summary>模拟窗口服务的明确关闭结果及回调，不创建窗体。</summary>
+        private sealed class TestWindows : IWindowService
+        {
+            public bool AllowClose = true;
+            public int CloseCount;
+            public int SettingsCloseCount;
+            public string LastEditorName;
+            public Action OnClose;
+
+            public ProjectSession EditorSession;
+            private Action _closed;
+            /// <summary>模拟窗口持有会话及一次释放通知，不启动窗体。</summary>
+            public void ShowProjectEditor(ProjectSession session, Action closed)
+            {
+                LastEditorName = session.Current.Info.Name;
+                EditorSession = session;
+                _closed = closed;
+            }
+            /// <summary>模拟编辑窗已释放，并通知宿主。</summary>
+            public void CloseEditorForTest()
+            {
+                EditorSession = null;
+                var closed = _closed;
+                _closed = null;
+                closed?.Invoke();
+            }
+            public bool CloseProjectEditor()
+            {
+                CloseCount++;
+                // 先模拟关闭确认时的同步重入，再返回用户决定。
+                OnClose?.Invoke();
+                if (AllowClose) CloseEditorForTest();
+                return AllowClose;
+            }
+            public void ShowSettings(XElement parameters, Action<XElement> save) { }
+            public void CloseSettings() => SettingsCloseCount++;
+        }
+
+        /// <summary>被动视图测试替身，只记录工程事件和摘要。</summary>
+        private sealed class TestView : IMainView
+        {
+            public string OpenPath, NewPath, Name, Log;
+            public int SummaryCount;
+            public event EventHandler NewProjectRequested;
+            public event EventHandler OpenProjectRequested;
+            public event EventHandler EditProjectRequested;
+            public event EventHandler SaveProjectRequested;
+            public event EventHandler ObjectSettingsRequested { add { } remove { } }
+            public event EventHandler SettingsRequested { add { } remove { } }
+            public event EventHandler ConnectRequested { add { } remove { } }
+            public event EventHandler TeachRequested { add { } remove { } }
+            public event EventHandler StartMarkRequested { add { } remove { } }
+            public event EventHandler StopMarkRequested { add { } remove { } }
+            public event EventHandler CancelSelectionRequested { add { } remove { } }
+            public string ConnectionStatus { set { } }
+            public string WorkpieceInfo { set { } }
+            public string LogText { set { Log = value; } }
+            public string ChooseNewProjectPath() => NewPath;
+            public string ChooseOpenProjectPath() => OpenPath;
+            public void SetProject(string name, string material, string color, string size, int count)
+            {
+                Name = name;
+                SummaryCount++;
+            }
+            public void Open() => OpenProjectRequested?.Invoke(this, EventArgs.Empty);
+            public void New() => NewProjectRequested?.Invoke(this, EventArgs.Empty);
+            public void Edit() => EditProjectRequested?.Invoke(this, EventArgs.Empty);
+            public void RunOnUi(Action action) => action();
+            private EventHandler _disposed;
+            public void BindDisposed(EventHandler handler) => _disposed += handler;
+            public void DisposeView() => _disposed?.Invoke(this, EventArgs.Empty);
+            public void Save() => SaveProjectRequested?.Invoke(this, EventArgs.Empty);
+            public void ShowBusy(string message) { }
+            public void HideBusy() { }
+        }
+    }
+}

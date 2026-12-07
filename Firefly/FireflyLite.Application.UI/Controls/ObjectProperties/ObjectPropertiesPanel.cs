@@ -95,7 +95,9 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>
-        /// 对象名称，同时显示在顶部和「属性」页签的输入框里。代码赋值不触发 <see cref="BasicInfoChanged"/>。
+        /// 对象名称，保存在「属性」页签的输入框里；存在 Profile 时同步显示在顶部。
+        /// 空选择时标题始终显示「未选择对象」，不以暂存名称推断选择身份。
+        /// 代码赋值不触发 <see cref="BasicInfoChanged"/>。
         /// </summary>
         [Browsable(false)]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]

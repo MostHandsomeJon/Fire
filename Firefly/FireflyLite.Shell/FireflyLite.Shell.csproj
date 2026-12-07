@@ -74,6 +74,10 @@
     </Compile>
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\FireflyLite.Model\FireflyLite.Model.csproj">
+      <Project>{C3D4E5F6-A7B8-9012-CDEF-123456789012}</Project>
+      <Name>FireflyLite.Model</Name>
+    </ProjectReference>
     <ProjectReference Include="..\FireflyLite.Application.Settings\FireflyLite.Application.Settings.csproj">
       <Project>{2E977205-6C7E-4C95-891C-D26A6B230B64}</Project>
       <Name>FireflyLite.Application.Settings</Name>
