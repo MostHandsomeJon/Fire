@@ -7,6 +7,7 @@ using FireflyLite.Application.UI.Theming;
 using FireflyLite.Model.Objects;
 using FireflyLite.Model.Project;
 using System.IO;
+using System.Globalization;
 using FireflyLite.Model.Vision;
 using FireflyLite.Vision.Operators;
 
@@ -49,6 +50,12 @@ namespace FireflyLite.Application.ProjectEditor
         private TextBox _projectPathInput;
         /// <summary>装载后界面实际显示的说明原文，用于避免换行规范化误判。</summary>
         private string _loadedDescriptionText;
+        /// <summary>工件描述装载基线，仅用于离线文档信息。</summary>
+        private WorkpieceInfo _loadedWorkpiece;
+        /// <summary>工程级信息页签，保持原三栏编辑区。</summary>
+        private TabControl _infoTabs;
+        /// <summary>依次为名称、材质、颜色、长、宽、高的描述输入。</summary>
+        private TextBox[] _workpieceInputs;
         /// <summary>会话模式的应用并关闭按钮。</summary>
         private Button _applyProjectButton;
         /// <summary>将当前工程另存至新文件的入口。</summary>
@@ -123,12 +130,22 @@ namespace FireflyLite.Application.ProjectEditor
         public bool HasEditorChanges => CanReadEditorState &&
             (_collection.Revision != _loadedRevision || (_session != null && drawingCanvas != null &&
                 (drawingCanvas.ShowGrid != _loadedShowGrid || drawingCanvas.ShowAxes != _loadedShowAxes)) ||
-                HasProjectInfoChanges);
+                HasProjectInfoChanges || HasWorkpieceChanges);
 
         /// <summary>比较规范化名称及说明输入；空名称属于未完成修改，不忽略。</summary>
         private bool HasProjectInfoChanges => _loadedInfo != null && _projectNameInput != null &&
             (!string.Equals(_projectNameInput.Text.Trim(), _loadedInfo.Name, StringComparison.Ordinal) ||
              !string.Equals(_projectDescriptionInput.Text, _loadedDescriptionText, StringComparison.Ordinal));
+
+        /// <summary>无效输入视为修改；有效输入按描述值比较，恢复原值清除修改。</summary>
+        private bool HasWorkpieceChanges
+        {
+            get
+            {
+                if (_workpieceInputs == null) return false;
+                return !TryReadWorkpiece(out var description) || !_loadedWorkpiece.HasSameDescription(description);
+            }
+        }
 
         #endregion
 
@@ -216,6 +233,7 @@ namespace FireflyLite.Application.ProjectEditor
             _loadedShowAxes = project.Workspace.ShowAxes;
             drawingCanvas.SetDisplaySettings(_loadedShowGrid, _loadedShowAxes, false);
             _loadedInfo = project.Info;
+            _loadedWorkpiece = project.Workpiece;
             Text = "工程编辑 - " + project.Info.Name;
         }
 
@@ -223,9 +241,15 @@ namespace FireflyLite.Application.ProjectEditor
         /// <param name="draft">由 Presenter 持有的活动草稿。</param>
         void IProjectEditorView.CaptureDraft(ProjectEditDraft draft)
         {
-            // 1、校验基础信息再采集其他模块；ID 始终由正式快照决定。
+            // 1、先校验全部描述输入，再采集其他模块；未知尺寸不使用 0 补齐。
+            if (_workpieceInputs != null && !TryReadWorkpiece(out var workpiece))
+                throw new ArgumentException("工件描述尺寸须为空或有限正数（mm）。");
+            // ID 始终由正式快照决定。
             if (_projectNameInput != null)
                 draft.SetProjectInfo(_projectNameInput.Text, GetProjectDescription());
+            if (_workpieceInputs != null && TryReadWorkpiece(out var description))
+                draft.SetWorkpieceDescription(description.Name, description.Material, description.Color,
+                    description.LengthMm, description.WidthMm, description.HeightMm);
             // 2、只有对象集合发生实际操作才重建对象及资源清单。
             // 单独修改显示偏好时保留正式对象与资源的原始模块引用。
             if (_collection.Revision != _loadedRevision)
@@ -312,21 +336,108 @@ namespace FireflyLite.Application.ProjectEditor
             _projectInfoPanel.Controls.Add(_projectDescriptionInput, 1, 2);
             _projectInfoPanel.SetColumnSpan(_projectDescriptionInput, 3);
 
-            // 2、在原提示行与三栏编辑区之间插入工程信息，不移动对象控件的内部结构。
+            // 2、基础信息及工件描述共用一块区域，避免重复占用画布高度。
+            _infoTabs = new TabControl { Name = "projectInformationTabs", Dock = DockStyle.Fill };
+            var projectPage = new TabPage("工程信息") { BackColor = FireflyTheme.ContentBack };
+            projectPage.Controls.Add(_projectInfoPanel);
+            _infoTabs.TabPages.Add(projectPage);
+            _infoTabs.TabPages.Add(CreateWorkpiecePage());
+            // 在原提示行与三栏编辑区之间插入信息区，不移动对象控件内部结构。
             rootLayout.SuspendLayout();
             try
             {
                 rootLayout.RowCount = 5;
-                rootLayout.RowStyles.Insert(2, new RowStyle(SizeType.Absolute, 116F));
+                rootLayout.RowStyles.Insert(2, new RowStyle(SizeType.Absolute, 152F));
                 rootLayout.SetRow(statusLayout, 4);
                 rootLayout.SetRow(editorLayout, 3);
-                rootLayout.Controls.Add(_projectInfoPanel, 0, 2);
+                rootLayout.Controls.Add(_infoTabs, 0, 2);
             }
             finally { rootLayout.ResumeLayout(true); }
 
             // 3、完成装载后才监听输入，避免产生虚假修改。
             _projectNameInput.TextChanged += OnProjectInfoChanged;
             _projectDescriptionInput.TextChanged += OnProjectInfoChanged;
+        }
+
+        /// <summary>创建普通工件描述页；已有参考文件仅显示，不读取文件内容。</summary>
+        private TabPage CreateWorkpiecePage()
+        {
+            var page = new TabPage("工件信息") { BackColor = FireflyTheme.ContentBack };
+            var layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill, Padding = new Padding(8, 4, 8, 4),
+                ColumnCount = 6, RowCount = 3, BackColor = FireflyTheme.ContentBack
+            };
+            for (int i = 0; i < 3; i++)
+            {
+                layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82F));
+                layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / 3F));
+                layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 29F));
+            }
+            // 1、尺寸是可选的人工描述，不根据参考文件或设备推算。
+            var labels = new[] { "工件名称", "工件材质", "工件颜色", "长度 (mm)", "宽度 (mm)", "高度 (mm)" };
+            var names = new[] { "workpieceName", "workpieceMaterial", "workpieceColor", "workpieceLength", "workpieceWidth", "workpieceHeight" };
+            var values = new[] { _loadedWorkpiece.Name, _loadedWorkpiece.Material, _loadedWorkpiece.Color,
+                FormatDescriptionDimension(_loadedWorkpiece.LengthMm), FormatDescriptionDimension(_loadedWorkpiece.WidthMm),
+                FormatDescriptionDimension(_loadedWorkpiece.HeightMm) };
+            _workpieceInputs = new TextBox[6];
+            for (int i = 0; i < labels.Length; i++)
+            {
+                var input = CreateInfoInput(names[i], values[i], false);
+                _workpieceInputs[i] = input;
+                layout.Controls.Add(CreateInfoLabel(labels[i]), (i % 3) * 2, i / 3);
+                layout.Controls.Add(input, (i % 3) * 2 + 1, i / 3);
+                input.TextChanged += OnWorkpieceChanged;
+            }
+            // 2、展示已登记的参考资料名称；不把显示名称当作路径或实际加载状态。
+            var reference = _loadedWorkpiece.ReferenceModel;
+            var referenceInput = CreateInfoInput("workpieceReferenceInfo",
+                reference == null ? "未登记参考资料" : reference.FileName + "（已登记引用）", true);
+            layout.Controls.Add(CreateInfoLabel("参考资料"), 0, 2);
+            layout.Controls.Add(referenceInput, 1, 2);
+            layout.SetColumnSpan(referenceInput, 5);
+            page.Controls.Add(layout);
+            return page;
+        }
+
+        /// <summary>使用当前界面区域设置无损显示可空描述值。</summary>
+        private static string FormatDescriptionDimension(double? value) =>
+            value.HasValue ? value.Value.ToString("R", CultureInfo.CurrentCulture) : string.Empty;
+
+        /// <summary>空值代表未知；非空只接受有限正数。</summary>
+        private static bool TryReadDescriptionDimension(string text, out double? value)
+        {
+            value = null;
+            if (string.IsNullOrWhiteSpace(text)) return true;
+            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var parsed) ||
+                double.IsNaN(parsed) || double.IsInfinity(parsed) || parsed <= 0) return false;
+            value = parsed;
+            return true;
+        }
+
+        /// <summary>一次校验全部描述尺寸，失败时不替换任何有效草稿字段。</summary>
+        private bool TryReadWorkpiece(out WorkpieceInfo description)
+        {
+            description = null;
+            if (!TryReadDescriptionDimension(_workpieceInputs[3].Text, out var length) ||
+                !TryReadDescriptionDimension(_workpieceInputs[4].Text, out var width) ||
+                !TryReadDescriptionDimension(_workpieceInputs[5].Text, out var height)) return false;
+            description = new WorkpieceInfo(_workpieceInputs[0].Text, _workpieceInputs[1].Text,
+                _workpieceInputs[2].Text, length, width, height, _loadedWorkpiece.ReferenceModel);
+            return true;
+        }
+
+        /// <summary>有效描述同步至活动草稿；无效输入保留供用户修正。</summary>
+        private void OnWorkpieceChanged(object sender, EventArgs e)
+        {
+            if (!CanReadEditorState || _applied || _presenter == null) return;
+            if (!TryReadWorkpiece(out var description))
+            {
+                UpdateStatus("工件描述尺寸须为空或有限正数（mm）。");
+                return;
+            }
+            _presenter.UpdateWorkpieceDescription(description);
+            UpdateStatus(null);
         }
 
         /// <summary>创建使用统一主题的工程字段标签。</summary>
@@ -393,7 +504,14 @@ namespace FireflyLite.Application.ProjectEditor
                 if (_projectNameInput != null && string.IsNullOrWhiteSpace(_projectNameInput.Text))
                 {
                     UpdateStatus("工程名称不能为空。");
+                    if (_infoTabs != null) _infoTabs.SelectedIndex = 0;
                     _projectNameInput.Focus();
+                    return false;
+                }
+                if (_workpieceInputs != null && !TryReadWorkpiece(out var description))
+                {
+                    UpdateStatus("工件描述尺寸须为空或有限正数（mm）。");
+                    _infoTabs.SelectedIndex = 1;
                     return false;
                 }
                 // 首次保存或另存才需要选择文件，取消选择不改变草稿。
@@ -460,7 +578,7 @@ namespace FireflyLite.Application.ProjectEditor
             {
                 _projectPathInput.Text = _session.FilePath ?? "尚未保存";
                 _projectNameInput.Text = _session.Current.Info.Name;
-                _projectInfoPanel.Enabled = false;
+                _infoTabs.Enabled = false;
                 Text = "工程编辑 - " + _session.Current.Info.Name;
             }
             _applyProjectButton.Enabled = false;
@@ -535,6 +653,9 @@ namespace FireflyLite.Application.ProjectEditor
             // 先解除工程级输入通知，再结束草稿；允许部分初始化失败时安全释放。
             if (_projectNameInput != null) _projectNameInput.TextChanged -= OnProjectInfoChanged;
             if (_projectDescriptionInput != null) _projectDescriptionInput.TextChanged -= OnProjectInfoChanged;
+            if (_workpieceInputs != null)
+                foreach (var input in _workpieceInputs)
+                    if (input != null) input.TextChanged -= OnWorkpieceChanged;
             // 先解除显示通知，再释放 Presenter，避免关闭期间访问结束的草稿。
             if (drawingCanvas != null) drawingCanvas.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             if (_applyProjectButton != null) _applyProjectButton.Click -= OnApplyProject;

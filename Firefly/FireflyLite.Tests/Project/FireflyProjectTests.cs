@@ -5735,6 +5735,66 @@ namespace FireflyLite.Tests.Project
             });
         }
 
+        /// <summary>工件描述保存及恢复不影响其他文档模块；未知尺寸保持空值。</summary>
+        [TestMethod]
+        public void ProjectEditorPresenter_WorkpieceDescriptionRoundTrip()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "workpiece.firefly");
+                using (var session = ProjectSession.CreateNew("示例"))
+                {
+                    session.SaveAs(path);
+                    var original = session.Current;
+                    using (var presenter = new FireflyLite.Application.ProjectEditor.ProjectEditorPresenter(session, new EditorTestView()))
+                    {
+                        presenter.BeginEdit();
+                        presenter.UpdateWorkpieceDescription(new WorkpieceInfo(" 样品 ", "资料", "蓝色", 12.5));
+                        Assert.IsTrue(presenter.HasUnappliedWork);
+                        Assert.AreSame(original, session.Current);
+                        presenter.UpdateWorkpieceDescription(new WorkpieceInfo());
+                        Assert.IsFalse(presenter.HasUnappliedWork);
+                        presenter.UpdateWorkpieceDescription(new WorkpieceInfo("样品", "资料", "蓝色", 12.5));
+                        Assert.AreEqual(FireflyLite.Application.ProjectEditor.ProjectEditorApplyResult.Applied,
+                            presenter.Save(null, out var validation));
+                        Assert.IsFalse(validation.HasErrors);
+                        Assert.AreSame(original.Objects, session.Current.Objects);
+                        Assert.AreSame(original.Resources, session.Current.Resources);
+                        Assert.AreSame(original.Info, session.Current.Info);
+                    }
+                    using (var reopened = ProjectSession.OpenSaved(path))
+                    {
+                        Assert.AreEqual("样品", reopened.Current.Workpiece.Name);
+                        Assert.AreEqual("资料", reopened.Current.Workpiece.Material);
+                        Assert.AreEqual("蓝色", reopened.Current.Workpiece.Color);
+                        Assert.AreEqual(12.5, reopened.Current.Workpiece.LengthMm.Value);
+                        Assert.IsNull(reopened.Current.Workpiece.WidthMm);
+                    }
+                }
+            });
+        }
+
+        /// <summary>无效描述更新不改变已有草稿；修改描述不替换已登记参考资料。</summary>
+        [TestMethod]
+        public void WorkpieceDescriptionPreservesExistingReferenceAndInvalidDraft()
+        {
+            using (var session = ProjectSession.CreateNew("示例"))
+            {
+                var draft = session.BeginDraft();
+                var reference = new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "reference.stl");
+                // 仅检验引用身份，不注册或读入参考文件。
+                draft.Workpiece = new WorkpieceInfo(referenceModel: reference);
+                draft.SetWorkpieceDescription("样品", "", "", 12.5, null, null);
+                var valid = draft.Workpiece;
+                Assert.AreSame(reference, valid.ReferenceModel);
+                Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
+                    draft.SetWorkpieceDescription("错误", "", "", 0, null, null));
+                Assert.AreSame(valid, draft.Workpiece);
+                Assert.IsTrue(session.DiscardDraft(draft));
+                Assert.IsNull(session.Current.Workpiece.ReferenceModel);
+            }
+        }
+
         /// <summary>未应用视图输入阻止捕获，错误草稿可修正后应用。</summary>
         [TestMethod]
         public void ProjectEditorPresenter_PendingAndInvalidDraftRemainEditable()

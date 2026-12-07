@@ -196,6 +196,50 @@ namespace FireflyLite.Tests.ObjectProperties
             finally { System.IO.File.Delete(path); }
         }
 
+        /// <summary>真实工件描述输入验证、恢复原值和保存重开，不触发对象历史。</summary>
+        [TestMethod]
+        public void Editor_WorkpieceDescriptionInputsRoundTrip()
+        {
+            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid() + ".firefly");
+            try
+            {
+                using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("工程"))
+                {
+                    session.SaveAs(path);
+                    var original = session.Current;
+                    using (var form = new ProjectEditorForm(session, message => false))
+                    {
+                        var inputs = Field<TextBox[]>(form, "_workpieceInputs");
+                        Assert.IsFalse(form.HasUnsavedWork);
+                        inputs[3].Text = "0";
+                        Assert.IsTrue(form.HasUnsavedWork);
+                        Invoke(form, "TrySaveProject", new object[] { null });
+                        Assert.AreSame(original, session.Current);
+                        Assert.IsTrue(session.HasActiveDraft);
+                        inputs[3].Text = "";
+                        Assert.IsFalse(form.HasUnsavedWork);
+                        inputs[0].Text = "样品";
+                        inputs[1].Text = "资料";
+                        inputs[3].Text = "12";
+                        Assert.IsFalse(Field<ObjectCollection>(form, "_collection").CanUndo);
+                        Invoke(form, "TrySaveProject", new object[] { null });
+                        Assert.AreSame(original.Objects, session.Current.Objects);
+                        Assert.IsFalse(session.IsDirty);
+                    }
+                }
+                using (var reopened = FireflyLite.Model.Project.ProjectSession.OpenSaved(path))
+                using (var form = new ProjectEditorForm(reopened, message => false))
+                {
+                    var inputs = Field<TextBox[]>(form, "_workpieceInputs");
+                    Assert.AreEqual("样品", inputs[0].Text);
+                    Assert.AreEqual("12", inputs[3].Text);
+                    Assert.AreEqual("", inputs[4].Text);
+                    Assert.IsFalse(form.HasUnsavedWork);
+                }
+            }
+            finally { System.IO.File.Delete(path); }
+        }
+
         /// <summary>三个独立控件位于同一三栏布局，初始集合为空。</summary>
         [TestMethod]
         public void Editor_InitialLayoutAndSession()

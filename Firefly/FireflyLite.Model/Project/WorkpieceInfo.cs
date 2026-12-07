@@ -114,6 +114,18 @@ namespace FireflyLite.Model.Project
             ReferenceModel = referenceModel;
         }
 
+        /// <summary>比较普通工件描述及已有参考资料身份，不读取或推断实际几何。</summary>
+        /// <param name="other">待比较的不可变描述。</param>
+        public bool HasSameDescription(WorkpieceInfo other)
+        {
+            return other != null && string.Equals(Name, other.Name, StringComparison.Ordinal) &&
+                string.Equals(Material, other.Material, StringComparison.Ordinal) &&
+                string.Equals(Color, other.Color, StringComparison.Ordinal) &&
+                LengthMm == other.LengthMm && WidthMm == other.WidthMm && HeightMm == other.HeightMm &&
+                (ReferenceEquals(ReferenceModel, other.ReferenceModel) ||
+                 (ReferenceModel != null && ReferenceModel.HasSameReference(other.ReferenceModel)));
+        }
+
         /// <summary>检查单项可选描述尺寸。</summary>
         /// <param name="value">待校验的毫米数值；允许为空。</param>
         /// <param name="parameterName">异常中用于定位错误的参数名。</param>

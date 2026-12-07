@@ -115,6 +115,25 @@ namespace FireflyLite.Model.Project
             Workspace = new ProjectWorkspaceSettings(showGrid, showAxes);
         }
 
+        /// <summary>更新用户填写的工件描述，保留已有参考资料引用；恢复原值复用基线。</summary>
+        /// <param name="name">可选名称。</param>
+        /// <param name="material">可选材质。</param>
+        /// <param name="color">可选颜色。</param>
+        /// <param name="lengthMm">可选描述长度。</param>
+        /// <param name="widthMm">可选描述宽度。</param>
+        /// <param name="heightMm">可选描述高度。</param>
+        public void SetWorkpieceDescription(string name, string material, string color,
+            double? lengthMm, double? widthMm, double? heightMm)
+        {
+            if (IsClosed) throw new InvalidOperationException("工程草稿已结束。");
+            // 1、只处理文档描述；参考资料引用与资源清单均保持当前值。
+            var candidate = new WorkpieceInfo(name, material, color, lengthMm, widthMm, heightMm,
+                Workpiece?.ReferenceModel);
+            // 2、候选校验成功后再替换；恢复原始描述不制造虚假修改状态。
+            if (BaseSnapshot.Workpiece.HasSameDescription(candidate)) Workpiece = BaseSnapshot.Workpiece;
+            else if (Workpiece == null || !Workpiece.HasSameDescription(candidate)) Workpiece = candidate;
+        }
+
         /// <summary>标记草稿结束；即使外部仍持有草稿也不能再次发布。</summary>
         internal void Close()
         {

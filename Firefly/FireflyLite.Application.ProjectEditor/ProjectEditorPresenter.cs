@@ -137,6 +137,18 @@ namespace FireflyLite.Application.ProjectEditor
             _draft.SetProjectInfo(name, description);
         }
 
+        /// <summary>更新普通文档工件描述，不修改参考资料或发布正式快照。</summary>
+        /// <param name="description">已经验证的描述输入。</param>
+        public void UpdateWorkpieceDescription(WorkpieceInfo description)
+        {
+            ThrowIfDisposed();
+            if (!IsEditing) return;
+            if (description == null) throw new ArgumentNullException(nameof(description));
+            // 由活动草稿保留自己的资源身份，不接受界面替换参考资料。
+            _draft.SetWorkpieceDescription(description.Name, description.Material, description.Color,
+                description.LengthMm, description.WidthMm, description.HeightMm);
+        }
+
         /// <summary>更新本窗口拥有的活动草稿显示偏好，不发布正式文档。</summary>
         /// <param name="showGrid">网格是否显示。</param>
         /// <param name="showAxes">坐标轴是否显示。</param>
