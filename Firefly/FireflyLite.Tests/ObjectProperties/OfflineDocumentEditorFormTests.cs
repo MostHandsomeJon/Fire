@@ -583,7 +583,7 @@ namespace FireflyLite.Tests.ObjectProperties
             }));
         }
 
-        /// <summary>验证新导入图片自动选中，失败导入保留原预览与草稿。</summary>
+        /// <summary>验证图片资源身份、真实导入异常及失败后的预览和草稿一致性。</summary>
         [TestMethod]
         public void WindowImportSelectsExactResourceAndFailurePreservesPreview()
         {
@@ -611,12 +611,63 @@ namespace FireflyLite.Tests.ObjectProperties
                 var selected=list.SelectedItem;
                 var displayed=preview.Image;
 
-                // 3、无效路径不得清空或重新生成旧预览，也不改变正式文档。
-                Assert.AreNotEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",Path.Combine(dir,"missing.png")));
-                Assert.AreSame(selected,list.SelectedItem);
-                Assert.AreSame(displayed,preview.Image);
-                Assert.AreEqual(2,editor.DraftImages.Count);
+                // 3、建立真实失败样本：空图片、扩展名与实际格式不符的图片、未支持格式及缺失文件。
+                //    空文件和格式不符具有确定的状态，不依赖 GDI+ 对任意损坏字节的异常分类。
+                string empty=Path.Combine(dir,"empty.png");
+                string mismatch=Path.Combine(dir,"mismatch.jpg");
+                string unsupported=Path.Combine(dir,"unsupported.txt");
+                File.WriteAllBytes(empty,new byte[0]);
+                File.Copy(first,mismatch);
+                File.WriteAllText(unsupported,"ordinary text");
+                var notes=Field<TextBox>(form,"_notes");
+                var status=Field<Label>(form,"_status");
+                var tip=Field<ToolTip>(form,"_feedbackTip");
+                notes.Text="abcdef";notes.Select(1,3);
+                var current=editor.Current;
+                var resource=editor.DraftImages[list.SelectedIndex];
+                var cases=new[]
+                {
+                    Tuple.Create(Path.Combine(dir,"missing.png"),ImagePreviewStatus.Failed,"图片文件读取失败"),
+                    Tuple.Create(empty,ImagePreviewStatus.InvalidContent,"图片内容无效"),
+                    Tuple.Create(mismatch,ImagePreviewStatus.FormatMismatch,"图片资源格式不一致"),
+                    Tuple.Create(unsupported,ImagePreviewStatus.AdapterUnavailable,"当前图片格式不受支持")
+                };
+
+                // 4、每次失败均验证实际状态及完整反馈，并保持已有资源身份、正式文档和文字选区。
+                foreach(var item in cases)
+                {
+                    Assert.AreEqual(item.Item2,Call(form,"ImportPath",item.Item1));
+                    Assert.IsTrue(status.Text.Contains(item.Item3));
+                    Assert.IsTrue(status.Text.Contains("当前内容已保留"));
+                    Assert.AreEqual(status.Text,tip.GetToolTip(status));
+                    Assert.AreSame(selected,list.SelectedItem);
+                    Assert.AreSame(displayed,preview.Image);
+                    Assert.AreSame(resource,editor.DraftImages[list.SelectedIndex]);
+                    Assert.AreSame(current,editor.Current);
+                    Assert.AreEqual(2,editor.DraftImages.Count);
+                    Assert.AreEqual("abcdef",editor.DraftNotes);
+                    Assert.AreEqual(1,notes.SelectionStart);
+                    Assert.AreEqual(3,notes.SelectionLength);
+                }
+
+                // 5、真实文件独占锁下拒绝导入，不新增资源；解除锁后可再次导入原文件。
+                using(var locked=new FileStream(first,FileMode.Open,FileAccess.Read,FileShare.None))
+                {
+                    Assert.AreEqual(ImagePreviewStatus.Failed,Call(form,"ImportPath",first));
+                    Assert.IsTrue(status.Text.Contains("是否被占用"));
+                    Assert.AreSame(selected,list.SelectedItem);
+                    Assert.AreSame(displayed,preview.Image);
+                    Assert.AreEqual(2,editor.DraftImages.Count);
+                }
+                Assert.AreEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",first));
+                Assert.AreEqual(3,editor.DraftImages.Count);
+                Assert.AreEqual(2,preview.Image.Width);
+                Assert.AreEqual(3,preview.Image.Height);
+                Assert.AreNotEqual(resource.Reference.ResourceId,editor.DraftImages[list.SelectedIndex].Reference.ResourceId);
                 Assert.AreEqual(0,editor.Current.Images.Resources.Count);
+                Assert.AreEqual("abcdef",editor.DraftNotes);
+                Assert.AreEqual(1,notes.SelectionStart);
+                Assert.AreEqual(3,notes.SelectionLength);
             }));
         }
 
