@@ -80,18 +80,38 @@ jobs:
           name: offline-image-core-trx
           path: offline-core-results/**/*.trx
           if-no-files-found: warn
+      - name: Run standalone executable startup smoke
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 1、只启动本次编译的普通离线文档 EXE，不调用主应用或其他项目。
+          $exe = (Get-Item -LiteralPath 'Firefly/FireflyLite.OfflineDocument.Standalone/bin/x64/Release/FireflyLite.OfflineDocument.Standalone.exe').FullName
+          $process = Start-Process -FilePath $exe -ArgumentList '--startup-smoke' -PassThru
+          try {
+            # 2、必须在限定时间内正常退出；仅清理本次明确启动的进程。
+            if (-not $process.WaitForExit(20000)) {
+              $process.Kill()
+              $process.WaitForExit()
+              throw 'Standalone startup smoke timed out.'
+            }
+            # 3、非零退出码阻止交付；不能仅以进程存在或编译成功作为通过条件。
+            if ($process.ExitCode -ne 0) { throw "Standalone startup smoke failed: exit $($process.ExitCode)" }
+            Write-Host 'Standalone startup smoke passed: ExitCode=0'
+          } finally {
+            $process.Dispose()
+          }
       - name: Stage verified standalone executable
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          # 仅在构建及精确白名单回归全部成功后准备独立程序产物。
+          # 仅在构建、精确白名单回归及启动冒烟全部成功后准备独立程序产物。
           $source = 'Firefly/FireflyLite.OfflineDocument.Standalone/bin/x64/Release/FireflyLite.OfflineDocument.Standalone.exe'
           $stage = New-Item -ItemType Directory -Force -Path 'offline-document-release'
           $target = Join-Path $stage.FullName 'FireflyLite.OfflineDocument.Standalone.exe'
           Copy-Item -LiteralPath $source -Destination $target
           $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
           # 保存构建提交及文件摘要，方便核对下载产物和源码版本。
-          @("Commit=$env:GITHUB_SHA", "SHA256=$hash", "Configuration=Release", "Platform=x64") | Set-Content -LiteralPath (Join-Path $stage.FullName 'BuildInfo.txt') -Encoding UTF8
+          @("Commit=$env:GITHUB_SHA", "SHA256=$hash", "Configuration=Release", "Platform=x64", "StartupSmoke=Passed") | Set-Content -LiteralPath (Join-Path $stage.FullName 'BuildInfo.txt') -Encoding UTF8
           Copy-Item -LiteralPath 'Firefly/FireflyLite.OfflineDocument.Standalone/README.md' -Destination $stage.FullName
       - name: Upload verified standalone document host
         uses: actions/upload-artifact@v4
