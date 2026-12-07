@@ -13,7 +13,11 @@
         /// <summary>防止重复 Dispose 时再次释放本控件拥有的页签、组件和字体。</summary>
         private bool _ownedResourcesDisposed;
         private System.Windows.Forms.Panel _header;
+        /// <summary>普通对象名称标题，完整文字由本面板的显示提示提供。</summary>
         private FireflyLite.Application.UI.ControlStyle.BodyLabel _title;
+        /// <summary>普通标题和固定说明的独占提示组件，由本面板容器释放。</summary>
+        private System.Windows.Forms.ToolTip _headerTip;
+        /// <summary>对象类别的只读显示标签，不参与选择或属性处理。</summary>
         private System.Windows.Forms.Label _typeBadge;
         private FireflyLite.Application.UI.ControlStyle.PageTabControl _tabControl;
         private System.Windows.Forms.Label _offlineStatus;
@@ -62,6 +66,8 @@
 
             try
             {
+                // 先解除普通标题的显示事件，再清理提示容器，避免释放期间发生回调。
+                DetachHeaderPresentation();
                 // 2、能力切换时移出 TabControl 的页签不再属于其子控件树。
                 //    属性栏仍拥有这些页签，必须显式释放；仍附着的页签由基类负责。
                 foreach (var pair in _sectionTabs)
@@ -69,7 +75,10 @@
                     if (pair.Value.Parent == null && !pair.Value.IsDisposed)
                         pair.Value.Dispose();
                 }
-                components?.Dispose();
+                // 提示由组件容器独占管理；清空引用后仅释放一次。
+                var ownedComponents = components;
+                components = null;
+                ownedComponents?.Dispose();
             }
             finally
             {
@@ -157,6 +166,7 @@
             // 标题固定在类型标签左侧，长名称只省略显示，不改变名称输入值。
             this._title.AutoSize = false;
             this._title.AutoEllipsis = true;
+            this._title.TabStop = false;
             this._title.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
             this._title.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 保留原有标题字号与粗体层级；使用显式字段跟踪本控件创建的字体。
@@ -178,6 +188,8 @@
             this._typeBadge.Name = "_typeBadge";
             this._typeBadge.Size = new System.Drawing.Size(80, 22);
             this._typeBadge.AutoEllipsis = true;
+            this._typeBadge.TabStop = false;
+            this._typeBadge.AccessibleName = "对象类型";
             this._typeBadge.TabIndex = 1;
             this._typeBadge.Text = "点";
             this._typeBadge.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
@@ -310,6 +322,8 @@
             // _basicHeader
             // 
             this._basicHeader.AutoSize = false;
+            this._basicHeader.AutoEllipsis = true;
+            this._basicHeader.TabStop = false;
             this._basicHeader.BackColor = FireflyTheme.GridHeaderBack;
             this._basicHeader.Dock = System.Windows.Forms.DockStyle.Top;
             // 卡片标题字体同样由本属性栏独占，释放时不影响公共主题字体。
@@ -325,6 +339,8 @@
             // 
             // _basicBody
             // 
+            // 基本信息正文与卡片保持同一公共底色，保留现有行列布局。
+            this._basicBody.BackColor = FireflyTheme.GridRowAlt;
             this._basicBody.ColumnCount = 2;
             this._basicBody.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
             this._basicBody.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
@@ -358,6 +374,8 @@
             this._nameLabel.Size = new System.Drawing.Size(56, 17);
             this._nameLabel.TabIndex = 0;
             this._nameLabel.Text = "对象名称";
+            this._nameLabel.TabStop = false;
+            this._nameLabel.AccessibleName = this._nameLabel.Text;
             // 
             // _nameBox
             // 
@@ -368,6 +386,7 @@
             this._nameBox.Size = new System.Drawing.Size(404, 23);
             this._nameBox.TabIndex = 1;
             this._nameBox.Text = "点_7";
+            this._nameBox.AccessibleName = this._nameLabel.Text;
             // 
             // _showBox
             // 
@@ -466,6 +485,8 @@
             this.ForeColor = FireflyTheme.Text;
             this.Name = "ObjectPropertiesPanel";
             this.Size = new System.Drawing.Size(460, 560);
+            // 普通标题及固定说明就绪后，初始化完整文字提示。
+            InitializeHeaderPresentation();
             this._header.ResumeLayout(false);
             this._header.PerformLayout();
             this._tabControl.ResumeLayout(false);
@@ -483,5 +504,50 @@
         }
 
         #endregion
+
+        /// <summary>为普通名称标题、类别标签和固定说明提供完整文字提示。</summary>
+        private void InitializeHeaderPresentation()
+        {
+            // 1、仅创建一个独占提示组件；不修改对象数据、名称输入或页签配置。
+            if (components == null) components = new System.ComponentModel.Container();
+            _headerTip = new System.Windows.Forms.ToolTip(components);
+
+            // 2、固定说明沿用原有文字，辅助访问与悬停使用同一原文。
+            foreach (var caption in new System.Windows.Forms.Label[] { _basicHeader, _nameLabel })
+            {
+                caption.AccessibleName = caption.Text;
+                _headerTip.SetToolTip(caption, caption.Text);
+            }
+
+            // 3、普通标题及类别显示随现有文字变化同步，不引入新的选择事件。
+            _title.TextChanged += OnHeaderPresentationChanged;
+            _typeBadge.TextChanged += OnHeaderPresentationChanged;
+            OnHeaderPresentationChanged(this, System.EventArgs.Empty);
+        }
+
+        /// <summary>仅同步现有标题及类别的完整文字，空文字同时清除提示。</summary>
+        /// <param name="sender">触发文字变化的显示控件。</param>
+        /// <param name="e">文字变化事件参数。</param>
+        private void OnHeaderPresentationChanged(object sender, System.EventArgs e)
+        {
+            // 1、关闭期间不再访问独占提示组件。
+            if (_headerTip == null || IsDisposed || Disposing) return;
+
+            // 2、复制现有原文，不解析名称、不修改对象身份或属性值。
+            _headerTip.SetToolTip(_title, _title.Text);
+            _title.AccessibleDescription = _title.Text;
+            _headerTip.SetToolTip(_typeBadge, _typeBadge.Text);
+            _typeBadge.AccessibleDescription = _typeBadge.Text;
+        }
+
+        /// <summary>解除普通标题显示监听并清空提示引用，容器负责实际释放。</summary>
+        private void DetachHeaderPresentation()
+        {
+            // 未初始化或已释放时不重复解绑。
+            if (_headerTip == null) return;
+            _title.TextChanged -= OnHeaderPresentationChanged;
+            _typeBadge.TextChanged -= OnHeaderPresentationChanged;
+            _headerTip = null;
+        }
     }
 }
