@@ -252,6 +252,59 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证属性栏重复释放时清理独占字体及页签，并保留全局共享主题字体。</summary>
+        [TestMethod]
+        public void Presentation_DisposesOwnedResourcesWithoutDisposingSharedTheme()
+        {
+            // 1、重复构建独立属性栏，交替保留已附着的普通属性页或切换至空选择。
+            //    同时覆盖仍处于控件树中的页签及此前移出控件树的页签。
+            var sharedFont = FireflyTheme.UiFont;
+            for (int i = 0; i < 8; i++)
+            {
+                using (var panel = new ObjectPropertiesPanel())
+                {
+                    panel.Profile = ObjectPropertyProfiles.ForOffline(new TextObject());
+                    var basic = Field<TabPage>(panel, "_basicTab");
+                    var specific = Field<TabPage>(panel, "_specificTab");
+                    var title = Field<Label>(panel, "_title");
+                    var header = Field<Label>(panel, "_basicHeader");
+                    var titleFont = Field<System.Drawing.Font>(panel, "_ownedTitleFont");
+                    var headerFont = Field<System.Drawing.Font>(panel, "_ownedBasicHeaderFont");
+
+                    // 2、先确认测试引用的确是生产控件所拥有的独立标题字体。
+                    //    共享正文字体不属于任何一个属性栏。
+                    Assert.AreSame(titleFont, title.Font);
+                    Assert.AreSame(headerFont, header.Font);
+                    Assert.AreNotSame(sharedFont, titleFont);
+                    Assert.AreNotSame(sharedFont, headerFont);
+                    Assert.AreSame(sharedFont, panel.Font);
+                    if (i % 2 == 0)
+                    {
+                        panel.Profile = null;
+                        Assert.IsNull(basic.Parent);
+                        Assert.IsNull(specific.Parent);
+                    }
+
+                    // 3、重复释放后检查附着和分离的普通页签、标题控件及所有权字段。
+                    //    不读取已释放字体的属性，不使用依赖 GC 时序的内存断言。
+                    panel.Dispose();
+                    panel.Dispose();
+                    Assert.IsTrue(panel.IsDisposed);
+                    Assert.IsTrue(basic.IsDisposed);
+                    Assert.IsTrue(specific.IsDisposed);
+                    Assert.IsTrue(title.IsDisposed);
+                    Assert.IsTrue(header.IsDisposed);
+                    Assert.IsNull(Field<System.Drawing.Font>(panel, "_ownedTitleFont"));
+                    Assert.IsNull(Field<System.Drawing.Font>(panel, "_ownedBasicHeaderFont"));
+                    Assert.IsTrue(Field<bool>(panel, "_ownedResourcesDisposed"));
+                }
+
+                // 4、每次关闭后实际使用共享字体测量普通文字，检查后续窗口仍可使用主题资源。
+                Assert.AreSame(sharedFont, FireflyTheme.UiFont);
+                Assert.IsTrue(TextRenderer.MeasureText("属性", sharedFont).Width > 0);
+            }
+        }
+
         #endregion
 
         #region 私有方法
