@@ -1,5 +1,7 @@
 using System;
 using System.Globalization;
+using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using FireflyLite.Application.Main.Services;
 using FireflyLite.Application.Main.Views;
@@ -19,6 +21,10 @@ namespace FireflyLite.Application.Main.Presenters
 
         /// <summary>尚未首次保存的新建候选，不影响当前已加载工程。</summary>
         private ProjectSession _newSession;
+
+        /// <summary>当前软件会话中成功加载或保存的工程索引；以完整路径区分同名工程。</summary>
+        private readonly Dictionary<string, string> _projectChoices =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>工程切换事务防重入标记。</summary>
         private bool _switchingProject;
@@ -44,6 +50,7 @@ namespace FireflyLite.Application.Main.Presenters
             _started = true;
             View.NewProjectRequested += OnNewProject;
             View.OpenProjectRequested += OnOpenProject;
+            View.SelectProjectRequested += OnSelectProject;
             View.SaveProjectRequested += OnSaveProject;
             View.EditProjectRequested += OnEditProject;
             View.SettingsRequested += OnSettings;
@@ -125,10 +132,27 @@ namespace FireflyLite.Application.Main.Presenters
         }
 
         /// <summary>请求打开已有普通离线工程。</summary>
-        private void OnOpenProject(object sender, EventArgs e) => ExecuteProjectSwitch();
+        private void OnOpenProject(object sender, EventArgs e) => ExecuteProjectSwitch(null, true);
+
+        /// <summary>从已登记列表直接切换，不重复弹出文件选择对话框。</summary>
+        private void OnSelectProject(object sender, EventArgs e)
+        {
+            if (_viewDisposed || _switchingProject) return;
+            // 读取意图路径一次；视图恢复选中项不能改变本次请求身份。
+            string path = View.SelectedProjectPath;
+            if (path == null || !_projectChoices.ContainsKey(path) ||
+                string.Equals(path, _session?.FilePath, StringComparison.OrdinalIgnoreCase))
+            {
+                RefreshProjectChoices();
+                return;
+            }
+            ExecuteProjectSwitch(path, false);
+        }
 
         /// <summary>准备独立候选并在确认后转移会话所有权；失败或取消清理候选。</summary>
-        private void ExecuteProjectSwitch()
+        /// <param name="requestedPath">下拉项完整路径；浏览模式时忽略。</param>
+        /// <param name="browse">是否由用户浏览文件。</param>
+        private void ExecuteProjectSwitch(string requestedPath, bool browse)
         {
             if (_viewDisposed || _switchingProject) return;
             _switchingProject = true;
@@ -142,7 +166,7 @@ namespace FireflyLite.Application.Main.Presenters
                     return;
                 }
 
-                string path = View.ChooseOpenProjectPath();
+                string path = browse ? View.ChooseOpenProjectPath() : requestedPath;
                 if (path == null || _viewDisposed) return;
 
                 // 打开必须经过现有归档验证，旧 XML 不自动迁移。
@@ -186,6 +210,8 @@ namespace FireflyLite.Application.Main.Presenters
                 // 6、未转移的候选归本次事务独占；无论取消或异常都要释放。
                 next?.Dispose();
                 _switchingProject = false;
+                // 无论取消、文件失效还是成功，列表选择都以实际正式会话为准。
+                if (!browse && !_viewDisposed) RefreshProjectChoices();
             }
         }
 
@@ -254,6 +280,18 @@ namespace FireflyLite.Application.Main.Presenters
                 size = "—";
             View.SetProject(project.Info.Name, Display(workpiece.Material), Display(workpiece.Color),
                 size, project.Objects.Count);
+            // 首次保存、另存、重命名或成功浏览均更新路径索引；失败不登记。
+            if (_session.FilePath != null) _projectChoices[_session.FilePath] = project.Info.Name;
+            RefreshProjectChoices();
+        }
+
+        /// <summary>提供独立有序列表；只选中正式路径，不触发新的切换事务。</summary>
+        private void RefreshProjectChoices()
+        {
+            if (_viewDisposed) return;
+            var choices = _projectChoices.OrderBy(x => x.Value, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(x => x.Key, StringComparer.OrdinalIgnoreCase).ToArray();
+            View.SetProjectChoices(choices, _session?.FilePath);
         }
 
         /// <summary>未填写的描述显示为横线，不虚构内容。</summary>
@@ -276,6 +314,7 @@ namespace FireflyLite.Application.Main.Presenters
             _viewDisposed = true;
             View.NewProjectRequested -= OnNewProject;
             View.OpenProjectRequested -= OnOpenProject;
+            View.SelectProjectRequested -= OnSelectProject;
             View.SaveProjectRequested -= OnSaveProject;
             View.EditProjectRequested -= OnEditProject;
             View.SettingsRequested -= OnSettings;

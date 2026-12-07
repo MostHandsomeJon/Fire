@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Forms;
 using FireflyLite.Application.UI.Language;
@@ -16,6 +18,18 @@ namespace FireflyLite.Application.Main.Views
         /// </summary>
         private const int SidePanelWidth = 420;
 
+        /// <summary>程序同步列表时忽略控件选择通知。</summary>
+        private bool _updatingProjectChoices;
+
+        /// <summary>下拉项使用路径识别，显示文字不承担文件身份。</summary>
+        private sealed class ProjectChoice
+        {
+            public string Path { get; }
+            private readonly string _label;
+            public ProjectChoice(string path, string label) { Path = path; _label = label; }
+            public override string ToString() => _label;
+        }
+
 
         /// <summary>
         /// 创建主界面：初始化控件、挂语言 Name，并在尺寸变化时保持右侧栏宽度。
@@ -31,6 +45,7 @@ namespace FireflyLite.Application.Main.Views
             newProjectButton.Click += (s, e) => NewProjectRequested?.Invoke(this, e);
             // 主界面不再提供保存入口；工程编辑窗口统一管理文件保存。
             iconButton1.Click += (s, e) => OpenProjectRequested?.Invoke(this, e);
+            darkComboBox1.SelectionChangeCommitted += OnProjectChoiceCommitted;
             _editProjectButton.Click += (s, e) => EditProjectRequested?.Invoke(this, e);
             _settingsButton.Click += (s, e) => SettingsRequested?.Invoke(this, e);
             foreach (var tab in CameraTabs)
@@ -77,17 +92,41 @@ namespace FireflyLite.Application.Main.Views
             return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
         }
 
-        /// <summary>
-        /// 刷新工程摘要。name 为 null 时回到空状态，并禁用编辑和保存。
-        /// </summary>
+        /// <summary>选中的真实路径；不从显示名称拼接文件名。</summary>
+        public string SelectedProjectPath => (darkComboBox1.SelectedItem as ProjectChoice)?.Path;
+
+        /// <summary>用户主动提交下拉选择才产生切换意图。</summary>
+        private void OnProjectChoiceCommitted(object sender, EventArgs e)
+        {
+            if (!_updatingProjectChoices && SelectedProjectPath != null)
+                SelectProjectRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>同步已登记工程列表，并按正式路径恢复选中项。</summary>
+        public void SetProjectChoices(IReadOnlyList<KeyValuePair<string, string>> projects, string currentPath)
+        {
+            _updatingProjectChoices = true;
+            try
+            {
+                // 同名时显示完整路径，不能让文件名相同的不同工程混淆。
+                var names = projects.GroupBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+                darkComboBox1.Items.Clear();
+                foreach (var entry in projects)
+                {
+                    string label = names[entry.Value] > 1 ? entry.Value + " — " + entry.Key : entry.Value;
+                    var choice = new ProjectChoice(entry.Key, label);
+                    darkComboBox1.Items.Add(choice);
+                    if (string.Equals(entry.Key, currentPath, StringComparison.OrdinalIgnoreCase))
+                        darkComboBox1.SelectedItem = choice;
+                }
+            }
+            finally { _updatingProjectChoices = false; }
+        }
+
+        /// <summary>刷新工程摘要，不清空已登记列表；无工程时禁用编辑。</summary>
         public void SetProject(string name, string material, string color, string size, int count)
         {
-            darkComboBox1.Items.Clear();
-            if (name != null)
-            {
-                darkComboBox1.Items.Add(name);
-                darkComboBox1.SelectedItem = name;
-            }
             currentProjectValue.Text = material;
             modelSourceValue.Text = color;
             workpieceSizeValue.Text = size;
@@ -153,6 +192,9 @@ namespace FireflyLite.Application.Main.Views
         /// 用户要打开已有工程。
         /// </summary>
         public event EventHandler OpenProjectRequested;
+
+        /// <summary>用户选择已登记工程。</summary>
+        public event EventHandler SelectProjectRequested;
 
         /// <summary>
         /// 用户要保存当前工程。

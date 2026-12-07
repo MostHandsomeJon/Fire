@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using FireflyLite.Application.UI.Mvp;
 
 namespace FireflyLite.Application.Main.Views
@@ -21,6 +22,17 @@ namespace FireflyLite.Application.Main.Views
         /// 用户要打开已有工程。
         /// </summary>
         event EventHandler OpenProjectRequested;
+
+        /// <summary>用户在已登记工程列表中提交选择。</summary>
+        event EventHandler SelectProjectRequested;
+
+        /// <summary>用户选中的完整文件路径；空值表示无选择。</summary>
+        string SelectedProjectPath { get; }
+
+        /// <summary>显示当前软件会话中已成功加载或保存的工程，按完整路径恢复正式选中项。</summary>
+        /// <param name="projects">完整路径及工程显示名称的独立列表。</param>
+        /// <param name="currentPath">正式工程完整路径，允许为空。</param>
+        void SetProjectChoices(IReadOnlyList<KeyValuePair<string, string>> projects, string currentPath);
 
         /// <summary>
         /// 用户要保存当前工程。

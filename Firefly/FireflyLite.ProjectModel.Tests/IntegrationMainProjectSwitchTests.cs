@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using System.Xml.Linq;
 using FireflyLite.Application.Main.Presenters;
@@ -367,6 +369,76 @@ namespace FireflyLite.Tests.Integration
             }
         }
 
+        /// <summary>成功浏览登记两个工程，下拉切换不再次浏览，摘要与正式选中项一致。</summary>
+        [TestMethod]
+        public void ProjectChoicesSwitchWithoutBrowsingAgain()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.OpenPath = f.Next;
+                f.View.Open();
+                Assert.AreEqual(2, f.View.Choices.Count);
+                int browseCount = f.View.BrowseCount;
+                f.View.Select(f.Old);
+                Assert.AreEqual("old", f.View.Name);
+                Assert.AreEqual(f.Old, f.View.SelectedProjectPath);
+                Assert.AreEqual(browseCount, f.View.BrowseCount);
+                f.View.Select(f.Old);
+                Assert.AreEqual(browseCount, f.View.BrowseCount);
+                Assert.AreEqual(2, f.View.Choices.Count);
+            }
+        }
+
+        /// <summary>取消切换及文件失效时保留正式工程和选中项，不错误登记失败文件。</summary>
+        [TestMethod]
+        public void ProjectChoicesRestoreSelectionOnCancelOrMissingFile()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.OpenPath = f.Next;
+                f.View.Open();
+                f.Windows.AllowClose = false;
+                f.View.Select(f.Old);
+                Assert.AreEqual("next", f.View.Name);
+                Assert.AreEqual(f.Next, f.View.SelectedProjectPath);
+                f.Windows.AllowClose = true;
+                File.Delete(f.Old);
+                f.View.Select(f.Old);
+                Assert.AreEqual("next", f.View.Name);
+                Assert.AreEqual(f.Next, f.View.SelectedProjectPath);
+                Assert.AreEqual(2, f.View.Choices.Count);
+            }
+        }
+
+        /// <summary>同名文件独立登记；另存后保留原文件条目并选中新路径。</summary>
+        [TestMethod]
+        public void ProjectChoicesKeepSameNameAndSaveAsPathsDistinct()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                using (var duplicate = ProjectSession.CreateNew("old"))
+                    duplicate.SaveAs(Path.Combine(f.DirectoryPath, "duplicate.firefly"));
+                var duplicatePath = Path.Combine(f.DirectoryPath, "duplicate.firefly");
+                f.View.OpenPath = duplicatePath;
+                f.View.Open();
+                Assert.AreEqual(2, f.View.Choices.Count(x => x.Value == "old"));
+                f.View.Edit();
+                var session = f.Windows.EditorSession;
+                var draft = session.BeginDraft();
+                draft.SetProjectInfo("copy", "");
+                var target = Path.Combine(f.DirectoryPath, "copy.firefly");
+                Assert.IsTrue(session.TrySaveDraft(draft, target, out var validation));
+                f.Windows.NotifySaved();
+                Assert.AreEqual(target, f.View.SelectedProjectPath);
+                Assert.AreEqual(3, f.View.Choices.Count);
+                Assert.IsTrue(f.View.Choices.Any(x => x.Key == duplicatePath && x.Value == "old"));
+                Assert.IsTrue(f.View.Choices.Any(x => x.Key == target && x.Value == "copy"));
+            }
+        }
+
         /// <summary>独立临时目录及被动视图，隔离每个测试的磁盘文件。</summary>
         private sealed class Fixture : IDisposable
         {
@@ -451,9 +523,13 @@ namespace FireflyLite.Tests.Integration
         private sealed class TestView : IMainView
         {
             public string OpenPath, NewPath, Name, Log;
+            public string SelectedProjectPath { get; set; }
+            public IReadOnlyList<KeyValuePair<string, string>> Choices = new KeyValuePair<string, string>[0];
+            public int BrowseCount;
             public int SummaryCount;
             public event EventHandler NewProjectRequested;
             public event EventHandler OpenProjectRequested;
+            public event EventHandler SelectProjectRequested;
             public event EventHandler EditProjectRequested;
             public event EventHandler SaveProjectRequested;
             public event EventHandler ObjectSettingsRequested { add { } remove { } }
@@ -467,7 +543,17 @@ namespace FireflyLite.Tests.Integration
             public string WorkpieceInfo { set { } }
             public string LogText { set { Log = value; } }
             public string ChooseNewProjectPath() => NewPath;
-            public string ChooseOpenProjectPath() => OpenPath;
+            public string ChooseOpenProjectPath() { BrowseCount++; return OpenPath; }
+            public void SetProjectChoices(IReadOnlyList<KeyValuePair<string, string>> projects, string currentPath)
+            {
+                Choices = projects.ToArray();
+                SelectedProjectPath = currentPath;
+            }
+            public void Select(string path)
+            {
+                SelectedProjectPath = path;
+                SelectProjectRequested?.Invoke(this, EventArgs.Empty);
+            }
             public void SetProject(string name, string material, string color, string size, int count)
             {
                 Name = name;
