@@ -93,6 +93,41 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>普通工程摘要完整提示、路径身份及独立窗口资源不受显示刷新影响。</summary>
+        [TestMethod]
+        public void MainProject_SummaryPresentationRetainsFullTextAndPath()
+        {
+            using (var view = new MainView())
+            using (var other = new MainView())
+            {
+                var value = Field<Label>(view, "currentProjectValue");
+                var choices = Field<DarkComboBox>(view, "darkComboBox1");
+                var tips = Field<ToolTip>(view, "_projectTips");
+                Assert.AreNotSame(tips, Field<ToolTip>(other, "_projectTips"));
+                Assert.IsTrue(value.AutoEllipsis);
+                Assert.IsFalse(value.AutoSize);
+                Assert.IsFalse(value.TabStop);
+                Assert.AreEqual("工件材质", value.AccessibleName);
+                const string path = @"C:\Examples\LongName.firefly";
+                int events = 0;
+                view.SelectProjectRequested += (sender, args) => events++;
+                view.SetProjectChoices(new[] { new KeyValuePair<string, string>(path, "普通工程") }, path);
+                string material = "普通描述：" + new string('字', 160);
+                view.SetProject("普通工程", material, "蓝色", "—", 2);
+                Assert.AreEqual(material, value.Text);
+                Assert.AreEqual(material, tips.GetToolTip(value));
+                Assert.AreEqual(material, value.AccessibleDescription);
+                Assert.AreEqual(path, choices.AccessibleDescription);
+                Assert.AreEqual(path, tips.GetToolTip(choices));
+                Assert.AreEqual("—", Field<Label>(other, "currentProjectValue").Text);
+                Assert.AreEqual(0, events);
+                view.SetProjectChoices(new KeyValuePair<string, string>[0], null);
+                Assert.IsNull(view.SelectedProjectPath);
+                Assert.AreEqual("尚未选择工程", choices.AccessibleDescription);
+                Assert.AreEqual(0, events);
+            }
+        }
+
         /// <summary>真实主界面及编辑窗通过正式 Presenter 完成新建、连续保存和摘要同步。</summary>
         [TestMethod]
         public void MainProject_RealEditorSaveRefreshesMainView()

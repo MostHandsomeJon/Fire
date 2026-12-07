@@ -3,12 +3,17 @@
     partial class MainView
     {
         private System.ComponentModel.IContainer components = null;
+        /// <summary>普通工程区域独占的完整摘要及路径提示。</summary>
+        private System.Windows.Forms.ToolTip _projectTips;
 
         protected override void Dispose(bool disposing)
         {
             if (disposing && (components != null))
             {
+                DetachProjectPresentation();
                 components.Dispose();
+                components = null;
+                _projectTips = null;
             }
             base.Dispose(disposing);
         }
@@ -17,6 +22,8 @@
 
         private void InitializeComponent()
         {
+            this.components = new System.ComponentModel.Container();
+            this._projectTips = new System.Windows.Forms.ToolTip(this.components);
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(MainView));
             this._layout = new System.Windows.Forms.TableLayoutPanel();
             this._split = new System.Windows.Forms.SplitContainer();
@@ -1039,6 +1046,7 @@
             this.newProjectButton.Location = new System.Drawing.Point(3, 33);
             this.newProjectButton.MinimumSize = new System.Drawing.Size(48, 32);
             this.newProjectButton.Name = "newProjectButton";
+            this.newProjectButton.AccessibleName = "新建工程";
             this.newProjectButton.NormalBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(47)))), ((int)(((byte)(52)))), ((int)(((byte)(78)))));
             this.newProjectButton.NormalBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(70)))), ((int)(((byte)(72)))), ((int)(((byte)(99)))));
             this.newProjectButton.NormalHoverBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(55)))), ((int)(((byte)(62)))), ((int)(((byte)(91)))));
@@ -1253,6 +1261,7 @@
             this._editProjectButton.Location = new System.Drawing.Point(267, 33);
             this._editProjectButton.MinimumSize = new System.Drawing.Size(48, 32);
             this._editProjectButton.Name = "_editProjectButton";
+            this._editProjectButton.AccessibleName = "编辑工程";
             this._editProjectButton.NormalBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(47)))), ((int)(((byte)(52)))), ((int)(((byte)(78)))));
             this._editProjectButton.NormalBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(70)))), ((int)(((byte)(72)))), ((int)(((byte)(99)))));
             this._editProjectButton.NormalHoverBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(55)))), ((int)(((byte)(62)))), ((int)(((byte)(91)))));
@@ -1355,14 +1364,14 @@
             // 
             this._projectPanel.AutoSize = true;
             this._projectPanel.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this._projectPanel.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(70)))), ((int)(((byte)(74)))), ((int)(((byte)(100)))));
-            this._projectPanel.BorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(70)))), ((int)(((byte)(74)))), ((int)(((byte)(100)))));
-            this._projectPanel.ContentBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
+            this._projectPanel.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.GridLine;
+            this._projectPanel.BorderColor = FireflyLite.Application.UI.Theming.FireflyTheme.GridLine;
+            this._projectPanel.ContentBackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
             this._projectPanel.ContentPadding = new System.Windows.Forms.Padding(12, 10, 12, 12);
             // 
             // _projectPanel.ContentPanel
             // 
-            this._projectPanel.ContentPanel.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
+            this._projectPanel.ContentPanel.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
             this._projectPanel.ContentPanel.Controls.Add(this.tableLayoutPanel1);
             this._projectPanel.ContentPanel.Dock = System.Windows.Forms.DockStyle.Fill;
             this._projectPanel.ContentPanel.Location = new System.Drawing.Point(0, 40);
@@ -1372,7 +1381,7 @@
             this._projectPanel.ContentPanel.Size = new System.Drawing.Size(428, 182);
             this._projectPanel.ContentPanel.TabIndex = 1;
             this._projectPanel.Dock = System.Windows.Forms.DockStyle.Fill;
-            this._projectPanel.HeaderBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
+            this._projectPanel.HeaderBackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
             this._projectPanel.HeaderHeight = 40;
             this._projectPanel.IconColor = System.Drawing.Color.FromArgb(((int)(((byte)(160)))), ((int)(((byte)(165)))), ((int)(((byte)(180)))));
             this._projectPanel.IconSize = 18;
@@ -1432,6 +1441,7 @@
             this.darkComboBox1.Margin = new System.Windows.Forms.Padding(0, 2, 10, 2);
             this.darkComboBox1.MinimumSize = new System.Drawing.Size(80, 32);
             this.darkComboBox1.Name = "darkComboBox1";
+            this.darkComboBox1.AccessibleName = "当前工程选择";
             this.darkComboBox1.Padding = new System.Windows.Forms.Padding(3, 4, 3, 4);
             this.darkComboBox1.PlaceholderColor = System.Drawing.Color.FromArgb(((int)(((byte)(193)))), ((int)(((byte)(202)))), ((int)(((byte)(221)))));
             this.darkComboBox1.PlaceholderText = "请选择工程";
@@ -1475,6 +1485,7 @@
             this.iconButton1.Margin = new System.Windows.Forms.Padding(0, 2, 0, 2);
             this.iconButton1.MinimumSize = new System.Drawing.Size(96, 32);
             this.iconButton1.Name = "iconButton1";
+            this.iconButton1.AccessibleName = "浏览工程文件";
             this.iconButton1.NormalBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(47)))), ((int)(((byte)(52)))), ((int)(((byte)(78)))));
             this.iconButton1.NormalBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(70)))), ((int)(((byte)(72)))), ((int)(((byte)(99)))));
             this.iconButton1.NormalHoverBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(55)))), ((int)(((byte)(62)))), ((int)(((byte)(91)))));
@@ -1489,8 +1500,8 @@
             // 
             this.currentProjectCaption.AutoSize = true;
             this.currentProjectCaption.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.currentProjectCaption.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
-            this.currentProjectCaption.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(160)))), ((int)(((byte)(165)))), ((int)(((byte)(180)))));
+            this.currentProjectCaption.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
+            this.currentProjectCaption.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.MutedText;
             this.currentProjectCaption.Location = new System.Drawing.Point(0, 48);
             this.currentProjectCaption.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
             this.currentProjectCaption.Name = "currentProjectCaption";
@@ -1502,11 +1513,16 @@
             // 
             // currentProjectValue
             // 
-            this.currentProjectValue.AutoSize = true;
+            // 摘要长文本不反向拉伸卡片；完整原文由独占提示提供。
+            this.currentProjectValue.AutoSize = false;
+            this.currentProjectValue.AutoEllipsis = true;
+            this.currentProjectValue.TabStop = false;
+            this.currentProjectValue.AccessibleName = "工件材质";
+            this.currentProjectValue.AccessibleRole = System.Windows.Forms.AccessibleRole.StaticText;
             this.tableLayoutPanel1.SetColumnSpan(this.currentProjectValue, 2);
             this.currentProjectValue.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.currentProjectValue.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
-            this.currentProjectValue.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(232)))), ((int)(((byte)(237)))), ((int)(((byte)(248)))));
+            this.currentProjectValue.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
+            this.currentProjectValue.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.Text;
             this.currentProjectValue.Location = new System.Drawing.Point(88, 48);
             this.currentProjectValue.Margin = new System.Windows.Forms.Padding(0);
             this.currentProjectValue.Name = "currentProjectValue";
@@ -1520,8 +1536,8 @@
             // 
             this.modelSourceCaption.AutoSize = true;
             this.modelSourceCaption.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.modelSourceCaption.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
-            this.modelSourceCaption.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(160)))), ((int)(((byte)(165)))), ((int)(((byte)(180)))));
+            this.modelSourceCaption.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
+            this.modelSourceCaption.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.MutedText;
             this.modelSourceCaption.Location = new System.Drawing.Point(0, 76);
             this.modelSourceCaption.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
             this.modelSourceCaption.Name = "modelSourceCaption";
@@ -1533,11 +1549,16 @@
             // 
             // modelSourceValue
             // 
-            this.modelSourceValue.AutoSize = true;
+            // 摘要长文本不反向拉伸卡片；完整原文由独占提示提供。
+            this.modelSourceValue.AutoSize = false;
+            this.modelSourceValue.AutoEllipsis = true;
+            this.modelSourceValue.TabStop = false;
+            this.modelSourceValue.AccessibleName = "工件颜色";
+            this.modelSourceValue.AccessibleRole = System.Windows.Forms.AccessibleRole.StaticText;
             this.tableLayoutPanel1.SetColumnSpan(this.modelSourceValue, 2);
             this.modelSourceValue.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.modelSourceValue.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
-            this.modelSourceValue.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(232)))), ((int)(((byte)(237)))), ((int)(((byte)(248)))));
+            this.modelSourceValue.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
+            this.modelSourceValue.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.Text;
             this.modelSourceValue.Location = new System.Drawing.Point(88, 76);
             this.modelSourceValue.Margin = new System.Windows.Forms.Padding(0);
             this.modelSourceValue.Name = "modelSourceValue";
@@ -1551,8 +1572,8 @@
             // 
             this.workpieceSizeCaption.AutoSize = true;
             this.workpieceSizeCaption.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.workpieceSizeCaption.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
-            this.workpieceSizeCaption.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(160)))), ((int)(((byte)(165)))), ((int)(((byte)(180)))));
+            this.workpieceSizeCaption.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
+            this.workpieceSizeCaption.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.MutedText;
             this.workpieceSizeCaption.Location = new System.Drawing.Point(0, 104);
             this.workpieceSizeCaption.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
             this.workpieceSizeCaption.Name = "workpieceSizeCaption";
@@ -1564,11 +1585,16 @@
             // 
             // workpieceSizeValue
             // 
-            this.workpieceSizeValue.AutoSize = true;
+            // 摘要长文本不反向拉伸卡片；完整原文由独占提示提供。
+            this.workpieceSizeValue.AutoSize = false;
+            this.workpieceSizeValue.AutoEllipsis = true;
+            this.workpieceSizeValue.TabStop = false;
+            this.workpieceSizeValue.AccessibleName = "工件尺寸";
+            this.workpieceSizeValue.AccessibleRole = System.Windows.Forms.AccessibleRole.StaticText;
             this.tableLayoutPanel1.SetColumnSpan(this.workpieceSizeValue, 2);
             this.workpieceSizeValue.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.workpieceSizeValue.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
-            this.workpieceSizeValue.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(232)))), ((int)(((byte)(237)))), ((int)(((byte)(248)))));
+            this.workpieceSizeValue.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
+            this.workpieceSizeValue.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.Text;
             this.workpieceSizeValue.Location = new System.Drawing.Point(88, 104);
             this.workpieceSizeValue.Margin = new System.Windows.Forms.Padding(0);
             this.workpieceSizeValue.Name = "workpieceSizeValue";
@@ -1582,8 +1608,8 @@
             // 
             this.objectCountCaption.AutoSize = true;
             this.objectCountCaption.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.objectCountCaption.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
-            this.objectCountCaption.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(160)))), ((int)(((byte)(165)))), ((int)(((byte)(180)))));
+            this.objectCountCaption.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
+            this.objectCountCaption.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.MutedText;
             this.objectCountCaption.Location = new System.Drawing.Point(0, 132);
             this.objectCountCaption.Margin = new System.Windows.Forms.Padding(0, 0, 8, 0);
             this.objectCountCaption.Name = "objectCountCaption";
@@ -1595,11 +1621,16 @@
             // 
             // objectCountValue
             // 
-            this.objectCountValue.AutoSize = true;
+            // 摘要长文本不反向拉伸卡片；完整原文由独占提示提供。
+            this.objectCountValue.AutoSize = false;
+            this.objectCountValue.AutoEllipsis = true;
+            this.objectCountValue.TabStop = false;
+            this.objectCountValue.AccessibleName = "对象数量";
+            this.objectCountValue.AccessibleRole = System.Windows.Forms.AccessibleRole.StaticText;
             this.tableLayoutPanel1.SetColumnSpan(this.objectCountValue, 2);
             this.objectCountValue.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.objectCountValue.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
-            this.objectCountValue.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(232)))), ((int)(((byte)(237)))), ((int)(((byte)(248)))));
+            this.objectCountValue.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
+            this.objectCountValue.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.Text;
             this.objectCountValue.Location = new System.Drawing.Point(88, 132);
             this.objectCountValue.Margin = new System.Windows.Forms.Padding(0);
             this.objectCountValue.Name = "objectCountValue";

@@ -46,6 +46,9 @@ namespace FireflyLite.Application.Main.Views
             // 主界面不再提供保存入口；工程编辑窗口统一管理文件保存。
             iconButton1.Click += (s, e) => OpenProjectRequested?.Invoke(this, e);
             darkComboBox1.SelectionChangeCommitted += OnProjectChoiceCommitted;
+            // 只同步显示反馈，选择身份及意图事件仍由原有路径处理。
+            darkComboBox1.SelectedIndexChanged += OnProjectPresentationChanged;
+            foreach (var label in ProjectSummaryLabels()) label.TextChanged += OnProjectPresentationChanged;
             _editProjectButton.Click += (s, e) => EditProjectRequested?.Invoke(this, e);
             _settingsButton.Click += (s, e) => SettingsRequested?.Invoke(this, e);
             foreach (var tab in CameraTabs)
@@ -53,6 +56,7 @@ namespace FireflyLite.Application.Main.Views
             _expand.Click += OnExpandCameraImage;
             Disposed += OnCameraPreviewDisposed;
             SetProject(null, "—", "—", "—", 0);
+            RefreshProjectPresentation();
         }
 
         /// <summary>
@@ -122,6 +126,7 @@ namespace FireflyLite.Application.Main.Views
                 }
             }
             finally { _updatingProjectChoices = false; }
+            RefreshProjectPresentation();
         }
 
         /// <summary>刷新工程摘要，不清空已登记列表；无工程时禁用编辑。</summary>
@@ -132,6 +137,44 @@ namespace FireflyLite.Application.Main.Views
             workpieceSizeValue.Text = size;
             objectCountValue.Text = count + " 个";
             _editProjectButton.Enabled = name != null;
+            RefreshProjectPresentation();
+        }
+
+        /// <summary>返回当前页面拥有的普通工程摘要标签，不包含其他区域。</summary>
+        private Label[] ProjectSummaryLabels()
+        {
+            return new[] { currentProjectValue, modelSourceValue, workpieceSizeValue, objectCountValue };
+        }
+
+        /// <summary>普通工程显示文本或选择变化后同步完整提示，不发送业务意图。</summary>
+        private void OnProjectPresentationChanged(object sender, EventArgs e)
+        {
+            if (!_updatingProjectChoices) RefreshProjectPresentation();
+        }
+
+        /// <summary>同步摘要原文及当前选择路径；空选择不得保留上一次文件路径。</summary>
+        private void RefreshProjectPresentation()
+        {
+            if (_projectTips == null || IsDisposed || Disposing) return;
+            // 1、完整原文独立于省略显示，保持材料、颜色、尺寸等已有字段语义。
+            foreach (var label in ProjectSummaryLabels())
+            {
+                _projectTips.SetToolTip(label, label.Text);
+                label.AccessibleDescription = label.Text;
+            }
+
+            // 2、选择身份仍为正式路径。仅将已选路径用于只读提示，不从名称构造路径。
+            string path = SelectedProjectPath ?? string.Empty;
+            darkComboBox1.AccessibleDescription = path.Length == 0 ? "尚未选择工程" : path;
+            _projectTips.SetToolTip(darkComboBox1, darkComboBox1.AccessibleDescription);
+        }
+
+        /// <summary>解除普通工程显示事件，防止组件释放过程中重新访问提示。</summary>
+        private void DetachProjectPresentation()
+        {
+            if (darkComboBox1 != null) darkComboBox1.SelectedIndexChanged -= OnProjectPresentationChanged;
+            foreach (var label in ProjectSummaryLabels())
+                if (label != null) label.TextChanged -= OnProjectPresentationChanged;
         }
 
         /// <summary>

@@ -38,6 +38,7 @@ $reviewed = @(
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_InitialEmptySummary',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_ChoicesPreservePathIdentityAndSilentRefresh',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_SummaryDoesNotClearChoices',
+    'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_SummaryPresentationRetainsFullTextAndPath',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_RealEditorSaveRefreshesMainView',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_RealEditorCancelAndDiscardSelection'
 )
