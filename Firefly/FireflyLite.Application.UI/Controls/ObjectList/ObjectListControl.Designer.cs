@@ -23,6 +23,8 @@ namespace FireflyLite.Application.UI.Controls
         private ColumnHeader _version;
         /// <summary>只读列表数量及状态说明。</summary>
         private Label _status;
+        /// <summary>当前列表独占的完整状态提示，由组件容器统一释放。</summary>
+        private ToolTip _statusTip;
         private Button _add;
         private Button _duplicate;
         private Button _remove;
@@ -35,7 +37,18 @@ namespace FireflyLite.Application.UI.Controls
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing && components != null) components.Dispose();
+            // 1、先解除状态文字监听，再释放组件容器拥有的提示资源。
+            //    重复释放时不再访问已经释放的提示实例，不影响其他列表窗口。
+            if (disposing)
+            {
+                if (_status != null) _status.TextChanged -= StatusTextChanged;
+                if (components != null)
+                {
+                    components.Dispose();
+                    components = null;
+                }
+                _statusTip = null;
+            }
             if (disposing)
             {
                 foreach (var icon in _ownedIcons) icon.Dispose();
@@ -61,6 +74,7 @@ namespace FireflyLite.Application.UI.Controls
             this._visible = new ColumnHeader();
             this._version = new ColumnHeader();
             this._status = new Label();
+            this._statusTip = new ToolTip(this.components);
             this._add = new Button();
             this._duplicate = new Button();
             this._remove = new Button();
@@ -211,6 +225,14 @@ namespace FireflyLite.Application.UI.Controls
             this._status.AccessibleName = "对象列表状态";
             this._status.TabStop = false;
             this._status.Text = "对象数量：0";
+            // 只处理只读文字的呈现，避免长说明改变既有行高或遮挡列表。
+            this._status.AutoSize = false;
+            this._status.AutoEllipsis = true;
+            this._status.TextAlign = ContentAlignment.MiddleLeft;
+            this._status.BackColor = FireflyTheme.ContentBack;
+            this._status.AccessibleRole = AccessibleRole.StaticText;
+            this._status.TextChanged += StatusTextChanged;
+            StatusTextChanged(this._status, System.EventArgs.Empty);
             // 5、共享字体由应用主题拥有；本面板不创建或释放共享字体。
             this.BackColor = FireflyTheme.ContentBack;
             this.ForeColor = FireflyTheme.Text;
@@ -226,5 +248,21 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         #endregion
+
+        /// <summary>将只读状态文字原样同步至完整提示及辅助访问说明。</summary>
+        /// <param name="sender">触发变化的只读状态标签。</param>
+        /// <param name="e">原生文字变化事件参数。</param>
+        private void StatusTextChanged(object sender, System.EventArgs e)
+        {
+            // 1、只接受当前窗口的状态标签；释放期间或资源不可用时直接返回。
+            if (!ReferenceEquals(sender, _status) || _status == null || _statusTip == null ||
+                _status.IsDisposed || IsDisposed || Disposing) return;
+
+            // 2、保留原始文字及换行。可见区域由系统处理省略，完整提示不参与布局。
+            //    空文字同步为空，避免继续暴露上一次状态，不改变对象或选择数据。
+            string message = _status.Text;
+            _statusTip.SetToolTip(_status, message);
+            _status.AccessibleDescription = message;
+        }
     }
 }
