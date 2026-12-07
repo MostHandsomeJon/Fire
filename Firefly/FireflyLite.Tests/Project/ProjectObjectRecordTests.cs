@@ -939,7 +939,7 @@ namespace FireflyLite.Tests.Project
             Assert.AreEqual("{\"objects\":[]}", System.Text.Encoding.UTF8.GetString(bytes));
             Assert.AreEqual(0, ProjectObjectCodec.Decode(bytes).Count);
             foreach (var unsupported in new IGeometryObject[] {
-                new PointObject(), new ImageObject() })
+                new PointObject() })
             {
                 var mixed = new ProjectObjectDocument(new IGeometryObject[] { new RectangleObject(), unsupported });
                 Assert.ThrowsException<NotSupportedException>(() => ProjectObjectCodec.Encode(mixed));
@@ -1231,6 +1231,171 @@ namespace FireflyLite.Tests.Project
             ((BarcodeObject)items[0]).ChangeSymbology(BarcodeSymbology.DataMatrix);
             Assert.AreEqual(BarcodeSymbology.Code128, ((BarcodeObject)restored.GetSnapshot()[0]).Symbology);
             CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(restored));
+        }
+
+        /// <summary>空图片独立保存公共显示属性，不生成虚构资源。</summary>
+        [TestMethod]
+        public void ImageCodec_EmptyDraftRoundTrip()
+        {
+            var image = new ImageObject();
+            image.Rename("空图片");
+            image.SetVisible(false);
+            image.SetDisplay(new ImageDisplaySettings(18, 9, false, 0.4));
+            var bytes = ProjectObjectCodec.Encode(new ProjectObjectDocument(new[] { image }));
+            var doc = ProjectObjectCodec.Decode(bytes);
+            var restored = (ImageObject)doc.GetSnapshot()[0];
+            Assert.AreEqual(image.Id, restored.Id);
+            Assert.IsFalse(restored.Visible);
+            Assert.IsNull(restored.Asset);
+            Assert.IsNull(restored.Raster);
+            Assert.IsNull(restored.Vector);
+            Assert.AreEqual(18.0, restored.Display.Width);
+            Assert.AreEqual(9.0, restored.Display.Height);
+            Assert.IsFalse(restored.Display.LockAspectRatio);
+            Assert.AreEqual(0.4, restored.Display.Opacity);
+            CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(doc));
+        }
+
+        /// <summary>保留准确资源身份与完整位图显示属性。</summary>
+        [TestMethod]
+        public void ImageCodec_RasterMetadataRoundTrip()
+        {
+            var image = new ImageObject();
+            var asset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "示例.png", ImageAssetFormat.Png, 2.5);
+            image.ReplaceAsset(asset);
+            image.SetDisplay(new ImageDisplaySettings(12, 7, true, 0));
+            image.SetRaster(new RasterImageSettings(RasterPreviewMode.Color, true, -0.25, 0.6, 73));
+            // 只使用人工资源元数据，不访问真实文件。
+            var bytes = ProjectObjectCodec.Encode(new ProjectObjectDocument(new[] { image }));
+            var doc = ProjectObjectCodec.Decode(bytes);
+            var restored = (ImageObject)doc.GetSnapshot()[0];
+            Assert.AreEqual(asset.ResourceId, restored.Asset.ResourceId);
+            Assert.AreEqual(asset.ContentVersion, restored.Asset.ContentVersion);
+            Assert.AreEqual(asset.FileName, restored.Asset.FileName);
+            Assert.AreEqual(2.5, restored.Asset.NativeAspectRatio.Value);
+            Assert.AreEqual(12.0, restored.Display.Width);
+            Assert.AreEqual(7.0, restored.Display.Height);
+            Assert.AreEqual(0.0, restored.Display.Opacity);
+            Assert.AreEqual(RasterPreviewMode.Color, restored.Raster.Mode);
+            Assert.IsTrue(restored.Raster.InvertColors);
+            Assert.AreEqual(-0.25, restored.Raster.Brightness);
+            Assert.AreEqual(0.6, restored.Raster.Contrast);
+            Assert.AreEqual(73, restored.Raster.Threshold);
+            Assert.IsNull(restored.Vector);
+            CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(doc));
+        }
+
+        /// <summary>所有格式均使用统一图片类型，并保持矢量选择原始顺序。</summary>
+        [TestMethod]
+        public void ImageCodec_AllFormatsAndLayerSemantics()
+        {
+            var images = Enum.GetValues(typeof(ImageAssetFormat)).Cast<ImageAssetFormat>().Select(format =>
+            {
+                var image = new ImageObject();
+                image.ReplaceAsset(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "示例", format));
+                if (image.SourceKind == ImageSourceKind.Vector)
+                    image.SetVector(new VectorImageSettings(false, true, new[] { "B", "a", "A" }));
+                return image;
+            }).ToArray();
+            var emptySelection = new ImageObject();
+            emptySelection.ReplaceAsset(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "空选.svg", ImageAssetFormat.Svg));
+            emptySelection.SetVector(new VectorImageSettings(true, false, new string[0]));
+            var bytes = ProjectObjectCodec.Encode(new ProjectObjectDocument(images.Concat(new[] { emptySelection })));
+            var doc = ProjectObjectCodec.Decode(bytes);
+            var restored = doc.GetSnapshot().Cast<ImageObject>().ToArray();
+            for (int i = 0; i < images.Length; i++)
+            {
+                Assert.AreEqual(images[i].Id, restored[i].Id);
+                Assert.AreEqual(GeometryObjectType.Image, restored[i].ObjectType);
+                Assert.AreEqual(images[i].Asset.Format, restored[i].Asset.Format);
+                Assert.AreEqual(images[i].SourceKind, restored[i].SourceKind);
+                Assert.IsNull(restored[i].Asset.NativeAspectRatio);
+                if (restored[i].Vector != null)
+                {
+                    Assert.IsTrue(restored[i].Vector.ShowAllLayers);
+                    Assert.IsFalse(restored[i].Vector.PreserveSourceColors);
+                    CollectionAssert.AreEqual(new[] { "B", "a", "A" }, restored[i].Vector.SelectedLayers.ToArray());
+                }
+            }
+            Assert.IsFalse(restored.Last().Vector.ShowAllLayers);
+            Assert.AreEqual(0, restored.Last().Vector.SelectedLayers.Count);
+            CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(doc));
+        }
+
+        /// <summary>拒绝无效资源引用、类型冲突和非法显示字段。</summary>
+        [TestMethod]
+        public void ImageCodec_RejectsInvalidRasterPayload()
+        {
+            var image = new ImageObject();
+            image.ReplaceAsset(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            image.SetRaster(new RasterImageSettings(threshold: 73));
+            var json = System.Text.Encoding.UTF8.GetString(ProjectObjectCodec.Encode(new ProjectObjectDocument(new[] { image })));
+            foreach (var invalid in new[] {
+                json.Replace("\"image\":", "\"other\":"),
+                json.Replace("\"type\":\"Image\"", "\"type\":\"Circle\""),
+                json.Replace("\"vector\":null", "\"vector\":{}"),
+                json.Replace("\"format\":\"Png\"", "\"format\":\"Svg\""),
+                json.Replace("\"format\":\"Png\"", "\"format\":\"1\""),
+                json.Replace(image.Asset.ContentVersion.ToString("N"), new string('0', 32)),
+                json.Replace("\"fileName\":\"a.png\"", "\"fileName\":\"../a.png\""),
+                json.Replace("\"nativeAspectRatio\":null", "\"nativeAspectRatio\":0"),
+                json.Replace("\"threshold\":73", "\"threshold\":73.0"),
+                json.Replace("\"threshold\":73", "\"threshold\":256"),
+                json.Replace("\"threshold\":73", "\"threshold\":2147483648"),
+                json.Replace("\"opacity\":1.0", "\"opacity\":2.0") })
+            {
+                Assert.AreNotEqual(json, invalid);
+                Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectObjectCodec.Decode(System.Text.Encoding.UTF8.GetBytes(invalid)));
+            }
+        }
+
+        /// <summary>拒绝重复、错误类型及超限的图层选择。</summary>
+        [TestMethod]
+        public void ImageCodec_RejectsInvalidLayerLists()
+        {
+            var image = new ImageObject();
+            image.ReplaceAsset(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.svg", ImageAssetFormat.Svg));
+            image.SetVector(new VectorImageSettings(false, false, new[] { "A" }));
+            var json = System.Text.Encoding.UTF8.GetString(ProjectObjectCodec.Encode(new ProjectObjectDocument(new[] { image })));
+            foreach (var invalid in new[] {
+                json.Replace("\"selectedLayers\":[\"A\"]", "\"selectedLayers\":null"),
+                json.Replace("\"selectedLayers\":[\"A\"]", "\"selectedLayers\":[\"A\",\"A\"]"),
+                json.Replace("\"selectedLayers\":[\"A\"]", "\"selectedLayers\":[1]"),
+                json.Replace("\"selectedLayers\":[\"A\"]", "\"selectedLayers\":[\" \"]"),
+                json.Replace("\"selectedLayers\":[\"A\"]", "\"selectedLayers\":[" +
+                    string.Join(",", Enumerable.Range(0, 1025).Select(i => "\"L" + i + "\"")) + "]") })
+            {
+                Assert.AreNotEqual(json, invalid);
+                Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectObjectCodec.Decode(System.Text.Encoding.UTF8.GetBytes(invalid)));
+            }
+        }
+
+        /// <summary>混合文档保存同一资源的准确版本，并隔离编辑快照。</summary>
+        [TestMethod]
+        public void ImageCodec_MixedDocumentPreservesResourceVersions()
+        {
+            var id = Guid.NewGuid();
+            var first = new ImageAssetReference(id, Guid.NewGuid(), "sample.svg", ImageAssetFormat.Svg);
+            var second = new ImageAssetReference(id, Guid.NewGuid(), "sample.svg", ImageAssetFormat.Svg);
+            var a = new ImageObject();
+            a.ReplaceAsset(first);
+            a.SetVector(new VectorImageSettings(false, false, new[] { "old" }));
+            var b = new ImageObject();
+            b.ReplaceAsset(second);
+            b.SetVector(new VectorImageSettings(true, false, new[] { "new" }));
+            var text = new TextObject();
+            var barcode = new BarcodeObject();
+            var bytes = ProjectObjectCodec.Encode(new ProjectObjectDocument(new IGeometryObject[] { a, text, barcode, b }));
+            var doc = ProjectObjectCodec.Decode(bytes);
+            var restored = doc.GetSnapshot();
+            CollectionAssert.AreEqual(new[] { a.Id, text.Id, barcode.Id, b.Id }, restored.Select(x => x.Id).ToArray());
+            Assert.AreEqual(first.ContentVersion, doc.GetImageReferences()[0].ContentVersion);
+            Assert.AreEqual(second.ContentVersion, doc.GetImageReferences()[1].ContentVersion);
+            ((ImageObject)restored[0]).ClearAsset();
+            Assert.AreEqual(first.ContentVersion, ((ImageObject)doc.GetSnapshot()[0]).Asset.ContentVersion);
+            CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(doc));
         }
 
     }

@@ -136,6 +136,7 @@
     <Compile Include="Project\ProjectObjectCodec.cs" />
     <Compile Include="Project\ProjectTextCodec.cs" />
     <Compile Include="Project\ProjectBarcodeCodec.cs" />
+    <Compile Include="Project\ProjectImageCodec.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
