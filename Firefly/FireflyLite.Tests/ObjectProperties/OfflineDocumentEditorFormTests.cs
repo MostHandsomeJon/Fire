@@ -103,6 +103,11 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.IsInstanceOfType(Field<Button>(form,"_saveAs"),typeof(SecondaryButton));
                 Assert.AreEqual(FireflyTheme.ContentBack,Field<TextBox>(form,"_notes").BackColor);
                 Assert.AreEqual(FireflyTheme.ContentBack,Field<PictureBox>(form,"_preview").BackColor);
+                // 辅助访问名称明确表达控件职责，不依赖相邻标签或默认控件名称。
+                Assert.AreEqual("文档名称",Field<TextBox>(form,"_title").AccessibleName);
+                Assert.AreEqual("文字说明",Field<TextBox>(form,"_notes").AccessibleName);
+                Assert.AreEqual("图片资源列表",Field<ListBox>(form,"_images").AccessibleName);
+                Assert.AreEqual("当前文档路径",Field<TextBox>(form,"_filePath").AccessibleName);
             });
         }
 
@@ -241,7 +246,7 @@ namespace FireflyLite.Tests.ObjectProperties
             });
         }
 
-        /// <summary>验证路径反馈只展示成功的保存路径，且失败不替换路径。</summary>
+        /// <summary>验证路径框和完整悬停提示同步，只展示成功保存的路径，失败或关闭时不残留错误路径。</summary>
         [TestMethod]
         public void WindowShowsOnlyCommittedFilePath()
         {
@@ -250,20 +255,27 @@ namespace FireflyLite.Tests.ObjectProperties
                 // 1、空白窗口无路径，新建文档显示尚未保存。
                 var editor=Field<OfflineDocumentEditor>(form,"_editor");
                 var field=Field<TextBox>(form,"_filePath");
+                var tip=Field<ToolTip>(form,"_feedbackTip");
                 Assert.IsTrue(field.ReadOnly);
                 Assert.IsInstanceOfType(field,typeof(InputTextBox));
                 Assert.AreEqual(string.Empty,field.Text);
+                Assert.IsTrue(string.IsNullOrEmpty(tip.GetToolTip(field)));
                 editor.TryNew("Original");Call(form,"RefreshView","new");
                 Assert.IsTrue(field.Text.Contains("尚未指定路径"));
-                // 2、仅成功保存后显示正式路径。
-                string path=Path.Combine(dir,"sample.odoc");
+                Assert.AreEqual(field.Text,tip.GetToolTip(field));
+                // 2、保存较长名称的普通文档，验证提示保留完整路径而非截断后的显示文本。
+                string path=Path.Combine(dir,new string('a',80)+".odoc");
                 Assert.AreEqual(true,Call(form,"SaveToPath",path,false));
                 Assert.AreEqual(path,field.Text);
-                // 3、失败的另存为保留现有路径，关闭后清空显示。
+                Assert.AreEqual(path,tip.GetToolTip(field));
+                // 3、失败的另存为保留现有路径与提示，不能展示未成功保存的候选路径。
                 Assert.AreEqual(false,Call(form,"SaveToPath",Path.Combine(dir,"missing","new.odoc"),false));
                 Assert.AreEqual(path,field.Text);
+                Assert.AreEqual(path,tip.GetToolTip(field));
+                // 4、关闭文档后同步清理路径及提示，不残留前一文档信息。
                 Call(form,"ShowResult",editor.TryClose(true));
                 Assert.AreEqual(string.Empty,field.Text);
+                Assert.IsTrue(string.IsNullOrEmpty(tip.GetToolTip(field)));
             }));
         }
 
