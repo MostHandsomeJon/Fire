@@ -504,13 +504,36 @@ namespace FireflyLite.Application.UI.Controls
                 case OfflineImageDocumentResult.NoDocument:
                     message="当前没有普通文档。";
                     break;
+                case OfflineImageDocumentResult.SavePathRequired:
+                    message="尚未指定保存路径；请先选择保存位置。";
+                    break;
+                case OfflineImageDocumentResult.UnsavedChanges:
+                    message="当前文档存在未保存内容；请先处理未保存修改。";
+                    break;
+                case OfflineImageDocumentResult.UnsupportedOperation:
+                    message="当前普通文档不支持此操作。";
+                    break;
+                case OfflineImageDocumentResult.Success:
+                    // 成功结果不追加失败后的内容保留说明。
+                    return "文件操作成功。";
                 default:
-                    message=OfflineImageLibraryForm.Describe(result);
+                    // 未知结果不推断具体原因，不暴露内部异常信息。
+                    message="未知文件操作结果；请检查当前操作后重试。";
                     break;
             }
 
             // 2、仅存在当前会话时说明内容保留；没有文档时不虚构草稿或保存状态。
             //    失败反馈不主动重读、重试、覆盖文件或清除草稿。
+            return AppendRetainedContentNotice(message);
+        }
+
+        /// <summary>仅在现有普通文档会话存在时追加失败后的内容保留说明。</summary>
+        /// <param name="message">已经分类的显示文字，不包含内部异常或路径。</param>
+        /// <returns>面向当前窗口的完整失败反馈。</returns>
+        private string AppendRetainedContentNotice(string message)
+        {
+            // 文件与图片导入失败共用相同说明；只读取当前会话是否存在。
+            // 不改变文档、草稿、文件路径或任何操作结果。
             return _editor.HasDocument?message+" 当前内容已保留。":message;
         }
 
@@ -737,7 +760,7 @@ namespace FireflyLite.Application.UI.Controls
 
             // 2、导入失败不会发布新的资源快照；存在当前会话时明确说明内容保留。
             //    不主动重试、不替换旧预览，也不改变文字草稿或资源选择。
-            return _editor.HasDocument?message+" 当前内容已保留。":message;
+            return AppendRetainedContentNotice(message);
         }
 
         /// <summary>选择一个受支持的普通静态图片文件。</summary>
