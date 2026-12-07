@@ -322,8 +322,10 @@ namespace FireflyLite.Application.ProjectEditor
             _projectNameInput = CreateInfoInput("projectNameInput", _loadedInfo.Name, false);
             _projectIdInput = CreateInfoInput("projectIdInput", _loadedInfo.Id.ToString("D"), true);
             _projectPathInput = CreateInfoInput("projectPathInput", _session.FilePath ?? "尚未保存", true);
-            _projectDescriptionInput = CreateInfoInput("projectDescriptionInput", _loadedInfo.Description, false);
+            // 先启用多行，再装入原始说明；避免单行控件提前规范化换行。
+            _projectDescriptionInput = CreateInfoInput("projectDescriptionInput", string.Empty, false);
             _projectDescriptionInput.Multiline = true;
+            _projectDescriptionInput.Text = _loadedInfo.Description ?? string.Empty;
             _projectDescriptionInput.ScrollBars = ScrollBars.Vertical;
             _projectDescriptionInput.Dock = DockStyle.Fill;
             // 多行控件可能规范化换行；未改动时仍向模型交付原始说明。
@@ -350,7 +352,8 @@ namespace FireflyLite.Application.ProjectEditor
             try
             {
                 rootLayout.RowCount = 5;
-                rootLayout.RowStyles.Insert(2, new RowStyle(SizeType.Absolute, 152F));
+                // 为页签标题、两行字段和多行说明保留空间，避免说明仅剩单行高度。
+                rootLayout.RowStyles.Insert(2, new RowStyle(SizeType.Absolute, 192F));
                 rootLayout.SetRow(statusLayout, 4);
                 rootLayout.SetRow(editorLayout, 3);
                 rootLayout.Controls.Add(_infoTabs, 0, 2);

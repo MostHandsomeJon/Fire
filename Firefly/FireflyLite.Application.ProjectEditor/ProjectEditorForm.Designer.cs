@@ -111,9 +111,11 @@ namespace FireflyLite.Application.ProjectEditor
             this.editorLayout.Dock = DockStyle.Fill;
             this.editorLayout.ColumnCount = 3;
             this.editorLayout.RowCount = 1;
-            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 350F));
-            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 420F));
+            // 三栏按比例共享实际客户区；避免字体自动缩放后的固定侧栏挤占中央普通编辑区。
+            // 默认 1360 宽时接近原 350/590/420 布局，缩小窗口时左右栏共同收缩。
+            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 26F));
+            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 43F));
+            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 31F));
             this.editorLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             this.objectList.Name = "objectList";
             this.objectList.Dock = DockStyle.Fill;

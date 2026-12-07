@@ -316,7 +316,8 @@ namespace FireflyLite.Tests.ObjectProperties
                 var original = session.Current;
                 var baseline = Field<ObjectCollection>(form, "_collection");
                 // 1、在同一真实窗口内反复调整大小，不重建控件或修改文档。
-                var handle = form.Handle;
+                // 显示独立普通编辑窗，确保原生 TabControl 完成首次布局；不启动主程序。
+                form.Show();
                 foreach (var size in new[] { new Size(1360, 800), new Size(1100, 620),
                     new Size(1600, 900), new Size(1360, 800) })
                 {
@@ -351,7 +352,8 @@ namespace FireflyLite.Tests.ObjectProperties
             using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("主题验收"))
             using (var form = new ProjectEditorForm(session, message => false))
             {
-                var handle = form.Handle;
+                // 在真实显示状态下检查页签客户区，而不是未显示窗体的占位尺寸。
+                form.Show();
                 var tabs = Field<TabControl>(form, "_infoTabs");
                 var info = Field<TableLayoutPanel>(form, "_projectInfoPanel");
                 form.ClientSize = new Size(1100, 620);
@@ -366,12 +368,15 @@ namespace FireflyLite.Tests.ObjectProperties
                 // 1、在最小参考客户区检查工程信息输入及只读身份字段。
                 tabs.SelectedIndex = 0;
                 tabs.PerformLayout();
+                tabs.TabPages[0].PerformLayout();
                 info.PerformLayout();
                 Assert.AreEqual(FireflyTheme.ContentBack, info.BackColor);
                 var name = Field<TextBox>(form, "_projectNameInput");
                 var description = Field<TextBox>(form, "_projectDescriptionInput");
                 Assert.IsTrue(name.Width >= 100);
-                Assert.IsTrue(description.Height >= 20);
+                Assert.IsTrue(description.Height >= 20,
+                    "说明输入高度不足：" + description.Size + "；页签：" + tabs.Size +
+                    "；内容页：" + tabs.TabPages[0].ClientSize + "；面板：" + info.ClientSize);
                 Assert.IsTrue(info.ClientRectangle.Contains(description.Bounds));
                 Assert.IsTrue(Field<TextBox>(form, "_projectIdInput").ReadOnly);
                 Assert.IsTrue(Field<TextBox>(form, "_projectPathInput").ReadOnly);
