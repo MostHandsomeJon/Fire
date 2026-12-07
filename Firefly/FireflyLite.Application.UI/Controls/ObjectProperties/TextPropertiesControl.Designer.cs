@@ -29,6 +29,7 @@ namespace FireflyLite.Application.UI.Controls
         private TextBox _family;
         /// <summary>本机字体检查按钮，复用公共次要操作样式。</summary>
         private Button _fontCheck;
+        /// <summary>字体检查结果的单行显示标签；完整文字通过悬停提示查看。</summary>
         private Label _fontStatus;
         private CheckBox _bold;
         private CheckBox _italic;
@@ -72,10 +73,28 @@ namespace FireflyLite.Application.UI.Controls
         private Label _label_referenceAngle;
         private Label _label_angleLimit;
 
+        /// <summary>释放文字属性面板拥有的提示组件及子控件。</summary>
+        /// <param name="disposing">是否显式释放托管资源。</param>
         protected override void Dispose(bool disposing)
         {
-            if (disposing && components != null) components.Dispose();
-            base.Dispose(disposing);
+            try
+            {
+                if (disposing)
+                {
+                    // 1、先解除提示事件，避免组件释放后仍有文字变化回调。
+                    DetachFontFeedback();
+
+                    // 2、提示组件归容器所有；清空引用后统一释放，避免重复释放。
+                    var ownedComponents = components;
+                    components = null;
+                    ownedComponents?.Dispose();
+                }
+            }
+            finally
+            {
+                // 3、始终交由基类释放子控件，不释放全局共享主题字体。
+                base.Dispose(disposing);
+            }
         }
 
         #region 组件设计器生成的代码
@@ -255,7 +274,9 @@ namespace FireflyLite.Application.UI.Controls
             this._fontStatus.Text = "待检查";
             this._fontStatus.Dock = DockStyle.Fill;
             this._fontStatus.TextAlign = ContentAlignment.MiddleLeft;
+            // 单行状态采用公共次要文字色；完整原因由字体提示组件同步显示。
             this._fontStatus.AutoEllipsis = true;
+            this._fontStatus.ForeColor = FireflyTheme.MutedText;
             this._fontLayout.Controls.Add(this._fontCheck, 0, 4);
             this._fontLayout.Controls.Add(this._fontStatus, 1, 4);
             this._fontLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
