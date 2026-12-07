@@ -3833,7 +3833,7 @@ namespace FireflyLite.Tests.Project
                 var descriptor = new ProjectResourceDescriptor(asset);
                 var image = new ImageObject();
                 image.ReplaceAsset(asset);
-                var document = new FireflyProject(empty.Info, new ProjectObjectDocument(new[] { image, new TextObject() }),
+                var document = new FireflyProject(empty.Info, new ProjectObjectDocument(new IGeometryObject[] { image, new TextObject() }),
                     new ProjectResourceManifest(new[] { asset }), new ProjectWorkspaceSettings(true, false));
                 var payload = new byte[] { 9, 0, 2, 255 };
                 ProjectPackageSavePlan originalPlan;
