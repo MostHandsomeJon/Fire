@@ -894,6 +894,61 @@ namespace FireflyLite.Tests.ObjectProperties
             });
         }
 
+        /// <summary>验证普通文档反馈注册范围、完整原文同步及独立窗口提示隔离。</summary>
+        [TestMethod]
+        public void Presentation_FeedbackRegistrationAndWindowIsolation()
+        {
+            RunSta(first=>
+            {
+                using(var second=new OfflineDocumentEditorForm())
+                {
+                    // 1、核对生产代码统一登记的五个显示控件，不连接文件或资源操作。
+                    var fields=new[]{"_state","_status","_details","_textFeedback","_filePath"};
+                    var controls=(Control[])Call(first,"GetFeedbackControls");
+                    Assert.AreEqual(fields.Length,controls.Length);
+                    for(int i=0;i<fields.Length;i++)
+                        Assert.AreSame(Field<Control>(first,fields[i]),controls[i]);
+
+                    // 2、使用人工说明文本验证完整原文、换行及空格保留。
+                    var firstTip=Field<ToolTip>(first,"_feedbackTip");
+                    var secondTip=Field<ToolTip>(second,"_feedbackTip");
+                    Assert.AreNotSame(firstTip,secondTip);
+                    var firstStatus=Field<Label>(first,"_status");
+                    var secondStatus=Field<Label>(second,"_status");
+                    string sample="  人工说明"+Environment.NewLine+new string('字',120)+"  ";
+                    firstStatus.Text=sample;
+                    Assert.AreEqual(sample,firstTip.GetToolTip(firstStatus));
+                    Assert.AreEqual(sample,firstStatus.AccessibleDescription);
+
+                    // 3、其他窗口及可编辑字段不是本窗口登记的反馈目标。
+                    secondStatus.Text="独立状态";
+                    var notes=Field<TextBox>(first,"_notes");
+                    Call(first,"FeedbackTextChanged",secondStatus,EventArgs.Empty);
+                    Call(first,"FeedbackTextChanged",notes,EventArgs.Empty);
+                    Assert.AreEqual(string.Empty,firstTip.GetToolTip(secondStatus));
+                    Assert.AreEqual(string.Empty,firstTip.GetToolTip(notes));
+                    Assert.AreEqual("独立状态",secondTip.GetToolTip(secondStatus));
+
+                    // 4、清空本窗口单项反馈，不影响其他登记项或另一窗口。
+                    var details=Field<Label>(first,"_details");
+                    details.Text="其他说明";
+                    firstStatus.Text=string.Empty;
+                    Assert.AreEqual(string.Empty,firstTip.GetToolTip(firstStatus));
+                    Assert.AreEqual(string.Empty,firstStatus.AccessibleDescription);
+                    Assert.AreEqual(details.Text,firstTip.GetToolTip(details));
+                    Assert.AreEqual(secondStatus.Text,secondTip.GetToolTip(secondStatus));
+
+                    // 5、释放后模拟迟到的显示回调；仅确认不会访问已释放的提示组件。
+                    first.Dispose();
+                    Call(first,"FeedbackTextChanged",firstStatus,EventArgs.Empty);
+                    secondStatus.Text="另一窗口仍有效";
+                    Assert.AreEqual(secondStatus.Text,secondTip.GetToolTip(secondStatus));
+                    Assert.AreEqual(secondStatus.Text,secondStatus.AccessibleDescription);
+                    Assert.IsTrue(TextRenderer.MeasureText("普通说明",FireflyTheme.UiFont).Width>0);
+                }
+            });
+        }
+
         /// <summary>核对普通文档窗口的原生文件选择器配置，不打开系统对话框。</summary>
         private static void VerifyFileDialogOptions()
         {
