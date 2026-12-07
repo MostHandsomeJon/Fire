@@ -559,6 +559,71 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.IsFalse(title.CanUndo);
                 Assert.AreEqual(string.Empty,notes.Text);
                 Assert.AreEqual(0,notes.SelectionLength);
+
+                // 5、原生整段赋值与清空应同步当前草稿，不依赖普通 TextChanged 通知。
+                //    此处仅验证原生消息路径，不模拟真实输入法或 UI Automation。
+                var feedback=Field<Label>(form,"_textFeedback");
+                var apply=Field<Button>(form,"_apply");
+                var current=editor.Current;
+                Assert.AreNotEqual(IntPtr.Zero,SendEditMessage(notes.Handle,0x000C,IntPtr.Zero,"测试文字"));
+                Assert.AreEqual("测试文字",notes.Text);
+                Assert.AreEqual(notes.Text,editor.DraftNotes);
+                Assert.IsTrue(feedback.Text.StartsWith("12 / ",StringComparison.Ordinal));
+                Assert.IsTrue(apply.Enabled);
+                Assert.AreNotEqual(IntPtr.Zero,SendEditMessage(notes.Handle,0x000C,IntPtr.Zero,string.Empty));
+                Assert.AreEqual(string.Empty,notes.Text);
+                Assert.AreEqual(string.Empty,editor.DraftNotes);
+                Assert.IsTrue(feedback.Text.StartsWith("0 / ",StringComparison.Ordinal));
+                Assert.IsFalse(editor.HasDraft);
+                Assert.IsFalse(apply.Enabled);
+                Assert.AreSame(current,editor.Current);
+
+                // 6、先应用非空说明，再用原生消息创建不同草稿。
+                //    放弃时由正式快照恢复文字，程序化刷新不可产生新的草稿。
+                const string applied="已应用说明";
+                Assert.AreNotEqual(IntPtr.Zero,SendEditMessage(notes.Handle,0x000C,IntPtr.Zero,applied));
+                Assert.AreEqual(true,Call(form,"ShowResult",editor.TryApplyDraft()));
+                Assert.AreEqual(applied,editor.Current.Notes);
+                current=editor.Current;
+                Assert.AreNotEqual(IntPtr.Zero,SendEditMessage(notes.Handle,0x000C,IntPtr.Zero,"未应用说明"));
+                Assert.AreEqual("未应用说明",editor.DraftNotes);
+                Assert.AreEqual(applied,editor.Current.Notes);
+                Assert.IsTrue(editor.HasDraft);
+                Assert.AreEqual(true,Call(form,"ShowResult",editor.TryDiscardDraft()));
+                Assert.AreSame(current,editor.Current);
+                Assert.AreEqual(applied,notes.Text);
+                Assert.AreEqual(applied,editor.DraftNotes);
+                Assert.IsFalse(editor.HasDraft);
+                Assert.IsFalse(apply.Enabled);
+                Assert.IsFalse(notes.CanUndo);
+                Assert.IsTrue(feedback.Text.StartsWith("15 / ",StringComparison.Ordinal));
+
+                // 7、切换至同名新文档，检查显示身份变化及旧文字隔离。
+                //    再次原生赋值只能更新新文档草稿，旧不可变快照仍保留原文。
+                Assert.AreEqual(true,Call(form,"ShowResult",editor.TryNew("Other",true)));
+                Assert.AreNotEqual(current.DocumentId,editor.Current.DocumentId);
+                Assert.AreEqual(string.Empty,notes.Text);
+                Assert.AreEqual(string.Empty,editor.DraftNotes);
+                Assert.IsFalse(editor.HasDraft);
+                Assert.IsFalse(notes.CanUndo);
+                Assert.IsTrue(feedback.Text.StartsWith("0 / ",StringComparison.Ordinal));
+                Assert.AreNotEqual(IntPtr.Zero,SendEditMessage(notes.Handle,0x000C,IntPtr.Zero,"新文档"));
+                Assert.AreEqual("新文档",editor.DraftNotes);
+                Assert.AreEqual(string.Empty,editor.Current.Notes);
+                Assert.AreEqual(applied,current.Notes);
+                Assert.IsTrue(editor.HasDraft);
+
+                // 8、关闭会话后无可写草稿。再次新建必须清理历史输入及状态反馈。
+                Assert.AreEqual(true,Call(form,"ShowResult",editor.TryClose(true)));
+                Assert.IsFalse(editor.HasDocument);
+                Assert.AreEqual(string.Empty,notes.Text);
+                Assert.AreEqual(string.Empty,feedback.Text);
+                Assert.IsFalse(apply.Enabled);
+                Assert.AreEqual(true,Call(form,"ShowResult",editor.TryNew("Fresh")));
+                Assert.AreEqual(string.Empty,notes.Text);
+                Assert.AreEqual(string.Empty,editor.DraftNotes);
+                Assert.IsFalse(editor.HasDraft);
+                Assert.IsTrue(feedback.Text.StartsWith("0 / ",StringComparison.Ordinal));
             });
         }
 
