@@ -357,3 +357,40 @@ G18.5 历史记录补充：76 项基线 Run 47739845081 已成功，G18.4 新增
 TRX 归档仅含 18b7af0ba66947609c885a6569f694f1/offline.trx（112488 字节）。XML 实际解析得到 ResultSummary outcome=Completed，Counters total=84、executed=84、passed=84、failed=0、error=0、timeout=0、aborted=0、notExecuted=0；UnitTestResult 节点共 84 个。与 CI 日志总数一致。
 
 产物元数据到期时间 2027-03-07T03:32:49Z；运行链接：https://github.com/MostHandsomeJon/Fire/actions/runs/47743123073 。此为该具体归档的实际字节完整性复核，不等同数字签名、真实桌面验收、全部公共属性面板测试或全解决方案构建。包内 README 仍以此前 G20.4 通过记录为历史依据，实际产物身份以包内 BuildInfo 为准。仅提交验收文档，不修改生产代码、其他分支或公共主题。
+
+
+## G21.5：独立普通文档交付资料整体审查（2026-12-07）
+
+本节只审查独立普通文字及静态图片文档的交付说明、自动化记录、归档元数据和人工验收计划，不涉及主应用集成或其他工程。审查基线：15696c8d05ece126c56c7866f768c81bbc8671d4。
+
+| 阶段 | 提交 | 资料审查内容 |
+| --- | --- | --- |
+| G21.1 | ca99245 | README 与 84 项独立测试基线一致 |
+| G21.2 | affc7b2 | 历史产物完整性核验记录；本轮未重新读取历史归档字节 |
+| G21.3 | dc30e27 | 使用说明、草稿和内存快照、文件及静态图片异常反馈 |
+| G21.4 | 15696c8 | 19 项 Windows 桌面人工验收步骤、预期及记录模板 |
+| G21.5 | dd21729 | README 区分最新 CI 构建与历史完整性核验记录 |
+
+最新实际 CI：Run 47744162294，job 146382019214，提交 15696c8d05ece126c56c7866f768c81bbc8671d4，success。两个独立项目构建日志均为 0 Warning(s)、0 Error(s)，Total tests: 84，Passed: 84，Verified image method baseline: 84，独立 EXE 启动冒烟 ExitCode=0。脚本保留 40 项核心白名单，不能将其另计为本次实际执行数量。
+
+| 最新 CI 产物 | Artifact ID | 大小（字节） | SHA-256（GitHub 归档元数据） |
+| --- | --- | --- | --- |
+| offline-document-standalone-x64 | 16027685786 | 53315 | dcad0c56334727c1bea2fd039cf43ec49e07cec63d404338bd639208daf165f5 |
+| offline-image-core-trx | 16027093593 | 17919 | 9e8b9f416086ce4ac26e5907d3e3db81d4aae1b0bacf3137d19ee12009eb997c |
+
+元数据到期时间：2027-03-07T03:41:55Z。运行链接：https://github.com/MostHandsomeJon/Fire/actions/runs/47744162294 。本轮未独立下载上述归档或读取其内部 EXE、BuildInfo、README 与 TRX，不将 G21.2 其他产物的字节复核结论转用于本次构建。README 新提交也不代表已生成包含该最新说明的新包，交付身份以对应构建和包内 BuildInfo 为准。
+
+### 交付门槛及待完成事项
+
+| 检查项 | 当前结论 |
+| --- | --- |
+| 独立程序构建、84 项自动化回归及启动冒烟 | 15696c8 对应 CI 通过 |
+| README 使用说明、异常处理、人工验收记录模板 | 已提交并回读核对 |
+| README 与执行脚本的测试范围 | 84 项独立白名单与 40 项核心白名单一致 |
+| 最新归档完整性 | CI 上传及元数据已核实；实际字节复核待完成 |
+| Windows 人工验收 M01/M02/M03a-c/M04a-d/M05a-b/M06a-c/M07a-b/M08a-b/M09 | 19 项均未执行 |
+| 全解决方案、G13—G18 未执行公共面板回归 | 不属于本次独立 CI 结论，待独立验证 |
+| Actions 工具链 | 日志存在 Node.js 20 弃用提示，涉及 checkout@v4、upload-artifact@v4、setup-msbuild@v2；本轮不改工作流 |
+| 签名、真实 DPI、屏幕阅读器及长期内存 | 尚无本轮独立实测证据 |
+
+G21 五个计划子阶段的资料已提交；不将文档提交完成等同全部交付验收通过。G22 优先关闭独立普通文档剩余证据缺口：核对最终 CI 及对应归档、复查测试执行范围和历史证据、保留人工验收未执行状态并整理交付清单。仅更新 feature/vision-framework 的独立文档 README 与验收记录，不修改生产代码、文件格式、公共主题或其他分支，不执行合并或变基。
