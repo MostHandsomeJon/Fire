@@ -147,3 +147,26 @@ G9.9 提交 20e3413d655dd2811cdf1db4d0a9f3dfdb1f90dd 扩展原有 WindowFileChec
 交付操作按独立宿主 README 的环境、Commit 与 SHA256 核验及 M01–M08 人工清单执行。产物清单与上传结果已核实；未独立下载解包并复算 EXE 哈希。不同 DPI、真实键鼠焦点、原生系统对话框、实际长期内存及跨进程文件竞争仍待人工验证。完整 FireflyLite.sln 的 Debug/x64 与 Release/x64 编译不在本 CI 覆盖范围，不能用该结果替代。
 
 G11 独立模块自动化开发阶段关闭；人工交付验收未关闭。除明确的新需求、实际复现缺陷或人工验收反馈外，不再人为增加重复开发阶段。保持 FireflyTheme、公共控件、中文方法及内部逻辑注释、现有文件契约。此次仅追加独立普通文档验收记录，不修改生产代码、测试、工程文件结构、主界面接入或设备业务，不合并其他分支。
+
+
+### G11.5 补充：真实产物下载与摘要复核（2026-12-07）
+
+针对 CI 47729096101 的两个既有产物执行独立下载、ZIP 读取及 SHA-256 重新计算，补充上节原先未取得的证据；没有重新执行 Windows 测试或启动 EXE。
+
+| 文件 | 独立复算 SHA-256 |
+| --- | --- |
+| 程序 ZIP（16021301361） | 0f11c7ba1dfff09473ba88f2d924b0a04218ac419cb07dabf5bcf1f3c8f7a5fd |
+| TRX ZIP（16020444720） | 7980cdf53bcfdee20a950556ee69f54b92b16757a654c910f539ed6687d41456 |
+| FireflyLite.OfflineDocument.Standalone.exe | f6a41b4e34f7b7f4f680a615f0ae950ff7c1830e67d8a2a77ccab24129343251 |
+
+两个 ZIP 摘要均与 GitHub Actions 产物元数据一致；EXE 摘要与包内 BuildInfo.txt 的 SHA256 一致。包内还有 README.md；BuildInfo 记录 Commit=7e5e7b05fb5054ba9cacd61cd8a62a661f7077c3、Configuration=Release、Platform=x64、StartupSmoke=Passed。哈希一致不代表数字签名验证。
+
+从实际 TRX 的 WindowDisposeCanBeRepeated 结果节点读取 outcome=Passed、duration=00:00:00.2864461 及 StdOut 原始采样：
+
+```text
+WINDOW_LIFECYCLE_SAMPLE Iterations=24 ElapsedMs=257 PrivateBefore=306470912 PrivateAfter=306479104 WorkingSetBefore=333119488 WorkingSetAfter=333197312
+```
+
+私有内存增量 8,192 字节（8 KiB），工作集增量 77,824 字节（76 KiB）；257 ms 为循环计时，286.4461 ms 为整个测试方法耗时。共享测试进程单次短周期采样不建立长期性能阈值，也不能证明没有内存泄漏。此前未取得采样值及未独立复算哈希的记录至此补齐。真实 Windows 桌面 DPI、键鼠、系统对话框、长期运行、跨进程竞争及完整解决方案构建仍待验证。
+
+本次仅补充独立普通文档交付证据，不改生产代码、测试、公共主题或 .firefly 工程接入，不新增开发阶段。
