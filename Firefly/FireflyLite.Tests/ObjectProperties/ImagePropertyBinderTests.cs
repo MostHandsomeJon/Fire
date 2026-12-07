@@ -2,6 +2,8 @@ using System;
 using System.Reflection;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Controls;
+using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Application.UI.Theming;
 using FireflyLite.Model.Objects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -194,6 +196,71 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(20.0, saved.Display.Width);
                 Assert.AreEqual(10.0, saved.Display.Height);
                 Assert.AreEqual(0.25, saved.Display.Opacity);
+            }
+        }
+
+        /// <summary>核对图片属性面板的公共显示样式及只读资源信息配置。</summary>
+        [TestMethod]
+        public void Presentation_UsesSharedThemeForImagePanel()
+        {
+            using (var control = new ImagePropertiesControl())
+            {
+                // 1、检查真实控件的外壳背景及共享字体，不装入业务对象或读取图片文件。
+                Assert.AreEqual(FireflyTheme.ContentBack, control.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, control.ForeColor);
+                Assert.AreEqual(FireflyTheme.UiFont.Name, control.Font.Name);
+                Assert.AreEqual(FireflyTheme.ContentBack, Field<TableLayoutPanel>(control, "_root").BackColor);
+
+                // 2、初始仅显示资源页；暂时移出的两个页签仍采用同一主题。
+                //    直接核对设计器字段，不触发资源切换或图像处理。
+                var tabs = Field<TabControl>(control, "_tabs");
+                Assert.IsInstanceOfType(tabs, typeof(PageTabControl));
+                Assert.IsTrue(tabs.Multiline);
+                Assert.AreEqual("图片属性页签", tabs.AccessibleName);
+                Assert.AreEqual(1, tabs.TabPages.Count);
+                Assert.AreSame(Field<TabPage>(control, "_resourceTab"), tabs.TabPages[0]);
+                foreach (string name in new[] { "resource", "raster", "vector" })
+                {
+                    var page = Field<TabPage>(control, "_" + name + "Tab");
+                    Assert.AreEqual(FireflyTheme.ContentBack, page.BackColor);
+                    Assert.AreEqual(page.Text, page.AccessibleName);
+                    Assert.IsTrue(page.AutoScroll);
+                    Assert.AreEqual(FireflyTheme.ContentBack,
+                        Field<TableLayoutPanel>(control, "_" + name + "Layout").BackColor);
+                }
+
+                // 3、验证公共按钮的实际类型、辅助访问名称及字体，不触发点击操作。
+                var apply = Field<Button>(control, "_apply");
+                var select = Field<Button>(control, "_select");
+                var clear = Field<Button>(control, "_clear");
+                Assert.IsInstanceOfType(apply, typeof(PrimaryButton));
+                Assert.IsInstanceOfType(select, typeof(SecondaryButton));
+                Assert.IsInstanceOfType(clear, typeof(SecondaryButton));
+                foreach (var button in new[] { apply, select, clear })
+                {
+                    Assert.AreEqual(button.Text, button.AccessibleName);
+                    Assert.AreEqual(FireflyTheme.UiFont.Name, button.Font.Name);
+                }
+
+                // 4、资源文字只读且支持多行滚动；表格仅检查显示配置和原列数。
+                var resource = Field<TextBox>(control, "_resource");
+                Assert.IsTrue(resource.ReadOnly);
+                Assert.IsTrue(resource.Multiline);
+                Assert.AreEqual(ScrollBars.Vertical, resource.ScrollBars);
+                Assert.AreEqual(FireflyTheme.PrimaryButton, resource.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, resource.ForeColor);
+                Assert.AreEqual(BorderStyle.FixedSingle, resource.BorderStyle);
+                var grid = Field<DataGridView>(control, "_layers");
+                Assert.IsFalse(grid.EnableHeadersVisualStyles);
+                Assert.AreEqual(FireflyTheme.ContentBack, grid.BackgroundColor);
+                Assert.AreEqual(FireflyTheme.GridLine, grid.GridColor);
+                Assert.AreEqual(FireflyTheme.GridHeaderBack, grid.ColumnHeadersDefaultCellStyle.BackColor);
+                Assert.AreEqual(FireflyTheme.GridHeaderText, grid.ColumnHeadersDefaultCellStyle.ForeColor);
+                Assert.AreEqual(FireflyTheme.SelectionBack, grid.DefaultCellStyle.SelectionBackColor);
+                Assert.AreEqual(FireflyTheme.SelectionText, grid.DefaultCellStyle.SelectionForeColor);
+                Assert.AreEqual(FireflyTheme.GridRowAlt, grid.AlternatingRowsDefaultCellStyle.BackColor);
+                Assert.AreEqual(1, grid.Columns.Count);
+                // 本测试仅验证控件属性，实际 Windows 绘制和 DPI 效果仍需实测。
             }
         }
 
