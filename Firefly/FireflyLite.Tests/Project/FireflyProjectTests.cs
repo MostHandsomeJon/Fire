@@ -4724,6 +4724,103 @@ namespace FireflyLite.Tests.Project
             });
         }
 
+        /// <summary>显示选项重复设置或恢复基线时不产生虚假的正式修改。</summary>
+        [TestMethod]
+        public void ProjectWorkspace_DisplayOptionsRestoreDraftBaseline()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "workspace.firefly");
+                using (var session = ProjectSession.CreateNew("显示配置"))
+                {
+                    session.SaveAs(path);
+                    var baseline = session.Current;
+                    var original = System.IO.File.ReadAllBytes(path);
+                    var draft = session.BeginDraft();
+
+                    // 1、重复默认配置复用基线；实际修改只更新活动草稿。
+                    draft.SetWorkspaceDisplayOptions(true, true);
+                    Assert.AreSame(baseline.Workspace, draft.Workspace);
+                    Assert.IsFalse(draft.HasChanges);
+                    draft.SetWorkspaceDisplayOptions(false, false);
+                    var changed = draft.Workspace;
+                    Assert.IsTrue(draft.HasChanges);
+                    Assert.IsFalse(session.IsDirty);
+                    Assert.AreSame(baseline, session.Current);
+                    draft.SetWorkspaceDisplayOptions(false, false);
+                    Assert.AreSame(changed, draft.Workspace);
+
+                    // 2、恢复显示选项不清除其他模块修改；取消其他修改后恢复干净状态。
+                    draft.Info = new ProjectInfo(baseline.Info.Id, "另一名称");
+                    draft.SetWorkspaceDisplayOptions(true, true);
+                    Assert.AreSame(baseline.Workspace, draft.Workspace);
+                    Assert.IsTrue(draft.HasChanges);
+                    draft.Info = baseline.Info;
+                    Assert.IsFalse(draft.HasChanges);
+                    Assert.IsTrue(session.TryApplyDraft(draft, out var report));
+                    Assert.IsFalse(report.HasErrors);
+                    Assert.AreSame(baseline, session.Current);
+                    Assert.IsFalse(session.IsDirty);
+                    CollectionAssert.AreEqual(original, System.IO.File.ReadAllBytes(path));
+
+                    // 3、已结束草稿不能再通过新入口修改显示配置。
+                    Assert.ThrowsException<InvalidOperationException>(() =>
+                        draft.SetWorkspaceDisplayOptions(false, true));
+                }
+            });
+        }
+
+        /// <summary>四种普通显示组合均可保存恢复；未应用及放弃的选项不进入文件。</summary>
+        [TestMethod]
+        public void ProjectWorkspace_DisplayOptionsRoundTripAndDiscard()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "display.firefly");
+                using (var session = ProjectSession.CreateNew("显示配置"))
+                {
+                    session.SaveAs(path);
+                    var identity = session.Current.Info.Id;
+                    foreach (var grid in new[] { false, true })
+                    foreach (var axes in new[] { false, true })
+                    {
+                        var before = session.Current;
+                        var bytes = System.IO.File.ReadAllBytes(path);
+                        var draft = session.BeginDraft();
+
+                        // 1、配置仅进入草稿，正式数据与磁盘保持原状。
+                        draft.SetWorkspaceDisplayOptions(grid, axes);
+                        Assert.AreSame(before, session.Current);
+                        Assert.IsFalse(session.IsDirty);
+                        Assert.IsTrue(session.TryApplyDraft(draft, out var report));
+                        Assert.IsFalse(report.HasErrors);
+                        CollectionAssert.AreEqual(bytes, System.IO.File.ReadAllBytes(path));
+                        Assert.AreEqual(grid, session.Current.Workspace.ShowGrid);
+                        Assert.AreEqual(axes, session.Current.Workspace.ShowAxes);
+
+                        // 2、显式保存后重新读取，两个布尔值独立恢复，文档身份不变。
+                        session.Save();
+                        using (var restored = ProjectSession.OpenSaved(path))
+                        {
+                            Assert.AreEqual(identity, restored.Current.Info.Id);
+                            Assert.AreEqual(grid, restored.Current.Workspace.ShowGrid);
+                            Assert.AreEqual(axes, restored.Current.Workspace.ShowAxes);
+                        }
+
+                        // 3、放弃显示草稿不改变正式配置或已保存字节。
+                        var published = session.Current;
+                        var saved = System.IO.File.ReadAllBytes(path);
+                        var abandoned = session.BeginDraft();
+                        abandoned.SetWorkspaceDisplayOptions(!grid, !axes);
+                        Assert.IsTrue(session.DiscardDraft(abandoned));
+                        Assert.AreSame(published, session.Current);
+                        Assert.IsFalse(session.IsDirty);
+                        CollectionAssert.AreEqual(saved, System.IO.File.ReadAllBytes(path));
+                    }
+                }
+            });
+        }
+
         /// <summary>无效模块、工程身份及不支持对象均拒绝发布，保留草稿供修正。</summary>
         [TestMethod]
         public void ProjectSession_InvalidDraftCanBeCorrectedWithoutPublication()

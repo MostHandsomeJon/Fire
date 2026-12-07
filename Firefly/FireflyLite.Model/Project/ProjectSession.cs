@@ -50,6 +50,32 @@ namespace FireflyLite.Model.Project
             Workpiece = source.Workpiece;
         }
 
+        /// <summary>
+        /// 更新普通工作区的显示选项；与原始值一致时复用原快照，
+        /// 避免仅显示选项往返修改造成虚假的未保存状态。
+        /// </summary>
+        /// <param name="showGrid">是否显示编辑网格。</param>
+        /// <param name="showAxes">是否显示坐标轴。</param>
+        public void SetWorkspaceDisplayOptions(bool showGrid, bool showAxes)
+        {
+            // 1、此入口仅接受活动草稿的显示配置，不发布正式文档或写入文件。
+            if (IsClosed) throw new InvalidOperationException("工程草稿已结束。");
+
+            // 2、恢复原始选项时优先复用基线引用，其他模块的编辑状态不受影响。
+            var baseline = BaseSnapshot.Workspace;
+            if (baseline.ShowGrid == showGrid && baseline.ShowAxes == showAxes)
+            {
+                Workspace = baseline;
+                return;
+            }
+
+            // 3、重复提交相同选项不生成新的配置实例；缺失配置可通过明确输入恢复。
+            if (Workspace != null && Workspace.ShowGrid == showGrid && Workspace.ShowAxes == showAxes)
+                return;
+
+            Workspace = new ProjectWorkspaceSettings(showGrid, showAxes);
+        }
+
         /// <summary>标记草稿结束；即使外部仍持有草稿也不能再次发布。</summary>
         internal void Close()
         {
