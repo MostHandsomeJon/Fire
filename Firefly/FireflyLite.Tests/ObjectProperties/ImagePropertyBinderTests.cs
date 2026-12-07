@@ -174,6 +174,43 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>正式图片比例锁装载及重绑定不产生虚假草稿，实际切换仍受保护。</summary>
+        [TestMethod]
+        public void Binder_RatioBaselineTracksFormalImageOnRebind()
+        {
+            var item = new ImageObject();
+            var items = new ObjectCollection();
+            items.Add(item);
+            using (var panel = new ObjectPropertiesPanel())
+            using (var binder = new ObjectPropertyBinder(panel, items))
+            {
+                // 1、装入正式原稿后，所有属性页均应无待提交输入。
+                binder.Bind(item.Id);
+                Assert.IsTrue(panel.PositionPanel.KeepAspectRatio);
+                Assert.IsFalse(panel.PositionPanel.HasPendingValues);
+                Assert.IsFalse(binder.HasPendingEdits);
+
+                // 2、实际改变比例锁必须被识别，取消后恢复正式状态。
+                panel.PositionPanel.KeepAspectRatio = false;
+                Assert.IsTrue(binder.HasPendingEdits);
+                Invoke(binder, "OnPositionCancel");
+                Assert.IsTrue(panel.PositionPanel.KeepAspectRatio);
+                Assert.IsFalse(binder.HasPendingEdits);
+
+                // 3、提交并重绑定后使用新的比例基线，不沿用旧对象显示状态。
+                panel.PositionPanel.KeepAspectRatio = false;
+                Invoke(binder, "OnPositionApply");
+                binder.Bind(item.Id);
+                Assert.IsFalse(panel.PositionPanel.KeepAspectRatio);
+                Assert.IsFalse(panel.PositionPanel.HasPendingValues);
+                Assert.IsFalse(binder.HasPendingEdits);
+                Assert.IsTrue(items.TryUndo());
+                binder.Bind(item.Id);
+                Assert.IsTrue(panel.PositionPanel.KeepAspectRatio);
+                Assert.IsFalse(binder.HasPendingEdits);
+            }
+        }
+
         /// <summary>公共尺寸提交后专属配置不回写旧宽高。</summary>
         [TestMethod]
         public void Binder_ResizeDoesNotLoseImageDraft()

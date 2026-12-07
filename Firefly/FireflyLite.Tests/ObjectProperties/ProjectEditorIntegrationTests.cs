@@ -380,6 +380,8 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.IsTrue(items.TryApply(edit));
                 Assert.IsTrue(items.TryUndo());
                 Assert.IsTrue(c.TryRefresh(true));
+                // 外部正式历史变更后重新装载属性，不得误报未提交比例锁输入。
+                Assert.IsFalse(c.Properties.HasPendingEdits, c.Properties.PendingSections.ToString());
                 Assert.AreEqual(ImagePreviewStatus.Ready,store.TryOpen(asset,out var retained));
                 retained.Dispose();
                 Assert.IsTrue(c.TryRedo());
@@ -408,6 +410,8 @@ namespace FireflyLite.Tests.ObjectProperties
                     ((ImageObject)edit.Draft).ReplaceAsset(asset);
                     Assert.IsTrue(collection.TryApply(edit));
                     Assert.IsTrue(coordinator.TryRefresh(true));
+                    // 正式图片资源变更不是属性草稿，历史请求应能继续处理。
+                    Assert.IsFalse(coordinator.Properties.HasPendingEdits, coordinator.Properties.PendingSections.ToString());
                 }
                 Assert.AreEqual(6L,store.TotalBytes);
                 Invoke(canvas,"RequestHistory",false);

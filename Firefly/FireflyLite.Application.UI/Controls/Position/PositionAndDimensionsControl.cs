@@ -631,7 +631,7 @@ namespace FireflyLite.Application.UI.Controls
                 if (!_dirty)
                 {
                     _baseAnchor = _anchor.SelectedAnchor;
-            _baseKeepRatio = KeepAspectRatio;
+                    // 定位点变化不重置已提交的比例锁基线。
                 }
 
                 // 4、再按显示值和基线，决定应用和取消能不能点。
@@ -1271,6 +1271,9 @@ namespace FireflyLite.Application.UI.Controls
             _baseSizeY = Read(_height);
             _baseSizeZ = Read(_depth);
             _baseAnchor = _anchor.SelectedAnchor;
+            // 图片比例锁属于正式属性，必须与尺寸一起建立基线。
+            // 否则加载锁定比例的原稿后会被误判为未应用输入，阻止历史操作。
+            _baseKeepRatio = KeepAspectRatio;
         }
 
         /// <summary>
