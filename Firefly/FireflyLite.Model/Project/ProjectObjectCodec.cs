@@ -9,8 +9,8 @@ using Newtonsoft.Json.Linq;
 namespace FireflyLite.Model.Project
 {
     /// <summary>
-    /// 普通离线图形原稿的 JSON 编解码入口。当前仅支持已完整映射的基础图形，
-    /// 不包含文字、条码、图片专属属性，不保存执行设置、显示缓存或历史记录。
+    /// 普通离线图形原稿的 JSON 编解码入口。支持已完整映射的基础图形及文字，
+    /// 暂不包含条码、图片专属属性，不保存执行设置、显示缓存或历史记录。
     /// </summary>
     public static class ProjectObjectCodec
     {
@@ -39,12 +39,15 @@ namespace FireflyLite.Model.Project
                     fields.Add(ProjectDescriptionCodec.CheckedString(field.Key), new JValue(field.Value));
 
                 // 3、显式映射公共字段，不序列化领域对象或反射类型。
-                items.Add(new JObject(
+                var item = new JObject(
                     new JProperty("id", record.Id.ToString("N")),
                     new JProperty("type", record.ObjectType.ToString()),
                     new JProperty("name", ProjectDescriptionCodec.CheckedString(record.Name)),
                     new JProperty("visible", record.Visible),
-                    new JProperty("fields", fields)));
+                    new JProperty("fields", fields));
+                // 文字专属组仅在文字记录中出现，原有基础图形格式保持不变。
+                if (record.TextData != null) item.Add("text", ProjectTextCodec.Encode(record.TextData));
+                items.Add(item);
             }
 
             // 4、复用有限 UTF-8 字节编码；不输出部分成功结果。
@@ -72,7 +75,9 @@ namespace FireflyLite.Model.Project
                 {
                     var item = token as JObject;
                     if (item == null) throw new InvalidDataException("离线对象记录必须是 JSON 对象。");
-                    ProjectDescriptionCodec.RequireFields(item, "id", "type", "name", "visible", "fields");
+                    if (item.Property("id", StringComparison.Ordinal) == null ||
+                        item.Property("type", StringComparison.Ordinal) == null)
+                        throw new InvalidDataException("离线对象身份或类型缺失。");
                     var id = ProjectDescriptionCodec.ReadId(item, "id");
                     if (!identities.Add(id)) throw new InvalidDataException("离线对象身份重复。");
 
@@ -82,6 +87,11 @@ namespace FireflyLite.Model.Project
                         type.ToString() != typeName)
                         throw new InvalidDataException("离线对象类型无效。");
                     RequireSupported(type);
+                    // 按类型校验准确字段集合，禁止附加其他类型的专属数据。
+                    if (type == GeometryObjectType.Text)
+                        ProjectDescriptionCodec.RequireFields(item, "id", "type", "name", "visible", "fields", "text");
+                    else
+                        ProjectDescriptionCodec.RequireFields(item, "id", "type", "name", "visible", "fields");
 
                     // 3、原稿字段只能是有限数字，不将字符串或布尔值强制转换为数字。
                     var fields = ProjectDescriptionCodec.RequireObject(item, "fields");
@@ -92,7 +102,9 @@ namespace FireflyLite.Model.Project
                     // 4、现有记录构造器验证每种图形的完整字段集合和规范值。
                     var name = ProjectDescriptionCodec.ReadString(item, "name");
                     var record = new ProjectObjectRecord(id, type, name,
-                        ProjectDescriptionCodec.ReadBoolean(item, "visible"), values);
+                        ProjectDescriptionCodec.ReadBoolean(item, "visible"), values,
+                        type == GeometryObjectType.Text ? ProjectTextCodec.Decode(
+                            ProjectDescriptionCodec.RequireObject(item, "text")) : null);
                     if (record.Name != name) throw new InvalidDataException("离线对象名称不是规范值。");
                     records.Add(record);
                 }
@@ -132,6 +144,7 @@ namespace FireflyLite.Model.Project
                 case GeometryObjectType.Polygon:
                 case GeometryObjectType.Curve:
                 case GeometryObjectType.Spiral:
+                case GeometryObjectType.Text:
                     return;
                 default:
                     throw new NotSupportedException("当前离线 JSON 原稿尚未支持：" + type);
@@ -141,7 +154,7 @@ namespace FireflyLite.Model.Project
         /// <summary>读取一个准确类型的有限 JSON 数值。</summary>
         /// <param name="token">原始数值节点。</param>
         /// <returns>有限双精度数值。</returns>
-        private static double ReadFinite(JToken token)
+        internal static double ReadFinite(JToken token)
         {
             // 与描述尺寸不同，普通图形数值允许零及负数；具体约束由原记录负责。
             if ((token.Type != JTokenType.Integer && token.Type != JTokenType.Float) ||

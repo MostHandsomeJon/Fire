@@ -939,7 +939,7 @@ namespace FireflyLite.Tests.Project
             Assert.AreEqual("{\"objects\":[]}", System.Text.Encoding.UTF8.GetString(bytes));
             Assert.AreEqual(0, ProjectObjectCodec.Decode(bytes).Count);
             foreach (var unsupported in new IGeometryObject[] {
-                new PointObject(), new TextObject(), new BarcodeObject(), new ImageObject() })
+                new PointObject(), new BarcodeObject(), new ImageObject() })
             {
                 var mixed = new ProjectObjectDocument(new IGeometryObject[] { new RectangleObject(), unsupported });
                 Assert.ThrowsException<NotSupportedException>(() => ProjectObjectCodec.Encode(mixed));
@@ -989,6 +989,127 @@ namespace FireflyLite.Tests.Project
                 new byte[ProjectPackageLayout.MaxObjectsBytes + 1]));
             var tooMany = "{\"objects\":[" + string.Join(",", Enumerable.Repeat("{}", ProjectObjectCodec.MaxObjects + 1)) + "]}";
             Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectObjectCodec.Decode(System.Text.Encoding.UTF8.GetBytes(tooMany)));
+        }
+
+        /// <summary>文字 JSON 完整往返，保留原文及所有排版字段。</summary>
+        [TestMethod]
+        public void TextCodec_PreservesFullFontAndLayout()
+        {
+            var text = new TextObject();
+            text.Rename("文字样例");
+            text.SetVisible(false);
+            text.SetTextProperties("  A\r\n中文  ", new FontSettings(TextFontKind.Shx, "示例字型", true, true),
+                new TextLayoutSettings(8, 4, 0, -12, TextSpacingMode.FixedAdvance, 5, 1.5,
+                    TextAlignment.Right, TextArrangement.Vertical, 22), TextShapeSettings.Plain(),
+                new VariableTextSettings(false, new VariableTextPart[0]));
+            var doc = new ProjectObjectDocument(new IGeometryObject[] { text, new RectangleObject() });
+            var bytes = ProjectObjectCodec.Encode(doc);
+            var restored = ProjectObjectCodec.Decode(bytes);
+            var item = (TextObject)restored.GetSnapshot()[0];
+            Assert.AreEqual(text.Id, item.Id);
+            Assert.IsFalse(item.Visible);
+            Assert.AreEqual(text.Content, item.Content);
+            Assert.AreEqual(TextFontKind.Shx, item.Font.Kind);
+            Assert.AreEqual("示例字型", item.Font.FamilyName);
+            Assert.IsTrue(item.Font.Bold && item.Font.Italic);
+            Assert.AreEqual(0.0, item.Layout.SpaceWidth.Value);
+            Assert.AreEqual(-12.0, item.Layout.SlantAngle);
+            Assert.AreEqual(TextSpacingMode.FixedAdvance, item.Layout.SpacingMode);
+            Assert.AreEqual(TextAlignment.Right, item.Layout.Alignment);
+            Assert.AreEqual(TextArrangement.Vertical, item.Layout.Arrangement);
+            Assert.AreEqual(22.0, item.Layout.FixedTextLength.Value);
+            CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(restored));
+        }
+
+        /// <summary>圆弧显示描述及禁用片段保持完整。</summary>
+        [TestMethod]
+        public void TextCodec_PreservesArcAndDisabledSamples()
+        {
+            var text = new TextObject();
+            text.SetTextProperties("固定原文", text.Font, new TextLayoutSettings(characterSpacing: 2.5),
+                TextShapeSettings.ForArc(new ArcTextSettings(40, 33, null, true, true)),
+                new VariableTextSettings(false, new[] {
+                    new VariableTextPart(TextSourceKind.Literal, "", "前缀"),
+                    new VariableTextPart(TextSourceKind.File, "示例键", "人工示例") }));
+            var bytes = ProjectObjectCodec.Encode(new ProjectObjectDocument(new[] { text }));
+            var doc = ProjectObjectCodec.Decode(bytes);
+            var item = (TextObject)doc.GetSnapshot()[0];
+            Assert.AreEqual("固定原文", item.Content);
+            Assert.AreEqual(33.0, item.Shape.Arc.ReferenceAngle);
+            Assert.IsNull(item.Shape.Arc.AngleLimit);
+            Assert.IsTrue(item.Shape.Arc.ReverseOrder && item.Shape.Arc.FlipVertical);
+            Assert.IsNull(item.Layout.CharacterWidth);
+            Assert.AreEqual(2.5, item.Layout.CharacterSpacing);
+            Assert.IsFalse(item.Variables.Enabled);
+            Assert.AreEqual("示例键", item.Variables.Parts[1].SourceKey);
+            Assert.AreEqual("人工示例", item.Variables.Parts[1].SampleText);
+            CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(doc));
+        }
+
+        /// <summary>前向参考身份及有序人工示例不被重新编号。</summary>
+        [TestMethod]
+        public void TextCodec_PreservesReferenceAndSampleOrder()
+        {
+            var text = new TextObject();
+            var curve = new CurveObject();
+            text.SetTextProperties("", text.Font, text.Layout,
+                TextShapeSettings.AlongCurve(new CurveTextSettings(curve.Id, true)),
+                new VariableTextSettings(true, new[] {
+                    new VariableTextPart(TextSourceKind.Literal, "", "前缀"),
+                    new VariableTextPart(TextSourceKind.Keyboard, "示例", "内容") }));
+            var bytes = ProjectObjectCodec.Encode(new ProjectObjectDocument(new IGeometryObject[] { text, curve }));
+            var doc = ProjectObjectCodec.Decode(bytes);
+            var items = doc.GetSnapshot();
+            var item = (TextObject)items[0];
+            Assert.AreEqual(curve.Id, items[1].Id);
+            Assert.AreEqual(curve.Id, item.Shape.Curve.ReferenceObjectId);
+            Assert.AreEqual("", item.Content);
+            Assert.IsTrue(item.Variables.Enabled);
+            Assert.AreEqual("前缀", item.Variables.Parts[0].SampleText);
+            Assert.AreEqual("内容", item.Variables.Parts[1].SampleText);
+            CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(doc));
+        }
+
+        /// <summary>拒绝未知枚举、缺失分组、类型冲突及不规范文本。</summary>
+        [TestMethod]
+        public void TextCodec_RejectsInvalidSpecializedFields()
+        {
+            var text = new TextObject();
+            var json = System.Text.Encoding.UTF8.GetString(ProjectObjectCodec.Encode(new ProjectObjectDocument(new[] { text })));
+            foreach (var invalid in new[] {
+                json.Replace("\"type\":\"Text\"", "\"type\":\"Circle\""),
+                json.Replace("\"text\":", "\"other\":"),
+                json.Replace("\"kind\":\"TrueType\"", "\"kind\":\"0\""),
+                json.Replace("\"familyName\":\"Arial\"", "\"familyName\":\" Arial \""),
+                json.Replace("\"spaceWidth\":null", "\"spaceWidth\":\"0\""),
+                json.Replace("\"arc\":null", "\"arc\":{}"),
+                json.Replace("\"enabled\":false", "\"enabled\":true"),
+                json.Replace("\"content\":", "\"content\":null,\"content\":") })
+            {
+                Assert.AreNotEqual(json, invalid);
+                Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectObjectCodec.Decode(System.Text.Encoding.UTF8.GetBytes(invalid)));
+            }
+        }
+
+        /// <summary>拒绝自引用及超限人工片段，不修改原文档。</summary>
+        [TestMethod]
+        public void TextCodec_RejectsSelfReferenceAndExcessParts()
+        {
+            var text = new TextObject();
+            var curve = new CurveObject();
+            text.SetTextProperties("", text.Font, text.Layout,
+                TextShapeSettings.AlongCurve(new CurveTextSettings(curve.Id)), text.Variables);
+            var doc = new ProjectObjectDocument(new IGeometryObject[] { text, curve });
+            var json = System.Text.Encoding.UTF8.GetString(ProjectObjectCodec.Encode(doc));
+            var self = json.Replace("\"referenceObjectId\":\"" + curve.Id.ToString("N") + "\"",
+                "\"referenceObjectId\":\"" + text.Id.ToString("N") + "\"");
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectObjectCodec.Decode(System.Text.Encoding.UTF8.GetBytes(self)));
+            var excess = json.Replace("\"parts\":[]", "\"parts\":[" +
+                string.Join(",", Enumerable.Repeat("{\"kind\":\"Literal\",\"sourceKey\":\"\",\"sampleText\":\"\"}", VariableTextSettings.MaxParts + 1)) + "]");
+            Assert.AreNotEqual(json, excess);
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectObjectCodec.Decode(System.Text.Encoding.UTF8.GetBytes(excess)));
+            Assert.AreEqual(2, doc.Count);
         }
 
     }
