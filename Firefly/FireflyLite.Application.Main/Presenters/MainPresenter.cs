@@ -1,222 +1,226 @@
-﻿using System;
+using System;
+using System.Globalization;
 using System.IO;
-using System.Linq;
-using System.Xml.Linq;
 using FireflyLite.Application.Main.Services;
 using FireflyLite.Application.Main.Views;
 using FireflyLite.Application.UI.Mvp;
+using FireflyLite.Model.Project;
 
 namespace FireflyLite.Application.Main.Presenters
 {
-    /// <summary>
-    /// 主界面 Presenter。响应视图的「意图事件」，协调工程的新建、打开、保存，
-    /// 并通过 <see cref="IWindowService"/> 打开编辑窗和设置窗。
-    /// 注意：.firefly 的读写目前暂时写在这里，下一步会抽到 IProjectService。
-    /// </summary>
+    /// <summary>协调普通离线工程会话及非模态编辑窗口；不负责设备执行。</summary>
     public class MainPresenter : Presenter<IMainView>
     {
-        /// <summary>
-        /// 弹子窗口的服务。具体窗体由 Shell 提供。
-        /// </summary>
+        /// <summary>由 Shell 提供的窗口服务。</summary>
         private readonly IWindowService _windows;
 
-        /// <summary>
-        /// 当前工程的 XML。根节点必须是 FireflyProject；没有打开工程时为 null。
-        /// </summary>
-        private XDocument _project; 
+        /// <summary>当前独占工程会话，由本 Presenter 管理释放。</summary>
+        private ProjectSession _session;
 
-        /// <summary>
-        /// 当前工程文件的完整路径。保存时写回这个文件。
-        /// </summary>
-        private string _file;
-
-        /// <summary>工程切换事务是否正在执行；确认回调重入时拒绝重复切换。</summary>
+        /// <summary>工程切换事务防重入标记。</summary>
         private bool _switchingProject;
 
-        /// <summary>
-        /// 视图和窗口服务由容器注入。
-        /// </summary>
+        /// <summary>视图事件是否已绑定。</summary>
+        private bool _started;
+
+        /// <summary>视图是否已释放；释放后不再更新界面。</summary>
+        private bool _viewDisposed;
+
+        /// <summary>注入被动视图及窗口服务。</summary>
+        /// <param name="view">主界面视图。</param>
+        /// <param name="windows">窗口服务。</param>
         public MainPresenter(IMainView view, IWindowService windows) : base(view)
         {
-            if (windows == null)
-            {
-                throw new ArgumentNullException(nameof(windows));
-            }
-
-            _windows = windows;
+            _windows = windows ?? throw new ArgumentNullException(nameof(windows));
         }
 
-        /// <summary>
-        /// 订阅视图事件。Shell 嵌入页面前调用一次。
-        /// </summary>
+        /// <summary>只绑定一次视图事件及其生命周期通知。</summary>
         public override void Start()
         {
+            if (_started || _viewDisposed) return;
+            _started = true;
             View.NewProjectRequested += OnNewProject;
             View.OpenProjectRequested += OnOpenProject;
             View.SaveProjectRequested += OnSaveProject;
             View.EditProjectRequested += OnEditProject;
             View.SettingsRequested += OnSettings;
+            View.BindDisposed(OnViewDisposed);
         }
 
-        /// <summary>新建：关闭确认通过后才允许写入目标文件并切换。</summary>
-        private void OnNewProject(object sender, EventArgs e)
-        {
-            ExecuteProjectSwitch(true);
-        }
+        /// <summary>请求新建普通离线工程。</summary>
+        private void OnNewProject(object sender, EventArgs e) => ExecuteProjectSwitch(true);
 
-        /// <summary>打开：先读取独立候选，关闭确认通过后再切换。</summary>
-        private void OnOpenProject(object sender, EventArgs e)
-        {
-            ExecuteProjectSwitch(false);
-        }
+        /// <summary>请求打开已有普通离线工程。</summary>
+        private void OnOpenProject(object sender, EventArgs e) => ExecuteProjectSwitch(false);
 
-        /// <summary>统一协调普通离线工程的新建、打开及取消，避免重复进入切换事务。</summary>
-        /// <param name="create">true 表示新建；false 表示打开已有工程。</param>
+        /// <summary>准备独立候选并在确认后转移会话所有权；失败或取消清理候选。</summary>
+        /// <param name="create">true 为新建，false 为打开。</param>
         private void ExecuteProjectSwitch(bool create)
         {
-            // 1、文件选择及关闭确认都可能进入消息循环，整个事务只允许执行一次。
-            if (_switchingProject) return;
+            if (_viewDisposed || _switchingProject) return;
             _switchingProject = true;
+            ProjectSession next = null;
             try
             {
-                string path = create ? View.ChooseNewProjectPath() : View.ChooseOpenProjectPath();
-                if (path == null) return;
-
-                // 2、先构建或验证独立候选；无效文件不能导致旧窗口被关闭。
-                var next = create
-                    ? new XDocument(new XElement("FireflyProject", new XElement("Objects")))
-                    : XDocument.Load(path);
-                if (next.Root == null || next.Root.Name != "FireflyProject")
-                    throw new InvalidDataException("无法识别此工程文件。");
-
-                // 3、必须得到实际关闭结果。取消时不写文件、不切换数据、不刷新摘要。
-                if (!_windows.CloseProjectEditor())
+                // 1、已应用但未保存的正式文档不能被隐式放弃。
+                if (_session != null && _session.IsDirty)
                 {
-                    View.LogText = "已取消工程切换，保留当前工程。";
+                    Report("当前工程存在未保存修改，请先保存。");
                     return;
                 }
 
-                // 4、新建文件在确认之后才写入；写入失败时仍保留原正式工程。
-                if (create) WriteProject(next, path);
-                Switch(next, path);
-                View.LogText = (create ? "已新建工程 " : "已打开工程 ") + Path.GetFileName(path);
-                if (create) _windows.ShowProjectEditor(Path.GetFileNameWithoutExtension(path));
+                string path = create ? View.ChooseNewProjectPath() : View.ChooseOpenProjectPath();
+                if (path == null || _viewDisposed) return;
+
+                // 2、新建默认仅允许创建新文件；不把对话框选择解释为覆盖授权。
+                // 打开必须经过现有归档验证，旧 XML 不执行自动迁移。
+                if (create && File.Exists(path))
+                {
+                    Report("目标文件已存在，请选择新的工程路径。");
+                    return;
+                }
+                next = create ? ProjectSession.CreateNew(Path.GetFileNameWithoutExtension(path))
+                    : ProjectSession.OpenSaved(path);
+
+                // 3、候选验证通过后再请求关闭；取消不改原会话或磁盘。
+                if (!_windows.CloseProjectEditor())
+                {
+                    Report("已取消工程切换，保留当前工程。");
+                    return;
+                }
+                if (_viewDisposed) return;
+                if (_session != null && (_session.HasActiveDraft || _session.IsDirty))
+                {
+                    RefreshSummary();
+                    Report("当前工程尚有活动草稿或未保存修改，不能切换。");
+                    return;
+                }
+
+                // 4、新建的实际磁盘提交在关闭确认之后执行；失败仍保留旧会话。
+                if (create) next.SaveAs(path);
+                _windows.CloseSettings();
+                if (_viewDisposed) return;
+
+                // 5、先转移所有权，再释放原会话。已关闭的编辑窗不再持有旧资源。
+                var previous = _session;
+                _session = next;
+                next = null;
+                previous?.Dispose();
+                RefreshSummary();
+                Report((create ? "已新建工程 " : "已打开工程 ") + _session.Current.Info.Name);
+                if (create) ShowCurrentEditor();
             }
             catch (Exception ex)
             {
-                View.LogText = ex.Message;
+                Report(ex.Message);
             }
             finally
             {
-                // 5、取消、异常或成功均释放事务标记，允许用户再次操作。
+                // 6、未转移的候选归本次事务独占；无论取消或异常都要释放。
+                next?.Dispose();
                 _switchingProject = false;
             }
         }
 
-        /// <summary>
-        /// 保存：把当前工程写回原文件。还没有工程时忽略。
-        /// </summary>
+        /// <summary>保存正式会话；不隐式应用尚未结束的编辑草稿。</summary>
         private void OnSaveProject(object sender, EventArgs e)
         {
-            // 切换确认期间禁止保存旧数据，防止重入改变正式文件。
-            if (_switchingProject || _project == null)
-            {
-                return;
-            }
-
+            if (_viewDisposed || _switchingProject || _session == null) return;
             try
             {
-                WriteProject(_project, _file);
-                View.LogText = "已保存工程 " + Path.GetFileName(_file);
+                _session.Save();
+                RefreshSummary();
+                Report("已保存工程 " + _session.Current.Info.Name);
             }
             catch (Exception ex)
             {
-                View.LogText = ex.Message;
+                Report(ex.Message);
             }
         }
 
-        /// <summary>
-        /// 编辑：有当前工程才打开编辑窗。
-        /// </summary>
+        /// <summary>在已有会话上打开或激活非模态编辑窗。</summary>
         private void OnEditProject(object sender, EventArgs e)
         {
-            // 切换事务拥有编辑窗口的生命周期，期间不再接受重复编辑请求。
-            if (_switchingProject || _project == null)
+            if (_viewDisposed || _switchingProject || _session == null) return;
+            try { ShowCurrentEditor(); }
+            catch (Exception ex) { Report(ex.Message); }
+        }
+
+        /// <summary>传递真实会话而非标题；回调固定窗口对应的会话身份。</summary>
+        private void ShowCurrentEditor()
+        {
+            var session = _session;
+            _windows.ShowProjectEditor(session, () => OnEditorClosed(session));
+        }
+
+        /// <summary>窗口完成释放后更新正式摘要，或结束延迟释放的会话。</summary>
+        /// <param name="session">已关闭窗口所属的会话。</param>
+        private void OnEditorClosed(ProjectSession session)
+        {
+            if (!ReferenceEquals(session, _session)) return;
+            if (_viewDisposed)
             {
+                // 主视图先释放时，等待编辑器释放自己的草稿后再结束会话。
+                ReleaseSession();
                 return;
             }
-
-            _windows.ShowProjectEditor(Path.GetFileNameWithoutExtension(_file));
+            if (!_switchingProject) RefreshSummary();
         }
 
-        /// <summary>
-        /// 系统设置：直接交给窗口服务。
-        /// </summary>
+        /// <summary>保留原系统设置入口；新归档尚无旧 XML 参数的迁移契约。</summary>
         private void OnSettings(object sender, EventArgs e)
         {
-            var parameters = _project?.Root.Element("RvbustCamera");
-            _windows.ShowSettings(parameters == null ? null : new XElement(parameters),
-                _project == null ? null : (Action<XElement>)SaveCameraParameters);
+            if (_viewDisposed || _switchingProject) return;
+            // 不将旧 XML 参数写入新归档，也不改变系统设置内部逻辑。
+            _windows.ShowSettings(null, null);
         }
 
-        /// <summary>
-        /// 换成新的当前工程：先关旧编辑窗，再记状态并刷新界面摘要。
-        /// </summary>
-        private void SaveCameraParameters(XElement parameters)
+        /// <summary>从同一个正式快照读取名称、工件描述及对象数量。</summary>
+        private void RefreshSummary()
         {
-            var next = new XDocument(_project);
-            next.Root.SetElementValue("RvbustCamera", null);
-            next.Root.Add(new XElement(parameters));
-            WriteProject(next, _file);
-            _project = next;
-            View.LogText = "已保存相机参数到工程 " + Path.GetFileName(_file);
+            if (_viewDisposed || _session == null) return;
+            var project = _session.Current;
+            var workpiece = project.Workpiece;
+            string size = Dimension(workpiece.LengthMm) + " × " + Dimension(workpiece.WidthMm) +
+                " × " + Dimension(workpiece.HeightMm) + " mm";
+            if (!workpiece.LengthMm.HasValue && !workpiece.WidthMm.HasValue && !workpiece.HeightMm.HasValue)
+                size = "—";
+            View.SetProject(project.Info.Name, Display(workpiece.Material), Display(workpiece.Color),
+                size, project.Objects.Count);
         }
 
-        /// <summary>关闭确认及候选准备完成后，切换正式工程并刷新摘要。</summary>
-        /// <param name="next">已验证的候选工程。</param>
-        /// <param name="path">候选工程的文件路径。</param>
-        private void Switch(XDocument next, string path)
-        {
-            // 此处不再重复请求关闭，避免第二次确认或取消结果被忽略。
-            _windows.CloseSettings();
-            _file = path;
-            _project = next;
+        /// <summary>未填写的描述显示为横线，不虚构内容。</summary>
+        private static string Display(string value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
 
-            XElement root = next.Root;
-            XElement objects = root.Element("Objects");
-            View.SetProject(
-                Path.GetFileNameWithoutExtension(path),
-                (string)root.Attribute("material") ?? "—",
-                (string)root.Attribute("color") ?? "—",
-                (string)root.Attribute("size") ?? "—",
-                objects == null ? 0 : objects.Elements().Count());
+        /// <summary>格式化用户填写的毫米描述尺寸，不推断实际几何。</summary>
+        private static string Dimension(double? value) => value.HasValue
+            ? value.Value.ToString("G", CultureInfo.CurrentCulture) : "—";
+
+        /// <summary>视图仍有效时才报告普通工程操作结果。</summary>
+        private void Report(string message)
+        {
+            if (!_viewDisposed) View.LogText = message;
         }
 
-        /// <summary>
-        /// 先写入临时文件，再替换正式文件。中途失败不会留下半份工程。
-        /// </summary>
-        private static void WriteProject(XDocument data, string path)
+        /// <summary>解除视图事件；存在编辑草稿时由窗口释放通知接续清理。</summary>
+        private void OnViewDisposed(object sender, EventArgs e)
         {
-            string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                data.Save(temporary);
-                if (File.Exists(path))
-                {
-                    File.Replace(temporary, path, null);
-                }
-                else
-                {
-                    File.Move(temporary, path);
-                }
-            }
-            finally
-            {
-                if (File.Exists(temporary))
-                {
-                    File.Delete(temporary);
-                }
-            }
+            if (_viewDisposed) return;
+            _viewDisposed = true;
+            View.NewProjectRequested -= OnNewProject;
+            View.OpenProjectRequested -= OnOpenProject;
+            View.SaveProjectRequested -= OnSaveProject;
+            View.EditProjectRequested -= OnEditProject;
+            View.SettingsRequested -= OnSettings;
+            if (_session == null || !_session.HasActiveDraft) ReleaseSession();
+        }
+
+        /// <summary>释放当前独占会话并先解除字段引用，避免重复释放。</summary>
+        private void ReleaseSession()
+        {
+            var session = _session;
+            _session = null;
+            session?.Dispose();
         }
     }
 }

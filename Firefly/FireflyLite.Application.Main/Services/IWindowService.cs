@@ -9,8 +9,9 @@ namespace FireflyLite.Application.Main.Services
         /// <summary>
         /// 打开工程编辑窗。已打开时只切到前台。
         /// </summary>
-        /// <param name="projectName">当前工程名，用于窗口标题。</param>
-        void ShowProjectEditor(string projectName);
+        /// <param name="session">宿主拥有的真实离线工程会话。</param>
+        /// <param name="closed">窗口完成释放后的通知；重复激活不重复订阅。</param>
+        void ShowProjectEditor(FireflyLite.Model.Project.ProjectSession session, System.Action closed);
 
         /// <summary>
         /// 请求关闭工程编辑窗；必须保留用户取消关闭的结果。

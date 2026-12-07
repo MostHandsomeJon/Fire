@@ -4,6 +4,7 @@ using System.Xml.Linq;
 using FireflyLite.Application.Main.Presenters;
 using FireflyLite.Application.Main.Services;
 using FireflyLite.Application.Main.Views;
+using FireflyLite.Model.Project;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace FireflyLite.Tests.Integration
@@ -94,7 +95,8 @@ namespace FireflyLite.Tests.Integration
                 Assert.AreEqual(2, f.Windows.CloseCount);
                 Assert.AreEqual("created", f.View.Name);
                 Assert.AreEqual("created", f.Windows.LastEditorName);
-                Assert.AreEqual("FireflyProject", XDocument.Load(f.View.NewPath).Root.Name.LocalName);
+                using (var saved = ProjectSession.OpenSaved(f.View.NewPath))
+                    Assert.AreEqual("created", saved.Current.Info.Name);
             }
         }
 
@@ -115,6 +117,110 @@ namespace FireflyLite.Tests.Integration
             }
         }
 
+        /// <summary>打开归档后编辑器收到同一会话，切换时旧会话才释放。</summary>
+        [TestMethod]
+        public void EditorReceivesActualSessionAndOldSessionIsDisposed()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.Edit();
+                var old = f.Windows.EditorSession;
+                Assert.AreEqual(f.Old, old.FilePath);
+                f.View.Edit();
+                Assert.AreSame(old, f.Windows.EditorSession);
+                f.View.OpenPath = f.Next;
+                f.View.Open();
+                Assert.ThrowsException<ObjectDisposedException>(() => { var unused = old.Current; });
+                f.View.Edit();
+                Assert.AreEqual(f.Next, f.Windows.EditorSession.FilePath);
+            }
+        }
+
+        /// <summary>应用后刷新正式摘要；未保存时禁止切换，保存后可以重新打开。</summary>
+        [TestMethod]
+        public void AppliedDocumentRefreshesAndDirtySessionBlocksSwitch()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.Edit();
+                var session = f.Windows.EditorSession;
+                var draft = session.BeginDraft();
+                draft.SetProjectInfo("renamed", "offline");
+                Assert.IsTrue(session.TryApplyDraft(draft, out var validation));
+                f.Windows.CloseEditorForTest();
+                Assert.AreEqual("renamed", f.View.Name);
+                f.View.OpenPath = f.Next;
+                f.View.Open();
+                Assert.AreEqual("renamed", f.View.Name);
+                Assert.AreEqual(0, f.Windows.CloseCount);
+                f.View.Save();
+                Assert.IsFalse(session.IsDirty);
+                using (var reopened = ProjectSession.OpenSaved(f.Old))
+                    Assert.AreEqual("renamed", reopened.Current.Info.Name);
+                f.View.Open();
+                Assert.AreEqual("next", f.View.Name);
+            }
+        }
+
+        /// <summary>活动草稿阻止保存；旧文件不包含未应用信息。</summary>
+        [TestMethod]
+        public void ActiveDraftCannotBeSavedImplicitly()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.Edit();
+                var session = f.Windows.EditorSession;
+                var draft = session.BeginDraft();
+                draft.SetProjectInfo("pending", "");
+                var bytes = File.ReadAllBytes(f.Old);
+                f.View.Save();
+                CollectionAssert.AreEqual(bytes, File.ReadAllBytes(f.Old));
+                Assert.IsTrue(session.HasActiveDraft);
+                Assert.IsTrue(session.DiscardDraft(draft));
+            }
+        }
+
+        /// <summary>旧 XML 与已存在的目标不被自动转换或覆盖。</summary>
+        [TestMethod]
+        public void LegacyFileAndExistingNewTargetArePreserved()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                var legacy = Path.Combine(f.DirectoryPath, "legacy.firefly");
+                File.WriteAllText(legacy, "<FireflyProject/>");
+                f.View.OpenPath = legacy;
+                f.View.Open();
+                Assert.AreEqual(0, f.Windows.CloseCount);
+                var bytes = File.ReadAllBytes(f.Next);
+                f.View.NewPath = f.Next;
+                f.View.New();
+                CollectionAssert.AreEqual(bytes, File.ReadAllBytes(f.Next));
+                Assert.AreEqual("old", f.View.Name);
+            }
+        }
+
+        /// <summary>视图先释放时延迟结束会话，等待编辑草稿释放通知。</summary>
+        [TestMethod]
+        public void ViewDisposalWaitsForActiveEditorDraft()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.Edit();
+                var session = f.Windows.EditorSession;
+                var draft = session.BeginDraft();
+                f.View.DisposeView();
+                Assert.IsTrue(session.HasActiveDraft);
+                Assert.IsTrue(session.DiscardDraft(draft));
+                f.Windows.CloseEditorForTest();
+                Assert.ThrowsException<ObjectDisposedException>(() => { var unused = session.Current; });
+            }
+        }
+
         /// <summary>独立临时目录及被动视图，隔离每个测试的磁盘文件。</summary>
         private sealed class Fixture : IDisposable
         {
@@ -124,12 +230,12 @@ namespace FireflyLite.Tests.Integration
             public string Old => Path.Combine(DirectoryPath, "old.firefly");
             public string Next => Path.Combine(DirectoryPath, "next.firefly");
 
-            /// <summary>创建两个真实的旧格式普通工程候选并绑定实际 Presenter。</summary>
+            /// <summary>创建两个真实的新格式普通工程候选并绑定实际 Presenter。</summary>
             public Fixture()
             {
                 Directory.CreateDirectory(DirectoryPath);
-                File.WriteAllText(Old, "<FireflyProject><Objects/></FireflyProject>");
-                File.WriteAllText(Next, "<FireflyProject><Objects><Object/></Objects></FireflyProject>");
+                using (var old = ProjectSession.CreateNew("old")) old.SaveAs(Old);
+                using (var next = ProjectSession.CreateNew("next")) next.SaveAs(Next);
                 new MainPresenter(View, Windows).Start();
             }
 
@@ -144,7 +250,12 @@ namespace FireflyLite.Tests.Integration
             }
 
             /// <summary>清理本测试创建的临时文件。</summary>
-            public void Dispose() => Directory.Delete(DirectoryPath, true);
+            public void Dispose()
+            {
+                Windows.CloseEditorForTest();
+                View.DisposeView();
+                Directory.Delete(DirectoryPath, true);
+            }
         }
 
         /// <summary>模拟窗口服务的明确关闭结果及回调，不创建窗体。</summary>
@@ -156,12 +267,29 @@ namespace FireflyLite.Tests.Integration
             public string LastEditorName;
             public Action OnClose;
 
-            public void ShowProjectEditor(string projectName) => LastEditorName = projectName;
+            public ProjectSession EditorSession;
+            private Action _closed;
+            /// <summary>模拟窗口持有会话及一次释放通知，不启动窗体。</summary>
+            public void ShowProjectEditor(ProjectSession session, Action closed)
+            {
+                LastEditorName = session.Current.Info.Name;
+                EditorSession = session;
+                _closed = closed;
+            }
+            /// <summary>模拟编辑窗已释放，并通知宿主。</summary>
+            public void CloseEditorForTest()
+            {
+                EditorSession = null;
+                var closed = _closed;
+                _closed = null;
+                closed?.Invoke();
+            }
             public bool CloseProjectEditor()
             {
                 CloseCount++;
                 // 先模拟关闭确认时的同步重入，再返回用户决定。
                 OnClose?.Invoke();
+                if (AllowClose) CloseEditorForTest();
                 return AllowClose;
             }
             public void ShowSettings(XElement parameters, Action<XElement> save) { }
@@ -176,7 +304,7 @@ namespace FireflyLite.Tests.Integration
             public event EventHandler NewProjectRequested;
             public event EventHandler OpenProjectRequested;
             public event EventHandler EditProjectRequested;
-            public event EventHandler SaveProjectRequested { add { } remove { } }
+            public event EventHandler SaveProjectRequested;
             public event EventHandler ObjectSettingsRequested { add { } remove { } }
             public event EventHandler SettingsRequested { add { } remove { } }
             public event EventHandler ConnectRequested { add { } remove { } }
@@ -198,7 +326,10 @@ namespace FireflyLite.Tests.Integration
             public void New() => NewProjectRequested?.Invoke(this, EventArgs.Empty);
             public void Edit() => EditProjectRequested?.Invoke(this, EventArgs.Empty);
             public void RunOnUi(Action action) => action();
-            public void BindDisposed(EventHandler handler) { }
+            private EventHandler _disposed;
+            public void BindDisposed(EventHandler handler) => _disposed += handler;
+            public void DisposeView() => _disposed?.Invoke(this, EventArgs.Empty);
+            public void Save() => SaveProjectRequested?.Invoke(this, EventArgs.Empty);
             public void ShowBusy(string message) { }
             public void HideBusy() { }
         }
