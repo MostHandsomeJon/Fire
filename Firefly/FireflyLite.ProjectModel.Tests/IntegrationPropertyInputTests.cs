@@ -252,12 +252,18 @@ namespace FireflyLite.Tests.Integration
                             Assert.AreEqual("原内容", grid.CurrentCell.Value);
                             Assert.AreEqual("未提交内容", editor.Text);
 
-                            // 2、显式取消恢复原始输入及快照状态。
+                            // 2、CancelEdit 取消单元格修改，但原生控件可能仍保留编辑会话。
+                            //    先核对原值，再显式离开单元格；不得把取消变成提交。
+                            var cell = grid.CurrentCell;
                             Assert.IsTrue(grid.CancelEdit(), "阶段2：取消编辑失败。");
-                            Assert.IsFalse(grid.IsCurrentCellInEditMode, "阶段2：取消后仍处于编辑模式。");
-                            Assert.IsFalse(snapshot.IsChanged(), "阶段2：取消后仍有输入变化，单元格值=" + Convert.ToString(grid.CurrentCell.Value));
+                            Assert.AreEqual("原内容", cell.Value, "阶段2：取消操作修改了原始单元格。");
+                            grid.CurrentCell = null;
+                            Assert.IsFalse(grid.IsCurrentCellInEditMode, "阶段2：离开单元格后仍处于编辑模式。");
+                            Assert.AreEqual("原内容", cell.Value, "阶段2：离开单元格时错误提交了已取消的输入。");
+                            Assert.IsFalse(snapshot.IsChanged(), "阶段2：取消后仍有输入变化。");
 
-                            // 3、显式结束编辑后，新单元格值仍是尚未应用的属性草稿。
+                            // 3、重新选择并明确结束编辑后，新单元格值仍是未应用的属性草稿。
+                            grid.CurrentCell = cell;
                             Assert.IsTrue(grid.BeginEdit(false), "阶段3：再次进入单元格编辑失败。");
                             ((TextBox)grid.EditingControl).Text = "新内容";
                             Assert.IsTrue(grid.EndEdit(), "阶段3：结束编辑失败。");
