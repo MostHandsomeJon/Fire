@@ -199,6 +199,33 @@ namespace FireflyLite.Application.UI.Controls
             _family.TextChanged += OnFontFeedbackChanged;
             _status.TextChanged += OnFontFeedbackChanged;
             OnFontFeedbackChanged(this, EventArgs.Empty);
+
+            // 3、固定说明文字共用同一个提示组件，不新增事件或独立资源。
+            InitializeCaptionFeedback();
+        }
+
+        /// <summary>为窄面板中的固定说明标签提供完整文字提示。</summary>
+        private void InitializeCaptionFeedback()
+        {
+            // 1、仅选择当前设计器中的固定说明标签。
+            //    不读取输入内容，不触发属性变更或示例刷新。
+            var captions = new[] { _contentCaption, _sampleCaption,
+                _label_fontKind, _label_family, _label_height, _label_width,
+                _label_space, _label_slant, _label_spacingMode, _label_spacing,
+                _label_lineSpacing, _label_alignment, _label_arrangement,
+                _label_fixedLength, _label_shapeKind, _label_diameter,
+                _label_referenceAngle, _label_angleLimit };
+
+            // 2、限制标题在现有布局单元格内显示；完整说明通过悬停及辅助访问读取。
+            //    不改变标签原始文字、所在页签、对应输入框或公共主题颜色。
+            foreach (var caption in captions)
+            {
+                caption.AutoEllipsis = true;
+                caption.AccessibleName = caption.Text;
+                _fontFeedbackTip.SetToolTip(caption, caption.Text);
+            }
+
+            // 3、固定说明无需监听 TextChanged；提示统一由既有组件容器释放。
         }
 
         /// <summary>同步字体及底部反馈的完整提示；不改变输入或状态原文。</summary>
