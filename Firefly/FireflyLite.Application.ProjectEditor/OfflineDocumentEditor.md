@@ -2,9 +2,9 @@
 
 ## 当前验收结论（覆盖以下历史阶段状态）
 
-独立普通文字及静态图片文档模块已完成 Windows Release x64 构建和 67 项自动化回归，并取得独立程序产物。已验收源码提交：`6f2f5ba65ee6cbdf3378ab19592a3cf124a2a001`；[CI 47719600219](https://github.com/MostHandsomeJon/Fire/actions/runs/47719600219)。实际日志显示 Total=67 Executed=67 Passed=67 Failed=0 ExitCode=0；两个项目均 Build succeeded、0 Error(s)。产物 offline-document-standalone-x64（ID 16017490466）及 offline-image-core-trx（ID 16017032000）均已上传。
+独立普通文字及静态图片文档模块完成 Windows Release x64 构建、67 项精确回归和实际 EXE 启动/退出冒烟。已验收源码提交：`aa3eb8d531b3f9b57114cef2dfa2d8369568441f`；[CI 47721031549](https://github.com/MostHandsomeJon/Fire/actions/runs/47721031549)。实际日志：Total=67 Executed=67 Passed=67 Failed=0 ExitCode=0；Standalone startup smoke passed: ExitCode=0；两个项目均 Build succeeded、0 Error(s)。产物 offline-document-standalone-x64（ID 16017557263）和 offline-image-core-trx（ID 16017034796）均已上传。
 
-验收记录、人工验证清单和后续注释/公共样式维护规则见 [OfflineDocumentAcceptance.md](OfflineDocumentAcceptance.md)。以下保留历史阶段记录，其中待构建/待回归描述不代表当前状态。冻结范围仅为普通离线文档，不代表主程序或工业工程集成完成。人工窗口交互、DPI、性能仍待验证。
+验收记录、人工验证清单及维护规范见 [OfflineDocumentAcceptance.md](OfflineDocumentAcceptance.md)。以下保留历史阶段记录，待构建或回归描述不是当前状态。G8 自动化验收关闭，冻结独立普通文档源码基线；人工交互、DPI、性能待验收，不代表主应用或工业工程集成完成。
 
 已验证的前序基线：d78bd6c，54 项 Windows CI 通过（47716362168）。本阶段仅面向独立普通文档编辑，不接入主应用、设备、工业工程运行配置或加工流程。
 
