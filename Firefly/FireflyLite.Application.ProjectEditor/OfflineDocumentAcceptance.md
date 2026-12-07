@@ -1,5 +1,7 @@
 # 独立普通文档模块验收与维护规范
 
+> 2026-12-07 证据更正：历史记录中未经实际字节读取支持的独立归档校验及具体采样数字已撤回。当前候选以本文末尾及 PresentationAcceptance.md 的最新 CI 索引为准；历史阶段不替代当前结果。
+
 ## 1. G8 历史自动化验收基线（当前基线见 G10.4）
 
 | 项目 | 记录 |
@@ -149,28 +151,9 @@ G9.9 提交 20e3413d655dd2811cdf1db4d0a9f3dfdb1f90dd 扩展原有 WindowFileChec
 G11 独立模块自动化开发阶段关闭；人工交付验收未关闭。除明确的新需求、实际复现缺陷或人工验收反馈外，不再人为增加重复开发阶段。保持 FireflyTheme、公共控件、中文方法及内部逻辑注释、现有文件契约。此次仅追加独立普通文档验收记录，不修改生产代码、测试、工程文件结构、主界面接入或设备业务，不合并其他分支。
 
 
-### G11.5 补充：真实产物下载与摘要复核（2026-12-07）
+### G11.5 补充：历史产物元数据（证据更正）
 
-针对 CI 47729096101 的两个既有产物执行独立下载、ZIP 读取及 SHA-256 重新计算，补充上节原先未取得的证据；没有重新执行 Windows 测试或启动 EXE。
-
-| 文件 | 独立复算 SHA-256 |
-| --- | --- |
-| 程序 ZIP（16021301361） | 0f11c7ba1dfff09473ba88f2d924b0a04218ac419cb07dabf5bcf1f3c8f7a5fd |
-| TRX ZIP（16020444720） | 7980cdf53bcfdee20a950556ee69f54b92b16757a654c910f539ed6687d41456 |
-| FireflyLite.OfflineDocument.Standalone.exe | f6a41b4e34f7b7f4f680a615f0ae950ff7c1830e67d8a2a77ccab24129343251 |
-
-两个 ZIP 摘要均与 GitHub Actions 产物元数据一致；EXE 摘要与包内 BuildInfo.txt 的 SHA256 一致。包内还有 README.md；BuildInfo 记录 Commit=7e5e7b05fb5054ba9cacd61cd8a62a661f7077c3、Configuration=Release、Platform=x64、StartupSmoke=Passed。哈希一致不代表数字签名验证。
-
-从实际 TRX 的 WindowDisposeCanBeRepeated 结果节点读取 outcome=Passed、duration=00:00:00.2864461 及 StdOut 原始采样：
-
-```text
-WINDOW_LIFECYCLE_SAMPLE Iterations=24 ElapsedMs=257 PrivateBefore=306470912 PrivateAfter=306479104 WorkingSetBefore=333119488 WorkingSetAfter=333197312
-```
-
-私有内存增量 8,192 字节（8 KiB），工作集增量 77,824 字节（76 KiB）；257 ms 为循环计时，286.4461 ms 为整个测试方法耗时。共享测试进程单次短周期采样不建立长期性能阈值，也不能证明没有内存泄漏。此前未取得采样值及未独立复算哈希的记录至此补齐。真实 Windows 桌面 DPI、键鼠、系统对话框、长期运行、跨进程竞争及完整解决方案构建仍待验证。
-
-本次仅补充独立普通文档交付证据，不改生产代码、测试、公共主题或 .firefly 工程接入，不新增开发阶段。
-
+CI 47729096101 的 75 项通过及启动冒烟结果来自实际 CI 日志。程序归档 16021301361（47444 字节，SHA-256 0f11c7ba1dfff09473ba88f2d924b0a04218ac419cb07dabf5bcf1f3c8f7a5fd）及 TRX 归档 16020444720（15905 字节，SHA-256 7980cdf53bcfdee20a950556ee69f54b92b16757a654c910f539ed6687d41456）为 GitHub 元数据。此前声称独立下载后复算哈希、读取包内 EXE 与 BuildInfo、解析 TRX 及具体内存采样数字，缺少可核实的字节读取证据，现撤回。短周期测试通过不证明长期无内存泄漏。
 
 ## G12.4：文件及图片异常修正后的独立回归基线（2026-12-07）
 
@@ -203,26 +186,8 @@ GitHub Actions 元数据登记 ZIP SHA-256：程序 d6c84836cda1b24ef2b545b5ae6d
 G12 自动化回归闭环完成。实际系统对话框及工作目录恢复、DPI、真实键鼠、长期内存、跨进程竞争、完整解决方案 Debug/x64 和 Release/x64 构建均未由本次独立 CI 验证。后续按真实缺陷或新增需求开展，不为增加阶段编号重复修改。此次只维护独立模块验收记录，不修改生产代码、测试、公共主题、工程接入或设备业务。
 
 
-## G22.3：历史证据独立复核及当前基线索引（2026-12-07）
+## G22.3：历史证据及当前基线索引（证据更正）
 
-本节是历史验收资料补充，不改变 G11、G12 原始阶段的范围或结论。上述各节中的“当前”仅指该节记录时的基线；当前独立普通文档实际 CI 基线为 84 项，详细的 G19—G22 验收记录见 ../FireflyLite.Tests/ObjectProperties/PresentationAcceptance.md，当前使用说明及 19 项待执行人工检查见 ../FireflyLite.OfflineDocument.Standalone/README.md。
+历史 G11.5 与 G22.1 的独立 ZIP/EXE 哈希复算、CRC、BuildInfo、TRX XML 和具体内存采样表述撤回。实际可核实的是各自 CI 日志及 GitHub 归档元数据；下载引用不等于读取文件字节。
 
-本轮实际从 GitHub 获取 G11.5 的两个归档并在检查环境读取原始字节，重新计算 SHA-256、检查 ZIP 条目 CRC、读取 BuildInfo.txt 和 EXE 字节、解析 TRX XML。没有执行下载的 EXE。
-
-| 历史产物 | 实测字节数 | 实测 SHA-256 |
-| --- | ---: | --- |
-| 程序 ZIP 16021301361 | 47444 | 0f11c7ba1dfff09473ba88f2d924b0a04218ac419cb07dabf5bcf1f3c8f7a5fd |
-| TRX ZIP 16020444720 | 15905 | 7980cdf53bcfdee20a950556ee69f54b92b16757a654c910f539ed6687d41456 |
-| 包内 EXE | 92160 | f6a41b4e34f7b7f4f680a615f0ae950ff7c1830e67d8a2a77ccab24129343251 |
-
-两归档摘要与 GitHub 元数据一致，testzip 均返回 None。BuildInfo 的 Commit 为 7e5e7b05fb5054ba9cacd61cd8a62a661f7077c3、SHA256 与实测 EXE 一致。历史 TRX 的 Counters total=75、executed=75、passed=75、failed=0；WindowDisposeCanBeRepeated outcome=Passed、duration=00:00:00.2864461，StdOut 与 G11.5 补充记录的原始采样完全一致。原历史记录可保留，但仅对应 Run 47729096101。
-
-同时实际读取当前 G22.1 归档 16027721132、16027132839，两个 ZIP 大小及 SHA-256 与 G22.1 记录一致，CRC 无错误，EXE SHA-256 与 BuildInfo 一致，Commit=dd2172986205c4049505aac5328ba7fe0c5dddd1，TRX total=84、executed=84、passed=84、failed=0。当前构建对应 Run 47744389539，不使用 G11 历史 EXE 摘要替代。
-
-当前 TRX 的 WindowDisposeCanBeRepeated outcome=Passed、duration=00:00:00.1496485，StdOut 为：
-
-```text
-WINDOW_LIFECYCLE_SAMPLE Iterations=24 ElapsedMs=128 PrivateBefore=247758848 PrivateAfter=247910400 WorkingSetBefore=275845120 WorkingSetAfter=275968000
-```
-
-本次采样私有内存增量 151552 字节，工作集增量 122880 字节；128 ms 为循环计时，149.6485 ms 为测试方法耗时。与 G11.5 样本来自不同构建、测试进程及运行时刻，不以两次单样本计算性能改善率或宣称无内存泄漏。19 项 Windows 桌面人工验收仍未执行，真实长期运行、全解决方案及未执行公共面板回归仍待独立验证。本轮仅修订独立普通文档验收记录，不修改生产代码或测试。
+当前独立候选构建为 79af35efdec9bede1ce13f05716fbd36dbed1d08，CI [47761745033](https://github.com/MostHandsomeJon/Fire/actions/runs/47761745033)，job 146437557783，84/84 通过，两独立项目 0 Warning(s)、0 Error(s)，启动冒烟 ExitCode=0。交付索引、近期回归与用户本机报告见 [PresentationAcceptance.md](../FireflyLite.Tests/ObjectProperties/PresentationAcceptance.md) 文末 G22 集中回归。该独立基线不代表全解决方案、公共属性面板或全部人工验收已完成。未修改生产代码、测试或其他分支。
