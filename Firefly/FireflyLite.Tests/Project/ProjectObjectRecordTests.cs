@@ -615,5 +615,174 @@ namespace FireflyLite.Tests.Project
             Assert.AreEqual("Firefly-001", restored.Content);
         }
 
+        /// <summary>无资源图片保留编辑位置及公共显示框，不生成虚构引用。</summary>
+        [TestMethod]
+        public void Image_EmptyDraftRoundTripPreservesDisplay()
+        {
+            // 1、创建尚未选择资源的图片，设置非默认位置及显示属性。
+            var source = new ImageObject();
+            source.Rename("空图片");
+            source.SetVisible(false);
+            source.SetPosition(new PlanarPoint(3, 4), 5);
+            source.SetDisplay(new ImageDisplaySettings(18, 9, false, 0.4));
+
+            // 2、恢复时保留空资源状态和用户编辑的公共属性。
+            var record = ProjectObjectRecord.Capture(source);
+            var restored = (ImageObject)record.Restore();
+            Assert.AreEqual(source.Id, restored.Id);
+            Assert.AreEqual("空图片", restored.Name);
+            Assert.IsFalse(restored.Visible);
+            Assert.AreEqual(source.Position, restored.Position);
+            Assert.AreEqual(5.0, restored.Z);
+            Assert.AreEqual(ImageSourceKind.None, record.ImageData.SourceKind);
+            Assert.IsNull(restored.Asset);
+            Assert.IsNull(restored.Raster);
+            Assert.IsNull(restored.Vector);
+            Assert.AreEqual(18.0, restored.Display.Width);
+            Assert.AreEqual(9.0, restored.Display.Height);
+            Assert.IsFalse(restored.Display.LockAspectRatio);
+            Assert.AreEqual(0.4, restored.Display.Opacity);
+        }
+
+        /// <summary>像素原稿保留资源版本、原始宽高比和非生效阈值。</summary>
+        [TestMethod]
+        public void Image_RasterRoundTripPreservesReferenceAndSettings()
+        {
+            // 1、使用纯内存资源元数据，不访问真实图片文件。
+            var source = new ImageObject();
+            var asset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "sample.png", ImageAssetFormat.Png, 2.5);
+            source.ReplaceAsset(asset);
+            source.SetDisplay(new ImageDisplaySettings(12, 7, true, 0));
+            source.SetRaster(new RasterImageSettings(RasterPreviewMode.Color, true, -0.25, 0.6, 73));
+
+            // 2、核对独立显示尺寸，不能用原始宽高比替换用户设置。
+            var restored = (ImageObject)ProjectObjectRecord.Capture(source).Restore();
+            Assert.AreEqual(source.Id, restored.Id);
+            Assert.AreEqual(asset.ResourceId, restored.Asset.ResourceId);
+            Assert.AreEqual(asset.ContentVersion, restored.Asset.ContentVersion);
+            Assert.AreEqual("sample.png", restored.Asset.FileName);
+            Assert.AreEqual(ImageAssetFormat.Png, restored.Asset.Format);
+            Assert.AreEqual(2.5, restored.Asset.NativeAspectRatio.Value);
+            Assert.AreEqual(12.0, restored.Display.Width);
+            Assert.AreEqual(7.0, restored.Display.Height);
+            Assert.IsTrue(restored.Display.LockAspectRatio);
+            Assert.AreEqual(0.0, restored.Display.Opacity);
+            Assert.AreEqual(RasterPreviewMode.Color, restored.Raster.Mode);
+            Assert.IsTrue(restored.Raster.InvertColors);
+            Assert.AreEqual(-0.25, restored.Raster.Brightness);
+            Assert.AreEqual(0.6, restored.Raster.Contrast);
+            Assert.AreEqual(73, restored.Raster.Threshold);
+            Assert.IsNull(restored.Vector);
+        }
+
+        /// <summary>矢量图片保留图层原始顺序、全选状态及空选择语义。</summary>
+        [TestMethod]
+        public void Image_VectorRoundTripPreservesLayerModes()
+        {
+            // 1、使用图层名称的人工示例，不解析实际矢量文档。
+            var source = new ImageObject();
+            source.ReplaceAsset(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "sample.dxf", ImageAssetFormat.Dxf));
+            source.SetVector(new VectorImageSettings(false, true, new[] { "B", "a", "A" }));
+            var restored = (ImageObject)ProjectObjectRecord.Capture(source).Restore();
+            Assert.IsNull(restored.Asset.NativeAspectRatio);
+            Assert.IsNull(restored.Raster);
+            Assert.IsFalse(restored.Vector.PreserveSourceColors);
+            Assert.IsTrue(restored.Vector.ShowAllLayers);
+            CollectionAssert.AreEqual(new[] { "B", "a", "A" }, restored.Vector.SelectedLayers.ToArray());
+
+            // 2、显式空选择不得被隐式替换为显示全部图层。
+            source.SetVector(new VectorImageSettings(true, false, new string[0]));
+            restored = (ImageObject)ProjectObjectRecord.Capture(source).Restore();
+            Assert.IsFalse(restored.Vector.ShowAllLayers);
+            Assert.AreEqual(0, restored.Vector.SelectedLayers.Count);
+        }
+
+        /// <summary>所有已声明格式都保持统一图片对象和对应内部属性类别。</summary>
+        [TestMethod]
+        public void Image_AllDeclaredFormatsRemainUnified()
+        {
+            // 此处验证数据分类而非解析器能力，不读取任何格式的文件。
+            foreach (ImageAssetFormat format in Enum.GetValues(typeof(ImageAssetFormat)))
+            {
+                var source = new ImageObject();
+                source.ReplaceAsset(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "sample", format));
+                var record = ProjectObjectRecord.Capture(source);
+                var restored = (ImageObject)record.Restore();
+                Assert.AreEqual(GeometryObjectType.Image, record.ObjectType);
+                Assert.AreEqual(format, restored.Asset.Format);
+                Assert.AreEqual(ImageAssetReference.GetKind(format), restored.SourceKind);
+                Assert.AreEqual(source.Raster != null, restored.Raster != null);
+                Assert.AreEqual(source.Vector != null, restored.Vector != null);
+            }
+        }
+
+        /// <summary>拒绝资源与属性不匹配，以及跨对象类型附加图片属性。</summary>
+        [TestMethod]
+        public void Image_RejectsIncompleteAndMismatchedRecords()
+        {
+            // 1、分别构造合法资源引用及属性组，检查非法组合。
+            var raster = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var vector = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "b.svg", ImageAssetFormat.Svg);
+            var display = new ImageDisplaySettings();
+            var rs = new RasterImageSettings();
+            var vs = new VectorImageSettings();
+            Assert.ThrowsException<ArgumentNullException>(() => new ProjectImageData(null, null, null, null));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectImageData(null, display, rs, null));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectImageData(raster, display, null, null));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectImageData(raster, display, rs, vs));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectImageData(vector, display, rs, null));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectImageData(vector, display, null, null));
+
+            // 2、专属数据不可缺失或附加于错误对象类型；位置字段同样完整校验。
+            var record = ProjectObjectRecord.Capture(new ImageObject());
+            var text = ProjectObjectRecord.Capture(new TextObject());
+            Assert.ThrowsException<ArgumentException>(() => new ProjectObjectRecord(record.Id,
+                record.ObjectType, record.Name, true, record.Fields));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectObjectRecord(text.Id,
+                text.ObjectType, text.Name, true, text.Fields, text.TextData, null, record.ImageData));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectObjectRecord(record.Id,
+                record.ObjectType, record.Name, true, record.Fields.Where(pair => pair.Key != "Z"),
+                null, null, record.ImageData));
+        }
+
+        /// <summary>混合文档往返保留图片版本，并隔离后续资源替换和编辑。</summary>
+        [TestMethod]
+        public void Image_MixedDocumentPreservesVersionAndIsolation()
+        {
+            // 1、同一资源的两个内容版本并存，图层配置属于各自内容。
+            var id = Guid.NewGuid();
+            var first = new ImageAssetReference(id, Guid.NewGuid(), "sample.svg", ImageAssetFormat.Svg);
+            var second = new ImageAssetReference(id, Guid.NewGuid(), "sample.svg", ImageAssetFormat.Svg);
+            var a = new ImageObject();
+            a.ReplaceAsset(first);
+            a.SetVector(new VectorImageSettings(false, false, new[] { "old" }));
+            var b = new ImageObject();
+            b.ReplaceAsset(second);
+            b.SetVector(new VectorImageSettings(true, false, new[] { "new" }));
+            var text = new TextObject();
+            var document = new ProjectObjectDocument(new IGeometryObject[] { a, text, b });
+            var records = ProjectObjectRecord.CaptureDocument(document);
+            a.ReplaceAsset(second);
+
+            // 2、恢复保留顺序和准确版本，工程清单可以匹配两条引用。
+            var restored = ProjectObjectRecord.RestoreDocument(records);
+            var objects = restored.GetSnapshot();
+            CollectionAssert.AreEqual(new[] { a.Id, text.Id, b.Id }, objects.Select(item => item.Id).ToArray());
+            var refs = restored.GetImageReferences();
+            Assert.AreEqual(2, refs.Count);
+            Assert.AreEqual(first.ContentVersion, refs[0].ContentVersion);
+            Assert.AreEqual(second.ContentVersion, refs[1].ContentVersion);
+            var empty = FireflyProject.CreateNew("图片工程");
+            var project = new FireflyProject(empty.Info, restored,
+                new ProjectResourceManifest(new[] { first, second }), empty.Workspace);
+            Assert.AreEqual(2, project.Resources.Count);
+
+            // 3、修改一次恢复对象，不影响旧记录和独立恢复结果。
+            ((ImageObject)objects[0]).ClearAsset();
+            var original = (ImageObject)records[0].Restore();
+            Assert.AreEqual(first.ContentVersion, original.Asset.ContentVersion);
+            CollectionAssert.AreEqual(new[] { "old" }, original.Vector.SelectedLayers.ToArray());
+        }
+
     }
 }
