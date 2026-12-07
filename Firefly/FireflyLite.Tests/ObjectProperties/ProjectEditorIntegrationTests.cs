@@ -246,6 +246,51 @@ namespace FireflyLite.Tests.ObjectProperties
             finally { System.IO.File.Delete(path); }
         }
 
+        /// <summary>逐字段错误反馈、原文保留及保存前定位，不修改正式快照。</summary>
+        [TestMethod]
+        public void Editor_InformationFeedbackPreservesNullableDraft()
+        {
+            using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("信息验收"))
+            using (var form = new ProjectEditorForm(session, message => false))
+            {
+                form.Show();
+                var original = session.Current;
+                var inputs = Field<TextBox[]>(form, "_workpieceInputs");
+                var lengthLabel = Field<Label>(form, "workpieceLengthLabel");
+                var widthLabel = Field<Label>(form, "workpieceWidthLabel");
+                var name = Field<TextBox>(form, "_projectNameInput");
+                var nameLabel = Field<Label>(form, "projectNameLabel");
+                name.Text = "";
+                Assert.AreEqual(FireflyTheme.InputInvalidText, nameLabel.ForeColor);
+                name.Text = "信息验收";
+                Assert.AreEqual(FireflyTheme.MutedText, nameLabel.ForeColor);
+
+                inputs[3].Text = "0";
+                inputs[4].Text = "NaN";
+                Assert.AreEqual(FireflyTheme.InputInvalidText, lengthLabel.ForeColor);
+                Assert.AreEqual(FireflyTheme.InputInvalidText, widthLabel.ForeColor);
+                Assert.IsTrue(lengthLabel.Text.EndsWith("*"));
+                Assert.IsTrue(inputs[3].AccessibleDescription.Contains("有限正数"));
+                Invoke(form, "SaveFromWindow", false, true);
+                Assert.AreEqual(1, Field<TabControl>(form, "_infoTabs").SelectedIndex);
+                Assert.AreEqual("0", inputs[3].Text);
+                Assert.AreEqual("NaN", inputs[4].Text);
+                Assert.AreSame(original, session.Current);
+
+                inputs[3].Text = "";
+                Assert.AreEqual(FireflyTheme.MutedText, lengthLabel.ForeColor);
+                Assert.AreEqual(FireflyTheme.InputInvalidText, widthLabel.ForeColor);
+                inputs[4].Text = "";
+                Assert.AreEqual(FireflyTheme.MutedText, widthLabel.ForeColor);
+                Assert.IsFalse(form.HasUnsavedWork);
+                for (int i = 0; i < inputs.Length; i++) Assert.AreEqual(i, inputs[i].TabIndex);
+                var path = Field<TextBox>(form, "_projectPathInput");
+                Assert.IsTrue(path.ReadOnly);
+                Assert.IsFalse(path.TabStop);
+                Assert.AreEqual(path.Text, Field<ToolTip>(form, "informationTips").GetToolTip(path));
+            }
+        }
+
         /// <summary>实际编辑窗连续保存，保持画布、对象集合及编辑状态。</summary>
         [TestMethod]
         public void Editor_SaveAndContinuePreservesViewAndNewBaseline()

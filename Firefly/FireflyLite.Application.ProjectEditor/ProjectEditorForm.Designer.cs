@@ -41,6 +41,7 @@ namespace FireflyLite.Application.ProjectEditor
         private Label projectNameLabel, projectIdLabel, projectPathLabel, projectDescriptionLabel;
         private Label workpieceNameLabel, workpieceMaterialLabel, workpieceColorLabel;
         private Label workpieceLengthLabel, workpieceWidthLabel, workpieceHeightLabel, workpieceReferenceLabel;
+        private ToolTip informationTips;
         private Label notice;
         private Label sessionStatus;
         private Label actionStatus;
@@ -67,6 +68,7 @@ namespace FireflyLite.Application.ProjectEditor
         private void InitializeComponent()
         {
             this.components = new System.ComponentModel.Container();
+            this.informationTips = new ToolTip(this.components);
             this.rootLayout = new TableLayoutPanel();
             this.editorLayout = new TableLayoutPanel();
             this.statusLayout = new TableLayoutPanel();
@@ -198,8 +200,8 @@ namespace FireflyLite.Application.ProjectEditor
             this._projectInfoPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
             this._projectInfoPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82F));
             this._projectInfoPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            this._projectInfoPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
-            this._projectInfoPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+            this._projectInfoPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
+            this._projectInfoPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
             this._projectInfoPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             this.workpieceInfoPanel.Name = "workpieceInfoPanel";
             this.workpieceInfoPanel.Dock = DockStyle.Fill;
@@ -214,15 +216,19 @@ namespace FireflyLite.Application.ProjectEditor
             this.workpieceInfoPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3333F));
             this.workpieceInfoPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82F));
             this.workpieceInfoPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3333F));
-            this.workpieceInfoPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 29F));
-            this.workpieceInfoPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 29F));
-            this.workpieceInfoPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 29F));
+            this.workpieceInfoPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
+            this.workpieceInfoPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
+            this.workpieceInfoPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
             this.projectNameLabel.Name = "projectNameLabel";
             this.projectNameLabel.Text = "工程名称";
             this.projectNameLabel.Dock = DockStyle.Fill;
             this.projectNameLabel.ForeColor = FireflyTheme.MutedText;
             this.projectNameLabel.TextAlign = ContentAlignment.MiddleLeft;
             this._projectNameInput.Name = "_projectNameInput";
+            this._projectNameInput.TabIndex = 0;
+            this._projectNameInput.AccessibleName = "工程名称";
+            this._projectNameInput.AccessibleDescription = "必填";
+            this._projectNameInput.Margin = new Padding(3, 3, 8, 3);
             this._projectNameInput.Text = "新建工程";
             this._projectNameInput.ReadOnly = false;
             this._projectNameInput.TabStop = true;
@@ -236,6 +242,10 @@ namespace FireflyLite.Application.ProjectEditor
             this.projectIdLabel.ForeColor = FireflyTheme.MutedText;
             this.projectIdLabel.TextAlign = ContentAlignment.MiddleLeft;
             this._projectIdInput.Name = "_projectIdInput";
+            this._projectIdInput.TabIndex = 1;
+            this._projectIdInput.AccessibleName = "工程 ID";
+            this._projectIdInput.AccessibleDescription = "只读工程身份";
+            this._projectIdInput.Margin = new Padding(3, 3, 8, 3);
             this._projectIdInput.Text = "尚未分配";
             this._projectIdInput.ReadOnly = true;
             this._projectIdInput.TabStop = false;
@@ -249,6 +259,10 @@ namespace FireflyLite.Application.ProjectEditor
             this.projectPathLabel.ForeColor = FireflyTheme.MutedText;
             this.projectPathLabel.TextAlign = ContentAlignment.MiddleLeft;
             this._projectPathInput.Name = "_projectPathInput";
+            this._projectPathInput.TabIndex = 2;
+            this._projectPathInput.AccessibleName = "文件路径";
+            this._projectPathInput.AccessibleDescription = "只读，支持选中复制";
+            this._projectPathInput.Margin = new Padding(3, 3, 8, 3);
             this._projectPathInput.Text = "尚未保存";
             this._projectPathInput.ReadOnly = true;
             this._projectPathInput.TabStop = false;
@@ -263,6 +277,10 @@ namespace FireflyLite.Application.ProjectEditor
             this.projectDescriptionLabel.ForeColor = FireflyTheme.MutedText;
             this.projectDescriptionLabel.TextAlign = ContentAlignment.MiddleLeft;
             this._projectDescriptionInput.Name = "_projectDescriptionInput";
+            this._projectDescriptionInput.TabIndex = 3;
+            this._projectDescriptionInput.AccessibleName = "工程描述";
+            this._projectDescriptionInput.AccessibleDescription = "可选多行说明";
+            this._projectDescriptionInput.Margin = new Padding(3, 3, 8, 3);
             this._projectDescriptionInput.Multiline = true;
             this._projectDescriptionInput.ScrollBars = ScrollBars.Vertical;
             this._projectDescriptionInput.Text = "";
@@ -279,6 +297,10 @@ namespace FireflyLite.Application.ProjectEditor
             this.workpieceNameLabel.ForeColor = FireflyTheme.MutedText;
             this.workpieceNameLabel.TextAlign = ContentAlignment.MiddleLeft;
             this.workpieceNameInput.Name = "workpieceNameInput";
+            this.workpieceNameInput.TabIndex = 0;
+            this.workpieceNameInput.AccessibleName = "工件名称";
+            this.workpieceNameInput.AccessibleDescription = "可选";
+            this.workpieceNameInput.Margin = new Padding(3, 3, 8, 3);
             this.workpieceNameInput.Text = "";
             this.workpieceNameInput.ReadOnly = false;
             this.workpieceNameInput.TabStop = true;
@@ -292,6 +314,10 @@ namespace FireflyLite.Application.ProjectEditor
             this.workpieceMaterialLabel.ForeColor = FireflyTheme.MutedText;
             this.workpieceMaterialLabel.TextAlign = ContentAlignment.MiddleLeft;
             this.workpieceMaterialInput.Name = "workpieceMaterialInput";
+            this.workpieceMaterialInput.TabIndex = 1;
+            this.workpieceMaterialInput.AccessibleName = "工件材质";
+            this.workpieceMaterialInput.AccessibleDescription = "可选";
+            this.workpieceMaterialInput.Margin = new Padding(3, 3, 8, 3);
             this.workpieceMaterialInput.Text = "";
             this.workpieceMaterialInput.ReadOnly = false;
             this.workpieceMaterialInput.TabStop = true;
@@ -305,6 +331,10 @@ namespace FireflyLite.Application.ProjectEditor
             this.workpieceColorLabel.ForeColor = FireflyTheme.MutedText;
             this.workpieceColorLabel.TextAlign = ContentAlignment.MiddleLeft;
             this.workpieceColorInput.Name = "workpieceColorInput";
+            this.workpieceColorInput.TabIndex = 2;
+            this.workpieceColorInput.AccessibleName = "工件颜色";
+            this.workpieceColorInput.AccessibleDescription = "可选";
+            this.workpieceColorInput.Margin = new Padding(3, 3, 8, 3);
             this.workpieceColorInput.Text = "";
             this.workpieceColorInput.ReadOnly = false;
             this.workpieceColorInput.TabStop = true;
@@ -318,6 +348,10 @@ namespace FireflyLite.Application.ProjectEditor
             this.workpieceLengthLabel.ForeColor = FireflyTheme.MutedText;
             this.workpieceLengthLabel.TextAlign = ContentAlignment.MiddleLeft;
             this.workpieceLengthInput.Name = "workpieceLengthInput";
+            this.workpieceLengthInput.TabIndex = 3;
+            this.workpieceLengthInput.AccessibleName = "长度 (mm)";
+            this.workpieceLengthInput.AccessibleDescription = "可为空，非空为有限正数";
+            this.workpieceLengthInput.Margin = new Padding(3, 3, 8, 3);
             this.workpieceLengthInput.Text = "";
             this.workpieceLengthInput.ReadOnly = false;
             this.workpieceLengthInput.TabStop = true;
@@ -331,6 +365,10 @@ namespace FireflyLite.Application.ProjectEditor
             this.workpieceWidthLabel.ForeColor = FireflyTheme.MutedText;
             this.workpieceWidthLabel.TextAlign = ContentAlignment.MiddleLeft;
             this.workpieceWidthInput.Name = "workpieceWidthInput";
+            this.workpieceWidthInput.TabIndex = 4;
+            this.workpieceWidthInput.AccessibleName = "宽度 (mm)";
+            this.workpieceWidthInput.AccessibleDescription = "可为空，非空为有限正数";
+            this.workpieceWidthInput.Margin = new Padding(3, 3, 8, 3);
             this.workpieceWidthInput.Text = "";
             this.workpieceWidthInput.ReadOnly = false;
             this.workpieceWidthInput.TabStop = true;
@@ -344,6 +382,10 @@ namespace FireflyLite.Application.ProjectEditor
             this.workpieceHeightLabel.ForeColor = FireflyTheme.MutedText;
             this.workpieceHeightLabel.TextAlign = ContentAlignment.MiddleLeft;
             this.workpieceHeightInput.Name = "workpieceHeightInput";
+            this.workpieceHeightInput.TabIndex = 5;
+            this.workpieceHeightInput.AccessibleName = "高度 (mm)";
+            this.workpieceHeightInput.AccessibleDescription = "可为空，非空为有限正数";
+            this.workpieceHeightInput.Margin = new Padding(3, 3, 8, 3);
             this.workpieceHeightInput.Text = "";
             this.workpieceHeightInput.ReadOnly = false;
             this.workpieceHeightInput.TabStop = true;
@@ -357,6 +399,10 @@ namespace FireflyLite.Application.ProjectEditor
             this.workpieceReferenceLabel.ForeColor = FireflyTheme.MutedText;
             this.workpieceReferenceLabel.TextAlign = ContentAlignment.MiddleLeft;
             this.workpieceReferenceInput.Name = "workpieceReferenceInput";
+            this.workpieceReferenceInput.TabIndex = 6;
+            this.workpieceReferenceInput.AccessibleName = "参考资料";
+            this.workpieceReferenceInput.AccessibleDescription = "只读引用描述";
+            this.workpieceReferenceInput.Margin = new Padding(3, 3, 8, 3);
             this.workpieceReferenceInput.Text = "未登记参考资料";
             this.workpieceReferenceInput.ReadOnly = true;
             this.workpieceReferenceInput.TabStop = false;

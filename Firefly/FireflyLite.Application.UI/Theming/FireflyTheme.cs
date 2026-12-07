@@ -349,6 +349,9 @@ namespace FireflyLite.Application.UI.Theming
         /// <summary>输入框焦点边框。</summary>
         public static Color InputFocusBorder { get { return Color.FromArgb(120, 150, 220); } }
 
+        /// <summary>深色背景上非法输入的提示文字。</summary>
+        public static Color InputInvalidText { get { return Color.FromArgb(248, 155, 155); } }
+
         /// <summary>输入框禁止编辑时的边框。</summary>
         public static Color InputDisabledBorder { get { return Color.FromArgb(75, 78, 99); } }
 

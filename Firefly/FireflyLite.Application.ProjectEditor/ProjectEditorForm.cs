@@ -364,6 +364,53 @@ namespace FireflyLite.Application.ProjectEditor
             _projectNameInput.TextChanged += OnProjectInfoChanged;
             _projectDescriptionInput.TextChanged += OnProjectInfoChanged;
             foreach (var input in _workpieceInputs) input.TextChanged += OnWorkpieceChanged;
+            RefreshInformationFeedback();
+        }
+
+        /// <summary>刷新只读完整内容提示与各字段校验状态；不修改输入值或工程草稿。</summary>
+        private void RefreshInformationFeedback()
+        {
+            if (_workpieceInputs == null || informationTips == null) return;
+            // 1、只读字段保留原生选择复制能力；长文本通过提示查看，不截断保存内容。
+            informationTips.SetToolTip(_projectIdInput, _projectIdInput.Text);
+            informationTips.SetToolTip(_projectPathInput, _projectPathInput.Text);
+            informationTips.SetToolTip(workpieceReferenceInput, workpieceReferenceInput.Text);
+
+            // 2、每个字段独立反馈；保持原始文字，未知尺寸仍为空。
+            SetInformationFeedback(_projectNameInput, projectNameLabel, "工程名称",
+                string.IsNullOrWhiteSpace(_projectNameInput.Text) ? "工程名称不能为空。" : null, "必填");
+            var labels = new[] { workpieceLengthLabel, workpieceWidthLabel, workpieceHeightLabel };
+            var captions = new[] { "长度 (mm)", "宽度 (mm)", "高度 (mm)" };
+            for (int i = 0; i < labels.Length; i++)
+            {
+                var input = _workpieceInputs[i + 3];
+                bool valid = TryReadDescriptionDimension(input.Text, out var ignored);
+                SetInformationFeedback(input, labels[i], captions[i],
+                    valid ? null : "请输入有限正数，或留空表示未知。", "可为空，单位 mm");
+            }
+        }
+
+        /// <summary>统一字段标签、可访问描述及提示；星号与文字同时表达错误，不仅依靠颜色。</summary>
+        private void SetInformationFeedback(TextBox input, Label label, string caption, string error, string hint)
+        {
+            bool invalid = !string.IsNullOrEmpty(error);
+            label.Text = invalid ? caption + " *" : caption;
+            label.ForeColor = invalid ? FireflyTheme.InputInvalidText : FireflyTheme.MutedText;
+            input.AccessibleDescription = invalid ? error : hint;
+            informationTips.SetToolTip(input, input.AccessibleDescription);
+        }
+
+        /// <summary>保存校验失败时定位首个非法尺寸，保留全部输入供用户修改。</summary>
+        private void FocusFirstInvalidDimension()
+        {
+            if (_workpieceInputs == null) return;
+            _infoTabs.SelectedIndex = 1;
+            for (int i = 3; i < _workpieceInputs.Length; i++)
+            {
+                if (TryReadDescriptionDimension(_workpieceInputs[i].Text, out var ignored)) continue;
+                _workpieceInputs[i].Focus();
+                return;
+            }
         }
 
         /// <summary>使用当前界面区域设置无损显示可空描述值。</summary>
@@ -397,6 +444,7 @@ namespace FireflyLite.Application.ProjectEditor
         private void OnWorkpieceChanged(object sender, EventArgs e)
         {
             if (!CanReadEditorState || _applied || _presenter == null) return;
+            RefreshInformationFeedback();
             if (!TryReadWorkpiece(out var description))
             {
                 UpdateStatus("工件描述尺寸须为空或有限正数（mm）。");
@@ -415,6 +463,7 @@ namespace FireflyLite.Application.ProjectEditor
         private void OnProjectInfoChanged(object sender, EventArgs e)
         {
             if (!CanReadEditorState || _applied || _presenter == null) return;
+            RefreshInformationFeedback();
             if (string.IsNullOrWhiteSpace(_projectNameInput.Text))
             {
                 UpdateStatus("工程名称不能为空。");
@@ -462,7 +511,8 @@ namespace FireflyLite.Application.ProjectEditor
                 if (_workpieceInputs != null && !TryReadWorkpiece(out var description))
                 {
                     UpdateStatus("工件描述尺寸须为空或有限正数（mm）。");
-                    _infoTabs.SelectedIndex = 1;
+                    RefreshInformationFeedback();
+                    FocusFirstInvalidDimension();
                     return false;
                 }
                 // 首次保存或另存才需要选择文件，取消选择不改变草稿。
@@ -576,6 +626,7 @@ namespace FireflyLite.Application.ProjectEditor
             _projectDescriptionInput.Text = current.Info.Description;
             _loadedDescriptionText = _projectDescriptionInput.Text;
             _projectPathInput.Text = _session.FilePath ?? "尚未保存";
+            RefreshInformationFeedback();
             Text = "工程编辑 - " + current.Info.Name;
         }
 
@@ -642,6 +693,7 @@ namespace FireflyLite.Application.ProjectEditor
             if (_released) return;
             _released = true;
             ProjectSaved = null;
+            if (editorLayout != null) editorLayout.SizeChanged -= OnEditorLayoutSizeChanged;
             // 先解除工程级输入通知，再结束草稿；允许部分初始化失败时安全释放。
             if (_projectNameInput != null) _projectNameInput.TextChanged -= OnProjectInfoChanged;
             if (_projectDescriptionInput != null) _projectDescriptionInput.TextChanged -= OnProjectInfoChanged;
