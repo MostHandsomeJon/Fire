@@ -1360,5 +1360,139 @@ namespace FireflyLite.Tests.Project
             }
         }
 
+        /// <summary>空正式清单具有明确 JSON 表示，恢复后保持空状态。</summary>
+        [TestMethod]
+        public void ResourceManifestCodec_EmptyRoundTrip()
+        {
+            var manifest = FireflyProject.CreateNew("工程").Resources;
+            using (var store = new ProjectResourceStore())
+            {
+                var snapshot = ProjectPackageResources.Capture(manifest, store);
+                var bytes = ProjectResourceManifestCodec.Encode(snapshot);
+                Assert.AreEqual("{\"resources\":[]}", System.Text.Encoding.UTF8.GetString(bytes));
+                var restored = ProjectResourceManifestCodec.Decode(bytes);
+                Assert.AreEqual(0, restored.Entries.Count);
+                Assert.AreEqual(0L, restored.TotalBytes);
+                Assert.AreEqual(0L, restored.Manifest.TotalResourceCount);
+                CollectionAssert.AreEqual(bytes, ProjectResourceManifestCodec.Encode(restored));
+            }
+        }
+
+        /// <summary>混合资源及同身份多个版本保留准确元数据与独立摘要。</summary>
+        [TestMethod]
+        public void ResourceManifestCodec_MixedResourcesRoundTrip()
+        {
+            var id = Guid.NewGuid();
+            var a = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "示例.png", ImageAssetFormat.Png, 2.5));
+            var b = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "示例.png", ImageAssetFormat.Png));
+            var c = new ProjectResourceDescriptor(new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "参考.stl"));
+            var entries = new[] { new ProjectPackageResource(a, ProjectResourceDigest.Compute(new byte[] { 1 })),
+                new ProjectPackageResource(b, ProjectResourceDigest.Compute(new byte[] { 2, 3 })),
+                new ProjectPackageResource(c, ProjectResourceDigest.Compute(new byte[] { 4, 5, 6 })) };
+            var snapshot = new ProjectPackageResources(entries);
+            var bytes = ProjectResourceManifestCodec.Encode(snapshot);
+            var restored = ProjectResourceManifestCodec.Decode(bytes);
+            Assert.AreEqual(6L, restored.TotalBytes);
+            Assert.AreEqual(3L, restored.Manifest.TotalResourceCount);
+            foreach (var entry in entries)
+            {
+                var found = restored.Entries.Single(item => item.Descriptor.Key.Equals(entry.Descriptor.Key));
+                Assert.IsTrue(entry.Descriptor.HasSameMetadata(found.Descriptor));
+                Assert.IsTrue(entry.Digest.HasSameContent(found.Digest));
+                Assert.AreEqual(entry.EntryName, found.EntryName);
+            }
+            CollectionAssert.AreEqual(bytes, ProjectResourceManifestCodec.Encode(restored));
+            CollectionAssert.AreEqual(bytes, ProjectResourceManifestCodec.Encode(new ProjectPackageResources(entries.Reverse())));
+        }
+
+        /// <summary>仅捕获正式清单版本，未登记或冲突资源明确失败。</summary>
+        [TestMethod]
+        public void ResourceManifestCodec_CaptureOnlyFormalResources()
+        {
+            var a = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var b = new ImageAssetReference(a.ResourceId, Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var conflict = new ImageAssetReference(a.ResourceId, a.ContentVersion, "other.png", ImageAssetFormat.Png);
+            using (var store = new ProjectResourceStore())
+            {
+                store.Register(new ProjectResourceDescriptor(a), new byte[] { 1, 2 });
+                store.Register(new ProjectResourceDescriptor(b), new byte[] { 3 });
+                var result = ProjectPackageResources.Capture(new ProjectResourceManifest(new[] { a }), store);
+                Assert.AreEqual(1, result.Entries.Count);
+                Assert.AreEqual(a.ContentVersion, result.Entries[0].Descriptor.Key.ContentVersion);
+                Assert.AreEqual(2L, result.TotalBytes);
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageResources.Capture(
+                    new ProjectResourceManifest(new[] { conflict }), store));
+                var missing = new ImageAssetReference(a.ResourceId, Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageResources.Capture(
+                    new ProjectResourceManifest(new[] { missing }), store));
+                Assert.AreEqual(2, store.VersionCount);
+            }
+        }
+
+        /// <summary>目录与清单的逐版本声明长度必须一致。</summary>
+        [TestMethod]
+        public void ResourceManifestCodec_ValidatesDirectoryLengths()
+        {
+            var a = new ProjectPackageResource(new ProjectResourceDescriptor(new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "a.stl")),
+                ProjectResourceDigest.Compute(new byte[] { 1, 2 }));
+            var b = new ProjectPackageResource(new ProjectResourceDescriptor(new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "b.stl")),
+                ProjectResourceDigest.Compute(new byte[] { 3 }));
+            var snapshot = new ProjectPackageResources(new[] { a, b });
+            var correct = new ProjectPackageDirectory(PackageMetadataEntries().Concat(new[] {
+                new ProjectPackageEntry(a.EntryName, 2), new ProjectPackageEntry(b.EntryName, 1) }));
+            snapshot.ValidateDirectory(correct);
+            // 合计相同但两个版本长度互换，必须拒绝。
+            var swapped = new ProjectPackageDirectory(PackageMetadataEntries().Concat(new[] {
+                new ProjectPackageEntry(a.EntryName, 1), new ProjectPackageEntry(b.EntryName, 2) }));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => snapshot.ValidateDirectory(swapped));
+        }
+
+        /// <summary>严格拒绝非法声明字段、摘要及长度。</summary>
+        [TestMethod]
+        public void ResourceManifestCodec_RejectsInvalidJsonFields()
+        {
+            var digest = new ProjectResourceDigest(2, new string('a', 64));
+            var entry = new ProjectPackageResource(new ProjectResourceDescriptor(new ImageAssetReference(
+                Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png)), digest);
+            var json = System.Text.Encoding.UTF8.GetString(ProjectResourceManifestCodec.Encode(new ProjectPackageResources(new[] { entry })));
+            foreach (var invalid in new[] {
+                json.Replace("\"kind\":\"Image\"", "\"kind\":\"ReferenceModel\""),
+                json.Replace("\"kind\":\"Image\"", "\"kind\":\"1\""),
+                json.Replace("\"byteLength\":2", "\"byteLength\":0"),
+                json.Replace("\"byteLength\":2", "\"byteLength\":2.0"),
+                json.Replace("\"byteLength\":2", "\"byteLength\":\"2\""),
+                json.Replace("\"byteLength\":2", "\"byteLength\":9223372036854775808"),
+                json.Replace(digest.Sha256, new string('A', 64)),
+                json.Replace(digest.Sha256, new string('g', 64)),
+                json.Replace(digest.Sha256, "abc"),
+                json.Replace("\"sha256\":", "\"unknown\":"),
+                json.Replace("\"byteLength\":2", "\"byteLength\":2,\"byteLength\":2") })
+            {
+                Assert.AreNotEqual(json, invalid);
+                Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectResourceManifestCodec.Decode(System.Text.Encoding.UTF8.GetBytes(invalid)));
+            }
+        }
+
+        /// <summary>清单容量、重复键及跨类别身份冲突均拦截。</summary>
+        [TestMethod]
+        public void ResourceManifestCodec_RejectsConflictsAndLimits()
+        {
+            var id = Guid.NewGuid();
+            var digest = new ProjectResourceDigest(4, new string('a', 64));
+            var a = new ProjectPackageResource(new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png)), digest);
+            var b = new ProjectPackageResource(new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "b.png", ImageAssetFormat.Png)), digest);
+            var cross = new ProjectPackageResource(new ProjectResourceDescriptor(new ProjectReferenceModel(id, Guid.NewGuid(), "c.stl")), digest);
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => new ProjectPackageResources(new[] { a, a }));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => new ProjectPackageResources(new[] { a, cross }));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => new ProjectPackageResources(new[] { a }, new ProjectResourceLimits(3, 8, 2)));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => new ProjectPackageResources(new[] { a, b }, new ProjectResourceLimits(4, 7, 2)));
+            var bytes = ProjectResourceManifestCodec.Encode(new ProjectPackageResources(new[] { a, b }));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectResourceManifestCodec.Decode(bytes, new ProjectResourceLimits(4, 8, 1)));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectResourceManifestCodec.Decode(bytes, new ProjectResourceLimits(4, 7, 2)));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectResourceManifestCodec.Decode(new byte[ProjectPackageLayout.MaxResourcesBytes + 1]));
+            Assert.AreEqual(8L, ProjectResourceManifestCodec.Decode(bytes, new ProjectResourceLimits(4, 8, 2)).TotalBytes);
+        }
+
     }
 }
