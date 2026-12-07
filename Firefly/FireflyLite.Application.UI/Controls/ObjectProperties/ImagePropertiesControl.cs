@@ -13,6 +13,9 @@ namespace FireflyLite.Application.UI.Controls
     {
         #region 字段与属性
 
+        /// <summary>只负责显示说明的悬停提示，由本面板组件容器独占管理。</summary>
+        private ToolTip _feedbackTip;
+
         /// <summary>最近一次正式加载的专属属性基线。</summary>
         private ImageObject _baseline;
 
@@ -44,6 +47,9 @@ namespace FireflyLite.Application.UI.Controls
         public ImagePropertiesControl()
         {
             InitializeComponent();
+
+            // 在连接原有编辑事件前初始化纯显示反馈，使初始状态和后续提示一致。
+            InitializeDisplayFeedback();
             _mode.FormattingEnabled = true;
             _mode.Items.AddRange(Enum.GetValues(typeof(RasterPreviewMode)).Cast<object>().ToArray());
             _mode.Format += (sender, args) =>
@@ -139,6 +145,55 @@ namespace FireflyLite.Application.UI.Controls
         #endregion
 
         #region 私有方法
+
+        /// <summary>初始化固定说明与底部状态的完整文字提示。</summary>
+        private void InitializeDisplayFeedback()
+        {
+            // 1、整个属性面板共用一个提示组件，随独占组件容器释放。
+            //    不创建图片对象、位图资源或新的共享字体。
+            if (components == null) components = new Container();
+            _feedbackTip = new ToolTip(components);
+
+            // 2、固定说明保留完整原文；仅增加窄面板下的可读性和辅助访问。
+            //    不改变标签文字、输入参数、页签所属关系或显示模式。
+            var captions = new[] { _resourceCaption, _hint, _layerHint,
+                _label_opacity, _label_mode, _label_brightness, _label_contrast,
+                _label_threshold };
+            foreach (var caption in captions)
+            {
+                caption.AutoEllipsis = true;
+                caption.AccessibleName = caption.Text;
+                _feedbackTip.SetToolTip(caption, caption.Text);
+            }
+
+            // 3、底部反馈随已有状态文字变化自动同步；不判断实际预览是否成功。
+            _status.TextChanged += OnDisplayFeedbackChanged;
+            OnDisplayFeedbackChanged(this, EventArgs.Empty);
+        }
+
+        /// <summary>同步底部状态的完整显示原文，空状态清除上一条提示。</summary>
+        /// <param name="sender">触发状态变化的控件。</param>
+        /// <param name="e">文本变化事件参数。</param>
+        private void OnDisplayFeedbackChanged(object sender, EventArgs e)
+        {
+            // 1、释放期间不再操作提示资源，防止关闭面板后继续更新。
+            if (_feedbackTip == null || IsDisposed || Disposing) return;
+
+            // 2、仅复制已有状态原文；不检查文件、不推断预览结果、不修改草稿。
+            _feedbackTip.SetToolTip(_status, _status.Text);
+            _status.AccessibleDescription = _status.Text;
+        }
+
+        /// <summary>解除动态状态监听并清除提示引用，实际组件释放由容器负责。</summary>
+        private void DetachDisplayFeedback()
+        {
+            // 1、未初始化或重复释放时直接结束。
+            if (_feedbackTip == null) return;
+
+            // 2、先解除事件，再清除引用，防止后续释放过程中出现提示回调。
+            _status.TextChanged -= OnDisplayFeedbackChanged;
+            _feedbackTip = null;
+        }
 
         /// <summary>加载候选专属数据，不更新正式对象基线。</summary>
         private void LoadDraft(ImageObject item)
