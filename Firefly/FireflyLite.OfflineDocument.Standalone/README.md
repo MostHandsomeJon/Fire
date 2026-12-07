@@ -12,7 +12,18 @@
 
 ## 2. 版本与完整性核对
 
-截至 2026-12-07，最新已验证构建提交：ca99245019e8851a036a4deb8e06d0ed823dada7（G21.1）。对应 [Windows CI 47743123073](https://github.com/MostHandsomeJon/Fire/actions/runs/47743123073)，job 146378706511。实际日志及下载的 TRX 均确认 84/84 项精确回归通过，两个独立项目构建均为 0 C# 编译警告、0 错误，共享源码检查成功，独立 EXE 启动冒烟 ExitCode=0。CI 另有 Node.js 20 弃用提示，不属于 C# 编译警告。
+截至 2026-12-07，本次资料审查时最新 CI 已通过构建为 15696c8d05ece126c56c7866f768c81bbc8671d4（G21.4），[Windows CI 47744162294](https://github.com/MostHandsomeJon/Fire/actions/runs/47744162294)，job 146382019214。实际日志确认两个独立项目均 0 Warning(s)、0 Error(s)，84/84 项测试通过，基线核对为 84，独立 EXE 启动冒烟 ExitCode=0。
+
+| 最新 CI 产物 | Artifact ID | 大小（字节） | 获取链接 |
+| --- | --- | --- | --- |
+| offline-document-standalone-x64 | 16027685786 | 53315 | [独立程序](https://github.com/MostHandsomeJon/Fire/actions/runs/47744162294/artifacts/16027685786) |
+| offline-image-core-trx | 16027093593 | 17919 | [测试报告](https://github.com/MostHandsomeJon/Fire/actions/runs/47744162294/artifacts/16027093593) |
+
+到期时间（GitHub 元数据）：2027-03-07T03:41:55Z。本次核对的是实际 CI 日志及归档元数据，未独立读取这两个最新归档的文件字节、包内 EXE 或 TRX。不得将其他归档的摘要及核验结果转用于此版本。
+
+### 历史构建及完整性记录
+
+此前 G21.1 已通过的构建提交：ca99245019e8851a036a4deb8e06d0ed823dada7。对应 [Windows CI 47743123073](https://github.com/MostHandsomeJon/Fire/actions/runs/47743123073)，job 146378706511。实际日志及下载的 TRX 均确认 84/84 项精确回归通过，两个独立项目构建均为 0 C# 编译警告、0 错误，共享源码检查成功，独立 EXE 启动冒烟 ExitCode=0。CI 另有 Node.js 20 弃用提示，不属于 C# 编译警告。
 
 | 产物 | Artifact ID | 大小（字节） | 获取链接 |
 | --- | --- | --- | --- |
@@ -33,7 +44,7 @@ GitHub 产物元数据到期时间为 2027-03-07T03:32:49Z。上述记录对应�
 | Platform | x64 |
 | StartupSmoke | Passed |
 
-GitHub artifact 元数据中的 SHA-256 对应产物归档，不是解压后的 EXE 摘要。CI 日志确认生成 BuildInfo.txt 时对实际 EXE 使用 Get-FileHash；G21.2 产物完整性记录已在 G21.3 重新实际读取两个 ZIP 并核对 CRC、归档摘要、包内 BuildInfo 与 EXE 摘要及 TRX 计数；84 项均执行通过。未在本地执行 EXE 或验证数字签名。具体记录见 FireflyLite.Tests/ObjectProperties/PresentationAcceptance.md。可使用 Windows PowerShell 的 Get-FileHash 对解压后的 EXE 计算 SHA-256 并与同一包内 BuildInfo.txt 比较（十六进制大小写不影响比较）。如文件、提交、哈希或构建信息不一致，停止使用该副本，重新取得可信的对应产物。哈希匹配仅说明文件与所记录摘要一致，不等同于数字签名或人工验收通过。
+GitHub artifact 元数据中的 SHA-256 对应产物归档，不是解压后的 EXE 摘要。CI 日志记录生成 BuildInfo.txt 时使用 Get-FileHash。G21.2 历史完整性核验记录见 FireflyLite.Tests/ObjectProperties/PresentationAcceptance.md；本次资料审查没有重新读取历史归档字节，不能将历史记录当作本次独立核验，也不能用于其他归档。未在本地执行 EXE 或验证数字签名。可使用 Windows PowerShell 的 Get-FileHash 对解压后的 EXE 计算 SHA-256 并与同一包内 BuildInfo.txt 比较（十六进制大小写不影响比较）。如文件、提交、哈希或构建信息不一致，停止使用该副本，重新取得可信的对应产物。哈希匹配仅说明文件与所记录摘要一致，不等同于数字签名或人工验收通过。
 
 ## 3. 普通文档操作
 
