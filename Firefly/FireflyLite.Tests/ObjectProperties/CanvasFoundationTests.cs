@@ -231,6 +231,105 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>显示配置可独立切换及静默恢复，不改变正式对象或视图草稿。</summary>
+        [TestMethod]
+        public void DisplaySettings_IndependentAndCoalesced()
+        {
+            using (var canvas = new DrawingCanvasControl())
+            {
+                var items = new ObjectCollection();
+                var point = new PointObject();
+                items.Add(point);
+                canvas.LoadScene(CanvasScene.Capture(items), point.Id);
+                long revision = items.Revision;
+                int notifications = 0;
+                int editEvents = 0;
+                bool notifiedGrid = true;
+                bool notifiedAxes = true;
+                canvas.DisplaySettingsChanged += (sender, args) =>
+                {
+                    notifications++;
+                    notifiedGrid = canvas.ShowGrid;
+                    notifiedAxes = canvas.ShowAxes;
+                };
+                canvas.EditDraftChanged += (sender, args) => editEvents++;
+                Assert.IsTrue(canvas.ShowGrid);
+                Assert.IsTrue(canvas.ShowAxes);
+
+                // 1、批量更新只发布最终状态，不暴露中间组合。
+                canvas.SetDisplaySettings(false, false);
+                Assert.AreEqual(1, notifications);
+                Assert.IsFalse(notifiedGrid);
+                Assert.IsFalse(notifiedAxes);
+                canvas.SetDisplaySettings(false, false);
+                Assert.AreEqual(1, notifications);
+
+                // 2、静默装载及单独修改属性，验证两项开关不会互相覆盖。
+                canvas.SetDisplaySettings(true, false, false);
+                Assert.AreEqual(1, notifications);
+                Assert.IsTrue(canvas.ShowGrid);
+                Assert.IsFalse(canvas.ShowAxes);
+                canvas.ShowAxes = true;
+                Assert.AreEqual(2, notifications);
+                Assert.IsTrue(notifiedGrid);
+                Assert.IsTrue(notifiedAxes);
+
+                // 3、真实复选框输入应走同一通知路径，显示改变不产生对象编辑事件。
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var grid = (CheckBox)typeof(DrawingCanvasControl).GetField("_grid", flags).GetValue(canvas);
+                var axes = (CheckBox)typeof(DrawingCanvasControl).GetField("_axes", flags).GetValue(canvas);
+                grid.Checked = false;
+                Assert.AreEqual(3, notifications);
+                Assert.IsFalse(notifiedGrid);
+                Assert.IsTrue(notifiedAxes);
+                axes.Checked = false;
+                Assert.AreEqual(4, notifications);
+                Assert.IsFalse(notifiedGrid);
+                Assert.IsFalse(notifiedAxes);
+                Assert.AreEqual(point.Id, canvas.SelectedId);
+                Assert.AreEqual(revision, canvas.SceneRevision);
+                Assert.AreEqual(revision, items.Revision);
+                Assert.AreEqual(0, editEvents);
+                Assert.IsFalse(canvas.HasPendingCanvasEdit);
+            }
+        }
+
+        /// <summary>通过实际参考层绘制验证网格与坐标轴四种组合，不涉及对象加工。</summary>
+        [TestMethod]
+        public void DisplaySettings_RenderFourIndependentCombinations()
+        {
+            using (var canvas = new DrawingCanvasControl())
+            using (var bitmap = new Bitmap(321, 241))
+            using (var graphics = Graphics.FromImage(bitmap))
+            {
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var draw = typeof(DrawingCanvasControl).GetMethod("DrawGrid", flags);
+                Assert.IsNotNull(draw);
+                var background = Color.FromArgb(32, 43, 62);
+                // 1、四种组合均使用相同视口与画布尺寸；按颜色统计实际绘制结果。
+                foreach (bool grid in new[] { false, true })
+                foreach (bool axes in new[] { false, true })
+                {
+                    canvas.SetDisplaySettings(grid, axes, false);
+                    graphics.Clear(background);
+                    draw.Invoke(canvas, new object[] { graphics, bitmap.Size });
+                    bool hasGrid = false, hasX = false, hasY = false;
+                    for (int y = 0; y < bitmap.Height; y++)
+                    for (int x = 0; x < bitmap.Width; x++)
+                    {
+                        int pixel = bitmap.GetPixel(x, y).ToArgb();
+                        hasGrid |= pixel == Color.FromArgb(53, 68, 87).ToArgb();
+                        hasX |= pixel == Color.FromArgb(190, 115, 115).ToArgb();
+                        hasY |= pixel == Color.FromArgb(109, 174, 142).ToArgb();
+                    }
+                    // 2、轴线与网格各自独立，颜色证据来自实际绘制而非复选框状态。
+                    Assert.AreEqual(grid, hasGrid, "网格像素与显示配置不一致。");
+                    Assert.AreEqual(axes, hasX, "X轴像素与显示配置不一致。");
+                    Assert.AreEqual(axes, hasY, "Y轴像素与显示配置不一致。");
+                }
+            }
+        }
+
         #endregion
 
         /// <summary>模拟画布选择意图；不替代实际鼠标消息循环测试。</summary>
