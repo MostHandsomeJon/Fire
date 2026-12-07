@@ -117,6 +117,7 @@
     <Compile Include="Project\FireflyProject.cs" />
     <Compile Include="Project\WorkpieceInfo.cs" />
     <Compile Include="Project\ProjectObjectRecord.cs" />
+    <Compile Include="Project\ProjectTextData.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>

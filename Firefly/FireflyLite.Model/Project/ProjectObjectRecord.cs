@@ -9,7 +9,7 @@ namespace FireflyLite.Model.Project
 {
     /// <summary>
     /// 离线二维图形的具名字段记录。只描述编辑原稿，不含执行参数、绘制缓存或设备状态。
-    /// 当前支持七类已完整映射的离线图形；不是 .firefly 磁盘格式。
+    /// 当前支持八类已完整映射的离线对象；不是 .firefly 磁盘格式。
     /// </summary>
     public sealed class ProjectObjectRecord
     {
@@ -28,7 +28,10 @@ namespace FireflyLite.Model.Project
         /// <summary>不可变的具名原稿字段；毫米、度及百分比遵循现有图形模型。</summary>
         public IReadOnlyDictionary<string, double> Fields { get; }
 
-        /// <summary>建立经过校验的离线图形记录。</summary>
+        /// <summary>文字专属原稿属性；非文字对象为空。</summary>
+        public ProjectTextData TextData { get; }
+
+        /// <summary>建立经过校验的纯数值离线图形记录。</summary>
         /// <param name="id">非空对象标识。</param>
         /// <param name="objectType">已登记的图形类型。</param>
         /// <param name="name">显示名称。</param>
@@ -36,12 +39,30 @@ namespace FireflyLite.Model.Project
         /// <param name="fields">具名原稿字段，不允许缺项、重复项或额外字段。</param>
         public ProjectObjectRecord(Guid id, GeometryObjectType objectType, string name,
             bool visible, IEnumerable<KeyValuePair<string, double>> fields)
+            : this(id, objectType, name, visible, fields, null)
+        {
+            // 保留既有图形构造入口，不隐式创建文字专属属性。
+        }
+
+        /// <summary>建立经过校验的离线对象记录，可包含文字专属原稿。</summary>
+        /// <param name="id">非空对象标识。</param>
+        /// <param name="objectType">已登记对象类型。</param>
+        /// <param name="name">显示名称。</param>
+        /// <param name="visible">离线可见状态。</param>
+        /// <param name="fields">具名数值原稿字段。</param>
+        /// <param name="textData">文字专属属性，且仅文字对象必须提供。</param>
+        public ProjectObjectRecord(Guid id, GeometryObjectType objectType, string name,
+            bool visible, IEnumerable<KeyValuePair<string, double>> fields, ProjectTextData textData)
         {
             // 1、先校验公共身份和名称；不根据名称或对象类型重新分配身份。
             if (id == Guid.Empty)
                 throw new ArgumentException("对象标识不能为空。", nameof(id));
             string validatedName = ObjectMetadata.ValidateName(name);
             if (fields == null) throw new ArgumentNullException(nameof(fields));
+
+            // 专属属性与对象类型必须一致，禁止缺失或将文字属性附加到其他图形。
+            if ((objectType == GeometryObjectType.Text) != (textData != null))
+                throw new ArgumentException("文字专属属性与对象类型不一致。", nameof(textData));
 
             // 2、复制输入并拒绝重复、空键及非有限数，避免读取后再发生共享修改。
             var candidate = new Dictionary<string, double>(StringComparer.Ordinal);
@@ -55,7 +76,7 @@ namespace FireflyLite.Model.Project
 
             // 3、复用现有模型的构造与校验逻辑。对会隐式规范化的角度，
             // 比较规范值与原记录，禁止读取时静默改变原稿。
-            var shape = BuildShape(objectType, candidate);
+            var shape = BuildShape(objectType, candidate, id, textData);
             var canonical = CaptureFields(shape);
             if (canonical.Count != candidate.Count || canonical.Any(pair =>
                 !candidate.TryGetValue(pair.Key, out var value) || !pair.Value.Equals(value)))
@@ -67,6 +88,7 @@ namespace FireflyLite.Model.Project
             Name = validatedName;
             Visible = visible;
             Fields = new ReadOnlyDictionary<string, double>(candidate);
+            TextData = textData;
         }
 
         /// <summary>从一个已支持的离线图形建立完整原稿记录。</summary>
@@ -80,7 +102,10 @@ namespace FireflyLite.Model.Project
             var fields = CaptureFields(item);
 
             // 2、身份和公共属性独立保存；构造记录时再次验证字段完整性。
-            return new ProjectObjectRecord(item.Id, item.ObjectType, item.Name, item.Visible, fields);
+            // 文字内容和不可变属性组单独保存，不混入数值字段或预览文本。
+            var textData = item is TextObject text ? new ProjectTextData(
+                text.Content, text.Font, text.Layout, text.Shape, text.Variables) : null;
+            return new ProjectObjectRecord(item.Id, item.ObjectType, item.Name, item.Visible, fields, textData);
         }
 
         /// <summary>恢复独立的离线编辑图形，保留原对象身份。</summary>
@@ -88,7 +113,7 @@ namespace FireflyLite.Model.Project
         public IGeometryObject Restore()
         {
             // 1、重新通过公共构造及属性方法验证完整字段，生成尚未加入集合的候选。
-            var candidate = BuildShape(ObjectType, Fields);
+            var candidate = BuildShape(ObjectType, Fields, Id, TextData);
             candidate.Rename(Name);
             candidate.SetVisible(Visible);
 
@@ -183,6 +208,12 @@ namespace FireflyLite.Model.Project
                     { "Turns", spiral.Turns }, { "Shape", (int)spiral.Shape }
                 };
 
+            if (item is TextObject text)
+                return new Dictionary<string, double>(StringComparer.Ordinal)
+                {
+                    { "X", text.Position.X }, { "Y", text.Position.Y }, { "Z", text.Z }
+                };
+
             // 2、尚未完整适配的类型不得被部分转换，避免静默丢失专属属性。
             throw new NotSupportedException("尚未完整支持此离线图形的原稿记录。");
         }
@@ -190,8 +221,11 @@ namespace FireflyLite.Model.Project
         /// <summary>依据明确字段集合构建离线图形候选。</summary>
         /// <param name="type">统一图形类型。</param>
         /// <param name="fields">已复制的字段字典。</param>
+        /// <param name="id">原稿对象身份，用于文字引用校验。</param>
+        /// <param name="textData">可选文字专属原稿。</param>
         /// <returns>通过现有模型校验的新实例。</returns>
-        private static IGeometryObject BuildShape(GeometryObjectType type, IReadOnlyDictionary<string, double> fields)
+        private static IGeometryObject BuildShape(GeometryObjectType type,
+            IReadOnlyDictionary<string, double> fields, Guid id, ProjectTextData textData)
         {
             // 1、每种图形先检查字段集合，再调用既有构造函数及专属属性方法。
             // 不使用反射写私有属性，不接受缺项默认值，也不忽略未知字段。
@@ -232,10 +266,35 @@ namespace FireflyLite.Model.Project
                         fields["Z"], fields["Width"], fields["Height"], fields["Turns"],
                         (SpiralShape)ReadInteger(fields["Shape"], 0, 1, "Shape"));
                     return spiral;
+                case GeometryObjectType.Text:
+                    return BuildText(fields, id, textData);
                 default:
                     // 2、拒绝尚未完成全字段映射的类型，不产生近似替代图形。
                     throw new NotSupportedException("尚未完整支持此离线图形的原稿恢复。");
             }
+        }
+
+        /// <summary>恢复完整的离线文字对象，不访问字体文件或外部文字来源。</summary>
+        /// <param name="fields">文字参考点及高度的具名数值。</param>
+        /// <param name="id">原稿稳定对象身份。</param>
+        /// <param name="data">文字原稿和不可变属性组。</param>
+        /// <returns>通过现有文字模型校验的新实例。</returns>
+        private static TextObject BuildText(IReadOnlyDictionary<string, double> fields,
+            Guid id, ProjectTextData data)
+        {
+            // 1、要求全部位置字段及专属属性存在，不允许静默填入默认文字。
+            RequireKeys(fields, "X", "Y", "Z");
+            if (data == null) throw new ArgumentNullException(nameof(data));
+            var text = new TextObject();
+            text.SetPosition(new PlanarPoint(fields["X"], fields["Y"]), fields["Z"]);
+
+            // 2、先恢复稳定身份，再应用文字属性。否则模型在临时 ID 下
+            // 校验参考曲线时，可能错误接受引用自身的原稿。
+            text.RestoreDocumentIdentity(id);
+            text.SetTextProperties(data.Content, data.Font, data.Layout, data.Shape, data.Variables);
+
+            // 3、保留原稿及人工示例，不求值、不加载字体、不生成轮廓。
+            return text;
         }
 
         /// <summary>提取多边形的唯一原稿表达，区分规则参数和自定义顶点。</summary>

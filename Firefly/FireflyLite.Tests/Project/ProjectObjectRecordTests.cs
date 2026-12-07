@@ -274,5 +274,168 @@ namespace FireflyLite.Tests.Project
                 restored.GetSnapshot().Select(item => item.Id).ToArray());
         }
 
+        /// <summary>普通文字保留固定原稿、字体及全部排版参数。</summary>
+        [TestMethod]
+        public void Text_RoundTripPreservesContentFontAndLayout()
+        {
+            // 1、使用非默认字体和排版，并保留原始空格及换行。
+            var text = new TextObject();
+            text.Rename("文字原稿");
+            text.SetVisible(false);
+            text.SetPosition(new PlanarPoint(3, 4), 2);
+            var font = new FontSettings(TextFontKind.Shx, "示例字型", true, true);
+            var layout = new TextLayoutSettings(8, 4, 0, -12, TextSpacingMode.FixedAdvance,
+                5, 1.5, TextAlignment.Right, TextArrangement.Vertical, 22);
+            var variables = new VariableTextSettings(false, new VariableTextPart[0]);
+            text.SetTextProperties("  A\r\n中文  ", font, layout, TextShapeSettings.Plain(), variables);
+
+            // 2、恢复后独立核对每项属性，字体不存在时也不替换原稿名称。
+            var record = ProjectObjectRecord.Capture(text);
+            var restored = (TextObject)record.Restore();
+            Assert.AreEqual(text.Id, restored.Id);
+            Assert.AreEqual(text.Name, restored.Name);
+            Assert.IsFalse(restored.Visible);
+            Assert.AreEqual(text.Position, restored.Position);
+            Assert.AreEqual(2.0, restored.Z);
+            Assert.AreEqual("  A\r\n中文  ", restored.Content);
+            Assert.AreEqual(TextFontKind.Shx, restored.Font.Kind);
+            Assert.AreEqual("示例字型", restored.Font.FamilyName);
+            Assert.IsTrue(restored.Font.Bold);
+            Assert.IsTrue(restored.Font.Italic);
+            Assert.AreEqual(8.0, restored.Layout.CharacterHeight);
+            Assert.AreEqual(4.0, restored.Layout.CharacterWidth.Value);
+            Assert.AreEqual(0.0, restored.Layout.SpaceWidth.Value);
+            Assert.AreEqual(-12.0, restored.Layout.SlantAngle);
+            Assert.AreEqual(TextSpacingMode.FixedAdvance, restored.Layout.SpacingMode);
+            Assert.AreEqual(5.0, restored.Layout.CharacterSpacing);
+            Assert.AreEqual(1.5, restored.Layout.LineSpacing);
+            Assert.AreEqual(TextAlignment.Right, restored.Layout.Alignment);
+            Assert.AreEqual(TextArrangement.Vertical, restored.Layout.Arrangement);
+            Assert.AreEqual(22.0, restored.Layout.FixedTextLength.Value);
+            Assert.AreEqual(TextShapeKind.Plain, restored.Shape.Kind);
+            Assert.IsFalse(restored.Variables.Enabled);
+        }
+
+        /// <summary>圆弧造型和关闭状态的变量配置均保留，固定原稿不被示例覆盖。</summary>
+        [TestMethod]
+        public void Text_RoundTripPreservesArcAndDisabledVariables()
+        {
+            // 1、配置圆弧文字与关闭的变量片段，故意保留默认排版中的非生效字距。
+            var text = new TextObject();
+            var layout = new TextLayoutSettings(characterSpacing: 2.5);
+            var shape = TextShapeSettings.ForArc(new ArcTextSettings(40, 33, 120, true, true));
+            var parts = new[] {
+                new VariableTextPart(TextSourceKind.Literal, null, "前缀 "),
+                new VariableTextPart(TextSourceKind.File, "离线来源键", "示例")
+            };
+            text.SetTextProperties("固定原稿", text.Font, layout, shape, new VariableTextSettings(false, parts));
+            var restored = (TextObject)ProjectObjectRecord.Capture(text).Restore();
+
+            // 2、核对可选尺寸、圆弧字段与变量片段顺序，不访问来源键。
+            Assert.AreEqual("固定原稿", restored.Content);
+            Assert.AreEqual("固定原稿", restored.GetPreviewText());
+            Assert.IsNull(restored.Layout.CharacterWidth);
+            Assert.IsNull(restored.Layout.SpaceWidth);
+            Assert.IsNull(restored.Layout.FixedTextLength);
+            Assert.AreEqual(2.5, restored.Layout.CharacterSpacing);
+            Assert.AreEqual(TextShapeKind.Arc, restored.Shape.Kind);
+            Assert.AreEqual(40.0, restored.Shape.Arc.Diameter);
+            Assert.AreEqual(33.0, restored.Shape.Arc.ReferenceAngle);
+            Assert.AreEqual(120.0, restored.Shape.Arc.AngleLimit.Value);
+            Assert.IsTrue(restored.Shape.Arc.ReverseOrder);
+            Assert.IsTrue(restored.Shape.Arc.FlipVertical);
+            Assert.IsFalse(restored.Variables.Enabled);
+            Assert.AreEqual(2, restored.Variables.Parts.Count);
+            Assert.AreEqual("前缀 ", restored.Variables.Parts[0].SampleText);
+            Assert.AreEqual(TextSourceKind.File, restored.Variables.Parts[1].Kind);
+            Assert.AreEqual("离线来源键", restored.Variables.Parts[1].SourceKey);
+            Assert.AreEqual("示例", restored.Variables.Parts[1].SampleText);
+        }
+
+        /// <summary>参考曲线身份与启用的变量示例在混合文档中保持一致。</summary>
+        [TestMethod]
+        public void Text_DocumentPreservesCurveReferenceAndEnabledVariables()
+        {
+            // 1、先建立参考曲线，再建立引用它的文字，保存时文字可位于曲线之前。
+            var curve = new CurveObject();
+            var text = new TextObject();
+            var parts = new[] {
+                new VariableTextPart(TextSourceKind.Literal, null, "样品-"),
+                new VariableTextPart(TextSourceKind.SerialNumber, "序号示例", "001")
+            };
+            text.SetTextProperties("", text.Font, text.Layout,
+                TextShapeSettings.AlongCurve(new CurveTextSettings(curve.Id, true)),
+                new VariableTextSettings(true, parts));
+            var source = new ProjectObjectDocument(new IGeometryObject[] { text, curve });
+            var restored = ProjectObjectRecord.RestoreDocument(ProjectObjectRecord.CaptureDocument(source)).GetSnapshot();
+
+            // 2、核对原稿与示例相互独立、引用与恢复后曲线身份一致。
+            var restoredText = (TextObject)restored[0];
+            Assert.AreEqual(text.Id, restoredText.Id);
+            Assert.AreEqual(curve.Id, restored[1].Id);
+            Assert.AreEqual(restored[1].Id, restoredText.Shape.Curve.ReferenceObjectId);
+            Assert.IsTrue(restoredText.Shape.Curve.ReverseOrder);
+            Assert.AreEqual(string.Empty, restoredText.Content);
+            Assert.IsTrue(restoredText.Variables.Enabled);
+            Assert.AreEqual("样品-001", restoredText.GetPreviewText());
+            Assert.AreEqual("序号示例", restoredText.Variables.Parts[1].SourceKey);
+        }
+
+        /// <summary>恢复时必须在原身份下校验文字自身引用。</summary>
+        [TestMethod]
+        public void Text_RecordRejectsSelfReference()
+        {
+            // 直接模拟读取到的原稿，而不是经过已有文字对象的设置入口。
+            var text = new TextObject();
+            var record = ProjectObjectRecord.Capture(text);
+            var data = new ProjectTextData(text.Content, text.Font, text.Layout,
+                TextShapeSettings.AlongCurve(new CurveTextSettings(text.Id)), text.Variables);
+            Assert.ThrowsException<ArgumentException>(() => new ProjectObjectRecord(
+                text.Id, GeometryObjectType.Text, text.Name, true, record.Fields, data));
+        }
+
+        /// <summary>专属数据缺失、跨类型混用或位置字段缺失均不得进入记录。</summary>
+        [TestMethod]
+        public void Text_RecordRejectsIncompleteOrMismatchedPayload()
+        {
+            // 1、有效文字记录作为基线，验证旧数值入口不能隐式创建默认文字。
+            var record = ProjectObjectRecord.Capture(new TextObject());
+            Assert.ThrowsException<ArgumentException>(() => new ProjectObjectRecord(record.Id,
+                record.ObjectType, record.Name, record.Visible, record.Fields));
+            var circle = ProjectObjectRecord.Capture(new CircleObject());
+            Assert.ThrowsException<ArgumentException>(() => new ProjectObjectRecord(circle.Id,
+                circle.ObjectType, circle.Name, circle.Visible, circle.Fields, record.TextData));
+
+            // 2、即使文字专属组完整，也必须提供完整位置字段。
+            var missing = record.Fields.Where(pair => pair.Key != "Z");
+            Assert.ThrowsException<ArgumentException>(() => new ProjectObjectRecord(record.Id,
+                record.ObjectType, record.Name, true, missing, record.TextData));
+            var data = record.TextData;
+            Assert.ThrowsException<ArgumentNullException>(() =>
+                new ProjectTextData(data.Content, null, data.Layout, data.Shape, data.Variables));
+            Assert.ThrowsException<ArgumentException>(() =>
+                new ProjectTextData(null, data.Font, data.Layout, data.Shape, data.Variables));
+        }
+
+        /// <summary>源文字及恢复文字的修改不改变已建立的原稿记录。</summary>
+        [TestMethod]
+        public void Text_RecordIsolatesOriginalAndRestoredObjects()
+        {
+            // 1、保存原稿后修改源对象，旧记录仍使用原不可变配置。
+            var source = new TextObject();
+            source.SetTextProperties("旧稿", source.Font, source.Layout, source.Shape, source.Variables);
+            var record = ProjectObjectRecord.Capture(source);
+            source.SetTextProperties("新稿", new FontSettings(TextFontKind.TrueType, "其他字体"),
+                source.Layout, source.Shape, source.Variables);
+
+            // 2、修改第一次恢复对象，再次恢复应仍得到原稿。
+            var first = (TextObject)record.Restore();
+            first.SetTextProperties("修改恢复稿", first.Font, first.Layout, first.Shape, first.Variables);
+            var second = (TextObject)record.Restore();
+            Assert.AreEqual("旧稿", second.Content);
+            Assert.AreEqual("Arial", second.Font.FamilyName);
+            Assert.AreEqual(source.Id, second.Id);
+        }
+
     }
 }
