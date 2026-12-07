@@ -3714,5 +3714,294 @@ namespace FireflyLite.Tests.Project
             });
         }
 
+        /// <summary>同一普通离线文档连续覆盖保存，身份、内容及工作区设置保持准确。</summary>
+        [TestMethod]
+        public void SaveServiceRegression_ConsecutiveReplacementPreservesIdentity()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "连续保存.firefly");
+                var initial = FireflyProject.CreateNew("初始文档");
+                var text = new TextObject();
+                text.SetTextProperties("普通文字", text.Font, text.Layout, text.Shape, text.Variables);
+                var document = new FireflyProject(initial.Info, new ProjectObjectDocument(new[] { text }),
+                    initial.Resources, new ProjectWorkspaceSettings(false, true));
+                using (var store = new ProjectResourceStore())
+                {
+                    // 1、首次新建；后续只更新描述，不生成新的文档或对象身份。
+                    ProjectPackageFileSaver.Save(path, ProjectPackageSavePreflight.Prepare(document, store),
+                        store, ProjectPackageFileSaveMode.CreateNew);
+                    for (int i = 1; i <= 3; i++)
+                    {
+                        document = document.WithDescription("普通文档 " + i, "说明 " + i, document.Workpiece);
+                        var plan = ProjectPackageSavePreflight.Prepare(document, store);
+                        var directorySnapshot = ProjectPackageFileSaver.Save(path, plan, store,
+                            ProjectPackageFileSaveMode.ReplaceExisting);
+                        Assert.AreEqual(4, directorySnapshot.Entries.Count);
+                        // 2、每次从真实磁盘独立读取，不复用旧候选。
+                        using (var input = System.IO.File.OpenRead(path))
+                        using (var restored = ProjectPackageDocumentReader.Read(input))
+                        {
+                            Assert.AreEqual(initial.Info.Id, restored.Document.Info.Id);
+                            Assert.AreEqual(document.Info.Name, restored.Document.Info.Name);
+                            Assert.AreEqual(document.Info.Description, restored.Document.Info.Description);
+                            Assert.AreEqual(text.Id, restored.Document.Objects.GetSnapshot()[0].Id);
+                            Assert.IsFalse(restored.Document.Workspace.ShowGrid);
+                            Assert.IsTrue(restored.Document.Workspace.ShowAxes);
+                        }
+                        CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                    }
+                }
+            });
+        }
+
+        /// <summary>同名资源切换准确内容版本后，旧候选、旧流和新磁盘文件相互独立。</summary>
+        [TestMethod]
+        public void SaveServiceRegression_ReplacementKeepsOldCandidateIndependent()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "versions.firefly");
+                var empty = FireflyProject.CreateNew("普通文档");
+                var id = Guid.NewGuid();
+                var first = new ImageAssetReference(id, Guid.NewGuid(), "sample.png", ImageAssetFormat.Png);
+                var second = new ImageAssetReference(id, Guid.NewGuid(), "sample.png", ImageAssetFormat.Png);
+                var firstDescriptor = new ProjectResourceDescriptor(first);
+                var secondDescriptor = new ProjectResourceDescriptor(second);
+                var firstBytes = new byte[] { 0, 1, 255 };
+                var secondBytes = new byte[] { 3, 4, 5, 6 };
+                var image = new ImageObject();
+                image.ReplaceAsset(first);
+                var original = new FireflyProject(empty.Info, new ProjectObjectDocument(new[] { image }),
+                    new ProjectResourceManifest(new[] { first }), empty.Workspace);
+                using (var store = new ProjectResourceStore())
+                {
+                    store.Register(firstDescriptor, firstBytes);
+                    store.Register(secondDescriptor, secondBytes);
+                    ProjectPackageFileSaver.Save(path, ProjectPackageSavePreflight.Prepare(original, store),
+                        store, ProjectPackageFileSaveMode.CreateNew);
+                    // 1、释放磁盘输入流，但继续持有已核验的独立旧候选。
+                    ProjectPackageDocumentCandidate old;
+                    using (var input = System.IO.File.OpenRead(path))
+                        old = ProjectPackageDocumentReader.Read(input);
+                    using (old)
+                    {
+                        Assert.AreEqual(ProjectResourceStoreStatus.Ready, old.TryOpen(firstDescriptor, out var retained));
+                        using (retained)
+                        {
+                            // 2、保留对象身份，构造新的正式快照；历史版本留在源仓库。
+                            image.ReplaceAsset(second);
+                            var updated = new FireflyProject(empty.Info, new ProjectObjectDocument(new[] { image }),
+                                new ProjectResourceManifest(new[] { second }), empty.Workspace);
+                            ProjectPackageFileSaver.Save(path, ProjectPackageSavePreflight.Prepare(updated, store),
+                                store, ProjectPackageFileSaveMode.ReplaceExisting);
+                            using (var input = System.IO.File.OpenRead(path))
+                            using (var current = ProjectPackageDocumentReader.Read(input))
+                            {
+                                Assert.AreEqual(image.Id, current.Document.Objects.GetSnapshot()[0].Id);
+                                Assert.AreEqual(second.ContentVersion, ((ImageObject)current.Document.Objects.GetSnapshot()[0]).Asset.ContentVersion);
+                                Assert.AreEqual(ProjectResourceStoreStatus.VersionNotFound, current.TryOpen(firstDescriptor, out var missing));
+                                Assert.IsNull(missing);
+                                AssertCandidateBytes(current, secondDescriptor, secondBytes);
+                            }
+                            Assert.AreEqual(first.ContentVersion, ((ImageObject)old.Document.Objects.GetSnapshot()[0]).Asset.ContentVersion);
+                            AssertCandidateBytes(old, firstDescriptor, firstBytes);
+                            old.Dispose();
+                            using (var bytes = new System.IO.MemoryStream())
+                            {
+                                retained.CopyTo(bytes);
+                                CollectionAssert.AreEqual(firstBytes, bytes.ToArray());
+                            }
+                        }
+                    }
+                    Assert.AreEqual(2, store.VersionCount);
+                    CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                }
+            });
+        }
+
+        /// <summary>磁盘读取后重新建立独立原始字节仓库，再次保存时四项冻结元数据一致。</summary>
+        [TestMethod]
+        public void SaveServiceRegression_ReopenedDocumentCanBeSavedIndependently()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var firstPath = System.IO.Path.Combine(directory, "first.firefly");
+                var secondPath = System.IO.Path.Combine(directory, "second.firefly");
+                var empty = FireflyProject.CreateNew("普通文档");
+                var asset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "sample.svg", ImageAssetFormat.Svg);
+                var descriptor = new ProjectResourceDescriptor(asset);
+                var image = new ImageObject();
+                image.ReplaceAsset(asset);
+                var document = new FireflyProject(empty.Info, new ProjectObjectDocument(new[] { image, new TextObject() }),
+                    new ProjectResourceManifest(new[] { asset }), new ProjectWorkspaceSettings(true, false));
+                var payload = new byte[] { 9, 0, 2, 255 };
+                ProjectPackageSavePlan originalPlan;
+                using (var source = new ProjectResourceStore())
+                {
+                    source.Register(descriptor, payload);
+                    originalPlan = ProjectPackageSavePreflight.Prepare(document, source);
+                    ProjectPackageFileSaver.Save(firstPath, originalPlan, source, ProjectPackageFileSaveMode.CreateNew);
+                }
+                // 1、原始仓库已释放，只从磁盘候选获得明确登记的原始字节。
+                using (var input = System.IO.File.OpenRead(firstPath))
+                using (var candidate = ProjectPackageDocumentReader.Read(input))
+                using (var reopenedStore = new ProjectResourceStore())
+                {
+                    foreach (var entry in candidate.Metadata.Resources.Entries)
+                    {
+                        Assert.AreEqual(ProjectResourceStoreStatus.Ready, candidate.TryOpen(entry.Descriptor, out var resource));
+                        using (resource)
+                        using (var bytes = new System.IO.MemoryStream())
+                        {
+                            resource.CopyTo(bytes);
+                            Assert.AreEqual(ProjectResourceStoreStatus.Ready,
+                                reopenedStore.RegisterVerified(entry.Descriptor, bytes.ToArray(), entry.Digest));
+                        }
+                    }
+                    // 2、比较逻辑字节，不假定不同压缩实现生成的物理 ZIP 完全相同。
+                    var reopenedPlan = ProjectPackageSavePreflight.Prepare(candidate.Document, reopenedStore);
+                    foreach (var name in new[] { ProjectPackageLayout.FormatEntry, ProjectPackageLayout.ProjectEntry,
+                        ProjectPackageLayout.ObjectsEntry, ProjectPackageLayout.ResourcesEntry })
+                        CollectionAssert.AreEqual(originalPlan.GetMetadataBytes(name), reopenedPlan.GetMetadataBytes(name));
+                    ProjectPackageFileSaver.Save(secondPath, reopenedPlan, reopenedStore, ProjectPackageFileSaveMode.CreateNew);
+                }
+                using (var input = System.IO.File.OpenRead(secondPath))
+                using (var restored = ProjectPackageDocumentReader.Read(input))
+                {
+                    Assert.AreEqual(document.Info.Id, restored.Document.Info.Id);
+                    AssertCandidateBytes(restored, descriptor, payload);
+                    Assert.IsFalse(restored.Document.Workspace.ShowAxes);
+                }
+                Assert.AreEqual(2, System.IO.Directory.GetFiles(directory).Length);
+            });
+        }
+
+        /// <summary>缺失及同长度错误资源不能覆盖原文档，恢复来源后同一计划可重试。</summary>
+        [TestMethod]
+        public void SaveServiceRegression_FailedResourceReplacementPreservesFile()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "preserve.firefly");
+                var original = FireflyProject.CreateNew("旧文档");
+                var asset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "sample.png", ImageAssetFormat.Png);
+                var descriptor = new ProjectResourceDescriptor(asset);
+                var updated = new FireflyProject(original.Info, original.Objects,
+                    new ProjectResourceManifest(new[] { asset }), original.Workspace);
+                using (var source = new ProjectResourceStore())
+                using (var incorrect = new ProjectResourceStore())
+                {
+                    ProjectPackageFileSaver.Save(path, ProjectPackageSavePreflight.Prepare(original, source),
+                        source, ProjectPackageFileSaveMode.CreateNew);
+                    var before = System.IO.File.ReadAllBytes(path);
+                    source.Register(descriptor, new byte[] { 1, 2 });
+                    var plan = ProjectPackageSavePreflight.Prepare(updated, source);
+                    // 1、先验证缺失版本，再验证相同长度的错误内容。
+                    foreach (var expected in new[] { ProjectResourceStoreStatus.NotFound,
+                        ProjectResourceStoreStatus.ContentDigestMismatch })
+                    {
+                        if (expected == ProjectResourceStoreStatus.ContentDigestMismatch)
+                            incorrect.Register(descriptor, new byte[] { 1, 9 });
+                        var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                            ProjectPackageFileSaver.Save(path, plan, incorrect, ProjectPackageFileSaveMode.ReplaceExisting));
+                        AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.WritePreflight,
+                            ProjectResourceFailureCode.StoreRejected, expected);
+                        Assert.IsTrue(ProjectPackageFileSaver.TryGetFailure(ex, out var failure));
+                        Assert.AreEqual(ProjectPackageFileSaveStage.WriteArchive, failure.Stage);
+                        Assert.IsFalse(failure.CommitStateUncertain);
+                        Assert.IsFalse(System.IO.File.Exists(failure.TemporaryPath));
+                        CollectionAssert.AreEqual(before, System.IO.File.ReadAllBytes(path));
+                        CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                    }
+                    // 2、源数据正确后再显式重试，不自动覆盖或重建原文件。
+                    ProjectPackageFileSaver.Save(path, plan, source, ProjectPackageFileSaveMode.ReplaceExisting);
+                    using (var input = System.IO.File.OpenRead(path))
+                    using (var restored = ProjectPackageDocumentReader.Read(input))
+                        AssertCandidateBytes(restored, descriptor, new byte[] { 1, 2 });
+                }
+            });
+        }
+
+        /// <summary>文档预检失败不进入磁盘事务；完整审查报告与已有文件保持不变。</summary>
+        [TestMethod]
+        public void SaveServiceRegression_InvalidDocumentDoesNotEnterTransaction()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "valid.firefly");
+                var original = FireflyProject.CreateNew("普通文档");
+                using (var store = new ProjectResourceStore())
+                {
+                    ProjectPackageFileSaver.Save(path, ProjectPackageSavePreflight.Prepare(original, store),
+                        store, ProjectPackageFileSaveMode.CreateNew);
+                    var before = System.IO.File.ReadAllBytes(path);
+                    var point = new PointObject();
+                    var invalid = new FireflyProject(original.Info, new ProjectObjectDocument(new[] { point }),
+                        original.Resources, original.Workspace);
+                    // 不支持的普通对象仍按原契约拒绝，不将原稿部分写入。
+                    var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                        ProjectPackageSavePreflight.Prepare(invalid, store));
+                    Assert.IsTrue(ProjectPackageSavePreflight.TryGetValidation(ex, out var report));
+                    Assert.IsTrue(report.HasErrors);
+                    Assert.AreEqual(point.Id, report.Issues.Single(x => x.Code == ProjectValidationCode.UnsupportedObjectRecord).ObjectId.Value);
+                    Assert.IsFalse(ProjectPackageFileSaver.TryGetFailure(ex, out var unused));
+                    CollectionAssert.AreEqual(before, System.IO.File.ReadAllBytes(path));
+                    CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                }
+            });
+        }
+
+        /// <summary>连续使用同一冻结计划保存不同目标，保持各文件独立且保留原审查提示。</summary>
+        [TestMethod]
+        public void SaveServiceRegression_ReusedPlanKeepsIndependentTargets()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var document = FireflyProject.CreateNew("普通文档");
+                var first = System.IO.Path.Combine(directory, "one.firefly");
+                var second = System.IO.Path.Combine(directory, "two.firefly");
+                using (var store = new ProjectResourceStore())
+                {
+                    var plan = ProjectPackageSavePreflight.Prepare(document, store);
+                    ProjectPackageFileSaver.Save(first, plan, store, ProjectPackageFileSaveMode.CreateNew);
+                    ProjectPackageFileSaver.Save(second, plan, store, ProjectPackageFileSaveMode.CreateNew);
+                    var before = System.IO.File.ReadAllBytes(second);
+                    var changed = document.WithDescription("仅修改第一份", "新说明", document.Workpiece);
+                    ProjectPackageFileSaver.Save(first, ProjectPackageSavePreflight.Prepare(changed, store),
+                        store, ProjectPackageFileSaveMode.ReplaceExisting);
+                    // 同一保存计划不绑定路径，也不修改另一份已保存文档。
+                    CollectionAssert.AreEqual(before, System.IO.File.ReadAllBytes(second));
+                    using (var input = System.IO.File.OpenRead(second))
+                    using (var restored = ProjectPackageDocumentReader.Read(input))
+                    {
+                        Assert.AreEqual(document.Info.Id, restored.Document.Info.Id);
+                        Assert.AreEqual(document.Info.Name, restored.Document.Info.Name);
+                        CollectionAssert.AreEqual(plan.Validation.Issues.Select(x => x.Code).ToArray(),
+                            restored.Validation.Issues.Select(x => x.Code).ToArray());
+                        Assert.IsFalse(restored.Validation.HasErrors);
+                    }
+                    Assert.AreEqual(2, System.IO.Directory.GetFiles(directory).Length);
+                }
+            });
+        }
+
+        /// <summary>检查磁盘候选的准确资源内容；只使用人工不透明测试字节。</summary>
+        /// <param name="candidate">已经验证的独立文档候选。</param>
+        /// <param name="descriptor">准确资源描述。</param>
+        /// <param name="expected">预期原始测试字节。</param>
+        private static void AssertCandidateBytes(ProjectPackageDocumentCandidate candidate,
+            ProjectResourceDescriptor descriptor, byte[] expected)
+        {
+            Assert.AreEqual(ProjectResourceStoreStatus.Ready, candidate.TryOpen(descriptor, out var stream));
+            using (stream)
+            using (var buffer = new System.IO.MemoryStream())
+            {
+                Assert.IsFalse(stream.CanWrite);
+                stream.CopyTo(buffer);
+                CollectionAssert.AreEqual(expected, buffer.ToArray());
+            }
+        }
+
     }
 }
