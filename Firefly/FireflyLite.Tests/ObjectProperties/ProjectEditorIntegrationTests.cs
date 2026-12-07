@@ -61,6 +61,13 @@ namespace FireflyLite.Tests.ObjectProperties
                     Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Rectangle));
                     Assert.IsTrue(form.HasUnsavedWork);
                     Assert.IsTrue(session.HasActiveDraft);
+                    // 3、显式释放后允许宿主查询状态，不得访问已释放的 Presenter。
+                    form.Dispose();
+                    Assert.IsFalse(form.HasUnsavedWork);
+                    Assert.IsFalse(form.HasPendingEdits);
+                    Assert.IsFalse(form.HasEditorChanges);
+                    form.Dispose();
+                    Assert.IsFalse(form.HasUnsavedWork);
                 }
                 Assert.AreSame(original, session.Current);
                 Assert.IsFalse(session.HasActiveDraft);
@@ -397,6 +404,10 @@ namespace FireflyLite.Tests.ObjectProperties
             var c = Field<ObjectListCoordinator>(form, "_objects");
             form.Dispose();
             form.Dispose();
+            // 状态查询与实际编辑命令区别处理：已关闭状态可读，但协调器不得继续编辑。
+            Assert.IsFalse(form.HasUnsavedWork);
+            Assert.IsFalse(form.HasPendingEdits);
+            Assert.IsFalse(form.HasEditorChanges);
             Assert.ThrowsException<ObjectDisposedException>(() => c.TrySelect(null));
         }
 

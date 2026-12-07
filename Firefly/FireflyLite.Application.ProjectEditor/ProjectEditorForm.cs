@@ -66,20 +66,34 @@ namespace FireflyLite.Application.ProjectEditor
         /// <summary>已解除运行时事件连接。</summary>
         private bool _released;
 
-        /// <summary>存在正式原稿修改、未应用输入或可能修改过的视觉示例。</summary>
-        [Browsable(false)]
-        public bool HasUnsavedWork => _session == null
-            ? _collection.Revision != 0 || HasPendingEdits || _visionOpened
-            : !_applied && _presenter != null && _presenter.HasUnappliedWork;
+        /// <summary>当前窗口是否仍允许读取其编辑状态；释放开始即停止访问子控件和协调器。</summary>
+        private bool CanReadEditorState => !_released && !Disposing && !IsDisposed;
 
-        /// <summary>属性和画布尚未应用的输入。</summary>
+        /// <summary>存在正式原稿修改、未应用输入或可能修改过的视觉示例；释放后返回 false。</summary>
         [Browsable(false)]
-        public bool HasPendingEdits => (_objects != null && _objects.Properties.HasPendingEdits) ||
-            (drawingCanvas != null && drawingCanvas.HasPendingCanvasEdit);
+        public bool HasUnsavedWork
+        {
+            get
+            {
+                // 1、先检查生命周期，再访问窗口拥有的组件，避免读取已释放的 Presenter。
+                if (!CanReadEditorState) return false;
 
-        /// <summary>编辑集合相对于装载时发生的实际操作；保守地保留撤销后的修改提示。</summary>
+                // 2、保留旧独立窗口与会话窗口各自的有效编辑状态判断。
+                return _session == null
+                    ? _collection.Revision != 0 || HasPendingEdits || _visionOpened
+                    : !_applied && _presenter != null && _presenter.HasUnappliedWork;
+            }
+        }
+
+        /// <summary>属性和画布尚未应用的输入；释放后不再访问子控件。</summary>
         [Browsable(false)]
-        public bool HasEditorChanges => _collection.Revision != _loadedRevision;
+        public bool HasPendingEdits => CanReadEditorState &&
+            ((_objects != null && _objects.Properties.HasPendingEdits) ||
+             (drawingCanvas != null && drawingCanvas.HasPendingCanvasEdit));
+
+        /// <summary>编辑集合相对于装载时发生的实际操作；保守地保留撤销后的修改提示，释放后返回 false。</summary>
+        [Browsable(false)]
+        public bool HasEditorChanges => CanReadEditorState && _collection.Revision != _loadedRevision;
 
         #endregion
 
