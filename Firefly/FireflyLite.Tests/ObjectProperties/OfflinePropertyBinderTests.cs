@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Controls;
 using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Application.UI.Theming;
 using FireflyLite.Model.Objects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -196,6 +197,58 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual("未选择对象", title.Text);
                 Assert.AreEqual(0, tabs.TabPages.Count);
                 Assert.AreEqual(string.Empty, badge.Text);
+            }
+        }
+
+        /// <summary>核对属性栏公共按钮、背景和字体，确保不同显示状态下沿用统一主题。</summary>
+        [TestMethod]
+        public void Presentation_UsesSharedControlsAndTheme()
+        {
+            using (var panel = new ObjectPropertiesPanel())
+            {
+                // 1、先检查属性栏外壳及公共布局容器，避免重新引入独立配色。
+                Assert.AreEqual(FireflyTheme.ContentBack, panel.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, panel.ForeColor);
+                Assert.AreEqual(FireflyTheme.UiFont.Name, panel.Font.Name);
+                Assert.AreEqual(FireflyTheme.ContentBack, Field<Panel>(panel, "_header").BackColor);
+                Assert.AreEqual(FireflyTheme.GridRowAlt, Field<Panel>(panel, "_basicCard").BackColor);
+                Assert.AreEqual(FireflyTheme.GridHeaderBack, Field<Label>(panel, "_basicHeader").BackColor);
+                var badge = Field<Label>(panel, "_typeBadge");
+                Assert.AreEqual(FireflyTheme.GridHeaderBack, badge.BackColor);
+                Assert.AreEqual(FireflyTheme.GridHeaderText, badge.ForeColor);
+
+                // 2、页签可能因空选择或能力切换暂时移出容器；直接检查其实际主题，
+                //    不依赖当前显示顺序，也不改变原有页签能力。
+                foreach (string name in new[] { "_basicTab", "_transformTab", "_specificTab" })
+                {
+                    Assert.AreEqual(FireflyTheme.ContentBack, Field<TabPage>(panel, name).BackColor, name);
+                }
+
+                // 3、确认主操作和两个取消按钮实际复用公共控件。
+                var apply = Field<Button>(panel, "_basicApplyButton");
+                var cancel = Field<Button>(panel, "_basicCancelButton");
+                var specificCancel = Field<Button>(panel, "_specificCancel");
+                Assert.IsInstanceOfType(apply, typeof(PrimaryButton));
+                Assert.IsInstanceOfType(cancel, typeof(SecondaryButton));
+                Assert.IsInstanceOfType(specificCancel, typeof(SecondaryButton));
+                foreach (var button in new[] { apply, cancel, specificCancel })
+                {
+                    Assert.AreEqual(FireflyTheme.UiFont.Name, button.Font.Name);
+                    Assert.AreEqual(button.Text, button.AccessibleName);
+                }
+
+                // 4、检查禁用与重新启用时仍保留统一按钮类型、文字和字体。
+                //    仅验证程序化属性；不触发属性编辑事件，也不替代人工视觉及 DPI 验收。
+                foreach (var button in new[] { apply, cancel, specificCancel })
+                {
+                    string caption = button.Text;
+                    button.Enabled = false;
+                    Assert.IsFalse(button.Enabled);
+                    Assert.AreEqual(caption, button.Text);
+                    button.Enabled = true;
+                    Assert.IsTrue(button.Enabled);
+                    Assert.AreEqual(FireflyTheme.UiFont.Name, button.Font.Name);
+                }
             }
         }
 
