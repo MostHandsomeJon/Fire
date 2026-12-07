@@ -20,6 +20,7 @@
         /// <summary>对象类别的只读显示标签，不参与选择或属性处理。</summary>
         private System.Windows.Forms.Label _typeBadge;
         private FireflyLite.Application.UI.ControlStyle.PageTabControl _tabControl;
+        /// <summary>离线属性面板只读反馈，完整文字由面板独占提示组件提供。</summary>
         private System.Windows.Forms.Label _offlineStatus;
         private System.Windows.Forms.TabPage _basicTab;
         private System.Windows.Forms.TabPage _transformTab;
@@ -473,7 +474,11 @@
             this._offlineStatus.Dock = System.Windows.Forms.DockStyle.Bottom;
             this._offlineStatus.Height = 48;
             this._offlineStatus.ForeColor = System.Drawing.Color.FromArgb(225, 182, 118);
-            this._offlineStatus.BackColor = System.Drawing.Color.FromArgb(32, 43, 62);
+            // 仅统一离线说明的显示样式，保留原有提示颜色、位置和可见性规则。
+            this._offlineStatus.BackColor = FireflyTheme.PrimaryButton;
+            this._offlineStatus.AutoSize = false;
+            this._offlineStatus.AutoEllipsis = true;
+            this._offlineStatus.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             this._offlineStatus.Padding = new System.Windows.Forms.Padding(6);
             this._offlineStatus.Name = "_offlineStatus";
             this._offlineStatus.Visible = false;
@@ -505,12 +510,12 @@
 
         #endregion
 
-        /// <summary>获取当前属性面板独占的四个只读说明标签，不包含任何可编辑控件。</summary>
+        /// <summary>获取当前属性面板独占的只读说明标签，不包含任何可编辑控件。</summary>
         /// <returns>用于统一注册、同步及解绑的标签数组。</returns>
         private System.Windows.Forms.Label[] GetHeaderPresentationLabels()
         {
             // 固定标签范围，避免不同生命周期阶段遗漏某个标签。
-            return new System.Windows.Forms.Label[] { _title, _typeBadge, _basicHeader, _nameLabel };
+            return new System.Windows.Forms.Label[] { _title, _typeBadge, _basicHeader, _nameLabel, _offlineStatus };
         }
 
         /// <summary>为普通名称标题、类别标签和说明文字提供一致的完整文字反馈。</summary>
@@ -521,9 +526,11 @@
             if (components == null) components = new System.ComponentModel.Container();
             _headerTip = new System.Windows.Forms.ToolTip(components);
 
-            // 2、名称标题和类别采用稳定的辅助访问名称，实际内容通过说明提供。
+            // 2、名称标题、类别及离线状态采用稳定的辅助访问名称，实际内容通过说明提供。
             _title.AccessibleName = "对象名称标题";
             _typeBadge.AccessibleName = "对象类型";
+            // 离线反馈保留稳定名称，变化的状态文字通过完整说明呈现。
+            _offlineStatus.AccessibleName = "离线属性状态";
             foreach (var label in GetHeaderPresentationLabels())
             {
                 // 3、仅统一只读说明的呈现属性，不访问对象数据及输入控件。
@@ -550,7 +557,7 @@
             _headerTip.SetToolTip(label, message);
             label.AccessibleDescription = message;
 
-            // 3、说明标签的名称随显示文字更新；标题和类别保留稳定名称。
+            // 3、说明标签的名称随显示文字更新；标题、类别及离线状态保留稳定名称。
             if (ReferenceEquals(label, _basicHeader) || ReferenceEquals(label, _nameLabel))
                 label.AccessibleName = message;
         }
