@@ -1081,6 +1081,71 @@ namespace FireflyLite.Tests.ObjectProperties
             });
         }
 
+        /// <summary>核对普通显示控件的辅助访问角色及独占提示组件的释放边界。</summary>
+        [TestMethod]
+        public void Presentation_AccessibleRolesAndFeedbackOwnership()
+        {
+            RunSta(first=>
+            {
+                using(var second=new OfflineDocumentEditorForm())
+                {
+                    // 1、普通反馈标签和静态图片预览仅显示信息，不占用键盘焦点。
+                    var labels=new[]{Field<Label>(first,"_state"),Field<Label>(first,"_status"),
+                        Field<Label>(first,"_details"),Field<Label>(first,"_textFeedback")};
+                    foreach(var label in labels)
+                    {
+                        Assert.AreEqual(AccessibleRole.StaticText,label.AccessibleRole);
+                        Assert.IsFalse(label.TabStop);
+                    }
+                    var preview=Field<PictureBox>(first,"_preview");
+                    Assert.AreEqual(AccessibleRole.Graphic,preview.AccessibleRole);
+                    Assert.IsFalse(preview.TabStop);
+                    var path=Field<TextBox>(first,"_filePath");
+                    Assert.IsTrue(path.ReadOnly);
+
+                    // 2、两窗口各自拥有提示组件；人工文字仅用于辅助访问同步核对。
+                    var firstTip=Field<ToolTip>(first,"_feedbackTip");
+                    var secondTip=Field<ToolTip>(second,"_feedbackTip");
+                    Assert.IsNotNull(firstTip);
+                    Assert.IsNotNull(secondTip);
+                    Assert.AreNotSame(firstTip,secondTip);
+                    var controls=(Control[])Call(first,"GetFeedbackControls");
+                    foreach(var control in controls)
+                    {
+                        control.Text="人工说明 "+control.AccessibleName;
+                        Assert.AreEqual(control.Text,control.AccessibleDescription);
+                    }
+
+                    // 3、调用真实解绑方法，核对清理发生在控件释放之前。
+                    //    不改变显示原文，解绑后的文字变化不能重新登记辅助访问说明。
+                    Call(first,"DetachFeedbackPresentation");
+                    foreach(var control in controls)
+                    {
+                        Assert.AreEqual(string.Empty,control.AccessibleDescription);
+                        control.Text="解绑后人工文字";
+                        Assert.AreEqual(string.Empty,control.AccessibleDescription);
+                    }
+
+                    // 4、最终释放清除所有权引用，重复调用及迟到反馈回调保持安全。
+                    first.Dispose();
+                    first.Dispose();
+                    Assert.IsTrue(first.IsDisposed);
+                    Assert.IsNull(Field<ToolTip>(first,"_feedbackTip"));
+                    Call(first,"FeedbackTextChanged",labels[1],EventArgs.Empty);
+
+                    // 5、释放第一窗口不影响第二窗口的普通提示或应用共享字体。
+                    var status=Field<Label>(second,"_status");
+                    status.Text="独立窗口显示样本";
+                    Assert.AreSame(secondTip,Field<ToolTip>(second,"_feedbackTip"));
+                    Assert.AreEqual(status.Text,secondTip.GetToolTip(status));
+                    Assert.AreEqual(status.Text,status.AccessibleDescription);
+                    second.Dispose();
+                    Assert.IsNull(Field<ToolTip>(second,"_feedbackTip"));
+                    Assert.IsTrue(TextRenderer.MeasureText("普通说明",FireflyTheme.UiFont).Width>0);
+                }
+            });
+        }
+
         /// <summary>核对普通文档窗口的原生文件选择器配置，不打开系统对话框。</summary>
         private static void VerifyFileDialogOptions()
         {
