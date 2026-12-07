@@ -115,6 +115,7 @@ $imageMethods = @(
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.Presentation_AccessibleRolesAndFeedbackOwnership'
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.Presentation_DocumentFailureMessagesStayConsistent'
     'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.Presentation_FileFailurePreservesEditorDisplay'
+    'FireflyLite.Tests.ObjectProperties.OfflineDocumentEditorFormTests.Presentation_ImageImportAndPreviewFeedbackStayDistinct'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.NewAndCloseRequireExplicitDiscard'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.SaveAsAndReplaceSnapshotTrackSavedState'
     'FireflyLite.Tests.ObjectProperties.OfflineImageDocumentSessionTests.FailedOpenAndSavePreserveState'
@@ -162,8 +163,8 @@ if ($ImageCoreOnly) {
         'OfflineImageThumbnailTests'
     )
     $classes += @('OfflineDocumentEditorTests','OfflineDocumentEditorFormTests')
-    # G20.2：保留原有 81 项基线，增加普通文件失败后的编辑显示保护测试。
-    if ($imageMethods.Count -ne 82) { throw 'Standalone image method baseline mismatch.' }
+    # G20.3：保留原有 82 项基线，增加普通静态图片导入及预览反馈隔离测试。
+    if ($imageMethods.Count -ne 83) { throw 'Standalone image method baseline mismatch.' }
     $filter = ($imageMethods | ForEach-Object { 'FullyQualifiedName=' + $_ }) -join '|'
 } else {
     $filter = ($classes | ForEach-Object {
