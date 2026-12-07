@@ -166,6 +166,77 @@ namespace FireflyLite.Tests.ObjectProperties
                 // 3、文本选择和删除按键不得被全局窗口命令吞掉。
                 Assert.AreEqual(false,Call(form,"TryHandleShortcut",Keys.Control|Keys.A));
                 Assert.AreEqual(false,Call(form,"TryHandleShortcut",Keys.Delete));
+                Assert.AreEqual(false,Call(form,"TryHandleShortcut",Keys.Control|Keys.Z));
+                Assert.AreEqual(false,Call(form,"TryHandleShortcut",Keys.Control|Keys.Y));
+
+                // 3a、通过原生 EDIT 替换消息产生真实可撤销的普通文字编辑。
+                //     未应用草稿时撤销至保存基线，草稿标记和字节计数应一并恢复。
+                //     不通过 SendKeys 或输入法模拟，也不假定原生控件提供多级重做。
+                var notes=Field<TextBox>(form,"_notes");
+                var feedback=Field<Label>(form,"_textFeedback");
+                var state=Field<Label>(form,"_state");
+                var apply=Field<Button>(form,"_apply");
+                var discard=Field<Button>(form,"_discard");
+                byte[] savedBytes=File.ReadAllBytes(path);
+                notes.SelectAll();
+                SendEditMessage(notes.Handle,0x00C2,new IntPtr(1),"普通说明");
+                Assert.AreEqual("普通说明",notes.Text);
+                Assert.AreEqual(notes.Text,editor.DraftNotes);
+                Assert.IsTrue(notes.CanUndo);
+                Assert.IsTrue(editor.HasDraft);
+                Assert.IsTrue(editor.IsDirty);
+                Assert.IsTrue(apply.Enabled);
+                Assert.IsTrue(discard.Enabled);
+                StringAssert.Contains(state.Text,"有编辑草稿");
+                Assert.IsTrue(feedback.Text.StartsWith("12 / ",StringComparison.Ordinal));
+
+                // 3b、执行实际原生撤销，检查界面、草稿、正式快照和磁盘四者一致。
+                notes.Undo();
+                Assert.AreEqual(string.Empty,notes.Text);
+                Assert.AreEqual(string.Empty,editor.DraftNotes);
+                Assert.AreEqual(string.Empty,editor.Current.Notes);
+                Assert.IsFalse(editor.HasDraft);
+                Assert.IsFalse(editor.IsDirty);
+                Assert.IsFalse(apply.Enabled);
+                Assert.IsFalse(discard.Enabled);
+                StringAssert.StartsWith(state.Text,"已保存");
+                Assert.IsTrue(feedback.Text.StartsWith("0 / ",StringComparison.Ordinal));
+                Assert.IsFalse(form.Text.EndsWith("*",StringComparison.Ordinal));
+                CollectionAssert.AreEqual(savedBytes,File.ReadAllBytes(path));
+
+                // 3c、应用与撤销不是同一概念：应用仅发布内存快照，原生撤销仍是文字编辑。
+                //     撤销已应用的文字形成新的草稿，不能自动撤回正式快照或写入磁盘。
+                notes.ClearUndo();
+                notes.SelectAll();
+                SendEditMessage(notes.Handle,0x00C2,new IntPtr(1),"第二份说明");
+                Assert.IsTrue(notes.CanUndo);
+                Assert.AreEqual(true,Call(form,"TryHandleShortcut",Keys.Control|Keys.Enter));
+                Assert.AreEqual("第二份说明",editor.Current.Notes);
+                Assert.IsFalse(editor.HasDraft);
+                Assert.IsTrue(editor.IsDirty);
+                Assert.IsTrue(notes.CanUndo);
+                notes.Undo();
+                Assert.AreEqual(string.Empty,notes.Text);
+                Assert.AreEqual(string.Empty,editor.DraftNotes);
+                Assert.AreEqual("第二份说明",editor.Current.Notes);
+                Assert.IsTrue(editor.HasDraft);
+                Assert.IsTrue(editor.IsDirty);
+                Assert.IsTrue(apply.Enabled);
+                Assert.IsTrue(discard.Enabled);
+                CollectionAssert.AreEqual(savedBytes,File.ReadAllBytes(path));
+
+                // 3d、放弃草稿恢复已应用文字；替换文本必须清除旧原生撤销历史。
+                //     再恢复已保存基线，确认后续独立的未保存确认测试仍使用原始文件。
+                Assert.AreEqual(true,Call(form,"ShowResult",editor.TryDiscardDraft()));
+                Assert.AreEqual("第二份说明",notes.Text);
+                Assert.IsFalse(notes.CanUndo);
+                Assert.IsFalse(editor.HasDraft);
+                Assert.IsTrue(editor.IsDirty);
+                Assert.AreEqual(true,Call(form,"ShowResult",editor.TryReload(true)));
+                Assert.AreEqual(string.Empty,notes.Text);
+                Assert.IsFalse(notes.CanUndo);
+                Assert.IsFalse(editor.IsDirty);
+                CollectionAssert.AreEqual(savedBytes,File.ReadAllBytes(path));
 
                 // 4、存在未保存内容时，取消、关闭或未知确认结果必须拒绝离开。
                 //    使用已有保存路径，避免测试弹出真实文件选择窗口。
