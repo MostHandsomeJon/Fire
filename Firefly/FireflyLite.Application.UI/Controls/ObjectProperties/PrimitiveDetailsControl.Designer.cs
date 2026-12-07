@@ -13,15 +13,36 @@ namespace FireflyLite.Application.UI.Controls
         private ComboBox _mode;
         /// <summary>当前显示说明标签，保留原有文字来源。</summary>
         private Label _hint;
+        /// <summary>当前显示说明的完整文字提示，由独占组件容器管理。</summary>
+        private ToolTip _hintTip;
         /// <summary>普通属性表格，公共主题只负责外观。</summary>
         private DataGridView _grid;
         /// <summary>公共主操作按钮；不改变现有点击事件。</summary>
         private Button _apply;
 
+        /// <summary>解除显示说明监听并释放当前面板拥有的组件。</summary>
+        /// <param name="disposing">是否显式释放托管资源。</param>
         protected override void Dispose(bool disposing)
         {
-            if (disposing && components != null) components.Dispose();
-            base.Dispose(disposing);
+            try
+            {
+                if (disposing)
+                {
+                    // 1、先解除显示事件，避免释放过程中再次访问提示资源。
+                    if (_hintTip != null) _hint.TextChanged -= OnHintPresentationChanged;
+                    _hintTip = null;
+
+                    // 2、容器统一释放独占提示；重复释放时容器已为空。
+                    var ownedComponents = components;
+                    components = null;
+                    ownedComponents?.Dispose();
+                }
+            }
+            finally
+            {
+                // 3、始终由基类释放普通控件树，不释放应用共享字体。
+                base.Dispose(disposing);
+            }
         }
 
         #region 组件设计器生成的代码
@@ -97,10 +118,38 @@ namespace FireflyLite.Application.UI.Controls
             this.Name = "PrimitiveDetailsControl";
             this.Size = new Size(420, 340);
             ((System.ComponentModel.ISupportInitialize)(this._grid)).EndInit();
+            // 所有显示控件就绪后，连接已有说明文字的完整提示。
+            InitializeHintPresentation();
             this._layout.ResumeLayout(false);
             this.ResumeLayout(false);
         }
 
         #endregion
+
+        /// <summary>初始化已有说明标签的完整提示，不改变说明文字来源。</summary>
+        private void InitializeHintPresentation()
+        {
+            // 1、当前面板独占一个提示组件，避免每次文字变化重新分配。
+            if (components == null) components = new System.ComponentModel.Container();
+            _hintTip = new ToolTip(components);
+
+            // 2、说明区域保留原有高度；长内容通过悬停及辅助访问查看。
+            _hint.AutoEllipsis = true;
+            _hint.TextChanged += OnHintPresentationChanged;
+            OnHintPresentationChanged(this, System.EventArgs.Empty);
+        }
+
+        /// <summary>同步当前说明原文，空字符串同时清除旧提示。</summary>
+        /// <param name="sender">触发显示文字变化的控件。</param>
+        /// <param name="e">文字变化事件参数。</param>
+        private void OnHintPresentationChanged(object sender, System.EventArgs e)
+        {
+            // 1、关闭面板后不再操作提示组件。
+            if (_hintTip == null || IsDisposed || Disposing) return;
+
+            // 2、仅复制现有文字，不执行属性判断、数据处理或提交。
+            _hintTip.SetToolTip(_hint, _hint.Text);
+            _hint.AccessibleDescription = _hint.Text;
+        }
     }
 }
