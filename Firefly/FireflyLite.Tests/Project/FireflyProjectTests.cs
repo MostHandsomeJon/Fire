@@ -5310,6 +5310,179 @@ namespace FireflyLite.Tests.Project
             });
         }
 
+
+        /// <summary>工程 Presenter 的无界面测试视图，模拟加载和捕获，不依赖 WinForms。</summary>
+        private sealed class EditorTestView : FireflyLite.Application.ProjectEditor.IProjectEditorView
+        {
+            /// <summary>模拟未应用的属性或画布输入。</summary>
+            public bool HasPendingEdits { get; set; }
+            /// <summary>模拟编辑区域的正式修改。</summary>
+            public bool HasEditorChanges { get; set; }
+            /// <summary>最近加载的正式快照。</summary>
+            public FireflyProject Loaded { get; private set; }
+            /// <summary>加载次数。</summary>
+            public int LoadCount { get; private set; }
+            /// <summary>捕获次数。</summary>
+            public int CaptureCount { get; private set; }
+            /// <summary>可选的加载异常。</summary>
+            public Exception LoadFailure { get; set; }
+            /// <summary>模拟视图将当前编辑数据写入活动草稿。</summary>
+            public Action<ProjectEditDraft> Capture { get; set; }
+
+            /// <summary>记录装载快照，按需模拟异常。</summary>
+            /// <param name="project">正式工程快照。</param>
+            public void LoadProject(FireflyProject project)
+            {
+                LoadCount++;
+                if (LoadFailure != null) throw LoadFailure;
+                Loaded = project;
+            }
+
+            /// <summary>模拟捕获工程数据。</summary>
+            /// <param name="draft">活动工程草稿。</param>
+            public void CaptureDraft(ProjectEditDraft draft)
+            {
+                CaptureCount++;
+                Capture?.Invoke(draft);
+            }
+        }
+
+        /// <summary>Presenter 加载正式快照，无改动应用不污染保存基线。</summary>
+        [TestMethod]
+        public void ProjectEditorPresenter_UnchangedEditKeepsSavedBaseline()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "presenter.firefly");
+                using (var session = ProjectSession.CreateNew("示例"))
+                {
+                    session.SaveAs(path);
+                    var original = session.Current;
+                    var view = new EditorTestView();
+                    using (var presenter = new FireflyLite.Application.ProjectEditor.ProjectEditorPresenter(session, view))
+                    {
+                        // 构造不改变会话；显式开启编辑才建立草稿和加载视图。
+                        Assert.IsFalse(session.HasActiveDraft);
+                        presenter.BeginEdit();
+                        Assert.AreSame(original, view.Loaded);
+                        Assert.AreEqual(1, view.LoadCount);
+                        Assert.IsFalse(presenter.HasUnappliedWork);
+                        Assert.AreEqual(FireflyLite.Application.ProjectEditor.ProjectEditorApplyResult.Applied,
+                            presenter.Apply(out var validation));
+                        Assert.IsFalse(validation.HasErrors);
+                        Assert.AreEqual(0, view.CaptureCount);
+                        Assert.AreSame(original, session.Current);
+                        Assert.AreSame(original, session.SavedBaseline);
+                        Assert.IsFalse(session.IsDirty);
+                        Assert.IsFalse(session.HasActiveDraft);
+                    }
+                    Assert.AreSame(original, session.Current);
+                }
+            });
+        }
+
+        /// <summary>未应用视图输入阻止捕获，错误草稿可修正后应用。</summary>
+        [TestMethod]
+        public void ProjectEditorPresenter_PendingAndInvalidDraftRemainEditable()
+        {
+            using (var session = ProjectSession.CreateNew("原工程"))
+            {
+                var original = session.Current;
+                var view = new EditorTestView { HasPendingEdits = true, HasEditorChanges = true };
+                using (var presenter = new FireflyLite.Application.ProjectEditor.ProjectEditorPresenter(session, view))
+                {
+                    presenter.BeginEdit();
+                    // 1、待应用输入存在时不读取或发布工程草稿。
+                    Assert.IsTrue(presenter.HasUnappliedWork);
+                    Assert.AreEqual(FireflyLite.Application.ProjectEditor.ProjectEditorApplyResult.PendingEdits,
+                        presenter.Apply(out var pending));
+                    Assert.IsNull(pending);
+                    Assert.AreEqual(0, view.CaptureCount);
+                    // 2、无效候选保持旧正式快照和活动草稿。
+                    view.HasPendingEdits = false;
+                    view.Capture = draft => draft.Workspace = null;
+                    Assert.AreEqual(FireflyLite.Application.ProjectEditor.ProjectEditorApplyResult.ValidationRejected,
+                        presenter.Apply(out var invalid));
+                    Assert.IsTrue(invalid.HasErrors);
+                    Assert.AreSame(original, session.Current);
+                    Assert.IsTrue(presenter.IsEditing);
+                    // 3、修正后发布正式快照，不自行写入磁盘。
+                    var text = new TextObject();
+                    view.Capture = draft =>
+                    {
+                        draft.Workspace = original.Workspace;
+                        draft.Info = new ProjectInfo(original.Info.Id, "修改名称");
+                        draft.Objects = new ProjectObjectDocument(new[] { text });
+                    };
+                    Assert.AreEqual(FireflyLite.Application.ProjectEditor.ProjectEditorApplyResult.Applied,
+                        presenter.Apply(out var valid));
+                    Assert.IsFalse(valid.HasErrors);
+                    Assert.AreEqual("修改名称", session.Current.Info.Name);
+                    Assert.AreEqual(text.Id, session.Current.Objects.GetSnapshot().Single().Id);
+                    Assert.IsNull(session.FilePath);
+                    Assert.IsFalse(presenter.IsEditing);
+                }
+            }
+        }
+
+        /// <summary>加载失败释放本次草稿，第二个 Presenter 不得抢占已有编辑。</summary>
+        [TestMethod]
+        public void ProjectEditorPresenter_LoadFailureAndExclusiveOwnership()
+        {
+            using (var session = ProjectSession.CreateNew("原工程"))
+            {
+                var firstView = new EditorTestView { LoadFailure = new InvalidOperationException("模拟加载失败") };
+                var secondView = new EditorTestView();
+                using (var first = new FireflyLite.Application.ProjectEditor.ProjectEditorPresenter(session, firstView))
+                using (var second = new FireflyLite.Application.ProjectEditor.ProjectEditorPresenter(session, secondView))
+                {
+                    // 1、加载异常保持原实例，且不遗留活动草稿。
+                    var ex = Assert.ThrowsException<InvalidOperationException>(() => first.BeginEdit());
+                    Assert.AreSame(firstView.LoadFailure, ex);
+                    Assert.IsFalse(session.HasActiveDraft);
+                    firstView.LoadFailure = null;
+                    first.BeginEdit();
+                    Assert.ThrowsException<InvalidOperationException>(() => second.BeginEdit());
+                    Assert.AreEqual(0, secondView.LoadCount);
+                    Assert.IsFalse(second.Discard());
+                    // 2、未取得草稿的 Presenter 释放时不干扰当前编辑。
+                    second.Dispose();
+                    Assert.IsTrue(first.IsEditing);
+                    Assert.IsTrue(session.HasActiveDraft);
+                    Assert.IsTrue(first.Discard());
+                    Assert.IsFalse(session.HasActiveDraft);
+                    Assert.AreEqual("原工程", session.Current.Info.Name);
+                }
+            }
+        }
+
+        /// <summary>宿主切换并释放旧会话后，旧 Presenter 不得影响新工程。</summary>
+        [TestMethod]
+        public void ProjectEditorPresenter_OldPresenterDisposalDoesNotAffectNewSession()
+        {
+            using (var manager = new ProjectSessionManager())
+            {
+                manager.NewProject("旧工程");
+                var old = manager.Current;
+                var view = new EditorTestView { HasEditorChanges = true };
+                using (var presenter = new FireflyLite.Application.ProjectEditor.ProjectEditorPresenter(old, view))
+                {
+                    presenter.BeginEdit();
+                    // 管理器显式放弃并切换后，旧草稿已关闭。
+                    Assert.AreEqual(ProjectTransitionResult.Completed,
+                        manager.NewProject("新工程", ProjectLeaveDecision.Discard));
+                    Assert.IsFalse(presenter.IsEditing);
+                    var current = manager.Current;
+                    var draft = current.BeginDraft();
+                    presenter.Dispose();
+                    Assert.IsTrue(current.HasActiveDraft);
+                    Assert.IsFalse(draft.IsClosed);
+                    Assert.AreEqual("新工程", current.Current.Info.Name);
+                    Assert.IsTrue(current.DiscardDraft(draft));
+                }
+            }
+        }
+
         /// <summary>检查磁盘候选的准确资源内容；只使用人工不透明测试字节。</summary>
         /// <param name="candidate">已经验证的独立文档候选。</param>
         /// <param name="descriptor">准确资源描述。</param>

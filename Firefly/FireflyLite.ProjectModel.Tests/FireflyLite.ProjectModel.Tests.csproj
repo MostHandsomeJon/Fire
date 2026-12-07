@@ -43,6 +43,7 @@
     <!-- 链接真实离线适配源码及旧图片接口，不加载 WinForms 或设备模块。 -->
     <Compile Include="..\FireflyLite.Tests\Project\ProjectImageAssetAdapterTests.cs"><Link>ProjectImageAssetAdapterTests.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.ProjectEditor\ProjectImageAssetAdapter.cs"><Link>ProjectImageAssetAdapter.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.ProjectEditor\ProjectEditorPresenter.cs"><Link>ProjectEditorPresenter.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\Controls\Drawing\Canvas\ImageAssetStore.cs"><Link>ImageAssetStore.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\Controls\Drawing\Canvas\ImagePreviewStatus.cs"><Link>ImagePreviewStatus.cs</Link></Compile>
     <None Include="packages.config" />
