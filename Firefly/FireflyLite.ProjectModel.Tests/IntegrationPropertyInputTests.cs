@@ -171,6 +171,107 @@ namespace FireflyLite.Tests.Integration
             }
         }
 
+        /// <summary>空值与只读是独立限制；任一状态成立时都不能恢复文本输入。</summary>
+        [TestMethod]
+        public void NumericBlankAndReadOnlyRemainIndependent()
+        {
+            using (var number = new DarkNumericUpDown())
+            {
+                number.Value = 12m;
+                var input = (TextBox)number.Controls["_text"];
+                Assert.IsNotNull(input);
+                int changes = 0;
+                number.ValueChanged += (sender, args) => changes++;
+
+                // 1、先进入空值状态，再切换只读；占位符及输入限制都不能被覆盖。
+                number.Blank = true;
+                number.ReadOnly = true;
+                number.ReadOnly = false;
+                Assert.IsTrue(number.Blank);
+                Assert.AreEqual("—", input.Text);
+                Assert.IsTrue(input.ReadOnly);
+                Assert.IsFalse(input.TabStop);
+                Assert.AreEqual(12m, number.Value);
+
+                // 2、恢复有效值时，宿主仍要求只读则继续禁止编辑。
+                number.ReadOnly = true;
+                number.Value = 18m;
+                Assert.IsFalse(number.Blank);
+                Assert.IsTrue(input.ReadOnly);
+                Assert.IsFalse(input.TabStop);
+                Assert.AreEqual(18m, number.Value);
+
+                // 3、全部限制解除后才恢复输入；程序赋值和状态变化不发布用户修改事件。
+                number.ReadOnly = false;
+                Assert.IsFalse(input.ReadOnly);
+                Assert.IsTrue(input.TabStop);
+                number.Blank = true;
+                number.Blank = false;
+                Assert.IsFalse(input.ReadOnly);
+                Assert.IsTrue(input.TabStop);
+                Assert.IsFalse(number.HasInvalidText);
+                Assert.AreEqual(18m, number.Value);
+                Assert.AreEqual(0, changes);
+            }
+        }
+
+        /// <summary>活动表格单元格的待应用状态不得通过查询被接受或取消。</summary>
+        [TestMethod]
+        public void SnapshotPreservesActiveGridEditUntilExplicitResolution()
+        {
+            // WinForms 编辑控件必须在 STA 线程完成创建、编辑与释放。
+            Exception failure = null;
+            var thread = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    using (var grid = new DataGridView { AllowUserToAddRows = false })
+                    {
+                        grid.Columns.Add("name", "名称");
+                        grid.Rows.Add("原内容");
+                        grid.CreateControl();
+                        grid.CurrentCell = grid.Rows[0].Cells[0];
+                        var snapshot = new PropertyInputSnapshot(grid);
+                        Assert.IsFalse(snapshot.IsChanged());
+
+                        // 1、进入单元格编辑即视为待处理，查询不得结束原生编辑。
+                        Assert.IsTrue(grid.BeginEdit(false));
+                        var editor = grid.EditingControl as TextBox;
+                        Assert.IsNotNull(editor);
+                        editor.Text = "未提交内容";
+                        Assert.IsTrue(snapshot.IsChanged());
+                        Assert.IsTrue(grid.IsCurrentCellInEditMode);
+                        Assert.AreEqual("原内容", grid.CurrentCell.Value);
+                        Assert.AreEqual("未提交内容", editor.Text);
+
+                        // 2、显式取消恢复原始输入及快照状态。
+                        Assert.IsTrue(grid.CancelEdit());
+                        Assert.IsFalse(grid.IsCurrentCellInEditMode);
+                        Assert.IsFalse(snapshot.IsChanged());
+
+                        // 3、显式结束编辑后，新单元格值仍是尚未应用的属性草稿。
+                        Assert.IsTrue(grid.BeginEdit(false));
+                        ((TextBox)grid.EditingControl).Text = "新内容";
+                        Assert.IsTrue(grid.EndEdit());
+                        Assert.AreEqual("新内容", grid.CurrentCell.Value);
+                        Assert.IsTrue(snapshot.IsChanged());
+                        Assert.IsFalse(new PropertyInputSnapshot(grid).IsChanged());
+                    }
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+            });
+            thread.SetApartmentState(System.Threading.ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+
+            // 将 STA 线程上的真实断言失败传回测试运行器，不吞掉异常。
+            if (failure != null)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
         /// <summary>普通文本视图契约测试替身，使用真实输入快照，不替代生产工程窗口。</summary>
         private sealed class NameInputView : IProjectEditorView, IDisposable
         {
