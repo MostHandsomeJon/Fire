@@ -52,6 +52,9 @@ namespace FireflyLite.Tests.ObjectProperties
                 var second = new TabPage("第二项");
                 tabs.TabPages.Add(first);
                 tabs.TabPages.Add(second);
+                // 创建真实原生句柄后再订阅选择事件，避免无句柄状态只保存索引。
+                IntPtr handle = tabs.Handle;
+                Assert.AreNotEqual(IntPtr.Zero, handle);
                 tabs.SelectedIndex = 0;
                 int changes = 0;
                 tabs.SelectedIndexChanged += (sender, args) => changes++;

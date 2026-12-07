@@ -370,6 +370,16 @@ namespace FireflyLite.Application.UI.Theming
 
         #endregion
 
+        #region 公共滚动条
+
+        /// <summary>公共滚动滑块默认色，保留原有深色设计。</summary>
+        public static Color ScrollThumb { get { return Color.FromArgb(96, 100, 130); } }
+
+        /// <summary>公共滚动滑块悬停及按下色。</summary>
+        public static Color ScrollThumbHover { get { return Color.FromArgb(160, 165, 180); } }
+
+        #endregion
+
         #region 字体与套用
 
         /// <summary>

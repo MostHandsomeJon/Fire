@@ -2,6 +2,7 @@
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
+using FireflyLite.Application.UI.Theming;
 
 namespace FireflyLite.Application.UI.ControlStyle
 {
@@ -43,13 +44,18 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// </summary>
         private bool _syncing;
 
+        /// <summary>精细滚轮未达到一整格的增量。</summary>
+        private int _wheelRemainder;
+
         /// <summary>
         /// 拦截滚轮消息的过滤器。控件创建句柄时装上，销毁时卸下。
         /// </summary>
         private WheelFilter _filter;
 
+        /// <summary>创建深色裁剪区域和已有公共纵向滚动条。</summary>
         public FlatScrollHost()
         {
+            BackColor = FireflyTheme.ContentBack;
             _bar = new VerticalScrollBar();
             _bar.Width = BarThickness;
             _bar.Dock = DockStyle.Right;
@@ -59,6 +65,7 @@ namespace FireflyLite.Application.UI.ControlStyle
 
             _view = new System.Windows.Forms.Panel();
             _view.Dock = DockStyle.Fill;
+            _view.BackColor = FireflyTheme.ContentBack;
             _view.Resize += OnViewResize;
 
             // 先放可视区再放滚动条：停靠时后加入的先分配空间，滚动条占右侧，可视区取剩余。
@@ -202,12 +209,19 @@ namespace FireflyLite.Application.UI.ControlStyle
                 // 3、能滚到的最大值是内容高度减去可视高度。
                 if (need)
                 {
-                    _bar.LargeChange = Math.Max(1, viewH);
-                    _bar.Maximum = contentH - 1;
+                    // 使用批量赋值保留当前位置，避免先改页长时按旧范围提前截断。
+                    _bar.BeginInit();
+                    try
+                    {
+                        _bar.LargeChange = Math.Max(1, viewH);
+                        _bar.Maximum = contentH - 1;
+                    }
+                    finally { _bar.EndInit(); }
                 }
-                else if (_bar.Value != 0)
+                else
                 {
                     _bar.Value = 0;
+                    _wheelRemainder = 0;
                 }
 
                 // 高度只用内容本身。短内容不要拉到可视区那么高，否则表格最后一行会吃掉多余高度。
@@ -234,15 +248,27 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// <returns>是否由本容器处理了这次滚动。</returns>
         private bool HandleWheel(int delta)
         {
-            if (!_bar.Visible || delta == 0)
+            if (!Enabled || !_bar.Visible || delta == 0)
             {
                 return false;
             }
 
             int lines = SystemInformation.MouseWheelScrollLines;
-            int step = lines <= 0 ? _bar.LargeChange : _bar.SmallChange * Math.Max(1, lines);
-            int notches = Math.Max(1, Math.Abs(delta) / 120);
-            _bar.Value += step * notches * (delta > 0 ? -1 : 1);
+            if (lines == 0) { _wheelRemainder = 0; return false; }
+            // 保留高精度滚轮余量，边界处交还外层滚动容器处理。
+            if ((delta > 0 && _bar.Value <= _bar.Minimum) ||
+                (delta < 0 && _bar.Value >= _bar.MaximumValue))
+            {
+                _wheelRemainder = 0;
+                return false;
+            }
+            long total = (long)_wheelRemainder + delta;
+            long notches = total / 120L;
+            _wheelRemainder = (int)(total % 120L);
+            long step = lines < 0 ? _bar.LargeChange : (long)_bar.SmallChange * lines;
+            step = Math.Min(step, (long)int.MaxValue * 2L + 1L);
+            long target = (long)_bar.Value - step * notches;
+            _bar.Value = (int)Math.Max((long)_bar.Minimum, Math.Min((long)_bar.MaximumValue, target));
             return true;
         }
 
@@ -267,6 +293,9 @@ namespace FireflyLite.Application.UI.ControlStyle
             if (disposing)
             {
                 RemoveFilter();
+                if (_content != null) _content.Layout -= OnContentLayout;
+                _view.Resize -= OnViewResize;
+                _bar.ValueChanged -= OnBarValueChanged;
             }
 
             base.Dispose(disposing);
@@ -311,10 +340,13 @@ namespace FireflyLite.Application.UI.ControlStyle
 
                 // 2、输入框和滚动条自己处理滚轮，其余位置滚动内容。
                 Control target = DeepestAt(screen);
-                if (target is TextBoxBase || target is NumericUpDown || target is ComboBox ||
-                    target is ListControl || target is ScrollBarSurface)
+                // 内部文本框、复合数值/选择控件及原生列表保留各自的滚轮语义。
+                for (Control current = target; current != null && current != _host; current = current.Parent)
                 {
-                    return false;
+                    if (current is TextBoxBase || current is NumericUpDown || current is ComboBox ||
+                        current is ListControl || current is ListView || current is DataGridView ||
+                        current is DarkNumericUpDown || current is DarkComboBox || current is ScrollBarSurface)
+                        return false;
                 }
 
                 int delta = WheelDelta(m.WParam);

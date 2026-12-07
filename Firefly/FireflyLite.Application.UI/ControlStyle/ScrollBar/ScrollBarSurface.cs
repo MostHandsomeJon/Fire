@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using FireflyLite.Application.UI.Theming;
 
 namespace FireflyLite.Application.UI.ControlStyle
 {
@@ -20,12 +21,12 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// <summary>
         /// 滑块和圆点的默认颜色。
         /// </summary>
-        public static readonly Color DefaultThumbColor = Color.FromArgb(96, 100, 130);
+        public static readonly Color DefaultThumbColor = FireflyTheme.ScrollThumb;
 
         /// <summary>
         /// 鼠标悬停或拖动时的默认颜色。
         /// </summary>
-        public static readonly Color DefaultThumbHoverColor = Color.FromArgb(160, 165, 180);
+        public static readonly Color DefaultThumbHoverColor = FireflyTheme.ScrollThumbHover;
 
         /// <summary>
         /// 滑块默认粗细（96 DPI 下的像素）。
@@ -126,6 +127,9 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// 拖动滑块时，鼠标按下处到滑块起点的距离。
         /// </summary>
         private int _dragOffset;
+
+        /// <summary>精细滚轮未达到一整格的有符号余量。</summary>
+        private int _wheelRemainder;
 
         /// <summary>
         /// 最近一次鼠标位置，按住翻页区时判断滑块有没有追上鼠标。
@@ -383,7 +387,8 @@ namespace FireflyLite.Application.UI.ControlStyle
         {
             get
             {
-                return Math.Max(_minimum, _maximum - EffectiveLargeChange + 1);
+                // 中间量使用 long，避免 int.MinValue 到 int.MaxValue 的范围溢出。
+                return (int)Math.Max((long)_minimum, (long)_maximum - EffectiveLargeChange + 1L);
             }
         }
 
@@ -394,7 +399,7 @@ namespace FireflyLite.Application.UI.ControlStyle
         {
             get
             {
-                return Math.Max(1, Math.Min(_largeChange, _maximum - _minimum + 1));
+                return (int)Math.Max(1L, Math.Min((long)_largeChange, (long)_maximum - _minimum + 1L));
             }
         }
 
@@ -421,20 +426,10 @@ namespace FireflyLite.Application.UI.ControlStyle
             Invalidate();
         }
 
-        private int Clamp(int value)
+        /// <summary>在宽整数域限制目标位置，最后转换为公开 int 值。</summary>
+        private int Clamp(long value)
         {
-            int max = MaximumValue;
-            if (value > max)
-            {
-                value = max;
-            }
-
-            if (value < _minimum)
-            {
-                value = _minimum;
-            }
-
-            return value;
+            return (int)Math.Max((long)_minimum, Math.Min((long)MaximumValue, value));
         }
 
         /// <summary>
@@ -506,7 +501,7 @@ namespace FireflyLite.Application.UI.ControlStyle
             m.TrackLength = Math.Max(0, m.Along - 2 * m.Button);
 
             // 2、可滚动的步数 = 最大可取值 - 最小值；没有步数或控件被禁用时不画滑块。
-            int steps = MaximumValue - _minimum;
+            long steps = (long)MaximumValue - _minimum;
             m.CanScroll = Enabled && steps > 0 && m.TrackLength > 0;
             if (!m.CanScroll)
             {
@@ -514,13 +509,13 @@ namespace FireflyLite.Application.UI.ControlStyle
             }
 
             // 3、滑块长度按 LargeChange 占总量的比例，但不短于最短长度，也不超过轨道。
-            int total = _maximum - _minimum + 1;
+            long total = (long)_maximum - _minimum + 1L;
             int length = (int)Math.Round((double)m.TrackLength * EffectiveLargeChange / total);
             length = Math.Max(length, Math.Min(Pixels(MinThumbLength), m.TrackLength));
             m.ThumbLength = Math.Min(length, m.TrackLength);
 
             // 4、滑块起点按当前值在可滚动步数里的位置，落在轨道内。
-            double fraction = (double)(_value - _minimum) / steps;
+            double fraction = ((long)_value - _minimum) / (double)steps;
             m.ThumbStart = m.Button + (int)Math.Round(fraction * (m.TrackLength - m.ThumbLength));
             return m;
         }
@@ -537,7 +532,8 @@ namespace FireflyLite.Application.UI.ControlStyle
         {
             Metrics m = Measure();
             int along = AlongOf(point);
-            if (along < 0 || along >= m.Along)
+            // 禁用或无范围时不进入任何按下状态，横向越界同样不命中。
+            if (!m.CanScroll || !ClientRectangle.Contains(point) || along < 0 || along >= m.Along)
             {
                 return Part.None;
             }
@@ -658,8 +654,9 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// </summary>
         /// <param name="target">想滚到的值。</param>
         /// <param name="type">滚动类型。</param>
-        private void ScrollTo(int target, ScrollEventType type)
+        private void ScrollTo(long target, ScrollEventType type)
         {
+            if (!Enabled && type != ScrollEventType.EndScroll) return;
             int clamped = Clamp(target);
             if (clamped == _value && type != ScrollEventType.EndScroll)
             {
@@ -674,7 +671,7 @@ namespace FireflyLite.Application.UI.ControlStyle
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
-            if (e.Button != MouseButtons.Left)
+            if (!Enabled || e.Button != MouseButtons.Left)
             {
                 return;
             }
@@ -758,17 +755,21 @@ namespace FireflyLite.Application.UI.ControlStyle
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
-            if (MaximumValue <= _minimum)
-            {
-                return;
-            }
+            if (!Enabled || MaximumValue <= _minimum || e.Delta == 0) return;
 
-            // 滚轮向上（Delta 为正）是往起点方向。每格滚动 SmallChange × 系统设定的行数；系统设为整页时按 LargeChange。
+            // 系统设为 0 行时不滚动；-1 表示整页。精细滚轮累计到一格才滚动。
             int lines = SystemInformation.MouseWheelScrollLines;
-            int step = lines <= 0 ? EffectiveLargeChange : _smallChange * lines;
-            int notches = Math.Max(1, Math.Abs(e.Delta) / 120);
-            int delta = step * notches * (e.Delta > 0 ? -1 : 1);
-            ScrollTo(_value + delta, delta < 0 ? ScrollEventType.SmallDecrement : ScrollEventType.SmallIncrement);
+            if (lines == 0) { _wheelRemainder = 0; return; }
+            long total = (long)_wheelRemainder + e.Delta;
+            long notches = total / 120L;
+            _wheelRemainder = (int)(total % 120L);
+            if (notches == 0) return;
+
+            long step = lines < 0 ? EffectiveLargeChange : (long)_smallChange * lines;
+            // 分两步限制位移，避免极端系统步长和滚轮量相乘时 long 溢出。
+            long magnitude = Math.Min((long)int.MaxValue * 2L + 1L, step);
+            long delta = -magnitude * notches;
+            ScrollTo((long)_value + delta, delta < 0 ? ScrollEventType.SmallDecrement : ScrollEventType.SmallIncrement);
             ScrollTo(_value, ScrollEventType.EndScroll);
         }
 
@@ -779,6 +780,7 @@ namespace FireflyLite.Application.UI.ControlStyle
             {
                 EndPress();
                 _hotPart = Part.None;
+                _wheelRemainder = 0;
             }
 
             Invalidate();
@@ -807,10 +809,10 @@ namespace FireflyLite.Application.UI.ControlStyle
                 return;
             }
 
-            double fraction = (double)(AlongOf(point) - _dragOffset - m.Button) / movable;
+            double fraction = ((long)AlongOf(point) - _dragOffset - m.Button) / (double)movable;
             fraction = Math.Max(0, Math.Min(1, fraction));
-            int steps = MaximumValue - _minimum;
-            ScrollTo(_minimum + (int)Math.Round(fraction * steps), ScrollEventType.ThumbTrack);
+            long steps = (long)MaximumValue - _minimum;
+            ScrollTo((long)_minimum + (long)Math.Round(fraction * steps), ScrollEventType.ThumbTrack);
         }
 
         /// <summary>
@@ -819,26 +821,27 @@ namespace FireflyLite.Application.UI.ControlStyle
         private void RepeatStep()
         {
             Metrics m = Measure();
+            if (!m.CanScroll) return;
             int along = AlongOf(_lastMouse);
             switch (_pressedPart)
             {
                 case Part.StartButton:
-                    ScrollTo(_value - _smallChange, ScrollEventType.SmallDecrement);
+                    ScrollTo((long)_value - _smallChange, ScrollEventType.SmallDecrement);
                     break;
                 case Part.EndButton:
-                    ScrollTo(_value + _smallChange, ScrollEventType.SmallIncrement);
+                    ScrollTo((long)_value + _smallChange, ScrollEventType.SmallIncrement);
                     break;
                 case Part.PageBefore:
                     if (along < m.ThumbStart)
                     {
-                        ScrollTo(_value - EffectiveLargeChange, ScrollEventType.LargeDecrement);
+                        ScrollTo((long)_value - EffectiveLargeChange, ScrollEventType.LargeDecrement);
                     }
 
                     break;
                 case Part.PageAfter:
                     if (along >= m.ThumbStart + m.ThumbLength)
                     {
-                        ScrollTo(_value + EffectiveLargeChange, ScrollEventType.LargeIncrement);
+                        ScrollTo((long)_value + EffectiveLargeChange, ScrollEventType.LargeIncrement);
                     }
 
                     break;

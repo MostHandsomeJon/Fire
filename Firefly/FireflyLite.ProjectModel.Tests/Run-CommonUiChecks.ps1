@@ -24,15 +24,19 @@ $classes = @(
     'CanvasFoundationTests', 'CanvasRenderingTests', 'CanvasEditGestureTests', 'ActionButtonAppearanceTests', 'IconButtonAppearanceTests', 'InputControlContractTests', 'PageTabAppearanceTests'
 )
 $includes = @($classes | ForEach-Object { "ObjectProperties\$_.cs" })
+# 真实公共滚动条的既有专项也加入联合回归，不复制测试源码。
+$includes += 'ControlStyle\ScrollBarTests.cs'
 $expected = @()
-foreach ($class in $classes) {
-    $source = Get-Content -LiteralPath (Join-Path $testDir "ObjectProperties\$class.cs") -Raw
+foreach ($include in $includes) {
+    $class = [IO.Path]::GetFileNameWithoutExtension($include)
+    $groupName = [IO.Path]::GetDirectoryName($include)
+    $source = Get-Content -LiteralPath (Join-Path $testDir $include) -Raw
     $methods = [regex]::Matches($source, '\[TestMethod\]\s*public\s+void\s+(\w+)\s*\(')
     if ($methods.Count -eq 0 -or $methods.Count -ne [regex]::Matches($source, '\[TestMethod\]').Count) {
         throw "Test declarations differ from supported baseline: $class"
     }
     foreach ($method in $methods) {
-        $expected += "FireflyLite.Tests.ObjectProperties.$class.$($method.Groups[1].Value)"
+        $expected += "FireflyLite.Tests.$groupName.$class.$($method.Groups[1].Value)"
     }
     Write-Host "Common UI expected class: $class / $($methods.Count)"
 }

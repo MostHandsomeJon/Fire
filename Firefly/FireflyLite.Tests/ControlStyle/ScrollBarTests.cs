@@ -403,6 +403,68 @@ namespace FireflyLite.Tests.ControlStyle
             image.Dispose();
         }
 
+        /// <summary>完整 int 范围下，最大值与翻页量不发生有符号溢出。</summary>
+        [TestMethod]
+        public void ExtremeRange_ClampsAndRendersWithoutOverflow()
+        {
+            using (var bar = NewVertical())
+            {
+                bar.BeginInit();
+                bar.Minimum = int.MinValue;
+                bar.Maximum = int.MaxValue;
+                bar.LargeChange = 1;
+                bar.Value = int.MaxValue;
+                bar.EndInit();
+                Assert.AreEqual(int.MaxValue, bar.MaximumValue);
+                Assert.AreEqual(int.MaxValue, bar.Value);
+                using (var image = Render(bar))
+                    Assert.AreEqual(bar.Height, image.Height);
+                bar.LargeChange = int.MaxValue;
+                Assert.AreEqual(1, bar.MaximumValue);
+                Assert.AreEqual(1, bar.Value);
+            }
+        }
+
+        /// <summary>大步长在两个 int 边界均饱和，不折返到另一端。</summary>
+        [TestMethod]
+        public void ExtremeStep_SaturatesAtBothEnds()
+        {
+            using (var bar = NewVertical())
+            {
+                bar.BeginInit();
+                bar.Minimum = int.MinValue;
+                bar.Maximum = int.MaxValue;
+                bar.LargeChange = 1;
+                bar.SmallChange = int.MaxValue;
+                bar.Value = int.MaxValue - 1;
+                bar.EndInit();
+                var surface = SurfaceOf(bar);
+                Press(surface, 4, surface.Height - 1);
+                Release(surface, 4, surface.Height - 1);
+                Assert.AreEqual(int.MaxValue, bar.Value);
+                bar.Value = int.MinValue + 1;
+                Press(surface, 4, 1);
+                Release(surface, 4, 1);
+                Assert.AreEqual(int.MinValue, bar.Value);
+            }
+        }
+
+        /// <summary>禁用时不能通过鼠标或滚轮移动值。</summary>
+        [TestMethod]
+        public void DisabledBar_IgnoresUserInput()
+        {
+            using (var bar = NewVertical())
+            {
+                bar.Value = 20;
+                bar.Enabled = false;
+                var surface = SurfaceOf(bar);
+                Press(surface, 4, surface.Height - 1);
+                Release(surface, 4, surface.Height - 1);
+                Raise(surface, "OnMouseWheel", new MouseEventArgs(MouseButtons.None, 0, 4, 50, -120));
+                Assert.AreEqual(20, bar.Value);
+            }
+        }
+
         private static Bitmap Render(Control control)
         {
             Bitmap bitmap = new Bitmap(control.Width, control.Height);
