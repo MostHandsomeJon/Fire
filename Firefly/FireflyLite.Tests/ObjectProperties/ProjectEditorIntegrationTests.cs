@@ -380,6 +380,44 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>外部关闭订阅者发起嵌套关闭时，只处理最外层请求。</summary>
+        [TestMethod]
+        public void Editor_CloseGuardRejectsNestedRequest()
+        {
+            int events = 0;
+            int confirmations = 0;
+            using (var form = new ProjectEditorForm(message => { confirmations++; return false; }))
+            {
+                // 1、仅通过现有普通窗体关闭事件模拟嵌套请求，不运行主程序。
+                FormClosingEventHandler handler = (sender, args) =>
+                {
+                    events++;
+                    // 防止被测代码发生回归时测试无限递归。
+                    if (events == 1)
+                    {
+                        var nested = new FormClosingEventArgs(CloseReason.UserClosing, false);
+                        Invoke(form, "OnFormClosing", nested);
+                        Assert.IsTrue(nested.Cancel);
+                    }
+                    args.Cancel = true;
+                };
+                form.FormClosing += handler;
+                var first = new FormClosingEventArgs(CloseReason.UserClosing, false);
+                Invoke(form, "OnFormClosing", first);
+                Assert.IsTrue(first.Cancel);
+                Assert.AreEqual(1, events);
+                Assert.AreEqual(0, confirmations);
+                Assert.IsFalse(form.IsDisposed);
+
+                // 2、外部取消后重新请求关闭，不能被上一次的防重入标记阻止。
+                form.FormClosing -= handler;
+                var retry = new FormClosingEventArgs(CloseReason.UserClosing, false);
+                Invoke(form, "OnFormClosing", retry);
+                Assert.IsFalse(retry.Cancel);
+                Assert.AreEqual(0, confirmations);
+            }
+        }
+
         /// <summary>关闭保护也包含尚未应用的输入与保守视觉草稿标记。</summary>
         [TestMethod]
         public void Editor_ConservativeUnsavedState()

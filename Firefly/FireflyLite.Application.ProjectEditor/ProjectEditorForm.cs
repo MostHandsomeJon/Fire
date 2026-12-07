@@ -66,6 +66,9 @@ namespace FireflyLite.Application.ProjectEditor
         /// <summary>已解除运行时事件连接。</summary>
         private bool _released;
 
+        /// <summary>当前关闭请求正在通知订阅者或等待确认，阻止重复进入关闭流程。</summary>
+        private bool _checkingClose;
+
         /// <summary>当前窗口是否仍允许读取其编辑状态；释放开始即停止访问子控件和协调器。</summary>
         private bool CanReadEditorState => !_released && !Disposing && !IsDisposed;
 
@@ -255,19 +258,43 @@ namespace FireflyLite.Application.ProjectEditor
         /// <param name="e">窗体关闭事件。</param>
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            base.OnFormClosing(e);
-            if (e.Cancel || _released || !HasUnsavedWork ||
-                e.CloseReason == CloseReason.WindowsShutDown ||
-                e.CloseReason == CloseReason.TaskManagerClosing) return;
-
-            // 会话模式只放弃窗口草稿，不能暗示主窗口已应用的正式数据会丢失。
-            var message = _session == null
-                ? "当前窗口存在未保存的离线工程内容或未应用属性、画布草稿。关闭后，本窗口的对象及视觉示例草稿将丢失。确定关闭吗？"
-                : "当前窗口存在未应用的工程编辑内容。关闭将放弃本次草稿，保留原正式工程。确定关闭吗？";
-            if (!_confirm(message))
+            // 1、外部事件或确认对话框可能引发重复关闭请求。
+            // 内层请求不得再次通知订阅者，也不得代替外层请求取得放弃授权。
+            if (_checkingClose)
             {
                 e.Cancel = true;
-                UpdateStatus("已取消关闭，保留当前编辑内容。");
+                return;
+            }
+
+            _checkingClose = true;
+            try
+            {
+                // 2、尊重外部已经取消的关闭；无修改时不额外询问。
+                base.OnFormClosing(e);
+                if (e.Cancel || _released || !HasUnsavedWork ||
+                    e.CloseReason == CloseReason.WindowsShutDown ||
+                    e.CloseReason == CloseReason.TaskManagerClosing) return;
+
+                // 3、会话模式只放弃窗口草稿，不能暗示已应用的正式数据会丢失。
+                var message = _session == null
+                    ? "当前窗口存在未保存的离线工程内容或未应用属性、画布草稿。关闭后，本窗口的对象及视觉示例草稿将丢失。确定关闭吗？"
+                    : "当前窗口存在未应用的工程编辑内容。关闭将放弃本次草稿，保留原正式工程。确定关闭吗？";
+
+                // 确认前保守地标记取消；确认回调异常也不得被解释为授权。
+                e.Cancel = true;
+                if (_confirm(message))
+                {
+                    e.Cancel = false;
+                }
+                else
+                {
+                    UpdateStatus("已取消关闭，保留当前编辑内容。");
+                }
+            }
+            finally
+            {
+                // 4、取消或异常都解除本次请求标记；真正释放仍由窗体生命周期负责。
+                _checkingClose = false;
             }
         }
 
