@@ -226,7 +226,8 @@ namespace FireflyLite.Tests.Integration
                 try
                 {
                     using (var host = new Form { ShowInTaskbar = false, Width = 480, Height = 300 })
-                    using (var grid = new DataGridView { AllowUserToAddRows = false, Dock = DockStyle.Fill })
+                    using (var grid = new DataGridView { AllowUserToAddRows = false, Dock = DockStyle.Fill,
+                        EditMode = DataGridViewEditMode.EditProgrammatically })
                     {
                         try
                         {
@@ -239,30 +240,30 @@ namespace FireflyLite.Tests.Integration
                             grid.Focus();
                             grid.CurrentCell = grid.Rows[0].Cells[0];
                             var snapshot = new PropertyInputSnapshot(grid);
-                            Assert.IsFalse(snapshot.IsChanged());
+                            Assert.IsFalse(snapshot.IsChanged(), "阶段0：刚建立基线时不得存在待处理输入。编辑状态=" + grid.IsCurrentCellInEditMode);
 
                             // 1、进入单元格编辑即视为待处理，查询不得结束原生编辑。
-                            Assert.IsTrue(grid.BeginEdit(false));
+                            Assert.IsTrue(grid.BeginEdit(false), "阶段1：首次进入单元格编辑失败。");
                             var editor = grid.EditingControl as TextBox;
                             Assert.IsNotNull(editor);
                             editor.Text = "未提交内容";
-                            Assert.IsTrue(snapshot.IsChanged());
-                            Assert.IsTrue(grid.IsCurrentCellInEditMode);
+                            Assert.IsTrue(snapshot.IsChanged(), "阶段1：活动编辑未被识别。");
+                            Assert.IsTrue(grid.IsCurrentCellInEditMode, "阶段1：快照查询不应结束活动编辑。");
                             Assert.AreEqual("原内容", grid.CurrentCell.Value);
                             Assert.AreEqual("未提交内容", editor.Text);
 
                             // 2、显式取消恢复原始输入及快照状态。
-                            Assert.IsTrue(grid.CancelEdit());
-                            Assert.IsFalse(grid.IsCurrentCellInEditMode);
-                            Assert.IsFalse(snapshot.IsChanged());
+                            Assert.IsTrue(grid.CancelEdit(), "阶段2：取消编辑失败。");
+                            Assert.IsFalse(grid.IsCurrentCellInEditMode, "阶段2：取消后仍处于编辑模式。");
+                            Assert.IsFalse(snapshot.IsChanged(), "阶段2：取消后仍有输入变化，单元格值=" + Convert.ToString(grid.CurrentCell.Value));
 
                             // 3、显式结束编辑后，新单元格值仍是尚未应用的属性草稿。
-                            Assert.IsTrue(grid.BeginEdit(false));
+                            Assert.IsTrue(grid.BeginEdit(false), "阶段3：再次进入单元格编辑失败。");
                             ((TextBox)grid.EditingControl).Text = "新内容";
-                            Assert.IsTrue(grid.EndEdit());
+                            Assert.IsTrue(grid.EndEdit(), "阶段3：结束编辑失败。");
                             Assert.AreEqual("新内容", grid.CurrentCell.Value);
-                            Assert.IsTrue(snapshot.IsChanged());
-                            Assert.IsFalse(new PropertyInputSnapshot(grid).IsChanged());
+                            Assert.IsTrue(snapshot.IsChanged(), "阶段3：结束单元格编辑后应保留属性草稿。");
+                            Assert.IsFalse(new PropertyInputSnapshot(grid).IsChanged(), "阶段3：新快照仍报告待处理输入，编辑状态=" + grid.IsCurrentCellInEditMode);
                         }
                         catch (Exception ex)
                         {
