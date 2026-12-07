@@ -9,7 +9,7 @@ namespace FireflyLite.Model.Project
 {
     /// <summary>
     /// 离线二维图形的具名字段记录。只描述编辑原稿，不含执行参数、绘制缓存或设备状态。
-    /// 当前支持八类已完整映射的离线对象；不是 .firefly 磁盘格式。
+    /// 当前支持九类已完整映射的离线对象；不是 .firefly 磁盘格式。
     /// </summary>
     public sealed class ProjectObjectRecord
     {
@@ -30,6 +30,9 @@ namespace FireflyLite.Model.Project
 
         /// <summary>文字专属原稿属性；非文字对象为空。</summary>
         public ProjectTextData TextData { get; }
+
+        /// <summary>条码专属原稿属性；非条码对象为空。</summary>
+        public ProjectBarcodeData BarcodeData { get; }
 
         /// <summary>建立经过校验的纯数值离线图形记录。</summary>
         /// <param name="id">非空对象标识。</param>
@@ -53,6 +56,22 @@ namespace FireflyLite.Model.Project
         /// <param name="textData">文字专属属性，且仅文字对象必须提供。</param>
         public ProjectObjectRecord(Guid id, GeometryObjectType objectType, string name,
             bool visible, IEnumerable<KeyValuePair<string, double>> fields, ProjectTextData textData)
+            : this(id, objectType, name, visible, fields, textData, null)
+        {
+            // 保留文字记录入口，不隐式创建条码属性。
+        }
+
+        /// <summary>建立经过校验的离线记录，专属数据必须与对象类型严格一致。</summary>
+        /// <param name="id">原稿稳定身份。</param>
+        /// <param name="objectType">统一对象类型。</param>
+        /// <param name="name">显示名称。</param>
+        /// <param name="visible">离线显示状态。</param>
+        /// <param name="fields">具名数值原稿。</param>
+        /// <param name="textData">文字专属数据，仅文字类型需要。</param>
+        /// <param name="barcodeData">条码专属数据，仅条码类型需要。</param>
+        public ProjectObjectRecord(Guid id, GeometryObjectType objectType, string name,
+            bool visible, IEnumerable<KeyValuePair<string, double>> fields,
+            ProjectTextData textData, ProjectBarcodeData barcodeData)
         {
             // 1、先校验公共身份和名称；不根据名称或对象类型重新分配身份。
             if (id == Guid.Empty)
@@ -63,6 +82,8 @@ namespace FireflyLite.Model.Project
             // 专属属性与对象类型必须一致，禁止缺失或将文字属性附加到其他图形。
             if ((objectType == GeometryObjectType.Text) != (textData != null))
                 throw new ArgumentException("文字专属属性与对象类型不一致。", nameof(textData));
+            if ((objectType == GeometryObjectType.Barcode) != (barcodeData != null))
+                throw new ArgumentException("条码专属属性与对象类型不一致。", nameof(barcodeData));
 
             // 2、复制输入并拒绝重复、空键及非有限数，避免读取后再发生共享修改。
             var candidate = new Dictionary<string, double>(StringComparer.Ordinal);
@@ -76,7 +97,7 @@ namespace FireflyLite.Model.Project
 
             // 3、复用现有模型的构造与校验逻辑。对会隐式规范化的角度，
             // 比较规范值与原记录，禁止读取时静默改变原稿。
-            var shape = BuildShape(objectType, candidate, id, textData);
+            var shape = BuildShape(objectType, candidate, id, textData, barcodeData);
             var canonical = CaptureFields(shape);
             if (canonical.Count != candidate.Count || canonical.Any(pair =>
                 !candidate.TryGetValue(pair.Key, out var value) || !pair.Value.Equals(value)))
@@ -89,6 +110,7 @@ namespace FireflyLite.Model.Project
             Visible = visible;
             Fields = new ReadOnlyDictionary<string, double>(candidate);
             TextData = textData;
+            BarcodeData = barcodeData;
         }
 
         /// <summary>从一个已支持的离线图形建立完整原稿记录。</summary>
@@ -105,7 +127,11 @@ namespace FireflyLite.Model.Project
             // 文字内容和不可变属性组单独保存，不混入数值字段或预览文本。
             var textData = item is TextObject text ? new ProjectTextData(
                 text.Content, text.Font, text.Layout, text.Shape, text.Variables) : null;
-            return new ProjectObjectRecord(item.Id, item.ObjectType, item.Name, item.Visible, fields, textData);
+            // 条码保留统一类型，由编码属性区分码制，不保存生成的编码图像。
+            var barcodeData = item is BarcodeObject barcode ? new ProjectBarcodeData(
+                barcode.Content, barcode.Encoding, barcode.Appearance, barcode.HumanReadableText, barcode.Variables) : null;
+            return new ProjectObjectRecord(item.Id, item.ObjectType, item.Name, item.Visible,
+                fields, textData, barcodeData);
         }
 
         /// <summary>恢复独立的离线编辑图形，保留原对象身份。</summary>
@@ -113,7 +139,7 @@ namespace FireflyLite.Model.Project
         public IGeometryObject Restore()
         {
             // 1、重新通过公共构造及属性方法验证完整字段，生成尚未加入集合的候选。
-            var candidate = BuildShape(ObjectType, Fields, Id, TextData);
+            var candidate = BuildShape(ObjectType, Fields, Id, TextData, BarcodeData);
             candidate.Rename(Name);
             candidate.SetVisible(Visible);
 
@@ -214,6 +240,12 @@ namespace FireflyLite.Model.Project
                     { "X", text.Position.X }, { "Y", text.Position.Y }, { "Z", text.Z }
                 };
 
+            if (item is BarcodeObject barcode)
+                return new Dictionary<string, double>(StringComparer.Ordinal)
+                {
+                    { "X", barcode.Position.X }, { "Y", barcode.Position.Y }, { "Z", barcode.Z }
+                };
+
             // 2、尚未完整适配的类型不得被部分转换，避免静默丢失专属属性。
             throw new NotSupportedException("尚未完整支持此离线图形的原稿记录。");
         }
@@ -223,9 +255,11 @@ namespace FireflyLite.Model.Project
         /// <param name="fields">已复制的字段字典。</param>
         /// <param name="id">原稿对象身份，用于文字引用校验。</param>
         /// <param name="textData">可选文字专属原稿。</param>
+        /// <param name="barcodeData">可选条码专属原稿。</param>
         /// <returns>通过现有模型校验的新实例。</returns>
         private static IGeometryObject BuildShape(GeometryObjectType type,
-            IReadOnlyDictionary<string, double> fields, Guid id, ProjectTextData textData)
+            IReadOnlyDictionary<string, double> fields, Guid id, ProjectTextData textData,
+            ProjectBarcodeData barcodeData)
         {
             // 1、每种图形先检查字段集合，再调用既有构造函数及专属属性方法。
             // 不使用反射写私有属性，不接受缺项默认值，也不忽略未知字段。
@@ -268,10 +302,36 @@ namespace FireflyLite.Model.Project
                     return spiral;
                 case GeometryObjectType.Text:
                     return BuildText(fields, id, textData);
+                case GeometryObjectType.Barcode:
+                    return BuildBarcode(fields, id, barcodeData);
                 default:
                     // 2、拒绝尚未完成全字段映射的类型，不产生近似替代图形。
                     throw new NotSupportedException("尚未完整支持此离线图形的原稿恢复。");
             }
+        }
+
+        /// <summary>恢复统一条码的离线原稿，不调用编码器或读取真实变量来源。</summary>
+        /// <param name="fields">位置及平面高度字段。</param>
+        /// <param name="id">原稿稳定对象身份。</param>
+        /// <param name="data">完整条码专属属性。</param>
+        /// <returns>独立的离线条码候选。</returns>
+        private static BarcodeObject BuildBarcode(IReadOnlyDictionary<string, double> fields,
+            Guid id, ProjectBarcodeData data)
+        {
+            // 1、完整检查位置字段及专属属性，缺项不使用默认值掩盖。
+            RequireKeys(fields, "X", "Y", "Z");
+            if (data == null) throw new ArgumentNullException(nameof(data));
+            var barcode = new BarcodeObject();
+            barcode.SetPosition(new PlanarPoint(fields["X"], fields["Y"]), fields["Z"]);
+            barcode.RestoreDocumentIdentity(id);
+
+            // 2、一次应用原有的完整编码配置，禁止调用 ChangeSymbology 重建默认选项。
+            // 保留自动值、固定尺寸、静区和禁用的附属文字及变量配置。
+            barcode.SetBarcodeProperties(data.Content, data.Encoding, data.Appearance,
+                data.HumanReadableText, data.Variables);
+
+            // 3、仅返回编辑原稿，不生成条码模块、编码图片或实际来源内容。
+            return barcode;
         }
 
         /// <summary>恢复完整的离线文字对象，不访问字体文件或外部文字来源。</summary>

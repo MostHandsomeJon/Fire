@@ -437,5 +437,183 @@ namespace FireflyLite.Tests.Project
             Assert.AreEqual(source.Id, second.Id);
         }
 
+        /// <summary>线性条码保留非默认编码、位置和公共显示属性。</summary>
+        [TestMethod]
+        public void Barcode_LinearRoundTripPreservesOriginalSettings()
+        {
+            // 1、设置非默认 Code39 选项、四边静区及固定显示尺寸。
+            var source = new BarcodeObject();
+            source.Rename("条码样例");
+            source.SetVisible(false);
+            source.SetPosition(new PlanarPoint(4, 5), 2);
+            var encoding = BarcodeEncodingSettings.ForLinear(BarcodeSymbology.Code39, new LinearBarcodeOptions(true, 1.5));
+            var appearance = new BarcodeAppearanceSettings(new BarcodeSizeSettings(0.3, 9, 40, 12),
+                new BarcodeQuietZone(1, 2, 3, 4), true);
+            source.SetBarcodeProperties("  ABC  ", encoding, appearance, source.HumanReadableText, source.Variables);
+
+            // 2、独立检查原稿及全部外观字段，确保不因恢复而重置为默认 Code128。
+            var record = ProjectObjectRecord.Capture(source);
+            var restored = (BarcodeObject)record.Restore();
+            Assert.AreEqual(source.Id, restored.Id);
+            Assert.AreEqual(source.Name, restored.Name);
+            Assert.IsFalse(restored.Visible);
+            Assert.AreEqual(source.Position, restored.Position);
+            Assert.AreEqual(2.0, restored.Z);
+            Assert.AreEqual("  ABC  ", restored.Content);
+            Assert.AreEqual(BarcodeSymbology.Code39, restored.Symbology);
+            Assert.IsTrue(restored.Encoding.Linear.Code39CheckCharacter);
+            Assert.AreEqual(1.5, restored.Encoding.Linear.Code39InterCharacterGap.Value);
+            Assert.AreEqual(0.3, restored.Appearance.Size.ModuleSize);
+            Assert.AreEqual(9.0, restored.Appearance.Size.LinearBarHeight);
+            Assert.AreEqual(40.0, restored.Appearance.Size.FixedWidth.Value);
+            Assert.AreEqual(12.0, restored.Appearance.Size.FixedHeight.Value);
+            Assert.AreEqual(1.0, restored.Appearance.QuietZone.Left);
+            Assert.AreEqual(2.0, restored.Appearance.QuietZone.Right);
+            Assert.AreEqual(3.0, restored.Appearance.QuietZone.Top);
+            Assert.AreEqual(4.0, restored.Appearance.QuietZone.Bottom);
+            Assert.IsTrue(restored.Appearance.InvertPreviewColors);
+        }
+
+        /// <summary>三种非线性码的专属选项及自动值保持不变。</summary>
+        [TestMethod]
+        public void Barcode_MatrixAndStackedOptionsRoundTrip()
+        {
+            // 1、分别构造 QR、DataMatrix 与 PDF417 的非默认配置。
+            var source = new BarcodeObject();
+            var qr = BarcodeEncodingSettings.ForQr(new QrBarcodeOptions(QrErrorCorrection.H, 7, 0, QrEncodingMode.Byte));
+            source.SetBarcodeProperties("", qr, source.Appearance, source.HumanReadableText, source.Variables);
+            var restored = (BarcodeObject)ProjectObjectRecord.Capture(source).Restore();
+            Assert.AreEqual(string.Empty, restored.Content);
+            Assert.AreEqual(QrErrorCorrection.H, restored.Encoding.Qr.ErrorCorrection);
+            Assert.AreEqual(7, restored.Encoding.Qr.Version.Value);
+            Assert.AreEqual(0, restored.Encoding.Qr.Mask.Value);
+            Assert.AreEqual(QrEncodingMode.Byte, restored.Encoding.Qr.Mode);
+            Assert.IsNull(restored.Encoding.Linear);
+            Assert.IsNull(restored.Appearance.QuietZone);
+            Assert.IsNull(restored.Appearance.Size.FixedWidth);
+            Assert.IsNull(restored.Appearance.Size.FixedHeight);
+
+            // 2、区分指定行列与自动值，不将 null 转成 0。
+            source.SetBarcodeProperties("DM", BarcodeEncodingSettings.ForDataMatrix(new DataMatrixBarcodeOptions(12, 26)),
+                source.Appearance, source.HumanReadableText, source.Variables);
+            restored = (BarcodeObject)ProjectObjectRecord.Capture(source).Restore();
+            Assert.AreEqual(12, restored.Encoding.DataMatrix.Rows.Value);
+            Assert.AreEqual(26, restored.Encoding.DataMatrix.Columns.Value);
+            Assert.IsNull(restored.Encoding.Qr);
+            source.SetBarcodeProperties("PDF", BarcodeEncodingSettings.ForPdf417(new Pdf417BarcodeOptions(null, 5, 0, true)),
+                source.Appearance, source.HumanReadableText, source.Variables);
+            restored = (BarcodeObject)ProjectObjectRecord.Capture(source).Restore();
+            Assert.IsNull(restored.Encoding.Pdf417.Rows);
+            Assert.AreEqual(5, restored.Encoding.Pdf417.Columns.Value);
+            Assert.AreEqual(0, restored.Encoding.Pdf417.ErrorCorrection.Value);
+            Assert.IsTrue(restored.Encoding.Pdf417.Compact);
+        }
+
+        /// <summary>现有八种码制均能作为统一条码记录恢复。</summary>
+        [TestMethod]
+        public void Barcode_AllRegisteredSymbologiesRemainUnified()
+        {
+            // 遍历已有枚举，不为不同码制引入独立对象类型。
+            foreach (BarcodeSymbology symbology in Enum.GetValues(typeof(BarcodeSymbology)))
+            {
+                var source = new BarcodeObject();
+                source.ChangeSymbology(symbology);
+                var record = ProjectObjectRecord.Capture(source);
+                var restored = (BarcodeObject)record.Restore();
+                Assert.AreEqual(GeometryObjectType.Barcode, record.ObjectType);
+                Assert.AreEqual(symbology, restored.Symbology);
+                Assert.AreEqual(source.Encoding.Family, restored.Encoding.Family);
+                Assert.AreEqual(source.Id, restored.Id);
+            }
+        }
+
+        /// <summary>禁用附属文字和变量配置仍然保留，空自定义文字不同于 null。</summary>
+        [TestMethod]
+        public void Barcode_PreservesDisabledGroupsAndLiteralContent()
+        {
+            // 1、构造禁用但带完整配置的附属文字及变量片段。
+            var source = new BarcodeObject();
+            var readable = new HumanReadableTextSettings(false,
+                new FontSettings(TextFontKind.TrueType, "示例字体", true, true),
+                new TextLayoutSettings(3, 2, 0, -5, TextSpacingMode.ExtraGap, 0.4, 1,
+                    TextAlignment.Center, TextArrangement.Horizontal), -2, 3, 15, 4, "");
+            var parts = new[] { new VariableTextPart(TextSourceKind.Literal, null, "前缀"),
+                new VariableTextPart(TextSourceKind.SerialNumber, "示例键", "001") };
+            source.SetBarcodeProperties("固定内容", source.Encoding, source.Appearance,
+                readable, new VariableTextSettings(false, parts));
+            var restored = (BarcodeObject)ProjectObjectRecord.Capture(source).Restore();
+
+            // 2、核对显示配置及变量顺序；禁用时预览仍使用固定内容。
+            Assert.IsFalse(restored.HumanReadableText.Enabled);
+            Assert.AreEqual("", restored.HumanReadableText.CustomText);
+            Assert.AreEqual(-2.0, restored.HumanReadableText.OffsetX);
+            Assert.AreEqual(3.0, restored.HumanReadableText.OffsetY);
+            Assert.AreEqual(15.0, restored.HumanReadableText.FixedWidth.Value);
+            Assert.AreEqual(4.0, restored.HumanReadableText.FixedHeight.Value);
+            Assert.AreEqual("示例字体", restored.HumanReadableText.Font.FamilyName);
+            Assert.IsTrue(restored.HumanReadableText.Font.Bold);
+            Assert.AreEqual(0.4, restored.HumanReadableText.Layout.CharacterSpacing);
+            Assert.IsFalse(restored.Variables.Enabled);
+            Assert.AreEqual("固定内容", restored.GetPreviewContent());
+            Assert.AreEqual(2, restored.Variables.Parts.Count);
+            Assert.AreEqual("示例键", restored.Variables.Parts[1].SourceKey);
+            Assert.AreEqual("001", restored.Variables.Parts[1].SampleText);
+
+            // 3、启用变量后仍保留固定原稿，默认附属文字 null 不被转成空串。
+            source.SetBarcodeProperties("固定内容", source.Encoding, source.Appearance,
+                new BarcodeObject().HumanReadableText, new VariableTextSettings(true, parts));
+            restored = (BarcodeObject)ProjectObjectRecord.Capture(source).Restore();
+            Assert.IsNull(restored.HumanReadableText.CustomText);
+            Assert.AreEqual("固定内容", restored.Content);
+            Assert.AreEqual("前缀001", restored.GetPreviewContent());
+        }
+
+        /// <summary>专属属性缺失、跨类型混用及位置缺项均被拒绝。</summary>
+        [TestMethod]
+        public void Barcode_RejectsInvalidRecordStructure()
+        {
+            // 1、条码必须带专属原稿，普通图形不能携带条码属性。
+            var record = ProjectObjectRecord.Capture(new BarcodeObject());
+            var data = record.BarcodeData;
+            Assert.ThrowsException<ArgumentException>(() => new ProjectObjectRecord(record.Id,
+                record.ObjectType, record.Name, true, record.Fields));
+            var line = ProjectObjectRecord.Capture(new LineObject());
+            Assert.ThrowsException<ArgumentException>(() => new ProjectObjectRecord(line.Id,
+                line.ObjectType, line.Name, true, line.Fields, null, data));
+
+            // 2、文字与条码属性不能同时附加；具名位置字段必须完整。
+            var text = ProjectObjectRecord.Capture(new TextObject());
+            Assert.ThrowsException<ArgumentException>(() => new ProjectObjectRecord(record.Id,
+                record.ObjectType, record.Name, true, record.Fields, text.TextData, data));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectObjectRecord(record.Id,
+                record.ObjectType, record.Name, true, record.Fields.Where(pair => pair.Key != "X"), null, data));
+            Assert.ThrowsException<ArgumentNullException>(() => new ProjectBarcodeData(
+                data.Content, null, data.Appearance, data.HumanReadableText, data.Variables));
+            Assert.ThrowsException<ArgumentException>(() => new ProjectBarcodeData(
+                null, data.Encoding, data.Appearance, data.HumanReadableText, data.Variables));
+        }
+
+        /// <summary>混合文档保留条码顺序和身份，独立恢复不污染旧记录。</summary>
+        [TestMethod]
+        public void Barcode_MixedDocumentAndSnapshotIsolation()
+        {
+            // 1、同时保存条码、文字和矩形，随后修改原条码。
+            var barcode = new BarcodeObject();
+            var text = new TextObject();
+            var rectangle = new RectangleObject();
+            var document = new ProjectObjectDocument(new IGeometryObject[] { barcode, text, rectangle });
+            var records = ProjectObjectRecord.CaptureDocument(document);
+            barcode.ChangeSymbology(BarcodeSymbology.QrCode);
+
+            // 2、恢复后再修改候选，记录仍保留旧内容与原码制。
+            var snapshot = ProjectObjectRecord.RestoreDocument(records).GetSnapshot();
+            CollectionAssert.AreEqual(new[] { barcode.Id, text.Id, rectangle.Id },
+                snapshot.Select(item => item.Id).ToArray());
+            ((BarcodeObject)snapshot[0]).ChangeSymbology(BarcodeSymbology.DataMatrix);
+            var restored = (BarcodeObject)records[0].Restore();
+            Assert.AreEqual(BarcodeSymbology.Code128, restored.Symbology);
+            Assert.AreEqual("Firefly-001", restored.Content);
+        }
+
     }
 }
