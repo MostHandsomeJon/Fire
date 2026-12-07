@@ -4906,6 +4906,235 @@ namespace FireflyLite.Tests.Project
             });
         }
 
+
+        /// <summary>取消或未取得授权时不读取无效目标，也不放弃当前草稿。</summary>
+        [TestMethod]
+        public void ProjectSessionManager_CancelAndUnresolvedDraftKeepCurrent()
+        {
+            using (var manager = new ProjectSessionManager())
+            {
+                Assert.IsFalse(manager.HasProject);
+                Assert.AreEqual(ProjectTransitionResult.Completed, manager.NewProject("旧工程"));
+                var old = manager.Current;
+                var draft = old.BeginDraft();
+                draft.Info = new ProjectInfo(old.Current.Info.Id, "草稿名称");
+                Assert.IsTrue(manager.RequiresLeaveDecision);
+                // 1、取消及默认保护不访问目标；草稿和正式快照保持原样。
+                Assert.AreEqual(ProjectTransitionResult.Cancelled,
+                    manager.OpenProject(null, ProjectLeaveDecision.Cancel));
+                Assert.AreEqual(ProjectTransitionResult.RequiresDecision, manager.NewProject(null));
+                Assert.AreEqual(ProjectTransitionResult.RequiresDecision, manager.CloseProject());
+                Assert.AreEqual(ProjectTransitionResult.RequiresDraftResolution,
+                    manager.OpenProject(null, ProjectLeaveDecision.Save));
+                Assert.AreSame(old, manager.Current);
+                Assert.IsFalse(draft.IsClosed);
+                Assert.AreEqual("旧工程", old.Current.Info.Name);
+                // 2、显式处理草稿后仍需新建工程的实际保存路径。
+                Assert.IsTrue(old.TryApplyDraft(draft, out var report));
+                Assert.AreEqual(ProjectTransitionResult.RequiresSavePath,
+                    manager.CloseProject(ProjectLeaveDecision.Save));
+                Assert.AreEqual("草稿名称", old.Current.Info.Name);
+                Assert.IsTrue(old.IsDirty);
+            }
+        }
+
+        /// <summary>目标读取失败时即使明确放弃旧工程也保留旧草稿及资源。</summary>
+        [TestMethod]
+        public void ProjectSessionManager_InvalidTargetRetainsOldDraftAndResources()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var bad = System.IO.Path.Combine(directory, "bad.firefly");
+                var bytes = new byte[] { 1, 2, 3 };
+                System.IO.File.WriteAllBytes(bad, bytes);
+                using (var manager = new ProjectSessionManager())
+                {
+                    manager.NewProject("旧工程");
+                    var old = manager.Current;
+                    var draft = old.BeginDraft();
+                    var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(
+                        Guid.NewGuid(), Guid.NewGuid(), "sample.png", ImageAssetFormat.Png));
+                    old.RegisterResource(descriptor, new byte[] { 8 });
+                    draft.Info = new ProjectInfo(old.Current.Info.Id, "修改草稿");
+                    // 1、目标损坏不能触发旧工程释放或草稿丢失。
+                    Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                        manager.OpenProject(bad, ProjectLeaveDecision.Discard));
+                    Assert.ThrowsException<ArgumentException>(() =>
+                        manager.NewProject(null, ProjectLeaveDecision.Discard));
+                    Assert.AreSame(old, manager.Current);
+                    Assert.IsTrue(old.HasDraftChanges);
+                    Assert.IsFalse(draft.IsClosed);
+                    Assert.AreEqual(1, old.ResourceCount);
+                    CollectionAssert.AreEqual(bytes, System.IO.File.ReadAllBytes(bad));
+                    // 2、有效新建成功后才关闭旧会话；已交付的独立资源流仍可读取。
+                    Assert.AreEqual(ProjectResourceStoreStatus.Ready, old.TryOpenResource(descriptor, out var stream));
+                    using (stream)
+                    {
+                        Assert.AreEqual(ProjectTransitionResult.Completed,
+                            manager.NewProject("新工程", ProjectLeaveDecision.Discard));
+                        Assert.AreNotSame(old, manager.Current);
+                        Assert.AreEqual("新工程", manager.Current.Current.Info.Name);
+                        Assert.AreEqual(0, manager.Current.ResourceCount);
+                        Assert.IsTrue(draft.IsClosed);
+                        Assert.ThrowsException<ObjectDisposedException>(() => { var ignored = old.Current; });
+                        Assert.AreEqual(8, stream.ReadByte());
+                    }
+                }
+            });
+        }
+
+        /// <summary>新建未保存工程在切换前成功另存，目标会话和原文件相互独立。</summary>
+        [TestMethod]
+        public void ProjectSessionManager_SaveBeforeOpenTransfersOwnership()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var target = System.IO.Path.Combine(directory, "target.firefly");
+                var saved = System.IO.Path.Combine(directory, "saved.firefly");
+                Guid targetId;
+                using (var targetSession = ProjectSession.CreateNew("目标工程"))
+                {
+                    targetSession.SaveAs(target);
+                    targetId = targetSession.Current.Info.Id;
+                }
+                using (var manager = new ProjectSessionManager())
+                {
+                    manager.NewProject("原工程");
+                    var old = manager.Current;
+                    var oldId = old.Current.Info.Id;
+                    var draft = old.BeginDraft();
+                    draft.Objects = new ProjectObjectDocument(new[] { new TextObject() });
+                    Assert.IsTrue(old.TryApplyDraft(draft, out var report));
+                    var before = System.IO.File.ReadAllBytes(target);
+                    // 先准备目标，再保存旧工程；切换完成后旧会话由管理器释放。
+                    Assert.AreEqual(ProjectTransitionResult.Completed,
+                        manager.OpenProject(target, ProjectLeaveDecision.Save, saved));
+                    Assert.AreEqual(targetId, manager.Current.Current.Info.Id);
+                    Assert.IsFalse(manager.Current.IsDirty);
+                    Assert.ThrowsException<ObjectDisposedException>(() => { var ignored = old.Current; });
+                    using (var restored = ProjectSession.OpenSaved(saved))
+                    {
+                        Assert.AreEqual(oldId, restored.Current.Info.Id);
+                        Assert.AreEqual(1, restored.Current.Objects.Count);
+                    }
+                    CollectionAssert.AreEqual(before, System.IO.File.ReadAllBytes(target));
+                    Assert.AreEqual(2, System.IO.Directory.GetFiles(directory).Length);
+                }
+            });
+        }
+
+        /// <summary>目标读取失败或旧文件保存冲突时保留当前会话及原始诊断。</summary>
+        [TestMethod]
+        public void ProjectSessionManager_SaveFailureBlocksSwitchAndClose()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "current.firefly");
+                var target = System.IO.Path.Combine(directory, "target.firefly");
+                using (var other = ProjectSession.CreateNew("目标工程"))
+                    other.SaveAs(target);
+                using (var manager = new ProjectSessionManager())
+                {
+                    manager.NewProject("原工程");
+                    var old = manager.Current;
+                    old.SaveAs(path);
+                    var baseline = old.SavedBaseline;
+                    var draft = old.BeginDraft();
+                    draft.Info = new ProjectInfo(old.Current.Info.Id, "正式修改");
+                    Assert.IsTrue(old.TryApplyDraft(draft, out var report));
+                    var current = old.Current;
+                    var original = System.IO.File.ReadAllBytes(path);
+                    // 1、目标无法读取时不先保存旧工程，不改变正式数据与基线。
+                    Assert.ThrowsException<System.IO.FileNotFoundException>(() =>
+                        manager.OpenProject(System.IO.Path.Combine(directory, "missing.firefly"), ProjectLeaveDecision.Save));
+                    CollectionAssert.AreEqual(original, System.IO.File.ReadAllBytes(path));
+                    Assert.AreSame(baseline, old.SavedBaseline);
+                    // 2、已修改的外部文件使保存失败；切换和关闭均被阻止。
+                    var external = (byte[])original.Clone();
+                    external[0] ^= 1;
+                    System.IO.File.WriteAllBytes(path, external);
+                    var ex = Assert.ThrowsException<ProjectFileConflictException>(() =>
+                        manager.OpenProject(target, ProjectLeaveDecision.Save));
+                    Assert.IsTrue(ProjectPackageFileSaver.TryGetFailure(ex, out var failure));
+                    Assert.AreEqual(ProjectPackageFileSaveStage.ValidateTarget, failure.Stage);
+                    Assert.ThrowsException<ProjectFileConflictException>(() =>
+                        manager.CloseProject(ProjectLeaveDecision.Save));
+                    Assert.AreSame(old, manager.Current);
+                    Assert.AreSame(current, old.Current);
+                    Assert.AreSame(baseline, old.SavedBaseline);
+                    Assert.IsTrue(old.IsDirty);
+                    CollectionAssert.AreEqual(external, System.IO.File.ReadAllBytes(path));
+                    // 3、显式放弃才允许关闭；不尝试修复或覆盖冲突文件。
+                    Assert.AreEqual(ProjectTransitionResult.Completed, manager.CloseProject(ProjectLeaveDecision.Discard));
+                    Assert.IsFalse(manager.HasProject);
+                    Assert.IsNull(manager.Current);
+                    CollectionAssert.AreEqual(external, System.IO.File.ReadAllBytes(path));
+                }
+            });
+        }
+
+        /// <summary>保存与打开同一路径时拒绝过期候选发布，独立保存后可安全重开。</summary>
+        [TestMethod]
+        public void ProjectSessionManager_SameTargetRequiresSeparateSaveAndReload()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "same.firefly");
+                using (var manager = new ProjectSessionManager())
+                {
+                    manager.NewProject("原工程");
+                    var old = manager.Current;
+                    old.SaveAs(path);
+                    var draft = old.BeginDraft();
+                    draft.Info = new ProjectInfo(old.Current.Info.Id, "新名称");
+                    Assert.IsTrue(old.TryApplyDraft(draft, out var report));
+                    var before = System.IO.File.ReadAllBytes(path);
+                    // 1、不能在读取同一文件候选后覆盖该文件，再发布过期候选。
+                    Assert.ThrowsException<InvalidOperationException>(() =>
+                        manager.OpenProject(path, ProjectLeaveDecision.Save));
+                    Assert.AreSame(old, manager.Current);
+                    Assert.IsTrue(old.IsDirty);
+                    CollectionAssert.AreEqual(before, System.IO.File.ReadAllBytes(path));
+                    // 2、先独立保存后重开，恢复新名称且释放旧会话。
+                    old.Save();
+                    Assert.AreEqual(ProjectTransitionResult.Completed, manager.OpenProject(path));
+                    Assert.AreEqual("新名称", manager.Current.Current.Info.Name);
+                    Assert.IsFalse(manager.RequiresLeaveDecision);
+                    Assert.ThrowsException<ObjectDisposedException>(() => { var ignored = old.Current; });
+                    Assert.AreEqual(ProjectTransitionResult.Completed, manager.CloseProject());
+                    Assert.AreEqual(ProjectTransitionResult.Completed, manager.CloseProject());
+                }
+            });
+        }
+
+        /// <summary>宿主结束管理器时只释放独占会话，不隐式保存或创建文件。</summary>
+        [TestMethod]
+        public void ProjectSessionManager_DisposeIsIdempotentAndDoesNotSave()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "saved.firefly");
+                using (var manager = new ProjectSessionManager())
+                {
+                    manager.NewProject("原工程");
+                    var old = manager.Current;
+                    old.SaveAs(path);
+                    var before = System.IO.File.ReadAllBytes(path);
+                    var draft = old.BeginDraft();
+                    draft.Info = new ProjectInfo(old.Current.Info.Id, "未应用");
+                    // 最终释放不是交互式关闭授权，不执行任何隐式保存。
+                    manager.Dispose();
+                    manager.Dispose();
+                    Assert.IsTrue(draft.IsClosed);
+                    Assert.ThrowsException<ObjectDisposedException>(() => { var ignored = old.Current; });
+                    Assert.ThrowsException<ObjectDisposedException>(() => { var ignored = manager.Current; });
+                    Assert.ThrowsException<ObjectDisposedException>(() => manager.NewProject("新工程"));
+                    CollectionAssert.AreEqual(before, System.IO.File.ReadAllBytes(path));
+                    CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                }
+            });
+        }
+
         /// <summary>检查磁盘候选的准确资源内容；只使用人工不透明测试字节。</summary>
         /// <param name="candidate">已经验证的独立文档候选。</param>
         /// <param name="descriptor">准确资源描述。</param>
