@@ -162,12 +162,31 @@ namespace FireflyLite.Application.UI.Controls
             ConfirmSelection(_selected);
         }
 
-        /// <summary>只按 ID 更新列表的显示选择。</summary>
+        /// <summary>按正式对象身份同步原生选中行及键盘焦点行。</summary>
+        /// <param name="id">协调器确认的对象编号；空值或未知编号表示取消选择。</param>
         private void SetSelectionCore(Guid? id)
         {
             _selected = id.HasValue && _rows.Any(r => r.Id == id.Value) ? id : null;
+            ListViewItem target = null;
+
+            // 1、仅使用正式身份，不依赖名称、排序位置或原生列表的临时选择。
             foreach (ListViewItem entry in _list.Items)
-                entry.Selected = _selected.HasValue && (Guid)entry.Tag == _selected.Value;
+            {
+                bool matches = _selected.HasValue && (Guid)entry.Tag == _selected.Value;
+                if (entry.Selected != matches) entry.Selected = matches;
+                if (matches) target = entry;
+            }
+
+            // 2、原生焦点行与选中行是不同状态。外部选择或拒绝选择后，
+            //    键盘导航应从已确认的行开始，而非之前尝试选择的行。
+            //    不主动取得控件焦点，也不在设计器或未创建句柄时强制创建窗口。
+            if (_list.IsHandleCreated)
+            {
+                if (target != null)
+                    target.Focused = true;
+                else if (_list.FocusedItem != null)
+                    _list.FocusedItem.Focused = false;
+            }
         }
 
         /// <summary>发送当前工具栏意图。</summary>
