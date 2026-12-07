@@ -1,5 +1,7 @@
 using System;
 using System.Drawing;
+using System.Diagnostics;
+using System.Globalization;
 using System.Drawing.Imaging;
 using System.IO;
 using FireflyLite.Application.UI.Controls;
@@ -120,6 +122,117 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual("external",editor.DraftNotes);
                 Assert.IsFalse(editor.IsDirty);
             });
+        }
+
+        /// <summary>
+        /// 测量普通文档在不同图片容量下的导入、草稿应用、保存、打开及缩略图耗时。
+        /// 只断言数据正确性；记录实际性能，不以尚未约定的时间指标作为通过标准。
+        /// </summary>
+        [TestMethod]
+        [Timeout(120000)]
+        public void DocumentCapacityRoundTripsAndRecordsMeasurements()
+        {
+            InDirectory(dir=>
+            {
+                // 1、生成固定尺寸的普通 BMP 样本，不读取用户文件。
+                //    BMP 使用未压缩像素，避免纯色 PNG 压缩后样本容量过小。
+                string sample=Path.Combine(dir,"capacity.bmp");
+                using(var bitmap=new Bitmap(768,768,PixelFormat.Format24bppRgb))
+                {
+                    using(var graphics=Graphics.FromImage(bitmap))
+                    {
+                        graphics.Clear(Color.LightSteelBlue);
+                        graphics.FillRectangle(Brushes.SlateGray,32,32,384,384);
+                    }
+                    bitmap.Save(sample,ImageFormat.Bmp);
+                }
+                long singleBytes=new FileInfo(sample).Length;
+                string notes=new string('界',20000); // 严格 UTF-8 下为 60,000 字节。
+                TestContext.WriteLine("CAPACITY_SAMPLE image=768x768 format=BMP bytes="+singleBytes+
+                    " notes_utf8="+System.Text.Encoding.UTF8.GetByteCount(notes));
+
+                // 2、独立会话测量三个容量档次。重复导入同一文件得到不同资源身份，
+                //    以实际登记的原始字节计量，不把唯一文件大小误作总资源大小。
+                foreach(int count in new[]{1,8,16})
+                {
+                    MeasureDocumentCapacity(dir,sample,singleBytes,notes,count);
+                }
+            });
+        }
+
+        /// <summary>由 MSTest 注入的测试上下文，用于将测量值写入实际 TRX 报告。</summary>
+        public TestContext TestContext { get; set; }
+
+        /// <summary>测量一档独立普通文档容量，并验证保存前后数据内容完全一致。</summary>
+        /// <param name="dir">本测试独占的临时目录。</param>
+        /// <param name="sample">已生成的普通 BMP 样本路径。</param>
+        /// <param name="singleBytes">每张样本的原始文件字节数。</param>
+        /// <param name="notes">固定的文字说明样本。</param>
+        /// <param name="count">本档独立图片资源数量。</param>
+        private void MeasureDocumentCapacity(string dir,string sample,long singleBytes,string notes,int count)
+        {
+            var editor=new OfflineDocumentEditor();
+            var reopened=new OfflineDocumentEditor();
+            string path=Path.Combine(dir,"capacity-"+count+".odoc");
+            Assert.AreEqual(OfflineImageDocumentResult.Success,editor.TryNew("普通容量样本"));
+            Assert.AreEqual(OfflineImageDocumentResult.Success,editor.TryEditText("普通容量样本",notes));
+
+            // 1、计时范围仅覆盖真实服务调用。单独记录各阶段，便于定位瓶颈。
+            //    不计入样本生成时间，不进行强制 GC 或人为改变文件缓存。
+            var timer=Stopwatch.StartNew();
+            for(int i=0;i<count;i++)
+                Assert.AreEqual(ImagePreviewStatus.Ready,editor.ImportImage(sample,out _));
+            double importMs=timer.Elapsed.TotalMilliseconds;
+            Assert.AreEqual(count,editor.DraftImages.Count);
+
+            timer.Restart();
+            Assert.AreEqual(OfflineImageDocumentResult.Success,editor.TryApplyDraft());
+            double applyMs=timer.Elapsed.TotalMilliseconds;
+            Assert.AreEqual(singleBytes*count,editor.Current.Images.TotalBytes);
+
+            timer.Restart();
+            Assert.AreEqual(OfflineImageDocumentResult.Success,editor.TrySaveAs(path));
+            double saveMs=timer.Elapsed.TotalMilliseconds;
+            Assert.IsFalse(editor.IsDirty);
+
+            timer.Restart();
+            Assert.AreEqual(OfflineImageDocumentResult.Success,reopened.TryOpen(path));
+            double openMs=timer.Elapsed.TotalMilliseconds;
+            Assert.IsTrue(editor.Current.HasSameContent(reopened.Current));
+            Assert.AreEqual(notes,reopened.Current.Notes);
+            Assert.AreEqual(count,reopened.DraftImages.Count);
+
+            // 2、逐项生成并立即释放缩略图，记录整个资源列表的预览生成时间。
+            //    此处测量的是缩略图服务，不代表真实窗口渲染帧率或输入延迟。
+            timer.Restart();
+            foreach(var resource in reopened.DraftImages)
+            {
+                var status=OfflineImageThumbnail.Create(resource,OfflineImageThumbnail.MaxSide,
+                    out var thumbnail,out var originalSize);
+                using(thumbnail)
+                {
+                    Assert.AreEqual(ImagePreviewStatus.Drawn,status);
+                    Assert.IsNotNull(thumbnail);
+                    Assert.AreEqual(new Size(768,768),originalSize);
+                    Assert.AreEqual(new Size(512,512),thumbnail.Size);
+                }
+            }
+            double previewMs=timer.Elapsed.TotalMilliseconds;
+
+            // 3、记录测试进程观察值，而非单个文档的独占内存。
+            //    PeakWorkingSet64 是进程生命周期峰值；GC 值是不强制回收的当前估算。
+            using(var process=Process.GetCurrentProcess())
+            {
+                process.Refresh();
+                TestContext.WriteLine(string.Format(CultureInfo.InvariantCulture,
+                    "CAPACITY_RESULT images={0} resource_bytes={1} document_bytes={2} import_ms={3:F2} apply_ms={4:F2} save_ms={5:F2} open_ms={6:F2} preview_all_ms={7:F2} process_working_set_bytes={8} process_lifetime_peak_working_set_bytes={9} managed_estimate_bytes={10}",
+                    count,singleBytes*count,new FileInfo(path).Length,importMs,applyMs,saveMs,openMs,
+                    previewMs,process.WorkingSet64,process.PeakWorkingSet64,GC.GetTotalMemory(false)));
+            }
+
+            // 4、关闭两份独立会话。外层临时目录 finally 负责清理本次生成的文件。
+            Assert.AreEqual(OfflineImageDocumentResult.Success,reopened.TryClose());
+            Assert.AreEqual(OfflineImageDocumentResult.Success,editor.TryClose());
         }
 
         private static void InDirectory(Action<string> action)
