@@ -81,9 +81,15 @@ namespace FireflyLite.Application.UI.Controls
             this._mode.BackColor = FireflyTheme.PrimaryButton;
             this._mode.ForeColor = FireflyTheme.Text;
             this._mode.AccessibleName = "图形属性模式";
+            // 说明区域始终作为只读文字呈现，与下方可编辑表格区分。
+            // 保持原有行高及文字来源，不增加额外的业务状态。
             this._hint.Dock = DockStyle.Fill;
+            this._hint.AutoSize = false;
+            this._hint.TextAlign = ContentAlignment.MiddleLeft;
+            this._hint.BackColor = FireflyTheme.ContentBack;
             this._hint.ForeColor = FireflyTheme.MutedText;
             this._hint.AccessibleName = "图形属性说明";
+            this._hint.TabStop = false;
             this._grid.Dock = DockStyle.Fill;
             this._grid.Name = "_grid";
             // 4、统一表格外观，保持原有列宽策略、行操作限制和数据规则。
