@@ -315,6 +315,53 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证普通列表的完整名称提示与原生选择显示配置。</summary>
+        [TestMethod]
+        public void Presentation_LongNameAndNativeSelectionSettings()
+        {
+            using (var view = new ObjectListControl())
+            {
+                // 1、只检查显示配置，不连接协调器或发布对象操作。
+                var list = PresentationField<DetailListView>(view, "_list");
+                Assert.IsTrue(list.ShowItemToolTips);
+                Assert.IsTrue(list.FullRowSelect);
+                Assert.IsFalse(list.HideSelection);
+                Assert.IsFalse(list.MultiSelect);
+                Assert.IsFalse(list.LabelEdit);
+                Assert.AreEqual(ColumnHeaderStyle.Nonclickable, list.HeaderStyle);
+                Assert.AreEqual(SortOrder.None, list.Sorting);
+                Assert.AreEqual("对象名称", list.Columns[1].Text);
+                Assert.AreEqual(125, list.Columns[1].Width);
+
+                // 2、人工构造纯显示行，核对原生控件保留完整文字及独立行提示。
+                //    不设置业务身份，不调用正式行加载或选择处理接口。
+                string name = "普通文档显示样本_" + new string('字', 120);
+                var sample = new ListViewItem("1") { ToolTipText = name };
+                sample.SubItems.Add(name);
+                list.Items.Add(sample);
+                Assert.AreEqual(name, list.Items[0].SubItems[1].Text);
+                Assert.AreEqual(name, list.Items[0].ToolTipText);
+
+                // 3、改变宿主宽度时，保留既有名称列宽和显示原文。
+                //    这些断言只检查属性，真实悬停、失焦及 DPI 绘制需 Windows 验收。
+                foreach (int width in new[] { 320, 460 })
+                {
+                    view.Width = width;
+                    view.PerformLayout();
+                    Assert.AreEqual(125, list.Columns[1].Width);
+                    Assert.AreEqual(name, sample.SubItems[1].Text);
+                    Assert.AreEqual(name, sample.ToolTipText);
+                    Assert.IsFalse(list.HideSelection);
+                }
+
+                // 4、删除人工显示行并核对列表恢复为空，不改变正式对象数据。
+                list.Items.Clear();
+                Assert.AreEqual(0, list.Items.Count);
+                Assert.AreEqual(0, view.ObjectCount);
+                Assert.IsNull(view.SelectedId);
+            }
+        }
+
         #region 私有方法
 
         /// <summary>读取指定显示控件字段，仅用于界面属性回归核查。</summary>
