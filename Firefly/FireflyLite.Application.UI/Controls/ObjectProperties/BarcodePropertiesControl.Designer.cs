@@ -108,6 +108,7 @@ namespace FireflyLite.Application.UI.Controls
         private TextBox _humanHeight;
         private Label _label_humanHeight;
         private CheckBox _customEnabled;
+        /// <summary>附属文字的多行显示输入区，长文字使用内部纵向滚动。</summary>
         private TextBox _custom;
         private Label _label_custom;
         private TabPage _variableTab;
@@ -266,11 +267,13 @@ namespace FireflyLite.Application.UI.Controls
             this._root.Controls.Add(this._status, 0, 1);
             this._root.Controls.Add(this._apply, 0, 2);
             this._tabs.Dock = DockStyle.Fill;
+            this._tabs.AccessibleName = "条码属性页签";
             // 五个属性分类使用紧凑标题，窄面板允许自动换行。
             this._tabs.ItemSize = new Size(84, 28);
             this._tabs.Multiline = true;
             this._contentTab.Text = "内容";
             this._contentTab.Name = "_contentTab";
+            this._contentTab.AccessibleName = this._contentTab.Text;
             this._contentTab.BackColor = FireflyTheme.ContentBack;
             this._contentTab.AutoScroll = true;
             this._contentTab.Controls.Add(this._contentLayout);
@@ -331,6 +334,7 @@ namespace FireflyLite.Application.UI.Controls
             this._previewButton.AccessibleName = this._previewButton.Text;
             this._encodingTab.Text = "码制";
             this._encodingTab.Name = "_encodingTab";
+            this._encodingTab.AccessibleName = this._encodingTab.Text;
             this._encodingTab.BackColor = FireflyTheme.ContentBack;
             this._encodingTab.AutoScroll = true;
             this._encodingTab.Controls.Add(this._encodingLayout);
@@ -471,6 +475,7 @@ namespace FireflyLite.Application.UI.Controls
             this._compact.Text = "PDF417 缩短形式";
             this._appearanceTab.Text = "尺寸与留白";
             this._appearanceTab.Name = "_appearanceTab";
+            this._appearanceTab.AccessibleName = this._appearanceTab.Text;
             this._appearanceTab.BackColor = FireflyTheme.ContentBack;
             this._appearanceTab.AutoScroll = true;
             this._appearanceTab.Controls.Add(this._appearanceLayout);
@@ -596,6 +601,7 @@ namespace FireflyLite.Application.UI.Controls
             this._invert.Text = "反转预览颜色";
             this._humanTab.Text = "可读文字";
             this._humanTab.Name = "_humanTab";
+            this._humanTab.AccessibleName = this._humanTab.Text;
             this._humanTab.BackColor = FireflyTheme.ContentBack;
             this._humanTab.AutoScroll = true;
             this._humanTab.Controls.Add(this._humanLayout);
@@ -845,10 +851,13 @@ namespace FireflyLite.Application.UI.Controls
             this._label_custom.TextAlign = ContentAlignment.MiddleLeft;
             this._humanLayout.Controls.Add(this._label_custom, 0, 20);
             this._humanLayout.Controls.Add(this._custom, 1, 20);
-            this._custom.BackColor = Color.FromArgb(32, 43, 62);
-            this._custom.ForeColor = Color.White;
+            // 附属文字输入区与内容页的多行文本框使用相同公共配色和边框。
+            this._custom.BackColor = FireflyTheme.PrimaryButton;
+            this._custom.ForeColor = FireflyTheme.Text;
+            this._custom.BorderStyle = BorderStyle.FixedSingle;
             this._variableTab.Text = "变量示例";
             this._variableTab.Name = "_variableTab";
+            this._variableTab.AccessibleName = this._variableTab.Text;
             this._variableTab.BackColor = FireflyTheme.ContentBack;
             this._variableTab.AutoScroll = true;
             this._variableTab.Controls.Add(this._variableLayout);
@@ -879,7 +888,10 @@ namespace FireflyLite.Application.UI.Controls
             this._content.AcceptsReturn = true;
             this._content.ScrollBars = ScrollBars.Vertical;
             this._content.MaxLength = 65536;
+            // 较长的附属文字在现有固定高度区域内通过纵向滚动查看。
+            // 保留原有输入长度上限、文本值及页签自身滚动行为，不重新计算内容。
             this._custom.Multiline = true;
+            this._custom.ScrollBars = ScrollBars.Vertical;
             this._custom.MaxLength = 65536;
             this._sample.Multiline = true;
             this._sample.ReadOnly = true;
