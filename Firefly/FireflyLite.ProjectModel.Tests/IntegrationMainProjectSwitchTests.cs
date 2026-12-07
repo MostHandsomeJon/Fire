@@ -296,6 +296,77 @@ namespace FireflyLite.Tests.Integration
             }
         }
 
+        /// <summary>首次保存即接管新工程，不必等待编辑窗关闭。</summary>
+        [TestMethod]
+        public void FirstSavePromotesNewSessionBeforeEditorCloses()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.New();
+                var candidate = f.Windows.EditorSession;
+                var draft = candidate.BeginDraft();
+                draft.SetProjectInfo("created", "");
+                var path = Path.Combine(f.DirectoryPath, "created.firefly");
+                Assert.IsTrue(candidate.TrySaveDraft(draft, path, out var validation));
+                var continuation = candidate.BeginDraft();
+                f.Windows.NotifySaved();
+                Assert.AreEqual("created", f.View.Name);
+                Assert.AreSame(candidate, f.Windows.EditorSession);
+                Assert.IsTrue(candidate.HasActiveDraft);
+                continuation.SetProjectInfo("unsaved", "");
+                Assert.IsTrue(candidate.DiscardDraft(continuation));
+                f.Windows.CloseEditorForTest();
+                Assert.AreEqual("created", f.View.Name);
+                f.View.Edit();
+                Assert.AreSame(candidate, f.Windows.EditorSession);
+            }
+        }
+
+        /// <summary>已有工程保存时立即刷新主界面，不关闭编辑窗口。</summary>
+        [TestMethod]
+        public void SavedEditorRefreshesSummaryBeforeClose()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.Edit();
+                var session = f.Windows.EditorSession;
+                var draft = session.BeginDraft();
+                draft.SetProjectInfo("renamed", "");
+                Assert.IsTrue(session.TrySaveDraft(draft, null, out var validation));
+                var continuation = session.BeginDraft();
+                f.Windows.NotifySaved();
+                Assert.AreEqual("renamed", f.View.Name);
+                Assert.AreSame(session, f.Windows.EditorSession);
+                Assert.IsTrue(session.HasActiveDraft);
+                Assert.IsTrue(session.DiscardDraft(continuation));
+            }
+        }
+
+        /// <summary>关闭确认期间保存目标工程后，打开必须读取新的归档快照。</summary>
+        [TestMethod]
+        public void OpenReloadsArchiveSavedDuringClose()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.Edit();
+                var session = f.Windows.EditorSession;
+                var draft = session.BeginDraft();
+                draft.SetProjectInfo("latest", "");
+                f.Windows.OnClose = () =>
+                {
+                    Assert.IsTrue(session.TrySaveDraft(draft, null, out var validation));
+                    f.Windows.NotifySaved();
+                };
+                f.View.OpenPath = f.Old;
+                f.View.Open();
+                Assert.AreEqual("latest", f.View.Name);
+                Assert.AreEqual(1, f.Windows.CloseCount);
+            }
+        }
+
         /// <summary>独立临时目录及被动视图，隔离每个测试的磁盘文件。</summary>
         private sealed class Fixture : IDisposable
         {
@@ -344,19 +415,24 @@ namespace FireflyLite.Tests.Integration
 
             public ProjectSession EditorSession;
             private Action _closed;
+            private Action _saved;
             /// <summary>模拟窗口持有会话及一次释放通知，不启动窗体。</summary>
-            public void ShowProjectEditor(ProjectSession session, Action closed)
+            public void ShowProjectEditor(ProjectSession session, Action closed, Action saved = null)
             {
                 LastEditorName = session.Current.Info.Name;
                 EditorSession = session;
                 _closed = closed;
+                _saved = saved;
             }
+            /// <summary>模拟归档提交后、窗口仍打开时通知主界面。</summary>
+            public void NotifySaved() => _saved?.Invoke();
             /// <summary>模拟编辑窗已释放，并通知宿主。</summary>
             public void CloseEditorForTest()
             {
                 EditorSession = null;
                 var closed = _closed;
                 _closed = null;
+                _saved = null;
                 closed?.Invoke();
             }
             public bool CloseProjectEditor()

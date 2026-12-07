@@ -5795,6 +5795,38 @@ namespace FireflyLite.Tests.Project
             }
         }
 
+        /// <summary>保存后建立下一份独占草稿，不重新装载编辑视图。</summary>
+        [TestMethod]
+        public void ProjectEditorPresenter_SaveThenContinueWithoutReload()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "continuation.firefly");
+                using (var session = ProjectSession.CreateNew("初始"))
+                {
+                    session.SaveAs(path);
+                    var view = new EditorTestView();
+                    using (var presenter = new FireflyLite.Application.ProjectEditor.ProjectEditorPresenter(session, view))
+                    {
+                        presenter.BeginEdit();
+                        presenter.UpdateProjectInfo("第一次保存", "");
+                        Assert.AreEqual(FireflyLite.Application.ProjectEditor.ProjectEditorApplyResult.Applied,
+                            presenter.Save(null, out var validation));
+                        presenter.BeginContinuation();
+                        Assert.AreEqual(1, view.LoadCount);
+                        Assert.IsTrue(session.HasActiveDraft);
+                        Assert.IsFalse(presenter.HasUnappliedWork);
+                        presenter.UpdateProjectInfo("第二次编辑", "");
+                        Assert.IsTrue(presenter.HasUnappliedWork);
+                        Assert.IsTrue(presenter.Discard());
+                        Assert.AreEqual("第一次保存", session.Current.Info.Name);
+                    }
+                }
+                using (var reopened = ProjectSession.OpenSaved(path))
+                    Assert.AreEqual("第一次保存", reopened.Current.Info.Name);
+            });
+        }
+
         /// <summary>未应用视图输入阻止捕获，错误草稿可修正后应用。</summary>
         [TestMethod]
         public void ProjectEditorPresenter_PendingAndInvalidDraftRemainEditable()

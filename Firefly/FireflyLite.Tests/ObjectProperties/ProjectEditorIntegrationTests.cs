@@ -240,6 +240,41 @@ namespace FireflyLite.Tests.ObjectProperties
             finally { System.IO.File.Delete(path); }
         }
 
+        /// <summary>实际编辑窗连续保存，保持画布、对象集合及编辑状态。</summary>
+        [TestMethod]
+        public void Editor_SaveAndContinuePreservesViewAndNewBaseline()
+        {
+            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid() + ".firefly");
+            try
+            {
+                using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("工程"))
+                using (var form = new ProjectEditorForm(session, message => false))
+                {
+                    var collection = Field<ObjectCollection>(form, "_collection");
+                    var name = Field<TextBox>(form, "_projectNameInput");
+                    int saved = 0;
+                    form.ProjectSaved += (sender, args) => saved++;
+                    name.Text = "第一次保存";
+                    Invoke(form, "TrySaveProjectAndContinue", path);
+                    Assert.AreEqual(1, saved);
+                    Assert.IsTrue(session.HasActiveDraft);
+                    Assert.IsFalse(form.HasUnsavedWork);
+                    Assert.AreSame(collection, Field<ObjectCollection>(form, "_collection"));
+                    name.Text = "第二次保存";
+                    Assert.IsTrue(form.HasUnsavedWork);
+                    Invoke(form, "TrySaveProjectAndContinue", new object[] { null });
+                    Assert.AreEqual(2, saved);
+                    Assert.IsTrue(session.HasActiveDraft);
+                    Assert.IsFalse(form.HasUnsavedWork);
+                    name.Text = "放弃此次修改";
+                    Assert.IsTrue(form.HasUnsavedWork);
+                }
+                using (var reopened = FireflyLite.Model.Project.ProjectSession.OpenSaved(path))
+                    Assert.AreEqual("第二次保存", reopened.Current.Info.Name);
+            }
+            finally { System.IO.File.Delete(path); }
+        }
+
         /// <summary>三个独立控件位于同一三栏布局，初始集合为空。</summary>
         [TestMethod]
         public void Editor_InitialLayoutAndSession()

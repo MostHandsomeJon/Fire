@@ -67,7 +67,7 @@ namespace FireflyLite.Application.Main.Presenters
                 // 2、临时会话没有磁盘路径，首次保存才由编辑窗口选择目标。
                 var candidate = ProjectSession.CreateNew("新建工程");
                 _newSession = candidate;
-                try { _windows.ShowProjectEditor(candidate, () => OnNewEditorClosed(candidate)); }
+                try { _windows.ShowProjectEditor(candidate, () => OnNewEditorClosed(candidate), () => OnEditorSaved(candidate)); }
                 catch
                 {
                     if (ReferenceEquals(_newSession, candidate))
@@ -86,6 +86,12 @@ namespace FireflyLite.Application.Main.Presenters
         /// <param name="candidate">该窗口绑定的新建会话。</param>
         private void OnNewEditorClosed(ProjectSession candidate)
         {
+            // 首次保存后已成为正式会话，关闭走普通窗口生命周期。
+            if (ReferenceEquals(_session, candidate))
+            {
+                OnEditorClosed(candidate);
+                return;
+            }
             if (!ReferenceEquals(_newSession, candidate)) return;
             _newSession = null;
             // 放弃新建不产生文件，也不改变主界面原工程。
@@ -99,6 +105,23 @@ namespace FireflyLite.Application.Main.Presenters
             previous?.Dispose();
             RefreshSummary();
             Report("已保存新工程 " + candidate.Current.Info.Name);
+        }
+
+        /// <summary>正式归档保存成功后立即更新宿主，首次保存接管临时会话。</summary>
+        private void OnEditorSaved(ProjectSession session)
+        {
+            if (_viewDisposed || session.FilePath == null || session.IsDirty) return;
+            if (ReferenceEquals(_newSession, session))
+            {
+                // 新建候选只有保存成功才取代原工程；新活动草稿继续由原窗口拥有。
+                var previous = _session;
+                _newSession = null;
+                _session = session;
+                previous?.Dispose();
+            }
+            if (!ReferenceEquals(_session, session)) return;
+            RefreshSummary();
+            Report("已保存工程 " + session.Current.Info.Name);
         }
 
         /// <summary>请求打开已有普通离线工程。</summary>
@@ -139,7 +162,10 @@ namespace FireflyLite.Application.Main.Presenters
                     return;
                 }
 
-                // 4、候选验证及关闭确认完成后才切换宿主状态。
+                // 4、关闭确认可能刚保存了目标文件；重新读取最新归档，不能发布旧候选。
+                next.Dispose();
+                next = null;
+                next = ProjectSession.OpenSaved(path);
                 _windows.CloseSettings();
                 if (_viewDisposed) return;
 
@@ -191,7 +217,7 @@ namespace FireflyLite.Application.Main.Presenters
         private void ShowCurrentEditor()
         {
             var session = _session;
-            _windows.ShowProjectEditor(session, () => OnEditorClosed(session));
+            _windows.ShowProjectEditor(session, () => OnEditorClosed(session), () => OnEditorSaved(session));
         }
 
         /// <summary>窗口完成释放后更新正式摘要，或结束延迟释放的会话。</summary>

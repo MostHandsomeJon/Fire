@@ -51,7 +51,8 @@ namespace FireflyLite.Shell.Services
         /// <summary>依据会话引用打开或激活真实工程编辑窗，而非按名称识别。</summary>
         /// <param name="session">宿主持有的工程会话。</param>
         /// <param name="closed">完成窗口释放后的通知。</param>
-        public void ShowProjectEditor(ProjectSession session, Action closed)
+        /// <param name="saved">正式归档保存后的通知。</param>
+        public void ShowProjectEditor(ProjectSession session, Action closed, Action saved = null)
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
 
@@ -71,6 +72,7 @@ namespace FireflyLite.Shell.Services
                 var editor = new ProjectEditorForm(session, null);
                 _editor = editor;
                 _editorSession = session;
+                editor.ProjectSaved += (sender, args) => saved?.Invoke();
 
                 // 3、释放事件发生在编辑窗释放自己拥有的草稿之后。
                 // 清理仅属于本次窗口的引用，避免误清理其他窗口。

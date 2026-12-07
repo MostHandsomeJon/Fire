@@ -179,6 +179,15 @@ namespace FireflyLite.Application.ProjectEditor
             return ProjectEditorApplyResult.Applied;
         }
 
+        /// <summary>成功保存后建立下一份独占草稿，不重载现有编辑区域。</summary>
+        public void BeginContinuation()
+        {
+            ThrowIfDisposed();
+            if (IsEditing) throw new InvalidOperationException("当前工程编辑尚未结束。");
+            // 保存事务已提交同一个正式快照，视图只需重设自己的修改基线。
+            _draft = _session.BeginDraft();
+        }
+
         /// <summary>宿主已经取得明确放弃授权后结束本 Presenter 的编辑草稿。</summary>
         /// <returns>存在并成功放弃本次活动草稿时为 true。</returns>
         public bool Discard()

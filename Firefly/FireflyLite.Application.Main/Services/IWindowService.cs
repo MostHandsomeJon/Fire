@@ -11,7 +11,8 @@ namespace FireflyLite.Application.Main.Services
         /// </summary>
         /// <param name="session">宿主拥有的真实离线工程会话。</param>
         /// <param name="closed">窗口完成释放后的通知；重复激活不重复订阅。</param>
-        void ShowProjectEditor(FireflyLite.Model.Project.ProjectSession session, System.Action closed);
+        /// <param name="saved">正式归档保存后的通知；可为空。</param>
+        void ShowProjectEditor(FireflyLite.Model.Project.ProjectSession session, System.Action closed, System.Action saved = null);
 
         /// <summary>
         /// 请求关闭工程编辑窗；必须保留用户取消关闭的结果。
