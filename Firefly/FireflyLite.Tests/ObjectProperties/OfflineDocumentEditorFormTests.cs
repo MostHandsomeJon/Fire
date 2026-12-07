@@ -319,7 +319,7 @@ namespace FireflyLite.Tests.ObjectProperties
             });
         }
 
-        /// <summary>验证显式文件检查的只读语义，以及磁盘变化后的草稿和路径保护。</summary>
+        /// <summary>验证文件检查、文字选区、静态图片、保存冲突及恢复的连续交互；文件检查保持只读。</summary>
         [TestMethod]
         public void WindowFileCheckPreservesDraftAndSelectionOnExternalChange()
         {
@@ -333,6 +333,12 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.IsFalse(check.Enabled);
                 editor.TryNew("Original");Call(form,"RefreshView","new");
                 Assert.IsFalse(check.Enabled);
+                // 保存一张静态图片作为磁盘基线，之后的图片变更只进入草稿。
+                string firstImage=Path.Combine(dir,"first.png");
+                string secondImage=Path.Combine(dir,"second.png");
+                using(var bitmap=new Bitmap(2,3))bitmap.Save(firstImage,ImageFormat.Png);
+                using(var bitmap=new Bitmap(5,7))bitmap.Save(secondImage,ImageFormat.Png);
+                Assert.AreEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",firstImage));
                 string path=Path.Combine(dir,"sample.odoc");
                 Assert.AreEqual(true,Call(form,"SaveToPath",path,false));
                 Assert.IsTrue(check.Enabled);
@@ -340,13 +346,30 @@ namespace FireflyLite.Tests.ObjectProperties
                 // 2、检查无外部变化时只报告磁盘基线，不将未保存文字草稿误报为已保存。
                 var notes=Field<TextBox>(form,"_notes");
                 notes.Text="abcdef";notes.Select(2,3);
+                // 成功导入必须保留原文字选区，同时把预览切换至新资源。
+                Assert.AreEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",secondImage));
+                var list=Field<ListBox>(form,"_images");
+                var preview=Field<PictureBox>(form,"_preview");
+                Assert.AreEqual(2,list.Items.Count);
+                Assert.AreEqual(1,list.SelectedIndex);
+                Assert.AreEqual(5,preview.Image.Width);
+                Assert.AreEqual(7,preview.Image.Height);
+                Assert.AreEqual(2,notes.SelectionStart);
+                Assert.AreEqual(3,notes.SelectionLength);
+                var selected=list.SelectedItem;
+                var displayed=preview.Image;
+                var reference=editor.DraftImages[1].Reference;
                 var current=editor.Current;
+                Assert.AreEqual(1,current.Images.Resources.Count);
                 Assert.AreEqual(OfflineImageDocumentResult.Success,Call(form,"CheckSavedFile"));
                 Assert.IsTrue(status.Text.Contains("尚未保存"));
                 Assert.IsTrue(editor.HasDraft);
                 Assert.AreSame(current,editor.Current);
                 Assert.AreEqual(2,notes.SelectionStart);
                 Assert.AreEqual(3,notes.SelectionLength);
+
+                Assert.AreSame(selected,list.SelectedItem);
+                Assert.AreSame(displayed,preview.Image);
 
                 // 3、由另一个普通文档会话改写同一路径；检查与保存均不得覆盖外部内容。
                 var external=new OfflineDocumentEditor();
@@ -363,6 +386,12 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(2,notes.SelectionStart);
                 Assert.AreEqual(3,notes.SelectionLength);
 
+                // 冲突反馈不能重建列表或重新解码预览，也不能把图片草稿提前应用。
+                Assert.AreSame(selected,list.SelectedItem);
+                Assert.AreSame(displayed,preview.Image);
+                Assert.AreEqual(2,editor.DraftImages.Count);
+                Assert.AreEqual(1,editor.Current.Images.Resources.Count);
+
                 // 4、另存为成功后切换至新保存基线，重新检查应恢复正常。
                 string second=Path.Combine(dir,"second.odoc");
                 Assert.AreEqual(true,Call(form,"SaveToPath",second,false));
@@ -370,6 +399,36 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.IsFalse(editor.IsDirty);
                 Assert.AreEqual("abcdef",OfflineDocumentFile.Open(second).Notes);
                 Assert.AreEqual("External",OfflineDocumentFile.Open(path).Title);
+                Assert.AreEqual(1,OfflineDocumentFile.Open(path).Images.Resources.Count);
+                Assert.AreEqual(2,OfflineDocumentFile.Open(second).Images.Resources.Count);
+                Assert.AreEqual(second,Field<TextBox>(form,"_filePath").Text);
+                Assert.AreEqual(2,notes.SelectionStart);
+                Assert.AreEqual(3,notes.SelectionLength);
+
+                // 5、重新读取同一文档后，按稳定资源身份恢复图片选择而非旧对象引用。
+                Assert.AreEqual(true,Call(form,"ShowResult",editor.TryReload(true)));
+                Assert.AreEqual(1,list.SelectedIndex);
+                Assert.AreEqual(reference.ResourceId,editor.DraftImages[1].Reference.ResourceId);
+                Assert.AreEqual(reference.ContentVersion,editor.DraftImages[1].Reference.ContentVersion);
+                Assert.AreEqual(5,preview.Image.Width);
+                Assert.AreEqual(7,preview.Image.Height);
+
+                // 6、移除仅修改草稿；放弃后恢复保存基线，最后关闭清除全部显示状态。
+                Assert.AreEqual(true,Call(form,"RemoveConfirmedResource",editor.DraftImages[1]));
+                Assert.AreEqual(0,list.SelectedIndex);
+                Assert.AreEqual(2,preview.Image.Width);
+                Assert.AreEqual(1,editor.DraftImages.Count);
+                Assert.AreEqual(2,editor.Current.Images.Resources.Count);
+                Assert.AreEqual(true,Call(form,"ShowResult",editor.TryDiscardDraft()));
+                Assert.AreEqual(2,list.Items.Count);
+                Assert.IsFalse(editor.IsDirty);
+                Assert.IsTrue(File.Exists(firstImage));
+                Assert.IsTrue(File.Exists(secondImage));
+                Assert.AreEqual(true,Call(form,"ShowResult",editor.TryClose(true)));
+                Assert.AreEqual(0,list.Items.Count);
+                Assert.IsNull(preview.Image);
+                Assert.IsFalse(check.Enabled);
+                Assert.AreEqual(string.Empty,Field<TextBox>(form,"_filePath").Text);
             }));
         }
 
