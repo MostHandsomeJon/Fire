@@ -146,5 +146,133 @@ namespace FireflyLite.Tests.Project
             Assert.ThrowsException<ArgumentException>(() =>
                 new ProjectObjectRecord(record.Id, record.ObjectType, " ", true, record.Fields));
         }
+        /// <summary>规则与自定义多边形分别保存唯一原稿并保持顶点顺序。</summary>
+        [TestMethod]
+        public void Polygon_RoundTripPreservesBothSourceModes()
+        {
+            // 1、分别构造非默认规则参数和按指定顺序排列的自定义顶点。
+            var regular = new PolygonObject();
+            regular.SetRegular(new RegularPolygonSettings(new PlanarPoint(2, 3), 7, 12,
+                PolygonReferenceCircle.Incircle, 42), 4);
+            var custom = new PolygonObject(new[] { new PlanarPoint(1, 2),
+                new PlanarPoint(9, 3), new PlanarPoint(4, 8), new PlanarPoint(0, 5) }, 6);
+            var regularRecord = ProjectObjectRecord.Capture(regular);
+            var customRecord = ProjectObjectRecord.Capture(custom);
+
+            // 2、核对互斥字段，确保不重复保存规则模式的派生顶点。
+            Assert.IsFalse(regularRecord.Fields.ContainsKey("VertexCount"));
+            Assert.IsFalse(customRecord.Fields.ContainsKey("SideCount"));
+            var restoredRegular = (PolygonObject)regularRecord.Restore();
+            var restoredCustom = (PolygonObject)customRecord.Restore();
+            Assert.AreEqual(regular.Id, restoredRegular.Id);
+            Assert.IsTrue(restoredRegular.IsRegular);
+            Assert.AreEqual(7, restoredRegular.RegularSettings.SideCount);
+            Assert.AreEqual(PolygonReferenceCircle.Incircle, restoredRegular.RegularSettings.ReferenceCircle);
+            Assert.AreEqual(42.0, restoredRegular.RegularSettings.RotationAngle);
+            Assert.AreEqual(0, restoredRegular.Vertices.Count);
+            Assert.IsFalse(restoredCustom.IsRegular);
+            Assert.AreEqual(custom.Id, restoredCustom.Id);
+            Assert.AreEqual(custom.Z, restoredCustom.Z);
+            CollectionAssert.AreEqual(custom.Vertices.ToArray(), restoredCustom.Vertices.ToArray());
+        }
+
+        /// <summary>多段闭合曲线完整保留控制点、段顺序和闭合语义。</summary>
+        [TestMethod]
+        public void Curve_RoundTripPreservesEverySegment()
+        {
+            // 1、用两段非默认闭合曲线覆盖第一段以外的控制点。
+            var a = new PlanarPoint(0, 0);
+            var b = new PlanarPoint(8, 0);
+            var curve = new CurveObject();
+            curve.SetSegments(new[] {
+                new BezierSegment(a, new PlanarPoint(1, 3), new PlanarPoint(5, 4), b),
+                new BezierSegment(b, new PlanarPoint(6, -2), new PlanarPoint(2, -3), a)
+            }, 3);
+            var record = ProjectObjectRecord.Capture(curve);
+            var restored = (CurveObject)record.Restore();
+
+            // 2、分别核对闭合状态、段数及第二段的原始控制点。
+            Assert.AreEqual(curve.Id, restored.Id);
+            Assert.AreEqual(2, restored.Segments.Count);
+            Assert.IsTrue(restored.IsClosed);
+            Assert.AreEqual(3.0, restored.Z);
+            Assert.AreEqual(curve.Segments[1].P1, restored.Segments[1].P1);
+            Assert.AreEqual(curve.Segments[1].P2, restored.Segments[1].P2);
+            Assert.AreEqual(18, record.Fields.Count);
+        }
+
+        /// <summary>螺旋外观保留尺寸、圈数、形态和身份。</summary>
+        [TestMethod]
+        public void Spiral_RoundTripPreservesAppearance()
+        {
+            // 使用非默认矩形外观及非整数圈数，不隐式改成圆形。
+            var spiral = new SpiralObject();
+            spiral.SetAppearance(new PlanarPoint(3, 4), 2, 14, 8, 2.5, SpiralShape.Rectangular);
+            var restored = (SpiralObject)ProjectObjectRecord.Capture(spiral).Restore();
+            Assert.AreEqual(spiral.Id, restored.Id);
+            Assert.AreEqual(spiral.Center, restored.Center);
+            Assert.AreEqual(14.0, restored.Width);
+            Assert.AreEqual(8.0, restored.Height);
+            Assert.AreEqual(2.5, restored.Turns);
+            Assert.AreEqual(SpiralShape.Rectangular, restored.Shape);
+        }
+
+        /// <summary>异常计数、缺失字段及互斥模式混用均应拒绝。</summary>
+        [TestMethod]
+        public void Polygon_RejectsMalformedVariableFields()
+        {
+            // 1、使用合法自定义多边形记录构造错误计数与未知字段。
+            var record = ProjectObjectRecord.Capture(new PolygonObject());
+            var fields = record.Fields.ToDictionary(pair => pair.Key, pair => pair.Value);
+            fields["VertexCount"] = int.MaxValue;
+            Assert.ThrowsException<ArgumentException>(() =>
+                new ProjectObjectRecord(record.Id, record.ObjectType, record.Name, true, fields));
+            fields["VertexCount"] = 3.5;
+            Assert.ThrowsException<ArgumentException>(() =>
+                new ProjectObjectRecord(record.Id, record.ObjectType, record.Name, true, fields));
+
+            // 2、替换某个必需坐标键，验证不能仅靠字段数量通过校验。
+            fields["VertexCount"] = 3;
+            fields.Remove("Vertex.0.X");
+            fields.Add("SideCount", 3);
+            Assert.ThrowsException<ArgumentException>(() =>
+                new ProjectObjectRecord(record.Id, record.ObjectType, record.Name, true, fields));
+        }
+
+        /// <summary>不连续曲线段和非整数外观枚举不得隐式修正。</summary>
+        [TestMethod]
+        public void ExtendedShapes_RejectInvalidOriginalData()
+        {
+            // 1、复制一段曲线的字段作为第二段，但不连接前一段终点。
+            var curve = ProjectObjectRecord.Capture(new CurveObject());
+            var fields = curve.Fields.ToDictionary(pair => pair.Key, pair => pair.Value);
+            fields["SegmentCount"] = 2;
+            foreach (var pair in curve.Fields.Where(pair => pair.Key.StartsWith("Segment.0.", StringComparison.Ordinal)))
+                fields.Add(pair.Key.Replace("Segment.0.", "Segment.1."), pair.Value);
+            Assert.ThrowsException<ArgumentException>(() =>
+                new ProjectObjectRecord(curve.Id, curve.ObjectType, curve.Name, true, fields));
+
+            // 2、外观枚举的整数约束不得通过截断小数绕过。
+            var spiral = ProjectObjectRecord.Capture(new SpiralObject());
+            fields = spiral.Fields.ToDictionary(pair => pair.Key, pair => pair.Value);
+            fields["Shape"] = 0.5;
+            Assert.ThrowsException<ArgumentException>(() =>
+                new ProjectObjectRecord(spiral.Id, spiral.ObjectType, spiral.Name, true, fields));
+        }
+
+        /// <summary>扩展图形可以与已有图形组成同一有序离线文档。</summary>
+        [TestMethod]
+        public void Document_RoundTripMixedExtendedShapes()
+        {
+            // 一次恢复全部已支持类型，核对身份及图形顺序不变。
+            IGeometryObject[] source = { new RectangleObject(), new LineObject(),
+                new CircleObject(), new EllipseObject(), new PolygonObject(),
+                new CurveObject(), new SpiralObject() };
+            var restored = ProjectObjectRecord.RestoreDocument(
+                ProjectObjectRecord.CaptureDocument(new ProjectObjectDocument(source)));
+            CollectionAssert.AreEqual(source.Select(item => item.Id).ToArray(),
+                restored.GetSnapshot().Select(item => item.Id).ToArray());
+        }
+
     }
 }

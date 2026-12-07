@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Globalization;
 using FireflyLite.Model.Objects;
 
 namespace FireflyLite.Model.Project
 {
     /// <summary>
     /// 离线二维图形的具名字段记录。只描述编辑原稿，不含执行参数、绘制缓存或设备状态。
-    /// 当前仅支持已完整映射的矩形、直线、圆、椭圆；不是 .firefly 磁盘格式。
+    /// 当前支持七类已完整映射的离线图形；不是 .firefly 磁盘格式。
     /// </summary>
     public sealed class ProjectObjectRecord
     {
@@ -56,7 +57,8 @@ namespace FireflyLite.Model.Project
             // 比较规范值与原记录，禁止读取时静默改变原稿。
             var shape = BuildShape(objectType, candidate);
             var canonical = CaptureFields(shape);
-            if (canonical.Any(pair => !pair.Value.Equals(candidate[pair.Key])))
+            if (canonical.Count != candidate.Count || canonical.Any(pair =>
+                !candidate.TryGetValue(pair.Key, out var value) || !pair.Value.Equals(value)))
                 throw new ArgumentException("记录字段不是规范的原稿值。", nameof(fields));
 
             // 4、只在候选完整通过检查后发布不可变记录。
@@ -169,6 +171,18 @@ namespace FireflyLite.Model.Project
                     { "SweepAngle", ellipse.SweepAngle }
                 };
 
+            if (item is PolygonObject polygon)
+                return CapturePolygon(polygon);
+            if (item is CurveObject curve)
+                return CaptureCurve(curve);
+            if (item is SpiralObject spiral)
+                return new Dictionary<string, double>(StringComparer.Ordinal)
+                {
+                    { "CenterX", spiral.Center.X }, { "CenterY", spiral.Center.Y },
+                    { "Z", spiral.Z }, { "Width", spiral.Width }, { "Height", spiral.Height },
+                    { "Turns", spiral.Turns }, { "Shape", (int)spiral.Shape }
+                };
+
             // 2、尚未完整适配的类型不得被部分转换，避免静默丢失专属属性。
             throw new NotSupportedException("尚未完整支持此离线图形的原稿记录。");
         }
@@ -207,10 +221,196 @@ namespace FireflyLite.Model.Project
                         fields["Z"], fields["RadiusX"], fields["RadiusY"]);
                     ellipse.SetArc(fields["RotationAngle"], fields["StartAngle"], fields["SweepAngle"]);
                     return ellipse;
+                case GeometryObjectType.Polygon:
+                    return BuildPolygon(fields);
+                case GeometryObjectType.Curve:
+                    return BuildCurve(fields);
+                case GeometryObjectType.Spiral:
+                    RequireKeys(fields, "CenterX", "CenterY", "Z", "Width", "Height", "Turns", "Shape");
+                    var spiral = new SpiralObject();
+                    spiral.SetAppearance(new PlanarPoint(fields["CenterX"], fields["CenterY"]),
+                        fields["Z"], fields["Width"], fields["Height"], fields["Turns"],
+                        (SpiralShape)ReadInteger(fields["Shape"], 0, 1, "Shape"));
+                    return spiral;
                 default:
                     // 2、拒绝尚未完成全字段映射的类型，不产生近似替代图形。
                     throw new NotSupportedException("尚未完整支持此离线图形的原稿恢复。");
             }
+        }
+
+        /// <summary>提取多边形的唯一原稿表达，区分规则参数和自定义顶点。</summary>
+        /// <param name="polygon">源多边形。</param>
+        /// <returns>独立的具名字段集合。</returns>
+        private static Dictionary<string, double> CapturePolygon(PolygonObject polygon)
+        {
+            // 1、记录互斥模式和公共平面高度，不把规则模式的显示顶点写入原稿。
+            var fields = new Dictionary<string, double>(StringComparer.Ordinal)
+            {
+                { "Z", polygon.Z }, { "Mode", polygon.IsRegular ? 1 : 0 }
+            };
+            if (polygon.IsRegular)
+            {
+                var settings = polygon.RegularSettings;
+                fields.Add("CenterX", settings.Center.X);
+                fields.Add("CenterY", settings.Center.Y);
+                fields.Add("SideCount", settings.SideCount);
+                fields.Add("Radius", settings.Radius);
+                fields.Add("ReferenceCircle", (int)settings.ReferenceCircle);
+                fields.Add("RotationAngle", settings.RotationAngle);
+            }
+            else
+            {
+                // 2、自定义模式按原顺序保存全部顶点；不补首点、不调整绕序。
+                fields.Add("VertexCount", polygon.Vertices.Count);
+                for (int i = 0; i < polygon.Vertices.Count; i++)
+                    AddPoint(fields, IndexedKey("Vertex", i), polygon.Vertices[i]);
+            }
+            return fields;
+        }
+
+        /// <summary>恢复多边形原稿，严格拒绝两种模式字段混用。</summary>
+        /// <param name="fields">已复制的数值字段。</param>
+        /// <returns>验证通过的离线多边形。</returns>
+        private static PolygonObject BuildPolygon(IReadOnlyDictionary<string, double> fields)
+        {
+            // 1、显式判别原稿模式，不根据字段缺失猜测模式。
+            int mode = ReadInteger(RequireValue(fields, "Mode"), 0, 1, "Mode");
+            if (mode == 1)
+            {
+                RequireKeys(fields, "Z", "Mode", "CenterX", "CenterY", "SideCount",
+                    "Radius", "ReferenceCircle", "RotationAngle");
+                var settings = new RegularPolygonSettings(
+                    new PlanarPoint(fields["CenterX"], fields["CenterY"]),
+                    ReadInteger(fields["SideCount"], 3, 1024, "SideCount"),
+                    fields["Radius"],
+                    (PolygonReferenceCircle)ReadInteger(fields["ReferenceCircle"], 0, 1, "ReferenceCircle"),
+                    fields["RotationAngle"]);
+                var polygon = new PolygonObject();
+                polygon.SetRegular(settings, fields["Z"]);
+                return polygon;
+            }
+
+            // 2、先根据实际字段数量约束顶点数，防止异常计数触发过量分配。
+            // 每个顶点对应两个具名坐标，此外必须有 Z、Mode 和 VertexCount。
+            int count = ReadInteger(RequireValue(fields, "VertexCount"), 3,
+                Math.Max(0, (fields.Count - 3) / 2), "VertexCount");
+            if ((long)count * 2 + 3 != fields.Count)
+                throw new ArgumentException("多边形顶点数量与字段数量不一致。", nameof(fields));
+            var points = new List<PlanarPoint>(count);
+            for (int i = 0; i < count; i++)
+                points.Add(ReadPoint(fields, IndexedKey("Vertex", i)));
+
+            // 3、复用现有模型校验顶点和高度，不在记录层生成或修正几何。
+            return new PolygonObject(points, RequireValue(fields, "Z"));
+        }
+
+        /// <summary>提取完整的连续贝塞尔段序列。</summary>
+        /// <param name="curve">源曲线对象。</param>
+        /// <returns>独立的具名原稿字段。</returns>
+        private static Dictionary<string, double> CaptureCurve(CurveObject curve)
+        {
+            // 1、保存段数及高度，不使用只代表第一段的兼容属性。
+            var fields = new Dictionary<string, double>(StringComparer.Ordinal)
+            {
+                { "Z", curve.Z }, { "SegmentCount", curve.Segments.Count }
+            };
+            // 2、按原有段顺序保存每段四个控制点；闭合状态由端点派生。
+            for (int i = 0; i < curve.Segments.Count; i++)
+            {
+                var segment = curve.Segments[i];
+                string prefix = IndexedKey("Segment", i);
+                AddPoint(fields, prefix + ".P0", segment.P0);
+                AddPoint(fields, prefix + ".P1", segment.P1);
+                AddPoint(fields, prefix + ".P2", segment.P2);
+                AddPoint(fields, prefix + ".P3", segment.P3);
+            }
+            return fields;
+        }
+
+        /// <summary>从具名记录恢复完整的贝塞尔段序列。</summary>
+        /// <param name="fields">已复制的数值字段。</param>
+        /// <returns>通过原模型连续性检查的曲线。</returns>
+        private static CurveObject BuildCurve(IReadOnlyDictionary<string, double> fields)
+        {
+            // 1、每段八个坐标字段；先约束计数再分配集合。
+            int count = ReadInteger(RequireValue(fields, "SegmentCount"), 1,
+                Math.Max(0, (fields.Count - 2) / 8), "SegmentCount");
+            if ((long)count * 8 + 2 != fields.Count)
+                throw new ArgumentException("曲线段数量与字段数量不一致。", nameof(fields));
+
+            // 2、按顺序恢复全部控制点，缺少任何坐标都拒绝整个记录。
+            var segments = new List<BezierSegment>(count);
+            for (int i = 0; i < count; i++)
+            {
+                string prefix = IndexedKey("Segment", i);
+                segments.Add(new BezierSegment(ReadPoint(fields, prefix + ".P0"),
+                    ReadPoint(fields, prefix + ".P1"), ReadPoint(fields, prefix + ".P2"),
+                    ReadPoint(fields, prefix + ".P3")));
+            }
+
+            // 3、现有模型负责段有效性和连接连续性；不隐式补线。
+            var curve = new CurveObject();
+            curve.SetSegments(segments, RequireValue(fields, "Z"));
+            return curve;
+        }
+
+        /// <summary>生成与系统语言无关的有序字段前缀。</summary>
+        /// <param name="prefix">字段类别。</param>
+        /// <param name="index">从零开始的顺序索引。</param>
+        /// <returns>稳定字段前缀。</returns>
+        private static string IndexedKey(string prefix, int index)
+        {
+            // 不依赖当前区域文化，保证跨电脑读取时字段名称一致。
+            return prefix + "." + index.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>将二维原稿坐标写入具名字段集合。</summary>
+        /// <param name="fields">本次局部字段字典。</param>
+        /// <param name="prefix">点字段前缀。</param>
+        /// <param name="point">原始控制点或顶点。</param>
+        private static void AddPoint(Dictionary<string, double> fields, string prefix, PlanarPoint point)
+        {
+            // 保留精确原稿值，不取整、不转换坐标系。
+            fields.Add(prefix + ".X", point.X);
+            fields.Add(prefix + ".Y", point.Y);
+        }
+
+        /// <summary>读取完整的二维原稿坐标。</summary>
+        /// <param name="fields">已复制的字段集合。</param>
+        /// <param name="prefix">点字段前缀。</param>
+        /// <returns>经原模型校验的二维点。</returns>
+        private static PlanarPoint ReadPoint(IReadOnlyDictionary<string, double> fields, string prefix)
+        {
+            // 两个坐标必须显式存在，缺项不能默认为原点。
+            return new PlanarPoint(RequireValue(fields, prefix + ".X"),
+                RequireValue(fields, prefix + ".Y"));
+        }
+
+        /// <summary>读取必需的具名字段。</summary>
+        /// <param name="fields">实际字段集合。</param>
+        /// <param name="key">必需字段名称。</param>
+        /// <returns>原始数值。</returns>
+        private static double RequireValue(IReadOnlyDictionary<string, double> fields, string key)
+        {
+            // 统一使用可定位的参数异常，不把缺失字段转换为默认值。
+            if (!fields.TryGetValue(key, out var value))
+                throw new ArgumentException("缺少图形字段：" + key, nameof(fields));
+            return value;
+        }
+
+        /// <summary>验证整数语义的数值字段，禁止截断小数或未知枚举。</summary>
+        /// <param name="value">待验证数值。</param>
+        /// <param name="min">允许的最小整数。</param>
+        /// <param name="max">允许的最大整数。</param>
+        /// <param name="key">字段名称，用于异常定位。</param>
+        /// <returns>合法整数。</returns>
+        private static int ReadInteger(double value, int min, int max, string key)
+        {
+            // 先验证范围及整值性质，再转换，避免小数截断及整数溢出。
+            if (double.IsNaN(value) || double.IsInfinity(value) ||
+                value < min || value > max || Math.Truncate(value) != value)
+                throw new ArgumentException("整数图形字段无效：" + key, nameof(value));
+            return (int)value;
         }
 
         /// <summary>检查字段名称与当前类型契约完全一致。</summary>
