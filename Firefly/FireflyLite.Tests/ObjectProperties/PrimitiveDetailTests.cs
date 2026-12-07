@@ -2,6 +2,8 @@ using System;
 using System.Reflection;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Controls;
+using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Application.UI.Theming;
 using FireflyLite.Model.Objects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -140,6 +142,56 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.IsFalse(panel.PrimitiveDetailsPanel.HasPending);
                 Assert.AreEqual(PrimitiveDetailMode.Vertices, mode.SelectedItem);
                 Assert.AreEqual(1L, items.Revision);
+            }
+        }
+
+        /// <summary>核对基础图形与圆弧属性面板公共显示主题，不执行几何计算或属性提交。</summary>
+        [TestMethod]
+        public void Presentation_UsesSharedThemeForPrimitivePanels()
+        {
+            using (var details = new PrimitiveDetailsControl())
+            using (var arc = new ArcPropertiesControl())
+            {
+                // 1、仅检查已创建的显示控件，确认两个面板共用应用主题。
+                foreach (Control panel in new Control[] { details, arc })
+                {
+                    Assert.AreEqual(FireflyTheme.ContentBack, panel.BackColor);
+                    Assert.AreEqual(FireflyTheme.Text, panel.ForeColor);
+                    Assert.AreEqual(FireflyTheme.UiFont.Name, panel.Font.Name);
+                    Assert.AreEqual(FireflyTheme.ContentBack, Field<TableLayoutPanel>(panel, "_layout").BackColor);
+                    var apply = Field<Button>(panel, "_apply");
+                    Assert.IsInstanceOfType(apply, typeof(PrimaryButton));
+                    Assert.AreEqual(apply.Text, apply.AccessibleName);
+                }
+
+                // 2、核对普通表格及下拉框的显示色，保留原有控件类型和行操作限制。
+                var mode = Field<ComboBox>(details, "_mode");
+                Assert.AreEqual(FireflyTheme.PrimaryButton, mode.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, mode.ForeColor);
+                Assert.AreEqual(ComboBoxStyle.DropDownList, mode.DropDownStyle);
+                Assert.AreEqual(FireflyTheme.MutedText, Field<Label>(details, "_hint").ForeColor);
+                var grid = Field<DataGridView>(details, "_grid");
+                Assert.IsFalse(grid.EnableHeadersVisualStyles);
+                Assert.AreEqual(FireflyTheme.ContentBack, grid.BackgroundColor);
+                Assert.AreEqual(FireflyTheme.GridLine, grid.GridColor);
+                Assert.AreEqual(FireflyTheme.GridHeaderBack, grid.ColumnHeadersDefaultCellStyle.BackColor);
+                Assert.AreEqual(FireflyTheme.GridHeaderText, grid.ColumnHeadersDefaultCellStyle.ForeColor);
+                Assert.AreEqual(FireflyTheme.SelectionBack, grid.DefaultCellStyle.SelectionBackColor);
+                Assert.AreEqual(FireflyTheme.SelectionText, grid.DefaultCellStyle.SelectionForeColor);
+                Assert.AreEqual(FireflyTheme.GridRowAlt, grid.AlternatingRowsDefaultCellStyle.BackColor);
+
+                // 3、核对三个原生文本框的公共颜色与边框，不填入几何参数。
+                foreach (string name in new[] { "_rotation", "_start", "_sweep" })
+                {
+                    var box = Field<TextBox>(arc, name);
+                    Assert.AreEqual(FireflyTheme.PrimaryButton, box.BackColor, name);
+                    Assert.AreEqual(FireflyTheme.Text, box.ForeColor, name);
+                    Assert.AreEqual(BorderStyle.FixedSingle, box.BorderStyle, name);
+                    Assert.AreEqual(Field<Label>(arc, name + "Label").Text, box.AccessibleName, name);
+                }
+                Assert.AreEqual("圆弧属性反馈", Field<Label>(arc, "_status").AccessibleName);
+
+                // 4、当前仅检查控件属性，实际桌面绘制及缩放效果仍需单独验收。
             }
         }
 
