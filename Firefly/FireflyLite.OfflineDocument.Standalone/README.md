@@ -12,9 +12,16 @@
 
 ## 2. 版本与完整性核对
 
-G10.4 已验证源码及测试提交：2e4563baca5b9dc5c3f09796d58309f069ee6b0a。对应 [Windows CI 47726235879](https://github.com/MostHandsomeJon/Fire/actions/runs/47726235879)，75 项精确回归全部通过，两个独立项目构建成功，独立 EXE 启动冒烟通过。
+截至 2026-12-07，G20.4 已验证源码及测试提交：2f50bfcbf283019cad5a470e53833d4ef83af35a。对应 [Windows CI 47742603689](https://github.com/MostHandsomeJon/Fire/actions/runs/47742603689)，job 146377053069。实际日志确认 84/84 项精确回归通过，两个独立项目构建均为 0 警告、0 错误，共享源码检查成功，独立 EXE 启动冒烟 ExitCode=0。
 
-历史已验证程序产物 ID：16019332664；TRX 产物 ID：16018898549。产物有保留期限，过期后不能将其他构建冒充该版本。
+| 产物 | Artifact ID | 大小（字节） | 获取链接 |
+| --- | --- | --- | --- |
+| offline-document-standalone-x64 | 16027010514 | 48957 | [独立程序](https://github.com/MostHandsomeJon/Fire/actions/runs/47742603689/artifacts/16027010514) |
+| offline-image-core-trx | 16027065441 | 18046 | [测试报告](https://github.com/MostHandsomeJon/Fire/actions/runs/47742603689/artifacts/16027065441) |
+
+GitHub 产物元数据到期时间为 2027-03-07T03:28:17Z。上述记录对应实际构建提交，不是本次 README 更新后的新构建；旧包内 README 不会随仓库文档更新。产物过期后不得将其他构建冒充该版本。
+
+历史基线：G10.4 提交 2e4563baca5b9dc5c3f09796d58309f069ee6b0a，[Windows CI 47726235879](https://github.com/MostHandsomeJon/Fire/actions/runs/47726235879)，75 项通过；历史程序产物 ID 16019332664、TRX ID 16018898549。历史记录不作为当前发布基线。
 
 每个实际交付包均以其自身 BuildInfo.txt 为准：
 
@@ -26,7 +33,7 @@ G10.4 已验证源码及测试提交：2e4563baca5b9dc5c3f09796d58309f069ee6b0a�
 | Platform | x64 |
 | StartupSmoke | Passed |
 
-可使用 Windows 文件属性之外的标准 SHA-256 校验工具，例如 PowerShell 的 Get-FileHash，对解压后的 EXE 计算哈希并与 BuildInfo.txt 比较（十六进制大小写不影响比较）。如文件、提交、哈希或构建信息不一致，停止使用该副本，重新取得可信的对应产物。哈希匹配仅说明文件与所记录摘要一致，不等同于数字签名或人工验收通过。
+GitHub artifact 元数据中的 SHA-256 对应产物归档，不是解压后的 EXE 摘要。CI 日志确认生成 BuildInfo.txt 时对实际 EXE 使用 Get-FileHash；本次文档复查未独立下载归档或重新计算摘要。可使用 Windows PowerShell 的 Get-FileHash 对解压后的 EXE 计算 SHA-256 并与同一包内 BuildInfo.txt 比较（十六进制大小写不影响比较）。如文件、提交、哈希或构建信息不一致，停止使用该副本，重新取得可信的对应产物。哈希匹配仅说明文件与所记录摘要一致，不等同于数字签名或人工验收通过。
 
 ## 3. 普通文档操作
 
@@ -81,6 +88,6 @@ G10.4 已验证源码及测试提交：2e4563baca5b9dc5c3f09796d58309f069ee6b0a�
 
 CI 使用同一个独立 EXE 的 --startup-smoke 参数，检查空白窗体首次显示、窗口句柄、公共主题、消息循环、关闭和释放。CI 为进程设置 20 秒超时：退出码 0 表示冒烟成功，1 表示失败；不支持的启动参数返回 2。非零退出或超时阻止产物上传。冒烟不读写用户文档。
 
-独立完整精确白名单为 75 项，额外 EXE 冒烟单独统计。纯核心 40 项为保留的独立白名单范围，不表示每次完整回归之外还执行了 40 项。仅当实际 CI 通过构建、完整精确回归、源码一致性及启动冒烟检查后，方可将对应产物标记为自动化验收通过。生产源码或测试发生变化后必须重新核实新提交结果。
+当前独立完整精确白名单为 84 项（Run-OfflineEditorChecks.ps1 的 ImageStandalone / ImageOnly 分支），额外 EXE 冒烟单独统计。纯核心 40 项为保留的独立白名单范围，不表示每次完整回归之外还执行了 40 项。仅当实际 CI 通过构建、完整精确回归、源码一致性及启动冒烟检查后，方可将对应产物标记为自动化验收通过。生产源码或测试发生变化后必须重新核实新提交结果。仅文档更新不代表生成了新产物。独立基线不覆盖全解决方案或尚无执行证据的公共属性面板测试；真实桌面验收仍待执行。
 
 维护及历史验收记录见相邻 FireflyLite.Application.ProjectEditor/OfflineDocumentAcceptance.md。本文更新不改变生产代码、文件格式或公共主题。
