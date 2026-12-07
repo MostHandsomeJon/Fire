@@ -564,17 +564,35 @@ namespace FireflyLite.Application.UI.Controls
             if(!e.Cancel&&!CanLeave())e.Cancel=true;
         }
 
-        /// <summary>释放窗口拥有的缩略图及基础控件资源。</summary>
+        /// <summary>释放窗口拥有的缩略图、文档会话及基础控件资源。</summary>
         /// <param name="disposing">是否释放托管资源。</param>
         protected override void Dispose(bool disposing)
         {
-            // 先屏蔽事件并标记释放，再解除位图引用；重复 Dispose 不重复访问控件。
+            // 1、先屏蔽事件并标记释放，避免清理资源列表时触发状态刷新。
+            //    重复 Dispose 不再访问已经释放的控件。
             if(disposing&&!_disposing)
             {
                 _disposing=true;
-                ReleasePreview();
-                // ToolTip 不属于 Controls 集合，需要由窗口单独释放。
-                _feedbackTip.Dispose();
+                try
+                {
+                    // 2、先解除 PictureBox 对位图的引用，再清理列表持有的原始资源。
+                    ReleasePreview();
+                    _images.Items.Clear();
+                    _displayedDocument=null;
+
+                    // 3、窗口独占编辑会话。宿主若仍持有已释放窗口的引用，也不应
+                    //    因此继续持有正式文档和草稿中的图片字节。
+                    //    正常关闭的保存确认由 OnFormClosing 处理；显式 Dispose
+                    //    是最终资源清理，不弹出对话框、不保存或修改磁盘文件。
+                    _editor.TryClose(true);
+                }
+                finally
+                {
+                    // 4、即使前序清理异常，也要释放独立 ToolTip 及基础窗体资源。
+                    try{_feedbackTip.Dispose();}
+                    finally{base.Dispose(disposing);}
+                }
+                return;
             }
             base.Dispose(disposing);
         }
