@@ -31,6 +31,8 @@ namespace FireflyLite.Application.UI.Controls
         private double _handleOffsetX,_handleOffsetY;
         private CanvasEditTool _acceptedTool;
         private bool _restoringTool;
+        /// <summary>批量恢复显示配置期间抑制复选框的中间状态通知。</summary>
+        private bool _updatingDisplaySettings;
         public event EventHandler<CanvasEditRequest> EditRequested;
         public event EventHandler EditDraftChanged;
         public event EventHandler UndoRequested;
@@ -69,6 +71,25 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>最近正式显示快照的集合修订号。</summary>
         [Browsable(false)]
         public long? SceneRevision => _scene?.Revision;
+
+        /// <summary>是否显示网格及其数字刻度，仅影响二维参考显示。</summary>
+        [DefaultValue(true)]
+        public bool ShowGrid
+        {
+            get => _grid.Checked;
+            set => SetDisplaySettings(value, ShowAxes);
+        }
+
+        /// <summary>是否显示 X、Y 坐标轴；与网格开关相互独立。</summary>
+        [DefaultValue(true)]
+        public bool ShowAxes
+        {
+            get => _axes.Checked;
+            set => SetDisplaySettings(ShowGrid, value);
+        }
+
+        /// <summary>实际显示配置变化后通知宿主；不代表对象、集合或编辑草稿发生变化。</summary>
+        public event EventHandler DisplaySettingsChanged;
 
         #endregion
 
@@ -114,13 +135,51 @@ namespace FireflyLite.Application.UI.Controls
             _zoomOut.Click += (sender, args) => Zoom(0.8, CenterPixel());
             _fit.Click += (sender, args) => FitAll();
             _reset.Click += (sender, args) => ResetView();
-            _grid.CheckedChanged += (sender, args) => _surface.Invalidate();
+            _grid.CheckedChanged += OnDisplayOptionChanged;
+            _axes.CheckedChanged += OnDisplayOptionChanged;
             RefreshView();
         }
 
         #endregion
 
         #region 公共方法
+
+        /// <summary>一次性设置网格和坐标轴显示状态，便于宿主恢复普通离线文档显示配置。</summary>
+        /// <param name="showGrid">是否显示网格与数字刻度。</param>
+        /// <param name="showAxes">是否显示坐标轴。</param>
+        /// <param name="notify">是否通知宿主实际配置变化；装载已有配置时可传 false。</param>
+        public void SetDisplaySettings(bool showGrid, bool showAxes, bool notify = true)
+        {
+            // 1、相同状态直接返回，不产生重绘或重复通知。
+            if (ShowGrid == showGrid && ShowAxes == showAxes) return;
+
+            // 2、同时恢复两项设置；不向宿主暴露只完成一半的配置。
+            _updatingDisplaySettings = true;
+            try
+            {
+                _grid.Checked = showGrid;
+                _axes.Checked = showAxes;
+            }
+            finally
+            {
+                _updatingDisplaySettings = false;
+            }
+
+            // 3、只更新显示，不改变对象选择、视图坐标、草稿或撤销历史。
+            _surface.Invalidate();
+            if (notify) DisplaySettingsChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>处理用户操作任一显示复选框后的统一通知。</summary>
+        /// <param name="sender">产生变化的显示复选框。</param>
+        /// <param name="e">原生选中状态变化事件参数。</param>
+        private void OnDisplayOptionChanged(object sender, EventArgs e)
+        {
+            // 程序批量恢复时由 SetDisplaySettings 统一重绘及通知。
+            if (_updatingDisplaySettings || IsDisposed || Disposing) return;
+            _surface.Invalidate();
+            DisplaySettingsChanged?.Invoke(this, EventArgs.Empty);
+        }
 
         /// <summary>使用工程资源解析器创建内置渲染器；不拥有解析器。</summary>
         public void UseImageAssets(IImageAssetResolver resolver)
@@ -498,9 +557,13 @@ namespace FireflyLite.Application.UI.Controls
             g.DrawLine(pen, x, Math.Max(0, top), x, Math.Min(size.Height, bottom));
         }
 
-        /// <summary>适应缩放的有界网格、坐标轴和数字刻度。</summary>
+        /// <summary>适应缩放的有界网格、坐标轴和数字刻度；两种显示层独立控制。</summary>
+        /// <param name="g">当前绘制上下文。</param>
+        /// <param name="size">当前画布客户区尺寸。</param>
         private void DrawGrid(Graphics g, Size size)
         {
+            // 两种参考显示均关闭时不计算网格或创建绘制资源。
+            if (!ShowGrid && !ShowAxes) return;
             _view.ToWorld(new PointF(0, size.Height), size, out double left, out double bottom);
             _view.ToWorld(new PointF(size.Width, 0), size, out double right, out double top);
             double step = _view.GridStep();
@@ -509,7 +572,8 @@ namespace FireflyLite.Application.UI.Controls
             using (var yAxis = new Pen(Color.FromArgb(109, 174, 142)))
             using (var label = new SolidBrush(Color.FromArgb(146, 167, 188)))
             {
-                if (_grid.Checked)
+                // 网格开关控制普通参考线与数字刻度，不控制坐标轴。
+                if (ShowGrid)
                 {
                     double firstX = Math.Ceiling(left / step) * step;
                     for (int i = 0; i < 2048 && firstX + i * step <= right; i++)
@@ -528,9 +592,13 @@ namespace FireflyLite.Application.UI.Controls
                         g.DrawString(y.ToString("G12"), Font, label, 2, py + 2);
                     }
                 }
-                var origin = _view.ToScreen(0, 0, size);
-                DrawHorizontal(g, xAxis, 0, size.Width, origin.Y, size);
-                DrawVertical(g, yAxis, 0, size.Height, origin.X, size);
+                // 坐标轴独立绘制；关闭网格时仍可显示原点对应的两条轴线。
+                if (ShowAxes)
+                {
+                    var origin = _view.ToScreen(0, 0, size);
+                    DrawHorizontal(g, xAxis, 0, size.Width, origin.Y, size);
+                    DrawVertical(g, yAxis, 0, size.Height, origin.X, size);
+                }
             }
         }
 
