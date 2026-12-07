@@ -14,7 +14,7 @@ namespace FireflyLite.Application.ProjectEditor
         private TableLayoutPanel rootLayout;
         private TableLayoutPanel editorLayout;
         private TableLayoutPanel statusLayout;
-        private FlowLayoutPanel toolbar;
+        private ResponsiveToolPanel toolbar;
         private SecondaryButton visionButton;
         private SecondaryButton discardButton;
         private SecondaryButton editorCloseButton;
@@ -70,7 +70,7 @@ namespace FireflyLite.Application.ProjectEditor
             this.rootLayout = new TableLayoutPanel();
             this.editorLayout = new TableLayoutPanel();
             this.statusLayout = new TableLayoutPanel();
-            this.toolbar = new FlowLayoutPanel();
+            this.toolbar = new ResponsiveToolPanel();
             this.visionButton = new SecondaryButton();
             this.discardButton = new SecondaryButton();
             this.editorCloseButton = new SecondaryButton();
@@ -119,7 +119,7 @@ namespace FireflyLite.Application.ProjectEditor
             this.rootLayout.ColumnCount = 1;
             this.rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             this.rootLayout.RowCount = 5;
-            this.rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44F));
+            this.rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             this.rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
             this.rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 192F));
             this.rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
@@ -132,8 +132,10 @@ namespace FireflyLite.Application.ProjectEditor
             // 工程普通工具栏沿用共享主题；不复制公共主题色值。
             this.toolbar.Dock = DockStyle.Fill;
             this.toolbar.Padding = new Padding(6, 3, 6, 3);
-            this.toolbar.WrapContents = false;
-            this.toolbar.AutoScroll = true;
+            this.toolbar.WrapContents = true;
+            this.toolbar.AutoScroll = false;
+            this.toolbar.AutoSize = true;
+            this.toolbar.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             this.visionButton.Name = "visionButton";
             this.visionButton.Text = "视觉流程配置（离线示例）";
             this.visionButton.AutoSize = true;

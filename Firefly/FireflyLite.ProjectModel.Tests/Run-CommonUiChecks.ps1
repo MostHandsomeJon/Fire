@@ -21,7 +21,7 @@ $temporary = Join-Path $testDir ('CommonUi.' + [Guid]::NewGuid().ToString('N') +
 $classes = @(
     'BarcodePropertyBinderTests', 'ImagePropertyBinderTests', 'ObjectListCoordinatorTests',
     'ObjectPropertiesPanelTests', 'PrimitiveDetailTests',
-    'CanvasFoundationTests', 'CanvasRenderingTests', 'CanvasEditGestureTests', 'ActionButtonAppearanceTests', 'IconButtonAppearanceTests', 'InputControlContractTests', 'PageTabAppearanceTests', 'TableAppearanceTests'
+    'CanvasFoundationTests', 'CanvasRenderingTests', 'CanvasEditGestureTests', 'ActionButtonAppearanceTests', 'IconButtonAppearanceTests', 'InputControlContractTests', 'PageTabAppearanceTests', 'TableAppearanceTests', 'ResponsiveToolbarTests'
 )
 $includes = @($classes | ForEach-Object { "ObjectProperties\$_.cs" })
 # 真实公共滚动条的既有专项也加入联合回归，不复制测试源码。

@@ -9,7 +9,7 @@ namespace FireflyLite.Application.UI.Controls
     {
         private System.ComponentModel.IContainer components = null;
         private TableLayoutPanel _layout;
-        private FlowLayoutPanel _tools;
+        private ResponsiveToolPanel _tools;
         private FlowLayoutPanel _footer;
         private DrawingCanvasSurface _surface;
         private DarkComboBox _editTool;
@@ -38,7 +38,7 @@ namespace FireflyLite.Application.UI.Controls
         private void InitializeComponent()
         {
             this._layout = new TableLayoutPanel();
-            this._tools = new FlowLayoutPanel();
+            this._tools = new ResponsiveToolPanel();
             this._footer = new FlowLayoutPanel();
             this._surface = new DrawingCanvasSurface();
             // 视图操作统一复用公共次要按钮，仅调整外观，不改变原有事件及显示行为。
@@ -64,7 +64,7 @@ namespace FireflyLite.Application.UI.Controls
             this._layout.ColumnCount = 1;
             this._layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             this._layout.RowCount = 4;
-            this._layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
+            this._layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             this._layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
             this._layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             this._layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
@@ -74,8 +74,10 @@ namespace FireflyLite.Application.UI.Controls
             this._layout.Controls.Add(this._footer, 0, 3);
             this._tools.Dock = DockStyle.Fill;
             this._tools.BackColor = FireflyTheme.ContentBack;
-            this._tools.WrapContents = false;
-            this._tools.AutoScroll = true;
+            this._tools.WrapContents = true;
+            this._tools.AutoScroll = false;
+            this._tools.AutoSize = true;
+            this._tools.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             // 编辑工具与按钮在设计器中声明，运行时代码只绑定事件及更新状态。
             this._editTool.Name = "_editTool";
             this._editTool.AccessibleName = "画布编辑工具";
@@ -91,44 +93,52 @@ namespace FireflyLite.Application.UI.Controls
             this._applyGesture.Text = "应用编辑";
             this._applyGesture.AccessibleName = "应用编辑";
             this._applyGesture.AutoSize = true;
+            this._applyGesture.Margin = new Padding(2);
             this._applyGesture.Enabled = false;
             this._tools.Controls.Add(this._applyGesture);
             this._cancelGesture.Name = "_cancelGesture";
             this._cancelGesture.Text = "取消";
             this._cancelGesture.AccessibleName = "取消";
             this._cancelGesture.AutoSize = true;
+            this._cancelGesture.Margin = new Padding(2);
             this._cancelGesture.Enabled = false;
             this._tools.Controls.Add(this._cancelGesture);
             this._undoButton.Name = "_undoButton";
             this._undoButton.Text = "撤销";
             this._undoButton.AccessibleName = "撤销";
             this._undoButton.AutoSize = true;
+            this._undoButton.Margin = new Padding(2);
             this._undoButton.Enabled = false;
             this._tools.Controls.Add(this._undoButton);
             this._redoButton.Name = "_redoButton";
             this._redoButton.Text = "重做";
             this._redoButton.AccessibleName = "重做";
             this._redoButton.AutoSize = true;
+            this._redoButton.Margin = new Padding(2);
             this._redoButton.Enabled = false;
             this._tools.Controls.Add(this._redoButton);
             this._zoomIn.Name = "_zoomIn";
             this._zoomIn.Text = "放大";
             this._zoomIn.AutoSize = true;
+            this._zoomIn.Margin = new Padding(2);
             this._zoomIn.AccessibleName = this._zoomIn.Text;
             this._tools.Controls.Add(this._zoomIn);
             this._zoomOut.Name = "_zoomOut";
             this._zoomOut.Text = "缩小";
             this._zoomOut.AutoSize = true;
+            this._zoomOut.Margin = new Padding(2);
             this._zoomOut.AccessibleName = this._zoomOut.Text;
             this._tools.Controls.Add(this._zoomOut);
             this._fit.Name = "_fit";
             this._fit.Text = "适配可见对象";
             this._fit.AutoSize = true;
+            this._fit.Margin = new Padding(2);
             this._fit.AccessibleName = this._fit.Text;
             this._tools.Controls.Add(this._fit);
             this._reset.Name = "_reset";
             this._reset.Text = "复位视图";
             this._reset.AutoSize = true;
+            this._reset.Margin = new Padding(2);
             this._reset.AccessibleName = this._reset.Text;
             this._tools.Controls.Add(this._reset);
             // 网格及坐标轴独立显示，沿用公共工具栏主题和原生复选框。
@@ -137,12 +147,14 @@ namespace FireflyLite.Application.UI.Controls
             this._grid.AccessibleName = "显示网格";
             this._grid.Checked = true;
             this._grid.AutoSize = true;
+            this._grid.Margin = new Padding(2);
             this._tools.Controls.Add(this._grid);
             this._axes.Name = "_axes";
             this._axes.Text = "坐标轴";
             this._axes.AccessibleName = "显示坐标轴";
             this._axes.Checked = true;
             this._axes.AutoSize = true;
+            this._axes.Margin = new Padding(2);
             this._tools.Controls.Add(this._axes);
             this._hint.Text = "离线图形预览（含螺旋示意）｜参考范围选择，中键平移，滚轮缩放";
             this._hint.Dock = DockStyle.Fill;

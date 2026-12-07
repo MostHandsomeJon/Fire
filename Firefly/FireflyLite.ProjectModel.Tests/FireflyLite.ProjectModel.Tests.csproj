@@ -62,6 +62,9 @@
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\ComboBox\DarkComboBox.cs"><Link>ControlStyle\ComboBox\DarkComboBox.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\TextBox\RoundedTextBox.cs"><Link>ControlStyle\TextBox\RoundedTextBox.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\TextBox\RoundedTextBox.Designer.cs"><Link>ControlStyle\TextBox\RoundedTextBox.Designer.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Layout\ResponsiveToolPanel.cs"><Link>ControlStyle\Layout\ResponsiveToolPanel.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Button\FireflyTextButton.cs"><Link>ControlStyle\Button\FireflyTextButton.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Button\SecondaryButton.cs"><Link>ControlStyle\Button\SecondaryButton.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\ListView\DetailListView.cs"><Link>ControlStyle\ListView\DetailListView.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\Theming\FireflyTheme.cs"><Link>Theming\FireflyTheme.cs</Link></Compile>
     <Compile Include="IntegrationListPresentationTests.cs" />

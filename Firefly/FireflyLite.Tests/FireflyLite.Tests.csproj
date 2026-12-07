@@ -113,6 +113,7 @@
     <Compile Include="ObjectProperties\ImagePropertyBinderTests.cs" />
     <Compile Include="ObjectProperties\ObjectPropertyIntegrationTests.cs" />
     <Compile Include="ObjectProperties\ObjectListCoordinatorTests.cs" />
+    <Compile Include="ObjectProperties\ResponsiveToolbarTests.cs" />
     <Compile Include="ObjectProperties\TableAppearanceTests.cs" />
     <Compile Include="ObjectProperties\PageTabAppearanceTests.cs" />
     <Compile Include="ObjectProperties\InputControlContractTests.cs" />

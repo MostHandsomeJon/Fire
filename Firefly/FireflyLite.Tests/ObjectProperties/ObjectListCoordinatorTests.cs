@@ -326,7 +326,9 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(FireflyTheme.ContentBack, layout.BackColor);
                 Assert.AreEqual(FireflyTheme.ContentBack, tools.BackColor);
                 Assert.IsTrue(tools.WrapContents);
-                Assert.IsTrue(tools.AutoScroll);
+                Assert.IsFalse(tools.AutoScroll);
+                Assert.IsTrue(tools.AutoSize);
+                Assert.IsInstanceOfType(tools, typeof(ResponsiveToolPanel));
 
                 // 2、检查公共选择框的颜色、名称及原生选择语义，不触发命令事件。
                 var type = PresentationField<DarkComboBox>(view, "_type");
@@ -347,12 +349,12 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(5, list.Columns.Count);
                 Assert.AreEqual(0, list.Items.Count);
 
-                // 3、只检查工具按钮的公共显示属性，保留原有类型及自适应尺寸。
+                // 3、只检查工具按钮的公共显示属性，使用公共次按钮并保留原生 Button 契约及自适应尺寸。
                 foreach (string name in new[] { "_add", "_duplicate", "_remove", "_up", "_down",
                     "_top", "_bottom", "_visibility", "_clear" })
                 {
                     var button = PresentationField<Button>(view, name);
-                    Assert.AreEqual(typeof(Button), button.GetType(), name);
+                    Assert.IsInstanceOfType(button, typeof(SecondaryButton), name);
                     Assert.AreEqual(FireflyTheme.GridHeaderBack, button.BackColor, name);
                     Assert.AreEqual(FireflyTheme.Text, button.ForeColor, name);
                     Assert.AreEqual(button.Text, button.AccessibleName, name);

@@ -10,10 +10,10 @@ namespace FireflyLite.Application.UI.Controls
         private System.ComponentModel.IContainer components = null;
         /// <summary>列表、工具区及状态区的公共显示布局。</summary>
         private TableLayoutPanel _layout;
-        /// <summary>普通文档列表工具区，保留原有换行及滚动布局。</summary>
-        private FlowLayoutPanel _tools;
+        /// <summary>普通文档列表工具区，采用公共换行及自动高度布局。</summary>
+        private ResponsiveToolPanel _tools;
         private DarkComboBox _type;
-        /// <summary>复用已有公共详情列表，原生表头与选择绘制由系统负责。</summary>
+        /// <summary>复用已有公共详情列表，公共控件负责显示，原生列表负责选择。</summary>
         private DetailListView _list;
         private ImageList _icons;
         private ColumnHeader _number;
@@ -64,7 +64,7 @@ namespace FireflyLite.Application.UI.Controls
         {
             this.components = new System.ComponentModel.Container();
             this._layout = new TableLayoutPanel();
-            this._tools = new FlowLayoutPanel();
+            this._tools = new ResponsiveToolPanel();
             this._type = new DarkComboBox();
             this._list = new DetailListView();
             this._icons = new ImageList(this.components);
@@ -75,25 +75,25 @@ namespace FireflyLite.Application.UI.Controls
             this._version = new ColumnHeader();
             this._status = new Label();
             this._statusTip = new ToolTip(this.components);
-            this._add = new Button();
-            this._duplicate = new Button();
-            this._remove = new Button();
-            this._up = new Button();
-            this._down = new Button();
-            this._top = new Button();
-            this._bottom = new Button();
-            this._visibility = new Button();
-            this._clear = new Button();
+            this._add = new SecondaryButton();
+            this._duplicate = new SecondaryButton();
+            this._remove = new SecondaryButton();
+            this._up = new SecondaryButton();
+            this._down = new SecondaryButton();
+            this._top = new SecondaryButton();
+            this._bottom = new SecondaryButton();
+            this._visibility = new SecondaryButton();
+            this._clear = new SecondaryButton();
             this.SuspendLayout();
             this._layout.SuspendLayout();
             this._tools.SuspendLayout();
-            // 1、外壳及工具区沿用共享背景，不调整原有行高、滚动或换行方式。
+            // 1、外壳及工具区沿用共享背景，工具行按内容自动高度，避免原生滚动条。
             this._layout.Dock = DockStyle.Fill;
             this._layout.BackColor = FireflyTheme.ContentBack;
             this._layout.ColumnCount = 1;
             this._layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             this._layout.RowCount = 3;
-            this._layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 112F));
+            this._layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             this._layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             this._layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44F));
             this._layout.Controls.Add(this._tools, 0, 0);
@@ -102,7 +102,9 @@ namespace FireflyLite.Application.UI.Controls
             this._tools.Dock = DockStyle.Fill;
             this._tools.BackColor = FireflyTheme.ContentBack;
             this._tools.WrapContents = true;
-            this._tools.AutoScroll = true;
+            this._tools.AutoScroll = false;
+            this._tools.AutoSize = true;
+            this._tools.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             this._tools.Controls.Add(this._type);
             // 紧凑公共选择框保留原有枚举选项及中文格式化。
             this._type.Size = new Size(116, 32);
@@ -115,6 +117,7 @@ namespace FireflyLite.Application.UI.Controls
             this._add.Name = "_add";
             this._add.Text = "添加";
             this._add.AutoSize = true;
+            this._add.Margin = new Padding(2);
             this._add.FlatStyle = FlatStyle.Flat;
             this._add.BackColor = FireflyTheme.GridHeaderBack;
             this._add.ForeColor = FireflyTheme.Text;
@@ -124,6 +127,7 @@ namespace FireflyLite.Application.UI.Controls
             this._duplicate.Name = "_duplicate";
             this._duplicate.Text = "复制";
             this._duplicate.AutoSize = true;
+            this._duplicate.Margin = new Padding(2);
             this._duplicate.FlatStyle = FlatStyle.Flat;
             this._duplicate.BackColor = FireflyTheme.GridHeaderBack;
             this._duplicate.ForeColor = FireflyTheme.Text;
@@ -133,6 +137,7 @@ namespace FireflyLite.Application.UI.Controls
             this._remove.Name = "_remove";
             this._remove.Text = "删除";
             this._remove.AutoSize = true;
+            this._remove.Margin = new Padding(2);
             this._remove.FlatStyle = FlatStyle.Flat;
             this._remove.BackColor = FireflyTheme.GridHeaderBack;
             this._remove.ForeColor = FireflyTheme.Text;
@@ -142,6 +147,7 @@ namespace FireflyLite.Application.UI.Controls
             this._up.Name = "_up";
             this._up.Text = "上移";
             this._up.AutoSize = true;
+            this._up.Margin = new Padding(2);
             this._up.FlatStyle = FlatStyle.Flat;
             this._up.BackColor = FireflyTheme.GridHeaderBack;
             this._up.ForeColor = FireflyTheme.Text;
@@ -151,6 +157,7 @@ namespace FireflyLite.Application.UI.Controls
             this._down.Name = "_down";
             this._down.Text = "下移";
             this._down.AutoSize = true;
+            this._down.Margin = new Padding(2);
             this._down.FlatStyle = FlatStyle.Flat;
             this._down.BackColor = FireflyTheme.GridHeaderBack;
             this._down.ForeColor = FireflyTheme.Text;
@@ -160,6 +167,7 @@ namespace FireflyLite.Application.UI.Controls
             this._top.Name = "_top";
             this._top.Text = "置顶";
             this._top.AutoSize = true;
+            this._top.Margin = new Padding(2);
             this._top.FlatStyle = FlatStyle.Flat;
             this._top.BackColor = FireflyTheme.GridHeaderBack;
             this._top.ForeColor = FireflyTheme.Text;
@@ -169,6 +177,7 @@ namespace FireflyLite.Application.UI.Controls
             this._bottom.Name = "_bottom";
             this._bottom.Text = "置底";
             this._bottom.AutoSize = true;
+            this._bottom.Margin = new Padding(2);
             this._bottom.FlatStyle = FlatStyle.Flat;
             this._bottom.BackColor = FireflyTheme.GridHeaderBack;
             this._bottom.ForeColor = FireflyTheme.Text;
@@ -178,6 +187,7 @@ namespace FireflyLite.Application.UI.Controls
             this._visibility.Name = "_visibility";
             this._visibility.Text = "显示/隐藏";
             this._visibility.AutoSize = true;
+            this._visibility.Margin = new Padding(2);
             this._visibility.FlatStyle = FlatStyle.Flat;
             this._visibility.BackColor = FireflyTheme.GridHeaderBack;
             this._visibility.ForeColor = FireflyTheme.Text;
@@ -187,6 +197,7 @@ namespace FireflyLite.Application.UI.Controls
             this._clear.Name = "_clear";
             this._clear.Text = "取消选择";
             this._clear.AutoSize = true;
+            this._clear.Margin = new Padding(2);
             this._clear.FlatStyle = FlatStyle.Flat;
             this._clear.BackColor = FireflyTheme.GridHeaderBack;
             this._clear.ForeColor = FireflyTheme.Text;

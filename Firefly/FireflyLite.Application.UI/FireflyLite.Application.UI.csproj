@@ -378,6 +378,7 @@
     <Compile Include="ControlStyle\Button\SecondaryButton.cs">
       <SubType>Component</SubType>
     </Compile>
+    <Compile Include="ControlStyle\Layout\ResponsiveToolPanel.cs" />
     <Compile Include="ControlStyle\Button\FireflyTextButton.cs" />
     <Compile Include="ControlStyle\Button\PrimaryButton.cs">
       <SubType>Component</SubType>
