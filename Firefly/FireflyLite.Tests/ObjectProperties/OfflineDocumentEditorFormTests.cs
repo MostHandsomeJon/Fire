@@ -985,11 +985,29 @@ namespace FireflyLite.Tests.ObjectProperties
                 // 1、仅检查空白普通文档窗口的显示配置，不执行任何文件或资源操作。
                 var root=(TableLayoutPanel)form.Controls[0];
                 var content=(TableLayoutPanel)root.GetControlFromPosition(0,3);
-                var left=(TableLayoutPanel)content.GetControlFromPosition(0,0);
-                var right=(TableLayoutPanel)content.GetControlFromPosition(1,0);
+                var left=(TableLayoutPanel)content.GetControlFromPosition(0,1);
+                var right=(TableLayoutPanel)content.GetControlFromPosition(1,1);
                 var rows=new[]{(FlowLayoutPanel)root.GetControlFromPosition(0,0),
                     (FlowLayoutPanel)left.GetControlFromPosition(0,5),
                     (FlowLayoutPanel)right.GetControlFromPosition(0,0)};
+                // 两列分组标题只是只读说明，不能新增可聚焦操作入口或独占字体。
+                var headers=new[]{(Label)content.GetControlFromPosition(0,0),
+                    (Label)content.GetControlFromPosition(1,0)};
+                var headerNames=new[]{"文档内容","图片资源"};
+                for(int i=0;i<headers.Length;i++)
+                {
+                    var header=headers[i];
+                    Assert.IsInstanceOfType(header,typeof(BodyLabel));
+                    Assert.AreEqual(headerNames[i],header.Text);
+                    Assert.AreEqual(header.Text,header.AccessibleName);
+                    Assert.AreEqual(AccessibleRole.StaticText,header.AccessibleRole);
+                    Assert.IsFalse(header.TabStop);
+                    Assert.IsTrue(header.AutoEllipsis);
+                    Assert.AreEqual(FireflyTheme.GridHeaderBack,header.BackColor);
+                    Assert.AreEqual(FireflyTheme.GridHeaderText,header.ForeColor);
+                    Assert.AreEqual(FireflyTheme.UiFont.Name,header.Font.Name);
+                }
+                Assert.AreEqual(FireflyTheme.Text,Field<Label>(form,"_status").ForeColor);
                 var rowNames=new[]{"文档工具栏","文字编辑工具栏","图片资源工具栏"};
                 var counts=new[]{9,2,2};
                 for(int i=0;i<rows.Length;i++)
@@ -1205,8 +1223,8 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(FireflyTheme.UiFont.Name,form.Font.Name);
                 var root=(TableLayoutPanel)form.Controls[0];
                 var content=(TableLayoutPanel)root.GetControlFromPosition(0,3);
-                var left=(TableLayoutPanel)content.GetControlFromPosition(0,0);
-                var right=(TableLayoutPanel)content.GetControlFromPosition(1,0);
+                var left=(TableLayoutPanel)content.GetControlFromPosition(0,1);
+                var right=(TableLayoutPanel)content.GetControlFromPosition(1,1);
                 var rows=new[]{(FlowLayoutPanel)root.GetControlFromPosition(0,0),
                     (FlowLayoutPanel)left.GetControlFromPosition(0,5),
                     (FlowLayoutPanel)right.GetControlFromPosition(0,0)};
@@ -1241,6 +1259,14 @@ namespace FireflyLite.Tests.ObjectProperties
                     Assert.AreEqual(sample,status.AccessibleDescription);
                     Assert.IsTrue(notes.Width>0&&notes.Height>0);
                     Assert.IsTrue(preview.Width>0&&preview.Height>0);
+                    // 两个标题在实际布局中应有正的显示尺寸，且不占用编辑内容行。
+                    foreach(int column in new[]{0,1})
+                    {
+                        var header=(Label)content.GetControlFromPosition(column,0);
+                        var body=(TableLayoutPanel)content.GetControlFromPosition(column,1);
+                        Assert.IsTrue(header.Width>0&&header.Height>0);
+                        Assert.IsTrue(header.Bottom<=body.Top,"分组标题不能遮挡内容区。");
+                    }
                     status.Text=string.Empty;
                 }
 
