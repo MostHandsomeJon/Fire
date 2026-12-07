@@ -1473,7 +1473,8 @@
             this.darkComboBox1.AccessibleName = "当前工程选择";
             this.darkComboBox1.Padding = new System.Windows.Forms.Padding(3, 4, 3, 4);
             this.darkComboBox1.PlaceholderColor = System.Drawing.Color.FromArgb(((int)(((byte)(193)))), ((int)(((byte)(202)))), ((int)(((byte)(221)))));
-            this.darkComboBox1.PlaceholderText = "请选择工程";
+            this.darkComboBox1.PlaceholderText = "暂无工程，请浏览或新建";
+            this.darkComboBox1.AutoExpandDropDownWidth = true;
             this.darkComboBox1.SelectedItemBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(39)))), ((int)(((byte)(71)))), ((int)(((byte)(98)))));
             this.darkComboBox1.SelectedItemForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(240)))), ((int)(((byte)(246)))), ((int)(((byte)(255)))));
             this.darkComboBox1.Size = new System.Drawing.Size(282, 44);

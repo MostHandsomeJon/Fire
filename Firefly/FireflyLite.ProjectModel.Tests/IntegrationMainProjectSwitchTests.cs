@@ -404,10 +404,29 @@ namespace FireflyLite.Tests.Integration
                 Assert.AreEqual("next", f.View.Name);
                 Assert.AreEqual(f.Next, f.View.SelectedProjectPath);
                 f.Windows.AllowClose = true;
+                // 2、归档缺失时不能关闭当前窗口；保留索引以允许恢复后重试。
+                int closeCount = f.Windows.CloseCount;
                 File.Delete(f.Old);
                 f.View.Select(f.Old);
                 Assert.AreEqual("next", f.View.Name);
                 Assert.AreEqual(f.Next, f.View.SelectedProjectPath);
+                Assert.AreEqual(2, f.View.Choices.Count);
+                Assert.AreEqual(closeCount, f.Windows.CloseCount);
+                StringAssert.Contains(f.View.Log, "不存在或已移动");
+                // 3、损坏文件同样不得替换正式会话或关闭窗口。
+                File.WriteAllText(f.Old, "invalid archive");
+                f.View.Select(f.Old);
+                Assert.AreEqual("next", f.View.Name);
+                Assert.AreEqual(f.Next, f.View.SelectedProjectPath);
+                Assert.AreEqual(2, f.View.Choices.Count);
+                Assert.AreEqual(closeCount, f.Windows.CloseCount);
+                StringAssert.Contains(f.View.Log, "工程");
+                // 4、恢复同一路径的有效归档后可重新选择，不需要重复浏览。
+                File.Delete(f.Old);
+                using (var restored = ProjectSession.CreateNew("restored")) restored.SaveAs(f.Old);
+                f.View.Select(f.Old);
+                Assert.AreEqual("restored", f.View.Name);
+                Assert.AreEqual(f.Old, f.View.SelectedProjectPath);
                 Assert.AreEqual(2, f.View.Choices.Count);
             }
         }

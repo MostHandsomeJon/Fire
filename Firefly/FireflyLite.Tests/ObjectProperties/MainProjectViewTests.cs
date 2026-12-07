@@ -71,6 +71,52 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>真实工程选择框的空列表占位及按长文本扩展能力，不产生伪选择。</summary>
+        [TestMethod]
+        public void MainProject_ChoicePlaceholderAndExpandedDropDown()
+        {
+            using (var view = new MainView())
+            using (var ordinary = new DarkComboBox())
+            {
+                var choices = Field<DarkComboBox>(view, "darkComboBox1");
+                var tips = Field<ToolTip>(view, "_projectTips");
+                Assert.AreEqual("暂无工程，请浏览或新建", choices.PlaceholderText);
+                Assert.AreEqual(choices.PlaceholderText, tips.GetToolTip(choices));
+                Assert.IsTrue(choices.AutoExpandDropDownWidth);
+                Assert.IsFalse(ordinary.AutoExpandDropDownWidth, "默认不改变其他公共下拉框行为");
+                int intents = 0;
+                view.SelectProjectRequested += (sender, args) => intents++;
+                string path = @"C:\Examples\" + new string('a', 180) + ".firefly";
+                var entries = new[] { new KeyValuePair<string, string>(path, "同名"),
+                    new KeyValuePair<string, string>(@"C:\Other\A.firefly", "同名") };
+                // 1、恢复已登记条目，但没有正式工程时不选中首项。
+                view.SetProjectChoices(entries, null);
+                Assert.AreEqual("请选择工程", choices.PlaceholderText);
+                Assert.AreEqual(-1, choices.SelectedIndex);
+                Assert.AreEqual(2, choices.Items.Count);
+                Assert.IsNull(view.SelectedProjectPath);
+                // 2、调用实际展开布局计算，长文本只扩大原生弹出列表，不拉伸外壳。
+                var fit = typeof(DarkComboBox).GetMethod("FitDropDownSize", BindingFlags.Instance | BindingFlags.NonPublic);
+                var native = (ComboBox)choices.Controls[0];
+                int shellWidth = choices.Width;
+                choices.AutoExpandDropDownWidth = false;
+                fit.Invoke(choices, null);
+                int baseline = native.DropDownWidth;
+                choices.AutoExpandDropDownWidth = true;
+                fit.Invoke(choices, null);
+                Assert.AreEqual(shellWidth, choices.Width);
+                Assert.IsTrue(native.DropDownWidth >= baseline);
+                Assert.IsTrue(native.DropDownWidth <= Math.Max(baseline, Screen.FromControl(choices).WorkingArea.Width));
+                if (Screen.FromControl(choices).WorkingArea.Width > baseline)
+                    Assert.IsTrue(native.DropDownWidth > baseline);
+                // 3、恢复空列表，不产生选择意图或伪路径。
+                view.SetProjectChoices(new KeyValuePair<string, string>[0], null);
+                Assert.AreEqual("暂无工程，请浏览或新建", choices.PlaceholderText);
+                Assert.AreEqual(0, choices.Items.Count);
+                Assert.AreEqual(0, intents);
+            }
+        }
+
         /// <summary>摘要刷新只改变描述区域，不清空已有工程选择列表。</summary>
         [TestMethod]
         public void MainProject_SummaryDoesNotClearChoices()

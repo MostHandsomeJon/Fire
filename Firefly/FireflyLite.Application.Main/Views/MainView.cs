@@ -62,6 +62,8 @@ namespace FireflyLite.Application.Main.Views
                 tab.Click += OnCameraTabClicked;
             _expand.Click += OnExpandCameraImage;
             Disposed += OnCameraPreviewDisposed;
+            // 初次创建页面也走相同空列表展示，不等待 Presenter 启动才更新占位文字。
+            SetProjectChoices(new KeyValuePair<string, string>[0], null);
             SetProject(null, "—", "—", "—", 0);
             RefreshProjectPresentation();
         }
@@ -125,6 +127,8 @@ namespace FireflyLite.Application.Main.Views
                 var names = projects.GroupBy(x => x.Value, StringComparer.OrdinalIgnoreCase)
                     .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
                 darkComboBox1.Items.Clear();
+                // 真实空列表使用占位提示，不插入伪工程，也不改变路径身份或选择事件。
+                darkComboBox1.PlaceholderText = projects.Count == 0 ? "暂无工程，请浏览或新建" : "请选择工程";
                 foreach (var entry in projects)
                 {
                     string label = names[entry.Value] > 1 ? entry.Value + " — " + entry.Key : entry.Value;
@@ -194,7 +198,9 @@ namespace FireflyLite.Application.Main.Views
             // 2、下拉提示跟随选择意图，独立正式路径标签只由 Presenter 同步，不从名称构造路径。
             string path = SelectedProjectPath ?? string.Empty;
             darkComboBox1.AccessibleDescription = path.Length == 0 ? "尚未选择工程" : path;
-            _projectTips.SetToolTip(darkComboBox1, darkComboBox1.AccessibleDescription);
+            // 空列表提示具体操作；未选择但已有条目仍可直接从列表选取。
+            _projectTips.SetToolTip(darkComboBox1, path.Length == 0 && darkComboBox1.Items.Count == 0
+                ? darkComboBox1.PlaceholderText : darkComboBox1.AccessibleDescription);
             // 紧凑显示不改 Text，提示保留完整操作名称；浏览按钮补充文件语义。
             foreach (var button in ProjectActionButtons())
                 _projectTips.SetToolTip(button, ReferenceEquals(button, iconButton1) ? button.AccessibleName : button.Text);

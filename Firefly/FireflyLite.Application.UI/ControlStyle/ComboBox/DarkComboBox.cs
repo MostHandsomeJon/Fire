@@ -498,6 +498,12 @@ namespace FireflyLite.Application.UI.ControlStyle
             }
         }
 
+        /// <summary>是否按列表文字宽度扩展弹出的列表，默认关闭以保持已有控件布局。</summary>
+        [Category("行为")]
+        [Description("展开时按文字宽度扩展列表，不改变控件自身宽度。")]
+        [DefaultValue(false)]
+        public bool AutoExpandDropDownWidth { get; set; }
+
         /// <summary>
         /// 下拉列表是否处于展开状态。
         /// </summary>
@@ -855,7 +861,32 @@ namespace FireflyLite.Application.UI.ControlStyle
             {
                 width = 80;
             }
+            // 仅显式启用的场景扩大弹出列表，长文本仍使用已有省略绘制。
+            if (AutoExpandDropDownWidth)
+                width = MeasureExpandedDropDownWidth(width);
             _combo.DropDownWidth = width;
+        }
+
+        /// <summary>按当前 DPI 字体实测文字宽度，并限制于控件所在显示器工作区。</summary>
+        /// <param name="minimumWidth">原有外壳对齐宽度。</param>
+        /// <returns>不改变外壳宽度的弹出列表宽度。</returns>
+        private int MeasureExpandedDropDownWidth(int minimumWidth)
+        {
+            // 1、保留原有外壳宽度；工作区过窄时不主动增加弹出宽度。
+            int maximumWidth = Math.Max(minimumWidth, Screen.FromControl(this).WorkingArea.Width);
+            int width = minimumWidth;
+            int allowance = (int)Math.Ceiling(24 * DeviceDpi / 96d) + SystemInformation.VerticalScrollBarWidth;
+
+            // 2、使用真实显示文本测量，达到工作区上限即停止，避免继续扫描长列表。
+            foreach (var item in _combo.Items)
+            {
+                int textWidth = TextRenderer.MeasureText(_combo.GetItemText(item), Font,
+                    new Size(int.MaxValue, int.MaxValue),
+                    TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
+                width = Math.Max(width, Math.Min(maximumWidth, textWidth + allowance));
+                if (width >= maximumWidth) break;
+            }
+            return width;
         }
 
         /// <summary>

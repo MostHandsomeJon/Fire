@@ -37,6 +37,7 @@ if (@($expected | Sort-Object -Unique).Count -ne $expected.Count) { throw 'Dupli
 $reviewed = @(
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_InitialEmptySummary',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_ChoicesPreservePathIdentityAndSilentRefresh',
+    'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_ChoicePlaceholderAndExpandedDropDown',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_SummaryDoesNotClearChoices',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_SummaryPresentationRetainsFullTextAndPath',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_SharedPageThemeAndSectionTitle',

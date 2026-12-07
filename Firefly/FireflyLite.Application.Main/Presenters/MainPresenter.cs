@@ -199,8 +199,9 @@ namespace FireflyLite.Application.Main.Presenters
                 string path = browse ? View.ChooseOpenProjectPath() : requestedPath;
                 if (path == null || _viewDisposed) return;
 
-                // 打开必须经过现有归档验证，旧 XML 不自动迁移。
-                next = ProjectSession.OpenSaved(path);
+                // 2、打开必须经过现有归档验证，失败时不关闭当前编辑窗口或改写索引。
+                next = TryOpenProjectCandidate(path);
+                if (next == null) return;
 
                 // 3、候选验证通过后再请求关闭；取消不改原会话或磁盘。
                 if (!_windows.CloseProjectEditor())
@@ -219,7 +220,8 @@ namespace FireflyLite.Application.Main.Presenters
                 // 4、关闭确认可能刚保存了目标文件；重新读取最新归档，不能发布旧候选。
                 next.Dispose();
                 next = null;
-                next = ProjectSession.OpenSaved(path);
+                next = TryOpenProjectCandidate(path);
+                if (next == null) return;
                 // 系统设置是独立宿主窗口，工程切换不关闭或写入其配置。
                 if (_viewDisposed) return;
 
@@ -243,6 +245,44 @@ namespace FireflyLite.Application.Main.Presenters
                 // 无论取消、文件失效还是成功，列表选择都以实际正式会话为准。
                 if (!browse && !_viewDisposed) RefreshProjectChoices();
             }
+        }
+
+        /// <summary>读取独立候选并报告文件级失败原因，不删除索引或修改正式会话。</summary>
+        /// <param name="path">用户请求打开的完整工程文件路径。</param>
+        /// <returns>验证成功的候选；读取失败返回空值。</returns>
+        private ProjectSession TryOpenProjectCandidate(string path)
+        {
+            try
+            {
+                // 1、只调用原有完整归档验证入口，不通过 File.Exists 猜测访问失败原因。
+                return ProjectSession.OpenSaved(path);
+            }
+            catch (FileNotFoundException ex)
+            {
+                Report("工程文件不存在或已移动，请重新浏览定位：" + ex.Message);
+            }
+            catch (DirectoryNotFoundException ex)
+            {
+                Report("工程目录不存在或已移动，请重新浏览定位：" + ex.Message);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                Report("工程文件不可访问，请检查访问权限：" + ex.Message);
+            }
+            catch (InvalidDataException ex)
+            {
+                Report("工程归档损坏或格式不受支持，请检查工程文件：" + ex.Message);
+            }
+            catch (IOException ex)
+            {
+                Report("工程文件读取失败，请检查文件占用及存储位置：" + ex.Message);
+            }
+            catch (ArgumentException ex)
+            {
+                Report("工程文件路径或格式不正确：" + ex.Message);
+            }
+            // 2、失败条目保留，便于文件恢复后重试；由外层 finally 恢复正式选择。
+            return null;
         }
 
         /// <summary>保存正式会话；不隐式应用尚未结束的编辑草稿。</summary>
