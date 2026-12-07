@@ -1024,6 +1024,53 @@ namespace FireflyLite.Tests.ObjectProperties
                     }
                 }
 
+                // 1a、验证同级导航索引、布局容器和静态说明均不成为额外焦点。
+                //      此处只核对真实控件配置，不以静态断言代替桌面 Tab/Shift+Tab 操作。
+                var pathRow=(TableLayoutPanel)root.GetControlFromPosition(0,2);
+                foreach(var container in new Control[]{root,rows[0],pathRow,content,left,rows[1],right,rows[2]})
+                    Assert.IsFalse(container.TabStop,container.GetType().Name);
+                Assert.AreEqual(0,rows[0].TabIndex);
+                Assert.AreEqual(2,pathRow.TabIndex);
+                Assert.AreEqual(3,content.TabIndex);
+                Assert.AreEqual(2,left.TabIndex);
+                Assert.AreEqual(3,right.TabIndex);
+                foreach(var row in rows)
+                {
+                    for(int index=0;index<row.Controls.Count;index++)
+                    {
+                        Assert.AreEqual(index,row.Controls[index].TabIndex);
+                        Assert.IsTrue(row.Controls[index].TabStop);
+                    }
+                }
+                var titleInput=Field<TextBox>(form,"_title");
+                var notesInput=Field<TextBox>(form,"_notes");
+                var imageList=Field<ListBox>(form,"_images");
+                var pathInput=Field<TextBox>(form,"_filePath");
+                Assert.AreEqual(1,pathInput.TabIndex);
+                Assert.AreEqual(1,titleInput.TabIndex);
+                Assert.AreEqual(3,notesInput.TabIndex);
+                Assert.AreEqual(5,rows[1].TabIndex);
+                Assert.AreEqual(0,rows[2].TabIndex);
+                Assert.AreEqual(1,imageList.TabIndex);
+                foreach(var input in new Control[]{pathInput,titleInput,notesInput,imageList})
+                    Assert.IsTrue(input.TabStop);
+                Assert.IsTrue(pathInput.ReadOnly);
+                Assert.IsFalse(notesInput.AcceptsTab);
+                Assert.IsFalse(Field<PictureBox>(form,"_preview").TabStop);
+                foreach(var label in new[]{pathRow.GetControlFromPosition(0,0),
+                    left.GetControlFromPosition(0,0),left.GetControlFromPosition(0,2)})
+                    Assert.IsFalse(label.TabStop);
+
+                // 1b、改变窗口宽度后仍保持显式导航顺序；不改变内容、命令或当前文档。
+                form.ClientSize=new Size(780,500);
+                form.PerformLayout();
+                Assert.AreEqual(1,titleInput.TabIndex);
+                Assert.AreEqual(3,notesInput.TabIndex);
+                Assert.AreEqual(1,imageList.TabIndex);
+                Assert.IsFalse(titleInput.Enabled);
+                Assert.IsFalse(notesInput.Enabled);
+                Assert.IsFalse(imageList.Enabled);
+
                 // 2、核对四类反馈的只读显示配置及初始文字说明。
                 var feedback=new[]{Field<Label>(form,"_state"),Field<Label>(form,"_status"),
                     Field<Label>(form,"_details"),Field<Label>(form,"_textFeedback")};
