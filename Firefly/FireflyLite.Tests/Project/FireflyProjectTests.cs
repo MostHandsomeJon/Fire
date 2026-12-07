@@ -2625,5 +2625,170 @@ namespace FireflyLite.Tests.Project
             }
         }
 
+        /// <summary>完整普通离线文档候选保留身份、原稿、资源与提示。</summary>
+        [TestMethod]
+        public void DocumentReader_RestoresConsistentDocument()
+        {
+            var project = FireflyProject.CreateNew("样例");
+            var asset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "sample.png", ImageAssetFormat.Png);
+            var image = new ImageObject();
+            image.ReplaceAsset(asset);
+            var descriptor = new ProjectResourceDescriptor(asset);
+            var bytes = new byte[] { 1, 2, 3 };
+            var entries = CreateMetadataEntries(project, new ProjectObjectDocument(new[] { image }));
+            SetDocumentResource(entries, descriptor, bytes);
+            using (var stream = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            using (var candidate = ProjectPackageDocumentReader.Read(stream))
+            {
+                Assert.AreEqual(project.Info.Id, candidate.Document.Info.Id);
+                Assert.AreEqual(image.Id, candidate.Document.Objects.GetSnapshot()[0].Id);
+                Assert.IsTrue(candidate.Document.Resources.Contains(asset));
+                Assert.IsFalse(candidate.Validation.HasErrors);
+                Assert.IsTrue(candidate.Validation.Issues.Any(x => x.Code == ProjectValidationCode.NoReferenceModel));
+                Assert.AreEqual(1, candidate.ResourceCount);
+                Assert.AreEqual(3L, candidate.ResourceBytes);
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, candidate.TryOpen(descriptor, out var data));
+                using (data)
+                using (var output = new System.IO.MemoryStream())
+                {
+                    Assert.IsFalse(data.CanWrite);
+                    data.CopyTo(output);
+                    CollectionAssert.AreEqual(bytes, output.ToArray());
+                }
+                Assert.IsTrue(stream.CanRead);
+            }
+        }
+
+        /// <summary>缺失图片版本报告准确对象及资源身份，不返回部分文档。</summary>
+        [TestMethod]
+        public void DocumentReader_RejectsMissingImageReference()
+        {
+            var image = new ImageObject();
+            var asset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            image.ReplaceAsset(asset);
+            var entries = CreateMetadataEntries(FireflyProject.CreateNew("样例"), new ProjectObjectDocument(new[] { image }));
+            using (var stream = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageDocumentReader.Read(stream));
+                Assert.IsTrue(ProjectPackageDocumentReader.TryGetValidation(ex, out var report));
+                var issue = report.Issues.Single(x => x.Code == ProjectValidationCode.MissingImageReference);
+                Assert.AreEqual(image.Id, issue.ObjectId.Value);
+                Assert.AreEqual(asset.ResourceId, issue.ResourceId.Value);
+                Assert.AreEqual(asset.ContentVersion, issue.ContentVersion.Value);
+                Assert.IsTrue(stream.CanRead);
+            }
+        }
+
+        /// <summary>同一准确版本的显示元数据冲突不会被静默修订。</summary>
+        [TestMethod]
+        public void DocumentReader_RejectsConflictingImageReference()
+        {
+            var asset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var conflict = new ImageAssetReference(asset.ResourceId, asset.ContentVersion, "b.png", ImageAssetFormat.Png);
+            var image = new ImageObject();
+            image.ReplaceAsset(asset);
+            var entries = CreateMetadataEntries(FireflyProject.CreateNew("样例"), new ProjectObjectDocument(new[] { image }));
+            SetDocumentResource(entries, new ProjectResourceDescriptor(conflict), new byte[] { 1 });
+            using (var stream = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageDocumentReader.Read(stream));
+                Assert.IsTrue(ProjectPackageDocumentReader.TryGetValidation(ex, out var report));
+                Assert.AreEqual(1, report.ErrorCount);
+                Assert.AreEqual(image.Id, report.Issues.Single(x => x.Code == ProjectValidationCode.ConflictingImageReference).ObjectId.Value);
+            }
+        }
+
+        /// <summary>离线参考资料引用缺失或元数据冲突保留准确诊断，不读取资料格式。</summary>
+        [TestMethod]
+        public void DocumentReader_RejectsReferenceMetadataConflicts()
+        {
+            var project = FireflyProject.CreateNew("样例");
+            var reference = new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "a.stl");
+            var entries = CreateMetadataEntries(project);
+            entries[ProjectPackageLayout.ProjectEntry] = ProjectDescriptionCodec.EncodeDescription(
+                new ProjectDescriptionSnapshot(project.Info, new WorkpieceInfo(referenceModel: reference), project.Workspace));
+            using (var stream = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageDocumentReader.Read(stream));
+                Assert.IsTrue(ProjectPackageDocumentReader.TryGetValidation(ex, out var report));
+                Assert.AreEqual(reference.ResourceId, report.Issues.Single(x => x.Code == ProjectValidationCode.MissingModelReference).ResourceId.Value);
+            }
+            var conflict = new ProjectReferenceModel(reference.ResourceId, reference.ContentVersion, "b.stl");
+            SetDocumentResource(entries, new ProjectResourceDescriptor(conflict), new byte[] { 1 });
+            using (var stream = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageDocumentReader.Read(stream));
+                Assert.IsTrue(ProjectPackageDocumentReader.TryGetValidation(ex, out var report));
+                Assert.AreEqual(reference.ContentVersion, report.Issues.Single(x => x.Code == ProjectValidationCode.ConflictingModelReference).ContentVersion.Value);
+            }
+        }
+
+        /// <summary>警告、空图片和未引用资料保留在独立报告及文档中。</summary>
+        [TestMethod]
+        public void DocumentReader_PreservesWarningsAndUnusedResources()
+        {
+            var text = new TextObject();
+            var rectangle = new RectangleObject();
+            text.SetTextProperties("示例", text.Font, text.Layout,
+                TextShapeSettings.AlongCurve(new CurveTextSettings(rectangle.Id)), text.Variables);
+            var image = new ImageObject();
+            var entries = CreateMetadataEntries(FireflyProject.CreateNew("样例"),
+                new ProjectObjectDocument(new IGeometryObject[] { text, rectangle, image }));
+            var asset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            SetDocumentResource(entries, new ProjectResourceDescriptor(asset), new byte[] { 1 });
+            using (var stream = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            using (var candidate = ProjectPackageDocumentReader.Read(stream))
+            {
+                Assert.IsFalse(candidate.Validation.HasErrors);
+                Assert.AreEqual(1, candidate.Validation.WarningCount);
+                Assert.IsTrue(candidate.Validation.Issues.Any(x => x.Code == ProjectValidationCode.EmptyImageDraft));
+                Assert.IsTrue(candidate.Validation.Issues.Any(x => x.Code == ProjectValidationCode.UnreferencedImage));
+                Assert.AreEqual(3, candidate.Document.Objects.Count);
+                Assert.AreEqual(1, candidate.ResourceCount);
+            }
+        }
+
+        /// <summary>跨模块错误优先于损坏资源读取；元数据修正后摘要失败仍阻止交付。</summary>
+        [TestMethod]
+        public void DocumentReader_ValidatesBeforeResourceRecovery()
+        {
+            var project = FireflyProject.CreateNew("样例");
+            var asset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var missing = new ImageObject();
+            missing.ReplaceAsset(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "missing.png", ImageAssetFormat.Png));
+            var entries = CreateMetadataEntries(project, new ProjectObjectDocument(new[] { missing }));
+            var descriptor = new ProjectResourceDescriptor(asset);
+            SetDocumentResource(entries, descriptor, new byte[] { 1 });
+            entries[ProjectPackageLayout.GetResourcePath(descriptor.Key)] = new byte[] { 9 };
+            using (var stream = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageDocumentReader.Read(stream));
+                Assert.IsTrue(ProjectPackageDocumentReader.TryGetValidation(ex, out var report));
+                Assert.IsTrue(report.HasErrors);
+                Assert.IsFalse(ProjectResourceFailure.TryGet(ex, out var unused));
+            }
+            entries[ProjectPackageLayout.ObjectsEntry] = ProjectObjectCodec.Encode(project.Objects);
+            using (var stream = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageDocumentReader.Read(stream));
+                Assert.IsFalse(ProjectPackageDocumentReader.TryGetValidation(ex, out var report));
+                AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.ReadEntry,
+                    ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.ContentDigestMismatch);
+            }
+        }
+
+        /// <summary>为人工归档添加一项原始资源声明和不透明测试字节。</summary>
+        /// <param name="entries">内存归档条目。</param>
+        /// <param name="descriptor">准确资源描述。</param>
+        /// <param name="bytes">人工测试字节。</param>
+        private static void SetDocumentResource(System.Collections.Generic.Dictionary<string, byte[]> entries,
+            ProjectResourceDescriptor descriptor, byte[] bytes)
+        {
+            var resource = new ProjectPackageResource(descriptor, ProjectResourceDigest.Compute(bytes));
+            entries[ProjectPackageLayout.ResourcesEntry] = ProjectResourceManifestCodec.Encode(
+                new ProjectPackageResources(new[] { resource }));
+            entries[resource.EntryName] = bytes;
+        }
+
     }
 }

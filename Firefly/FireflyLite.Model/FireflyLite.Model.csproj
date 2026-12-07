@@ -146,6 +146,7 @@
     <Compile Include="Project\ProjectPackageZipDirectory.cs" />
     <Compile Include="Project\ProjectPackageMetadataReader.cs" />
     <Compile Include="Project\ProjectPackageContentReader.cs" />
+    <Compile Include="Project\ProjectPackageDocumentReader.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>

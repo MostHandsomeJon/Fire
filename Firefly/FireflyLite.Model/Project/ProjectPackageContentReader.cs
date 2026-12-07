@@ -59,6 +59,18 @@ namespace FireflyLite.Model.Project
         public static ProjectPackageContentCandidate Read(Stream source, ProjectResourceLimits limits = null,
             long maxArchiveBytes = ProjectPackageZipDirectory.DefaultMaxArchiveBytes)
         {
+            return ReadCore(source, limits, maxArchiveBytes, null);
+        }
+
+        /// <summary>共享离线读取入口，可在读取原始资源前进行内部元数据一致性审查。</summary>
+        /// <param name="source">调用方拥有的稳定归档流。</param>
+        /// <param name="limits">资源容量策略。</param>
+        /// <param name="maxArchiveBytes">物理容量限制。</param>
+        /// <param name="inspectMetadata">可选内部审查回调；失败时不读取资源。</param>
+        /// <returns>独立内容候选，由调用方释放。</returns>
+        internal static ProjectPackageContentCandidate ReadCore(Stream source, ProjectResourceLimits limits,
+            long maxArchiveBytes, Action<ProjectPackageMetadata> inspectMetadata)
+        {
             limits = limits ?? new ProjectResourceLimits();
             ProjectPackageMetadata metadata;
             ProjectResourceStore store = null;
@@ -69,6 +81,8 @@ namespace FireflyLite.Model.Project
                 using (var archive = ProjectPackageZipDirectory.OpenValidated(source, limits, maxArchiveBytes, out var directory))
                 {
                     metadata = ProjectPackageMetadataReader.ReadValidated(archive, directory, limits);
+                    // 在分配原始资源数组之前完成可选内部文档一致性审查。
+                    inspectMetadata?.Invoke(metadata);
 
                     // 2、仅通过规范条目名称打开独立解压流。
                     // 复用既有传输服务的容量、实际长度、摘要、准确版本及异常诊断。
