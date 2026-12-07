@@ -275,6 +275,10 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(1,saved.Images.Resources.Count);
                 Assert.IsTrue(File.Exists(first));
                 Assert.IsTrue(File.Exists(second));
+
+                // 4、继续在同一 STA 线程重复创建和释放独立窗口。
+                //    使用同一已保存文件，避免将不断增加的磁盘样本误计为窗口资源增长。
+                MeasureRepeatedWindowLifecycle(path,second);
             }));
         }
 
@@ -665,6 +669,72 @@ namespace FireflyLite.Tests.ObjectProperties
             // 3、递归检查全部子容器；不读取文件、不改变窗口或文档状态。
             foreach(Control child in parent.Controls)
                 VerifyThemeLayout(child,ref actionRows,ref actionButtons);
+        }
+
+        /// <summary>测量重复打开、导入、切换预览与释放窗口的短周期资源表现。</summary>
+        /// <param name="documentPath">已经保存的普通文档路径，只读取不覆盖。</param>
+        /// <param name="imagePath">用于生成未保存图片草稿的原始图片路径。</param>
+        private static void MeasureRepeatedWindowLifecycle(string documentPath,string imagePath)
+        {
+            // 1、记录进程级内存样本。共享测试进程包含其他测试、JIT 和系统缓存，
+            //    不强制 GC，不将内存差值直接解释为窗口泄漏或验收通过阈值。
+            const int iterations=24;
+            using(var process=System.Diagnostics.Process.GetCurrentProcess())
+            {
+                process.Refresh();
+                long before=process.PrivateMemorySize64;
+                long workingBefore=process.WorkingSet64;
+                var elapsed=System.Diagnostics.Stopwatch.StartNew();
+
+                // 2、逐次创建真实 WinForms 窗口并重建会话、生成及切换预览。
+                //    每次独立释放后检查明确拥有的引用已清理，不依赖 GC 时序。
+                for(int i=0;i<iterations;i++)
+                {
+                    using(var window=new OfflineDocumentEditorForm())
+                    {
+                        var editor=Field<OfflineDocumentEditor>(window,"_editor");
+                        Assert.AreEqual(true,Call(window,"ShowResult",editor.TryOpen(documentPath)));
+                        Assert.AreEqual(ImagePreviewStatus.Ready,Call(window,"ImportPath",imagePath));
+                        var list=Field<ListBox>(window,"_images");
+                        var preview=Field<PictureBox>(window,"_preview");
+                        Assert.AreEqual(2,list.Items.Count);
+                        for(int j=0;j<4;j++)
+                        {
+                            list.SelectedIndex=j%2;
+                            Assert.IsNotNull(preview.Image);
+                            // 按当前选中资源名称核对预览实际尺寸，避免依赖资源排序。
+                            string name=editor.DraftImages[list.SelectedIndex].Reference.FileName;
+                            Assert.IsTrue(name=="first.png"||name=="second.png");
+                            Assert.AreEqual(name=="first.png"?2:5,preview.Image.Width);
+                            Assert.AreEqual(name=="first.png"?3:7,preview.Image.Height);
+                        }
+
+                        // 3、创建未保存文字，随后显式释放；不弹出对话框或写入磁盘。
+                        Field<TextBox>(window,"_notes").Text="cycle "+i;
+                        Assert.IsTrue(editor.IsDirty);
+                        window.Dispose();
+                        Assert.IsTrue(window.IsDisposed);
+                        Assert.IsNull(preview.Image);
+                        Assert.IsFalse(editor.HasDocument);
+                        Assert.IsNull(editor.Current);
+                        Assert.AreEqual(0,editor.DraftImages.Count);
+                    }
+                }
+
+                // 4、输出实际耗时及进程级内存观测值供 CI 日志/TRX 核对。
+                //    该短周期程序化测试不等于实际桌面的长时间运行验收。
+                elapsed.Stop();
+                process.Refresh();
+                Console.WriteLine("WINDOW_LIFECYCLE_SAMPLE Iterations={0} ElapsedMs={1} PrivateBefore={2} PrivateAfter={3} WorkingSetBefore={4} WorkingSetAfter={5}",
+                    iterations,elapsed.ElapsedMilliseconds,before,process.PrivateMemorySize64,
+                    workingBefore,process.WorkingSet64);
+            }
+
+            // 5、确认所有窗口释放均未改写已保存的正式内容或删除原始图片。
+            var saved=OfflineDocumentFile.Open(documentPath);
+            Assert.AreEqual(string.Empty,saved.Notes);
+            Assert.AreEqual(1,saved.Images.Resources.Count);
+            Assert.IsTrue(File.Exists(imagePath));
         }
 
         private static T Field<T>(OfflineDocumentEditorForm form,string name)=>
