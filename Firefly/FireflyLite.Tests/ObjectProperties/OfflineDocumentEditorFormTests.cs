@@ -668,6 +668,86 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual("abcdef",editor.DraftNotes);
                 Assert.AreEqual(1,notes.SelectionStart);
                 Assert.AreEqual(3,notes.SelectionLength);
+
+                // 6、复用真实桌面 M02 的固定普通文字和图片尺寸，补足成功导入后的
+                //    多行内容、UTF-8 反馈及资源显示组合断言。这里通过 TextBox.Text
+                //    触发托管事件，不代表实际输入法、剪贴板或 UI Automation 已通过。
+                const string documentName="M02 验收文档";
+                const string sampleNotes="第一行字\r\n第二行字";
+                var title=Field<TextBox>(form,"_title");
+                var feedback=Field<Label>(form,"_textFeedback");
+                var details=Field<Label>(form,"_details");
+                title.Text=documentName;
+                notes.Text=sampleNotes;
+                notes.Select(1,2);
+                Assert.AreEqual(sampleNotes,editor.DraftNotes);
+                Assert.IsTrue(feedback.Text.StartsWith("26 / ",StringComparison.Ordinal));
+
+                // 7、生成独立的普通测试 PNG，检查本次选中的资源及真实尺寸。
+                //    只比较本次实际生成的字节数，不假定其他电脑生成的 PNG 长度相同。
+                string samplePath=Path.Combine(dir,"m02-test.png");
+                using(var bitmap=new Bitmap(160,90))bitmap.Save(samplePath,ImageFormat.Png);
+                long sampleLength=new FileInfo(samplePath).Length;
+                Assert.AreEqual(ImagePreviewStatus.Ready,Call(form,"ImportPath",samplePath));
+                Assert.AreEqual(4,list.Items.Count);
+                Assert.AreEqual(documentName,title.Text);
+                Assert.AreEqual(sampleNotes,notes.Text);
+                Assert.AreEqual(sampleNotes,editor.DraftNotes);
+                Assert.AreEqual(1,notes.SelectionStart);
+                Assert.AreEqual(2,notes.SelectionLength);
+                Assert.IsTrue(feedback.Text.StartsWith("26 / ",StringComparison.Ordinal));
+                Assert.AreEqual(160,preview.Image.Width);
+                Assert.AreEqual(90,preview.Image.Height);
+                var expectedResource=editor.DraftImages[list.SelectedIndex];
+                var expectedId=expectedResource.Reference.ResourceId;
+                Assert.AreEqual("m02-test.png",expectedResource.Reference.FileName);
+                Assert.AreEqual(sampleLength,(long)expectedResource.ByteLength);
+                StringAssert.Contains(details.Text,"m02-test.png");
+
+                // 8、应用草稿不写盘；成功保存才更新文件路径及干净状态。
+                //    保留原有文档名称、说明和全部静态图片资源。
+                string savedPath=Path.Combine(dir,"m02-roundtrip.odoc");
+                Assert.AreEqual(true,Call(form,"ShowResult",editor.TryApplyDraft()));
+                Assert.IsFalse(editor.HasDraft);
+                Assert.IsTrue(editor.IsDirty);
+                Assert.IsFalse(File.Exists(savedPath));
+                Assert.AreEqual(sampleNotes,editor.Current.Notes);
+                Assert.AreEqual(4,editor.Current.Images.Resources.Count);
+                Assert.AreEqual(true,Call(form,"SaveToPath",savedPath,false));
+                Assert.IsTrue(File.Exists(savedPath));
+                Assert.IsFalse(editor.IsDirty);
+                Assert.AreEqual(savedPath,Field<TextBox>(form,"_filePath").Text);
+
+                // 9、关闭当前编辑会话再打开磁盘文件，不要求恢复旧窗口的临时选择。
+                //    按稳定资源身份手动选择对应行，验证内容和预览从保存文件恢复。
+                Assert.AreEqual(true,Call(form,"ShowResult",editor.TryClose(true)));
+                Assert.AreEqual(0,list.Items.Count);
+                Assert.IsNull(preview.Image);
+                Assert.AreEqual(true,Call(form,"ShowResult",editor.TryOpen(savedPath)));
+                Assert.AreEqual(documentName,title.Text);
+                Assert.AreEqual(sampleNotes,notes.Text);
+                Assert.AreEqual(sampleNotes,editor.DraftNotes);
+                Assert.IsTrue(feedback.Text.StartsWith("26 / ",StringComparison.Ordinal));
+                Assert.IsFalse(editor.IsDirty);
+                Assert.AreEqual(4,list.Items.Count);
+                Assert.AreEqual(-1,list.SelectedIndex);
+                int sampleIndex=-1;
+                for(int index=0;index<editor.DraftImages.Count;index++)
+                {
+                    if(editor.DraftImages[index].Reference.ResourceId==expectedId)
+                    {
+                        sampleIndex=index;
+                        break;
+                    }
+                }
+                Assert.IsTrue(sampleIndex>=0,"重开后应保留指定静态图片的稳定身份。");
+                list.SelectedIndex=sampleIndex;
+                Assert.IsNotNull(preview.Image);
+                Assert.AreEqual(160,preview.Image.Width);
+                Assert.AreEqual(90,preview.Image.Height);
+                Assert.AreEqual(sampleLength,(long)editor.DraftImages[sampleIndex].ByteLength);
+                StringAssert.Contains(details.Text,"m02-test.png");
+                Assert.AreEqual(savedPath,Field<TextBox>(form,"_filePath").Text);
             }));
         }
 
