@@ -1,20 +1,26 @@
 using System.Drawing;
 using System.Windows.Forms;
+using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Application.UI.Theming;
 
 namespace FireflyLite.Application.UI.Controls
 {
     partial class ImagePropertiesControl
     {
         private System.ComponentModel.IContainer components = null;
+        /// <summary>公共深色属性页签容器；保留原有动态页签显示规则。</summary>
         private TabControl _tabs;
         private TableLayoutPanel _root;
         private Label _status;
+        /// <summary>公共主操作按钮，原有点击事件保持不变。</summary>
         private Button _apply;
         private DataGridViewTextBoxColumn _layerName;
         private TabPage _resourceTab;
         private TableLayoutPanel _resourceLayout;
         private TextBox _resource;
+        /// <summary>资源选择的公共次要操作按钮。</summary>
         private Button _select;
+        /// <summary>清除引用的公共次要操作按钮。</summary>
         private Button _clear;
         private Label _hint;
         private TextBox _opacity;
@@ -51,18 +57,21 @@ namespace FireflyLite.Application.UI.Controls
 
         #region 组件设计器生成的代码
 
+        /// <summary>初始化图片属性显示布局，复用应用公共主题及控件。</summary>
         private void InitializeComponent()
         {
-            this._tabs = new TabControl();
+            // 1、复用公共深色页签，保留原有页签集合及动态显示行为。
+            this._tabs = new PageTabControl();
             this._root = new TableLayoutPanel();
             this._status = new Label();
-            this._apply = new Button();
+            // 2、统一主次操作按钮的外观，不改变已有事件及处理逻辑。
+            this._apply = new PrimaryButton();
             this._layerName = new DataGridViewTextBoxColumn();
             this._resourceTab = new TabPage();
             this._resourceLayout = new TableLayoutPanel();
             this._resource = new TextBox();
-            this._select = new Button();
-            this._clear = new Button();
+            this._select = new SecondaryButton();
+            this._clear = new SecondaryButton();
             this._hint = new Label();
             this._opacity = new TextBox();
             this._label_opacity = new Label();
@@ -86,7 +95,9 @@ namespace FireflyLite.Application.UI.Controls
             ((System.ComponentModel.ISupportInitialize)this._layers).BeginInit();
             this.SuspendLayout();
             this._root.SuspendLayout();
+            // 3、外壳及内容布局使用共享背景，保留已有尺寸及滚动设置。
             this._root.Dock = DockStyle.Fill;
+            this._root.BackColor = FireflyTheme.ContentBack;
             this._root.ColumnCount = 1;
             this._root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             this._root.RowCount = 3;
@@ -97,12 +108,17 @@ namespace FireflyLite.Application.UI.Controls
             this._root.Controls.Add(this._status, 0, 1);
             this._root.Controls.Add(this._apply, 0, 2);
             this._tabs.Dock = DockStyle.Fill;
+            this._tabs.ItemSize = new Size(84, 28);
+            this._tabs.Multiline = true;
+            this._tabs.AccessibleName = "图片属性页签";
             this._resourceTab.Text = "资源";
             this._resourceTab.Name = "_resourceTab";
-            this._resourceTab.BackColor = Color.FromArgb(42, 44, 70);
+            this._resourceTab.BackColor = FireflyTheme.ContentBack;
+            this._resourceTab.AccessibleName = this._resourceTab.Text;
             this._resourceTab.AutoScroll = true;
             this._resourceTab.Controls.Add(this._resourceLayout);
             this._tabs.TabPages.Add(this._resourceTab);
+            this._resourceLayout.BackColor = FireflyTheme.ContentBack;
             this._resourceLayout.Dock = DockStyle.Top;
             this._resourceLayout.AutoSize = true;
             this._resourceLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -117,8 +133,10 @@ namespace FireflyLite.Application.UI.Controls
             this._resource.Dock = DockStyle.Fill;
             this._resourceLayout.Controls.Add(this._resource, 0, 0);
             this._resourceLayout.SetColumnSpan(this._resource, 2);
-            this._resource.BackColor = Color.FromArgb(32, 43, 62);
-            this._resource.ForeColor = Color.White;
+            // 只读资源信息统一深色文本区域的配色，不更改原文及只读状态。
+            this._resource.BackColor = FireflyTheme.PrimaryButton;
+            this._resource.ForeColor = FireflyTheme.Text;
+            this._resource.BorderStyle = BorderStyle.FixedSingle;
             this._resourceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
             this._select.Name = "_select";
             this._select.AccessibleName = "选择资源（由宿主提供）";
@@ -126,6 +144,7 @@ namespace FireflyLite.Application.UI.Controls
             this._resourceLayout.Controls.Add(this._select, 0, 1);
             this._resourceLayout.SetColumnSpan(this._select, 2);
             this._select.Text = "选择资源（由宿主提供）";
+            this._select.AccessibleName = this._select.Text;
             this._resourceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
             this._clear.Name = "_clear";
             this._clear.AccessibleName = "清除引用";
@@ -133,6 +152,7 @@ namespace FireflyLite.Application.UI.Controls
             this._resourceLayout.Controls.Add(this._clear, 0, 2);
             this._resourceLayout.SetColumnSpan(this._clear, 2);
             this._clear.Text = "清除引用";
+            this._clear.AccessibleName = this._clear.Text;
             this._resourceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
             this._hint.Name = "_hint";
             this._hint.AccessibleName = "宽高及比例锁位于公共位置尺寸页";
@@ -153,10 +173,12 @@ namespace FireflyLite.Application.UI.Controls
             this._opacity.ForeColor = Color.White;
             this._rasterTab.Text = "像素外观";
             this._rasterTab.Name = "_rasterTab";
-            this._rasterTab.BackColor = Color.FromArgb(42, 44, 70);
+            this._rasterTab.BackColor = FireflyTheme.ContentBack;
+            this._rasterTab.AccessibleName = this._rasterTab.Text;
             this._rasterTab.AutoScroll = true;
             this._rasterTab.Controls.Add(this._rasterLayout);
             this._tabs.TabPages.Add(this._rasterTab);
+            this._rasterLayout.BackColor = FireflyTheme.ContentBack;
             this._rasterLayout.Dock = DockStyle.Top;
             this._rasterLayout.AutoSize = true;
             this._rasterLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -219,10 +241,12 @@ namespace FireflyLite.Application.UI.Controls
             this._threshold.ForeColor = Color.White;
             this._vectorTab.Text = "矢量图层";
             this._vectorTab.Name = "_vectorTab";
-            this._vectorTab.BackColor = Color.FromArgb(42, 44, 70);
+            this._vectorTab.BackColor = FireflyTheme.ContentBack;
+            this._vectorTab.AccessibleName = this._vectorTab.Text;
             this._vectorTab.AutoScroll = true;
             this._vectorTab.Controls.Add(this._vectorLayout);
             this._tabs.TabPages.Add(this._vectorTab);
+            this._vectorLayout.BackColor = FireflyTheme.ContentBack;
             this._vectorLayout.Dock = DockStyle.Top;
             this._vectorLayout.AutoSize = true;
             this._vectorLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -261,9 +285,20 @@ namespace FireflyLite.Application.UI.Controls
             this._resource.Multiline = true;
             this._resource.ReadOnly = true;
             this._resource.ScrollBars = ScrollBars.Vertical;
-            this._layers.BackgroundColor = Color.FromArgb(32, 43, 62);
-            this._layers.DefaultCellStyle.BackColor = Color.FromArgb(42, 44, 70);
-            this._layers.DefaultCellStyle.ForeColor = Color.White;
+            // 4、统一表格显示颜色，保留原有列、行操作和数据规则。
+            //    关闭系统表头样式，确保公共深色表头可生效。
+            this._layers.BackgroundColor = FireflyTheme.ContentBack;
+            this._layers.EnableHeadersVisualStyles = false;
+            this._layers.GridColor = FireflyTheme.GridLine;
+            this._layers.DefaultCellStyle.BackColor = FireflyTheme.ContentBack;
+            this._layers.DefaultCellStyle.ForeColor = FireflyTheme.Text;
+            this._layers.DefaultCellStyle.SelectionBackColor = FireflyTheme.SelectionBack;
+            this._layers.DefaultCellStyle.SelectionForeColor = FireflyTheme.SelectionText;
+            this._layers.AlternatingRowsDefaultCellStyle.BackColor = FireflyTheme.GridRowAlt;
+            this._layers.ColumnHeadersDefaultCellStyle.BackColor = FireflyTheme.GridHeaderBack;
+            this._layers.ColumnHeadersDefaultCellStyle.ForeColor = FireflyTheme.GridHeaderText;
+            this._layers.RowHeadersDefaultCellStyle.BackColor = FireflyTheme.GridHeaderBack;
+            this._layers.RowHeadersDefaultCellStyle.ForeColor = FireflyTheme.GridHeaderText;
             this._layers.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             this._layers.AllowUserToAddRows = true;
             this._layers.AllowUserToDeleteRows = true;
@@ -275,12 +310,11 @@ namespace FireflyLite.Application.UI.Controls
             this._status.ForeColor = Color.FromArgb(225, 182, 118);
             this._apply.Dock = DockStyle.Fill;
             this._apply.Text = "应用图片属性";
-            this._apply.BackColor = Color.FromArgb(57, 101, 143);
-            this._apply.ForeColor = Color.White;
-            this._apply.FlatStyle = FlatStyle.Flat;
-            this._apply.UseVisualStyleBackColor = false;
-            this.BackColor = Color.FromArgb(42, 44, 70);
-            this.ForeColor = Color.FromArgb(220, 225, 235);
+            this._apply.AccessibleName = this._apply.Text;
+            // 5、使用应用共享字体及正文色，不创建局部字体资源。
+            this.BackColor = FireflyTheme.ContentBack;
+            this.ForeColor = FireflyTheme.Text;
+            this.Font = FireflyTheme.UiFont;
             this.AutoScaleMode = AutoScaleMode.Font;
             this.Controls.Add(this._root);
             this.Name = "ImagePropertiesControl";
