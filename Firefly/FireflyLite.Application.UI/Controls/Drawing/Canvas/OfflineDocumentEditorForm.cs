@@ -367,11 +367,55 @@ namespace FireflyLite.Application.UI.Controls
         {
             // 成功才刷新编辑内容；失败只刷新反馈和可用状态，保留所有输入。
             if(result==OfflineImageDocumentResult.Success){RefreshView("操作成功。");return true;}
-            _status.Text=result==OfflineImageDocumentResult.ExternalChange?
-                "文件已被外部修改。草稿已保留，请另存为或确认重新加载。":
-                result==OfflineImageDocumentResult.InvalidContent?"文档内容无效或损坏，请检查名称、文字长度及文件。":
-                OfflineImageLibraryForm.Describe(result);
+            _status.Text=DescribeFailure(result);
             UpdateState();return false;
+        }
+
+        /// <summary>为普通文档操作生成失败提示，区分已知错误类型并提供非破坏性的恢复建议。</summary>
+        /// <param name="result">当前失败的文件或会话操作结果。</param>
+        /// <returns>当前窗口可展示的中文错误信息及恢复建议。</returns>
+        private string DescribeFailure(OfflineImageDocumentResult result)
+        {
+            // 1、根据服务返回的稳定结果分类，不通过异常文本猜测失败原因。
+            //    IoFailure 可能由文件占用或其他读写问题引起，不能直接断定文件被锁定。
+            string message;
+            switch(result)
+            {
+                case OfflineImageDocumentResult.ExternalChange:
+                    message="磁盘文件已修改、移除或损坏；请另存为或确认重新加载。";
+                    break;
+                case OfflineImageDocumentResult.IoFailure:
+                    message="文件读写失败；请检查文件是否被占用或存储是否可用，再重试或另存为。";
+                    break;
+                case OfflineImageDocumentResult.AccessDenied:
+                    message="文件访问被拒绝；请检查访问权限，或选择有权限的目录。";
+                    break;
+                case OfflineImageDocumentResult.DirectoryNotFound:
+                    message="目录不存在；请选择有效目录后重试。";
+                    break;
+                case OfflineImageDocumentResult.FileNotFound:
+                    message="文件不存在；请检查路径或重新选择文件。";
+                    break;
+                case OfflineImageDocumentResult.DestinationExists:
+                    message="目标文件已存在；请重新选择路径或明确确认覆盖。";
+                    break;
+                case OfflineImageDocumentResult.InvalidContent:
+                    message="文档内容无效或损坏，请检查名称、文字长度及文件。";
+                    break;
+                case OfflineImageDocumentResult.InvalidPath:
+                    message="文件路径无效；请重新选择文件或保存路径。";
+                    break;
+                case OfflineImageDocumentResult.NoDocument:
+                    message="当前没有普通文档。";
+                    break;
+                default:
+                    message=OfflineImageLibraryForm.Describe(result);
+                    break;
+            }
+
+            // 2、仅存在当前会话时说明内容保留；没有文档时不虚构草稿或保存状态。
+            //    失败反馈不主动重读、重试、覆盖文件或清除草稿。
+            return _editor.HasDocument?message+" 当前内容已保留。":message;
         }
 
         /// <summary>主动核对磁盘文件与最后一次成功保存或打开的基线是否一致。</summary>
@@ -391,14 +435,12 @@ namespace FireflyLite.Application.UI.Controls
                         ?"磁盘文件与保存基线一致；当前修改尚未保存。"
                         :"磁盘文件与保存基线一致。";
                     break;
-                case OfflineImageDocumentResult.ExternalChange:
-                    _status.Text="磁盘文件已修改、移除或损坏；当前内容已保留，请另存为或确认重新加载。";
-                    break;
                 case OfflineImageDocumentResult.SavePathRequired:
                     _status.Text="尚未保存，暂无可检查的文件。";
                     break;
                 default:
-                    _status.Text=OfflineImageLibraryForm.Describe(result);
+                    // 只读检查与保存、打开等失败使用同一错误语义及恢复提示。
+                    _status.Text=DescribeFailure(result);
                     break;
             }
 
