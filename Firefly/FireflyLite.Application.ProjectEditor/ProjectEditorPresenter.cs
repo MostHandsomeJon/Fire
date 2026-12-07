@@ -126,6 +126,17 @@ namespace FireflyLite.Application.ProjectEditor
             return ProjectEditorApplyResult.Applied;
         }
 
+        /// <summary>更新活动草稿的基础信息；工程身份仍由模型固定。</summary>
+        /// <param name="name">必填工程显示名称。</param>
+        /// <param name="description">工程说明。</param>
+        public void UpdateProjectInfo(string name, string description)
+        {
+            ThrowIfDisposed();
+            if (!IsEditing) return;
+            // 校验失败不覆盖此前有效草稿；只有保存事务能发布正式信息。
+            _draft.SetProjectInfo(name, description);
+        }
+
         /// <summary>更新本窗口拥有的活动草稿显示偏好，不发布正式文档。</summary>
         /// <param name="showGrid">网格是否显示。</param>
         /// <param name="showAxes">坐标轴是否显示。</param>

@@ -149,6 +149,53 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>工程基础信息独立于对象选择；空名称不保存，恢复原值清除修改状态。</summary>
+        [TestMethod]
+        public void Editor_ProjectInfoInputsAndSaveRoundTrip()
+        {
+            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid() + ".firefly");
+            try
+            {
+                using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("原工程"))
+                {
+                    session.SaveAs(path);
+                    var original = session.Current;
+                    using (var form = new ProjectEditorForm(session, message => false))
+                    {
+                        var name = Field<TextBox>(form, "_projectNameInput");
+                        var id = Field<TextBox>(form, "_projectIdInput");
+                        var description = Field<TextBox>(form, "_projectDescriptionInput");
+                        Assert.IsTrue(id.ReadOnly);
+                        Assert.AreEqual(original.Info.Id.ToString("D"), id.Text);
+                        Assert.IsFalse(form.HasUnsavedWork);
+                        name.Text = " ";
+                        Assert.IsTrue(form.HasUnsavedWork);
+                        Invoke(form, "TrySaveProject", new object[] { null });
+                        Assert.AreSame(original, session.Current);
+                        Assert.IsTrue(session.HasActiveDraft);
+                        name.Text = " 原工程 ";
+                        Assert.IsFalse(form.HasUnsavedWork);
+                        name.Text = "新工程";
+                        description.Text = "工程说明";
+                        Assert.IsTrue(form.HasUnsavedWork);
+                        Invoke(form, "TrySaveProject", new object[] { null });
+                        Assert.AreEqual(original.Info.Id, session.Current.Info.Id);
+                        Assert.AreSame(original.Objects, session.Current.Objects);
+                        Assert.IsFalse(session.HasUnsavedWork);
+                        Assert.IsFalse(form.HasUnsavedWork);
+                    }
+                }
+                using (var reopened = FireflyLite.Model.Project.ProjectSession.OpenSaved(path))
+                using (var form = new ProjectEditorForm(reopened, message => false))
+                {
+                    Assert.AreEqual("新工程", Field<TextBox>(form, "_projectNameInput").Text);
+                    Assert.AreEqual("工程说明", Field<TextBox>(form, "_projectDescriptionInput").Text);
+                    Assert.IsFalse(form.HasUnsavedWork);
+                }
+            }
+            finally { System.IO.File.Delete(path); }
+        }
+
         /// <summary>三个独立控件位于同一三栏布局，初始集合为空。</summary>
         [TestMethod]
         public void Editor_InitialLayoutAndSession()

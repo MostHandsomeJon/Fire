@@ -35,6 +35,20 @@ namespace FireflyLite.Application.ProjectEditor
         private bool _loadedShowGrid;
         /// <summary>工程装载时的坐标轴显示基线。</summary>
         private bool _loadedShowAxes;
+        /// <summary>装载时的正式基础信息；ID 不进入可编辑输入。</summary>
+        private ProjectInfo _loadedInfo;
+        /// <summary>工程级信息面板，与对象属性面板相互独立。</summary>
+        private TableLayoutPanel _projectInfoPanel;
+        /// <summary>工程显示名称输入。</summary>
+        private TextBox _projectNameInput;
+        /// <summary>只读工程稳定标识。</summary>
+        private TextBox _projectIdInput;
+        /// <summary>工程说明输入。</summary>
+        private TextBox _projectDescriptionInput;
+        /// <summary>当前已保存归档路径。</summary>
+        private TextBox _projectPathInput;
+        /// <summary>装载后界面实际显示的说明原文，用于避免换行规范化误判。</summary>
+        private string _loadedDescriptionText;
         /// <summary>会话模式的应用并关闭按钮。</summary>
         private Button _applyProjectButton;
         /// <summary>将当前工程另存至新文件的入口。</summary>
@@ -108,7 +122,13 @@ namespace FireflyLite.Application.ProjectEditor
         [Browsable(false)]
         public bool HasEditorChanges => CanReadEditorState &&
             (_collection.Revision != _loadedRevision || (_session != null && drawingCanvas != null &&
-                (drawingCanvas.ShowGrid != _loadedShowGrid || drawingCanvas.ShowAxes != _loadedShowAxes)));
+                (drawingCanvas.ShowGrid != _loadedShowGrid || drawingCanvas.ShowAxes != _loadedShowAxes)) ||
+                HasProjectInfoChanges);
+
+        /// <summary>比较规范化名称及说明输入；空名称属于未完成修改，不忽略。</summary>
+        private bool HasProjectInfoChanges => _loadedInfo != null && _projectNameInput != null &&
+            (!string.Equals(_projectNameInput.Text.Trim(), _loadedInfo.Name, StringComparison.Ordinal) ||
+             !string.Equals(_projectDescriptionInput.Text, _loadedDescriptionText, StringComparison.Ordinal));
 
         #endregion
 
@@ -147,6 +167,7 @@ namespace FireflyLite.Application.ProjectEditor
                     _presenter = new ProjectEditorPresenter(_session, this);
                     _presenter.BeginEdit();
                     ConfigureSessionToolbar();
+                    ConfigureProjectInfoPanel();
                 }
                 InitializeEditorControls();
             }
@@ -194,6 +215,7 @@ namespace FireflyLite.Application.ProjectEditor
             _loadedShowGrid = project.Workspace.ShowGrid;
             _loadedShowAxes = project.Workspace.ShowAxes;
             drawingCanvas.SetDisplaySettings(_loadedShowGrid, _loadedShowAxes, false);
+            _loadedInfo = project.Info;
             Text = "工程编辑 - " + project.Info.Name;
         }
 
@@ -201,7 +223,10 @@ namespace FireflyLite.Application.ProjectEditor
         /// <param name="draft">由 Presenter 持有的活动草稿。</param>
         void IProjectEditorView.CaptureDraft(ProjectEditDraft draft)
         {
-            // 1、只有对象集合发生实际操作才重建对象及资源清单。
+            // 1、校验基础信息再采集其他模块；ID 始终由正式快照决定。
+            if (_projectNameInput != null)
+                draft.SetProjectInfo(_projectNameInput.Text, GetProjectDescription());
+            // 2、只有对象集合发生实际操作才重建对象及资源清单。
             // 单独修改显示偏好时保留正式对象与资源的原始模块引用。
             if (_collection.Revision != _loadedRevision)
             {
@@ -210,7 +235,7 @@ namespace FireflyLite.Application.ProjectEditor
                 draft.Objects = objects;
                 draft.Resources = manifest;
             }
-            // 2、保存前再次核对当前画布显示值，确保与活动草稿一致。
+            // 3、保存前再次核对当前画布显示值，确保与活动草稿一致。
             draft.SetWorkspaceDisplayOptions(drawingCanvas.ShowGrid, drawingCanvas.ShowAxes);
         }
 
@@ -249,6 +274,96 @@ namespace FireflyLite.Application.ProjectEditor
             notice.Text = "工程会话｜保存后更新正式工程；视觉配置尚未接入。";
         }
 
+        /// <summary>建立工程级基础信息区；沿用共享主题，不改变原三栏编辑布局。</summary>
+        private void ConfigureProjectInfoPanel()
+        {
+            // 1、仅正式会话窗口建立此区域。先创建并装载输入，再订阅变更事件。
+            _projectInfoPanel = new TableLayoutPanel
+            {
+                Name = "projectInfoPanel", Dock = DockStyle.Fill,
+                BackColor = FireflyTheme.ContentBack, Padding = new Padding(8, 4, 8, 4),
+                ColumnCount = 4, RowCount = 3, Margin = new Padding(0)
+            };
+            _projectInfoPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82F));
+            _projectInfoPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            _projectInfoPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82F));
+            _projectInfoPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            _projectInfoPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+            _projectInfoPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+            _projectInfoPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            _projectNameInput = CreateInfoInput("projectNameInput", _loadedInfo.Name, false);
+            _projectIdInput = CreateInfoInput("projectIdInput", _loadedInfo.Id.ToString("D"), true);
+            _projectPathInput = CreateInfoInput("projectPathInput", _session.FilePath ?? "尚未保存", true);
+            _projectDescriptionInput = CreateInfoInput("projectDescriptionInput", _loadedInfo.Description, false);
+            _projectDescriptionInput.Multiline = true;
+            _projectDescriptionInput.ScrollBars = ScrollBars.Vertical;
+            _projectDescriptionInput.Dock = DockStyle.Fill;
+            // 多行控件可能规范化换行；未改动时仍向模型交付原始说明。
+            _loadedDescriptionText = _projectDescriptionInput.Text;
+            _projectInfoPanel.Controls.Add(CreateInfoLabel("工程名称"), 0, 0);
+            _projectInfoPanel.Controls.Add(_projectNameInput, 1, 0);
+            _projectInfoPanel.Controls.Add(CreateInfoLabel("工程 ID"), 2, 0);
+            _projectInfoPanel.Controls.Add(_projectIdInput, 3, 0);
+            _projectInfoPanel.Controls.Add(CreateInfoLabel("文件路径"), 0, 1);
+            _projectInfoPanel.Controls.Add(_projectPathInput, 1, 1);
+            _projectInfoPanel.SetColumnSpan(_projectPathInput, 3);
+            _projectInfoPanel.Controls.Add(CreateInfoLabel("工程描述"), 0, 2);
+            _projectInfoPanel.Controls.Add(_projectDescriptionInput, 1, 2);
+            _projectInfoPanel.SetColumnSpan(_projectDescriptionInput, 3);
+
+            // 2、在原提示行与三栏编辑区之间插入工程信息，不移动对象控件的内部结构。
+            rootLayout.SuspendLayout();
+            try
+            {
+                rootLayout.RowCount = 5;
+                rootLayout.RowStyles.Insert(2, new RowStyle(SizeType.Absolute, 116F));
+                rootLayout.SetRow(statusLayout, 4);
+                rootLayout.SetRow(editorLayout, 3);
+                rootLayout.Controls.Add(_projectInfoPanel, 0, 2);
+            }
+            finally { rootLayout.ResumeLayout(true); }
+
+            // 3、完成装载后才监听输入，避免产生虚假修改。
+            _projectNameInput.TextChanged += OnProjectInfoChanged;
+            _projectDescriptionInput.TextChanged += OnProjectInfoChanged;
+        }
+
+        /// <summary>创建使用统一主题的工程字段标签。</summary>
+        private static Label CreateInfoLabel(string text) => new Label
+        {
+            Text = text, Dock = DockStyle.Fill, ForeColor = FireflyTheme.MutedText,
+            TextAlign = System.Drawing.ContentAlignment.MiddleLeft
+        };
+
+        /// <summary>创建工程信息输入；只读字段允许选择复制，不允许修改。</summary>
+        private static TextBox CreateInfoInput(string name, string text, bool readOnly) => new TextBox
+        {
+            Name = name, Text = text ?? string.Empty, ReadOnly = readOnly,
+            Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle,
+            BackColor = readOnly ? FireflyTheme.ContentBack : FireflyTheme.PrimaryButton,
+            ForeColor = FireflyTheme.Text, TabStop = !readOnly
+        };
+
+        /// <summary>未修改说明时保留归档原文，避免控件换行规范化改变内容。</summary>
+        private string GetProjectDescription() =>
+            string.Equals(_projectDescriptionInput.Text, _loadedDescriptionText, StringComparison.Ordinal)
+                ? _loadedInfo.Description : _projectDescriptionInput.Text;
+
+        /// <summary>有效输入更新活动草稿；空名称保留界面内容并阻止保存。</summary>
+        private void OnProjectInfoChanged(object sender, EventArgs e)
+        {
+            if (!CanReadEditorState || _applied || _presenter == null) return;
+            if (string.IsNullOrWhiteSpace(_projectNameInput.Text))
+            {
+                UpdateStatus("工程名称不能为空。");
+                return;
+            }
+            // 规范化及身份约束统一由草稿模型实现，不直接修改正式快照。
+            _presenter.UpdateProjectInfo(_projectNameInput.Text, GetProjectDescription());
+            UpdateStatus(null);
+        }
+
         /// <summary>保存工程并关闭；首次保存时选择路径。</summary>
         private void OnApplyProject(object sender, EventArgs e)
         {
@@ -275,6 +390,12 @@ namespace FireflyLite.Application.ProjectEditor
                     return false;
                 }
 
+                if (_projectNameInput != null && string.IsNullOrWhiteSpace(_projectNameInput.Text))
+                {
+                    UpdateStatus("工程名称不能为空。");
+                    _projectNameInput.Focus();
+                    return false;
+                }
                 // 首次保存或另存才需要选择文件，取消选择不改变草稿。
                 string path = null;
                 if (saveAs || _session.FilePath == null)
@@ -284,7 +405,7 @@ namespace FireflyLite.Application.ProjectEditor
                         Filter = "萤火工程 (*.firefly)|*.firefly",
                         DefaultExt = "firefly",
                         AddExtension = true,
-                        FileName = _session.Current.Info.Name,
+                        FileName = GetSuggestedFileName(),
                         OverwritePrompt = true
                     })
                     {
@@ -295,6 +416,16 @@ namespace FireflyLite.Application.ProjectEditor
                 return TrySaveProject(path);
             }
             finally { _saving = false; }
+        }
+
+        /// <summary>从当前名称生成文件名建议；显示名称与磁盘路径保持独立。</summary>
+        private string GetSuggestedFileName()
+        {
+            var name = _projectNameInput.Text.Trim();
+            var invalid = Path.GetInvalidFileNameChars();
+            // 仅调整对话框建议值，绝不回写工程显示名称或决定最终路径。
+            name = new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).TrimEnd('.', ' ');
+            return string.IsNullOrWhiteSpace(name) ? "工程" : name;
         }
 
         /// <summary>执行实际归档保存；只有成功才冻结编辑并允许关闭。</summary>
@@ -325,6 +456,13 @@ namespace FireflyLite.Application.ProjectEditor
             // 2、保存已经成功。若外部事件取消关闭，不允许再修改已结束的草稿。
             _applied = true;
             editorLayout.Enabled = false;
+            if (_projectInfoPanel != null)
+            {
+                _projectPathInput.Text = _session.FilePath ?? "尚未保存";
+                _projectNameInput.Text = _session.Current.Info.Name;
+                _projectInfoPanel.Enabled = false;
+                Text = "工程编辑 - " + _session.Current.Info.Name;
+            }
             _applyProjectButton.Enabled = false;
             _saveAsButton.Enabled = false;
             discardButton.Enabled = false;
@@ -394,6 +532,9 @@ namespace FireflyLite.Application.ProjectEditor
         {
             if (_released) return;
             _released = true;
+            // 先解除工程级输入通知，再结束草稿；允许部分初始化失败时安全释放。
+            if (_projectNameInput != null) _projectNameInput.TextChanged -= OnProjectInfoChanged;
+            if (_projectDescriptionInput != null) _projectDescriptionInput.TextChanged -= OnProjectInfoChanged;
             // 先解除显示通知，再释放 Presenter，避免关闭期间访问结束的草稿。
             if (drawingCanvas != null) drawingCanvas.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             if (_applyProjectButton != null) _applyProjectButton.Click -= OnApplyProject;
@@ -565,7 +706,7 @@ namespace FireflyLite.Application.ProjectEditor
                 "  |  撤销：" + _collection.UndoCount + " / 重做：" + _collection.RedoCount +
                 "  |  " + (_session == null
                     ? (HasUnsavedWork ? "存在未保存内容" : "临时空工程")
-                    : (_applied ? "工程已保存" : HasUnsavedWork ? "存在未保存编辑" : "工程草稿无修改"));
+                    : (_applied ? "工程已保存" : _session.FilePath == null ? "尚未首次保存" : HasUnsavedWork ? "存在未保存编辑" : "工程草稿无修改"));
             actionStatus.Text = string.IsNullOrEmpty(message)
                 ? (_session == null ? "离线参考编辑；工程保存尚未接入。" : "工程保存成功后更新正式数据。")
                 : message;

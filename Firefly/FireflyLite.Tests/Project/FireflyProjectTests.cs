@@ -5695,6 +5695,46 @@ namespace FireflyLite.Tests.Project
             });
         }
 
+        /// <summary>基础信息修改、恢复及保存重开保持工程 ID 和其他模块。</summary>
+        [TestMethod]
+        public void ProjectEditorPresenter_ProjectInfoRoundTrip()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "info.firefly");
+                using (var session = ProjectSession.CreateNew("原工程"))
+                {
+                    session.SaveAs(path);
+                    var original = session.Current;
+                    var view = new EditorTestView();
+                    using (var presenter = new FireflyLite.Application.ProjectEditor.ProjectEditorPresenter(session, view))
+                    {
+                        presenter.BeginEdit();
+                        presenter.UpdateProjectInfo("新名称", "说明");
+                        Assert.IsTrue(presenter.HasUnappliedWork);
+                        Assert.AreSame(original, session.Current);
+                        Assert.ThrowsException<ArgumentException>(() => presenter.UpdateProjectInfo(" ", ""));
+                        presenter.UpdateProjectInfo(" 原工程 ", "");
+                        Assert.IsFalse(presenter.HasUnappliedWork);
+                        presenter.UpdateProjectInfo(" 新名称 ", "说明");
+                        Assert.AreEqual(FireflyLite.Application.ProjectEditor.ProjectEditorApplyResult.Applied,
+                            presenter.Save(null, out var validation));
+                        Assert.IsFalse(validation.HasErrors);
+                        Assert.AreEqual(original.Info.Id, session.Current.Info.Id);
+                        Assert.AreSame(original.Objects, session.Current.Objects);
+                        Assert.AreSame(original.Resources, session.Current.Resources);
+                        Assert.AreSame(original.Workspace, session.Current.Workspace);
+                    }
+                    using (var reopened = ProjectSession.OpenSaved(path))
+                    {
+                        Assert.AreEqual(original.Info.Id, reopened.Current.Info.Id);
+                        Assert.AreEqual("新名称", reopened.Current.Info.Name);
+                        Assert.AreEqual("说明", reopened.Current.Info.Description);
+                    }
+                }
+            });
+        }
+
         /// <summary>未应用视图输入阻止捕获，错误草稿可修正后应用。</summary>
         [TestMethod]
         public void ProjectEditorPresenter_PendingAndInvalidDraftRemainEditable()
