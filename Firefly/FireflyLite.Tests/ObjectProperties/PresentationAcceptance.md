@@ -174,3 +174,53 @@ G14.1—G14.4 已完成源码提交，G14.5 仅完成静态复查及待验收记
 继续沿用本文件的中文类、字段、属性、方法、参数、返回值和内部逻辑注释规范。公共显示控件复用 FireflyTheme，不建立独立配色。验收记录必须注明实际执行提交、环境及证据。
 
 本轮仅更新 feature/vision-framework 的显示验收记录，不新增生产代码，不修改 feature/firefly-project-file、dev 或 master，不执行分支合并或变基。G17.1—G17.4 已提交，G17.5 完成静态审查记录；实际 Windows 编译、自动化测试和桌面验收仍未关闭。
+
+
+## G18.5：公共编辑界面显示回归审查（2026-12-07）
+
+仅涉及普通文档的列表、标题、固定说明、工具栏和状态反馈显示，不涉及设备控制、加工、几何计算或工程文件接入。原始审查基线：86b59993ad00018f4aca1734f2839d44623ff305。
+
+| 阶段 | 显示代码提交 | 测试提交 | 回归方法 | 实际执行证据 |
+| --- | --- | --- | --- | --- |
+| G18.1 | e7d1fdc | 5d22db2 | ObjectListCoordinatorTests.Presentation_EmptyListUsesSharedTheme | 未取得 |
+| G18.2 | 0f746c5 / 2b84117 | f084c5f | ObjectListCoordinatorTests.Presentation_LongNameAndNativeSelectionSettings | 未取得 |
+| G18.3 | db0c908 | 1badbcb | ObjectPropertiesPanelTests.Presentation_HeaderAndBasicCaptionsKeepFullText | 未取得 |
+| G18.4 | bda2a45 | 86b5999 | OfflineDocumentEditorFormTests.Presentation_ToolbarAndFeedbackAccessibility | 原 75 项基线未执行此新增方法；74e949f 已登记，待 76 项实际运行 |
+
+四个方法均已核实存在并带 TestMethod 标记；三个对应测试源文件均纳入 FireflyLite.Tests.csproj，目标 .NET Framework 4.8.1、x64。G18.1—G18.3 对应测试提交的 push workflow runs 均为空。
+
+### 已取得的独立普通文档运行证据
+
+- Run 47739580672，job 146367445568，提交 86b59993ad00018f4aca1734f2839d44623ff305，完成状态 success。
+- 实际日志显示两个构建均为 0 Warning(s)、0 Error(s)；共享源码基线检查成功。
+- Test Run Successful，Total tests: 75，Passed: 75；Verified image method baseline: 75。启动冒烟 ExitCode=0。
+- 该运行采用显式方法白名单；新增 G18.4 方法不在原白名单中。不能将 75/75 成功解释为四项新增显示回归全部通过，亦不等同全解决方案构建。
+- 74e949f3a2b23c1c2b42ef70fde038cd562052a6 增加 G18.4 方法白名单登记，独立及 ImageOnly 预期方法数由 75 调整为 76，40 项 core 基线保持不变。提交已核实，但新提交尚未取得实际运行记录。
+
+已上传产物（以下 SHA-256 来自 GitHub artifact 元数据，未独立下载或重新计算文件摘要）：
+
+| 名称 | Artifact ID | 大小（字节） | SHA-256 |
+| --- | --- | --- | --- |
+| offline-document-standalone-x64 | 16025675419 | 48205 | 645bcb0867b30369c499b0e452e2f6c86b5cf55edf13a0c39f87b878dd0d6513 |
+| offline-image-core-trx | 16025316349 | 15871 | 83c4240dca66af4be8de7e3343693cd7d319b351e2eaae58b0aea0422c72e656 |
+
+产物元数据到期时间：2027-03-07T03:02:18Z。运行链接：https://github.com/MostHandsomeJon/Fire/actions/runs/47739580672
+
+### 公共编辑界面专项待验收清单
+
+| 编号 | 检查项 | 预期 | 结果 |
+| --- | --- | --- | --- |
+| EDT01 | 空列表主题 | 公共背景、字体、九个按钮及五列原生配置一致 | 待实测 |
+| EDT02 | 长名称显示 | 人工长名称原文与行提示一致；正式行加载提示及刷新需补充实测 | 待实测 |
+| EDT03 | 原生选择 | 整行、单选、失焦仍可见；实际颜色由 Windows 决定 | 待实测 |
+| EDT04 | 属性标题 | 名称及类别完整提示，清空不残留旧文本 | 待实测 |
+| EDT05 | 基本说明 | 基本信息卡片、名称标签、输入辅助访问保持一致 | 待实测 |
+| EDT06 | 属性资源 | 两面板提示独立、重复释放及共享字体保留 | 待实测 |
+| EDT07 | 独立文档工具栏 | 三组工具栏、13 个按钮及辅助访问名称、自动换行 | 新方法待执行 |
+| EDT08 | 独立文档反馈 | 四类标签和只读路径同步完整提示、辅助访问及清空 | 新方法待执行 |
+| EDT09 | 独立文档释放 | 显示监听解绑、重复关闭及共享字体保护 | 新方法待执行 |
+| EDT10 | 桌面显示 | 320/460 px 面板、不同窗口尺寸及 100/125/150/200% DPI 下的悬停、焦点、滚动和布局 | 待实测 |
+
+新增测试仅使用显示配置及人工文字，不等同于正式行加载、真实桌面绘制、长期内存或其他业务结果的验收。保持中文字段、方法、参数、返回值及内部逻辑注释，复用 FireflyTheme。未改动公共选择逻辑及工程专项接口。
+
+本轮仅在 feature/vision-framework 更新独立文档测试登记及显示验收记录；未修改 feature/firefly-project-file、dev、master，未执行分支合并或变基。G18 五个计划子阶段的源码与记录已提交，实际 76 项独立基线和三项公共面板测试仍需取得运行证据。
