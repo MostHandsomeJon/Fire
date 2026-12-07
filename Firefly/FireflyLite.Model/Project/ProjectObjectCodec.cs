@@ -9,8 +9,8 @@ using Newtonsoft.Json.Linq;
 namespace FireflyLite.Model.Project
 {
     /// <summary>
-    /// 普通离线图形原稿的 JSON 编解码入口。支持已完整映射的基础图形及文字，
-    /// 暂不包含条码、图片专属属性，不保存执行设置、显示缓存或历史记录。
+    /// 普通离线图形原稿的 JSON 编解码入口。支持已完整映射的基础图形、文字及条码，
+    /// 暂不包含图片专属属性，不保存执行设置、显示缓存或历史记录。
     /// </summary>
     public static class ProjectObjectCodec
     {
@@ -45,8 +45,9 @@ namespace FireflyLite.Model.Project
                     new JProperty("name", ProjectDescriptionCodec.CheckedString(record.Name)),
                     new JProperty("visible", record.Visible),
                     new JProperty("fields", fields));
-                // 文字专属组仅在文字记录中出现，原有基础图形格式保持不变。
+                // 专属组仅在对应记录中出现，既有图形及文字格式保持不变。
                 if (record.TextData != null) item.Add("text", ProjectTextCodec.Encode(record.TextData));
+                if (record.BarcodeData != null) item.Add("barcode", ProjectBarcodeCodec.Encode(record.BarcodeData));
                 items.Add(item);
             }
 
@@ -90,6 +91,8 @@ namespace FireflyLite.Model.Project
                     // 按类型校验准确字段集合，禁止附加其他类型的专属数据。
                     if (type == GeometryObjectType.Text)
                         ProjectDescriptionCodec.RequireFields(item, "id", "type", "name", "visible", "fields", "text");
+                    else if (type == GeometryObjectType.Barcode)
+                        ProjectDescriptionCodec.RequireFields(item, "id", "type", "name", "visible", "fields", "barcode");
                     else
                         ProjectDescriptionCodec.RequireFields(item, "id", "type", "name", "visible", "fields");
 
@@ -104,7 +107,9 @@ namespace FireflyLite.Model.Project
                     var record = new ProjectObjectRecord(id, type, name,
                         ProjectDescriptionCodec.ReadBoolean(item, "visible"), values,
                         type == GeometryObjectType.Text ? ProjectTextCodec.Decode(
-                            ProjectDescriptionCodec.RequireObject(item, "text")) : null);
+                            ProjectDescriptionCodec.RequireObject(item, "text")) : null,
+                        type == GeometryObjectType.Barcode ? ProjectBarcodeCodec.Decode(
+                            ProjectDescriptionCodec.RequireObject(item, "barcode")) : null);
                     if (record.Name != name) throw new InvalidDataException("离线对象名称不是规范值。");
                     records.Add(record);
                 }
@@ -145,6 +150,7 @@ namespace FireflyLite.Model.Project
                 case GeometryObjectType.Curve:
                 case GeometryObjectType.Spiral:
                 case GeometryObjectType.Text:
+                case GeometryObjectType.Barcode:
                     return;
                 default:
                     throw new NotSupportedException("当前离线 JSON 原稿尚未支持：" + type);

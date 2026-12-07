@@ -939,7 +939,7 @@ namespace FireflyLite.Tests.Project
             Assert.AreEqual("{\"objects\":[]}", System.Text.Encoding.UTF8.GetString(bytes));
             Assert.AreEqual(0, ProjectObjectCodec.Decode(bytes).Count);
             foreach (var unsupported in new IGeometryObject[] {
-                new PointObject(), new BarcodeObject(), new ImageObject() })
+                new PointObject(), new ImageObject() })
             {
                 var mixed = new ProjectObjectDocument(new IGeometryObject[] { new RectangleObject(), unsupported });
                 Assert.ThrowsException<NotSupportedException>(() => ProjectObjectCodec.Encode(mixed));
@@ -1110,6 +1110,127 @@ namespace FireflyLite.Tests.Project
             Assert.AreNotEqual(json, excess);
             Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectObjectCodec.Decode(System.Text.Encoding.UTF8.GetBytes(excess)));
             Assert.AreEqual(2, doc.Count);
+        }
+
+        /// <summary>八种已登记码制均保留统一类型和准确身份。</summary>
+        [TestMethod]
+        public void BarcodeCodec_AllSymbologiesRoundTrip()
+        {
+            // 构造全部默认码制，验证统一文档顺序及确定性输出。
+            var objects = Enum.GetValues(typeof(BarcodeSymbology)).Cast<BarcodeSymbology>().Select(kind =>
+            {
+                var item = new BarcodeObject();
+                item.ChangeSymbology(kind);
+                return item;
+            }).ToArray();
+            var bytes = ProjectObjectCodec.Encode(new ProjectObjectDocument(objects));
+            var doc = ProjectObjectCodec.Decode(bytes);
+            var restored = doc.GetSnapshot().Cast<BarcodeObject>().ToArray();
+            CollectionAssert.AreEqual(objects.Select(x => x.Id).ToArray(), restored.Select(x => x.Id).ToArray());
+            CollectionAssert.AreEqual(objects.Select(x => x.Symbology).ToArray(), restored.Select(x => x.Symbology).ToArray());
+            Assert.IsTrue(restored.All(x => x.ObjectType == GeometryObjectType.Barcode));
+            CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(doc));
+        }
+
+        /// <summary>线性码原文、显示属性及可选附属文字准确恢复。</summary>
+        [TestMethod]
+        public void BarcodeCodec_PreservesLinearAndAppearance()
+        {
+            var item = new BarcodeObject();
+            item.SetVisible(false);
+            var appearance = new BarcodeAppearanceSettings(new BarcodeSizeSettings(0.3, 9, 40, 12),
+                new BarcodeQuietZone(1, 2, 3, 4), true);
+            var human = new HumanReadableTextSettings(false, new FontSettings(TextFontKind.TrueType, "示例字体", true),
+                new TextLayoutSettings(3, 2, 0), -2, 3, 15, 4, "");
+            item.SetBarcodeProperties("  ABC  ", BarcodeEncodingSettings.ForLinear(BarcodeSymbology.Code39,
+                new LinearBarcodeOptions(true, 1.5)), appearance, human,
+                new VariableTextSettings(false, new[] { new VariableTextPart(TextSourceKind.Literal, "", "人工示例") }));
+            var bytes = ProjectObjectCodec.Encode(new ProjectObjectDocument(new[] { item }));
+            var doc = ProjectObjectCodec.Decode(bytes);
+            var restored = (BarcodeObject)doc.GetSnapshot()[0];
+            Assert.AreEqual(item.Id, restored.Id);
+            Assert.IsFalse(restored.Visible);
+            Assert.AreEqual("  ABC  ", restored.Content);
+            Assert.IsTrue(restored.Encoding.Linear.Code39CheckCharacter);
+            Assert.AreEqual(1.5, restored.Encoding.Linear.Code39InterCharacterGap.Value);
+            Assert.AreEqual(40.0, restored.Appearance.Size.FixedWidth.Value);
+            Assert.AreEqual(4.0, restored.Appearance.QuietZone.Bottom);
+            Assert.IsTrue(restored.Appearance.InvertPreviewColors);
+            Assert.AreEqual("", restored.HumanReadableText.CustomText);
+            Assert.IsFalse(restored.HumanReadableText.Enabled);
+            Assert.AreEqual(-2.0, restored.HumanReadableText.OffsetX);
+            Assert.AreEqual("示例字体", restored.HumanReadableText.Font.FamilyName);
+            Assert.IsFalse(restored.Variables.Enabled);
+            Assert.AreEqual("人工示例", restored.Variables.Parts[0].SampleText);
+            CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(doc));
+        }
+
+        /// <summary>非线性参数的自动值和明确零值不混淆。</summary>
+        [TestMethod]
+        public void BarcodeCodec_PreservesOptionalIntegerValues()
+        {
+            var qr = new BarcodeObject();
+            var dm = new BarcodeObject();
+            var pdf = new BarcodeObject();
+            qr.SetBarcodeProperties("", BarcodeEncodingSettings.ForQr(new QrBarcodeOptions(QrErrorCorrection.H, null, 0, QrEncodingMode.Byte)),
+                qr.Appearance, qr.HumanReadableText, qr.Variables);
+            dm.SetBarcodeProperties("DM", BarcodeEncodingSettings.ForDataMatrix(new DataMatrixBarcodeOptions(12, 26)),
+                dm.Appearance, dm.HumanReadableText, dm.Variables);
+            pdf.SetBarcodeProperties("PDF", BarcodeEncodingSettings.ForPdf417(new Pdf417BarcodeOptions(null, 5, 0, true)),
+                pdf.Appearance, pdf.HumanReadableText, pdf.Variables);
+            var bytes = ProjectObjectCodec.Encode(new ProjectObjectDocument(new[] { qr, dm, pdf }));
+            var doc = ProjectObjectCodec.Decode(bytes);
+            var items = doc.GetSnapshot().Cast<BarcodeObject>().ToArray();
+            Assert.IsNull(items[0].Encoding.Qr.Version);
+            Assert.AreEqual(0, items[0].Encoding.Qr.Mask.Value);
+            Assert.AreEqual(QrErrorCorrection.H, items[0].Encoding.Qr.ErrorCorrection);
+            Assert.AreEqual(26, items[1].Encoding.DataMatrix.Columns.Value);
+            Assert.IsNull(items[2].Encoding.Pdf417.Rows);
+            Assert.AreEqual(0, items[2].Encoding.Pdf417.ErrorCorrection.Value);
+            Assert.IsTrue(items[2].Encoding.Pdf417.Compact);
+            Assert.IsNull(items[0].HumanReadableText.CustomText);
+            CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(doc));
+        }
+
+        /// <summary>拒绝互斥属性冲突、缺项和非法整数类型。</summary>
+        [TestMethod]
+        public void BarcodeCodec_RejectsInvalidPayload()
+        {
+            var item = new BarcodeObject();
+            item.ChangeSymbology(BarcodeSymbology.QrCode);
+            var json = System.Text.Encoding.UTF8.GetString(ProjectObjectCodec.Encode(new ProjectObjectDocument(new[] { item })));
+            foreach (var invalid in new[] { json.Replace("\"barcode\":", "\"other\":"),
+                json.Replace("\"type\":\"Barcode\"", "\"type\":\"Text\""),
+                json.Replace("\"linear\":null", "\"linear\":{}"),
+                json.Replace("\"symbology\":\"QrCode\"", "\"symbology\":\"Code128\""),
+                json.Replace("\"mask\":null", "\"mask\":0.0"),
+                json.Replace("\"mask\":null", "\"mask\":2147483648"),
+                json.Replace("\"mask\":null", "\"mask\":\"0\""),
+                json.Replace("\"mask\":null", "\"mask\":8"),
+                json.Replace("\"fixedWidth\":null", "\"fixedWidth\":5"),
+                json.Replace("\"customText\":null", "\"customText\":false") })
+            {
+                Assert.AreNotEqual(json, invalid);
+                Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectObjectCodec.Decode(System.Text.Encoding.UTF8.GetBytes(invalid)));
+            }
+        }
+
+        /// <summary>混合对象文档的顺序和独立恢复保持一致。</summary>
+        [TestMethod]
+        public void BarcodeCodec_MixedDocumentIsolation()
+        {
+            var barcode = new BarcodeObject();
+            var text = new TextObject();
+            var circle = new CircleObject();
+            var doc = new ProjectObjectDocument(new IGeometryObject[] { barcode, text, circle });
+            var bytes = ProjectObjectCodec.Encode(doc);
+            var restored = ProjectObjectCodec.Decode(bytes);
+            var items = restored.GetSnapshot();
+            CollectionAssert.AreEqual(new[] { barcode.Id, text.Id, circle.Id }, items.Select(x => x.Id).ToArray());
+            ((BarcodeObject)items[0]).ChangeSymbology(BarcodeSymbology.DataMatrix);
+            Assert.AreEqual(BarcodeSymbology.Code128, ((BarcodeObject)restored.GetSnapshot()[0]).Symbology);
+            CollectionAssert.AreEqual(bytes, ProjectObjectCodec.Encode(restored));
         }
 
     }
