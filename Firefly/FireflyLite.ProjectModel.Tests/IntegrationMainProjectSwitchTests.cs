@@ -93,8 +93,15 @@ namespace FireflyLite.Tests.Integration
                 f.Windows.AllowClose = true;
                 f.View.New();
                 Assert.AreEqual(2, f.Windows.CloseCount);
+                Assert.AreEqual("old", f.View.Name);
+                Assert.AreEqual("新建工程", f.Windows.LastEditorName);
+                Assert.IsFalse(File.Exists(f.View.NewPath));
+                var candidate = f.Windows.EditorSession;
+                var draft = candidate.BeginDraft();
+                draft.SetProjectInfo("created", "");
+                Assert.IsTrue(candidate.TrySaveDraft(draft, f.View.NewPath, out var validation));
+                f.Windows.CloseEditorForTest();
                 Assert.AreEqual("created", f.View.Name);
-                Assert.AreEqual("created", f.Windows.LastEditorName);
                 using (var saved = ProjectSession.OpenSaved(f.View.NewPath))
                     Assert.AreEqual("created", saved.Current.Info.Name);
             }
@@ -109,6 +116,16 @@ namespace FireflyLite.Tests.Integration
                 f.OpenInitial();
                 f.View.NewPath = Path.Combine(f.DirectoryPath, "missing", "new.firefly");
                 f.View.New();
+                var candidate = f.Windows.EditorSession;
+                var draft = candidate.BeginDraft();
+                bool failed = false;
+                try { candidate.TrySaveDraft(draft, f.View.NewPath, out var validation); }
+                catch (IOException) { failed = true; }
+                Assert.IsTrue(failed);
+                Assert.IsTrue(candidate.HasActiveDraft);
+                Assert.IsNull(candidate.FilePath);
+                candidate.DiscardDraft(draft);
+                f.Windows.CloseEditorForTest();
                 Assert.AreEqual("old", f.View.Name);
                 Assert.AreEqual(1, f.View.SummaryCount);
                 Assert.AreEqual(0, f.Windows.SettingsCloseCount);
@@ -198,6 +215,16 @@ namespace FireflyLite.Tests.Integration
                 var bytes = File.ReadAllBytes(f.Next);
                 f.View.NewPath = f.Next;
                 f.View.New();
+                var candidate = f.Windows.EditorSession;
+                var draft = candidate.BeginDraft();
+                bool failed = false;
+                try { candidate.TrySaveDraft(draft, f.Next, out var validation); }
+                catch (IOException) { failed = true; }
+                catch (InvalidOperationException) { failed = true; }
+                Assert.IsTrue(failed);
+                Assert.IsTrue(candidate.HasActiveDraft);
+                candidate.DiscardDraft(draft);
+                f.Windows.CloseEditorForTest();
                 CollectionAssert.AreEqual(bytes, File.ReadAllBytes(f.Next));
                 Assert.AreEqual("old", f.View.Name);
             }
@@ -218,6 +245,54 @@ namespace FireflyLite.Tests.Integration
                 Assert.IsTrue(session.DiscardDraft(draft));
                 f.Windows.CloseEditorForTest();
                 Assert.ThrowsException<ObjectDisposedException>(() => { var unused = session.Current; });
+            }
+        }
+
+        /// <summary>直接保存草稿失败不发布快照；重试成功才更新文件及正式数据。</summary>
+        [TestMethod]
+        public void DraftSaveFailurePreservesSnapshotAndRetryCommits()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.Edit();
+                var session = f.Windows.EditorSession;
+                var original = session.Current;
+                var draft = session.BeginDraft();
+                draft.SetProjectInfo("new name", "");
+                bool failed = false;
+                try { session.TrySaveDraft(draft, Path.Combine(f.DirectoryPath, "missing", "x.firefly"), out var invalid); }
+                catch (IOException) { failed = true; }
+                Assert.IsTrue(failed);
+                Assert.AreSame(original, session.Current);
+                Assert.IsFalse(session.IsDirty);
+                Assert.IsTrue(session.HasActiveDraft);
+                Assert.IsTrue(session.TrySaveDraft(draft, null, out var validation));
+                Assert.IsFalse(session.HasActiveDraft);
+                Assert.IsFalse(session.IsDirty);
+                using (var opened = ProjectSession.OpenSaved(f.Old))
+                    Assert.AreEqual("new name", opened.Current.Info.Name);
+            }
+        }
+
+        /// <summary>另存成功后保留源文件，正式会话指向新归档。</summary>
+        [TestMethod]
+        public void DraftSaveAsPreservesOriginalFile()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.Edit();
+                var session = f.Windows.EditorSession;
+                var before = File.ReadAllBytes(f.Old);
+                var draft = session.BeginDraft();
+                draft.SetProjectInfo("copy", "");
+                string target = Path.Combine(f.DirectoryPath, "copy.firefly");
+                Assert.IsTrue(session.TrySaveDraft(draft, target, out var validation));
+                Assert.AreEqual(target, session.FilePath);
+                CollectionAssert.AreEqual(before, File.ReadAllBytes(f.Old));
+                using (var opened = ProjectSession.OpenSaved(target))
+                    Assert.AreEqual("copy", opened.Current.Info.Name);
             }
         }
 

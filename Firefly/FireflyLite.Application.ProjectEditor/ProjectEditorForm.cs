@@ -33,6 +33,12 @@ namespace FireflyLite.Application.ProjectEditor
         private long _loadedRevision;
         /// <summary>会话模式的应用并关闭按钮。</summary>
         private Button _applyProjectButton;
+        /// <summary>将当前工程另存至新文件的入口。</summary>
+        private Button _saveAsButton;
+        /// <summary>保存对话框及磁盘事务防重入状态。</summary>
+        private bool _saving;
+        /// <summary>测试或旧入口提供的二选一关闭确认策略。</summary>
+        private readonly bool _customConfirm;
         /// <summary>是否已经成功应用本次工程编辑。</summary>
         private bool _applied;
 
@@ -84,7 +90,7 @@ namespace FireflyLite.Application.ProjectEditor
                 // 2、保留旧独立窗口与会话窗口各自的有效编辑状态判断。
                 return _session == null
                     ? _collection.Revision != 0 || HasPendingEdits || _visionOpened
-                    : !_applied && _presenter != null && _presenter.HasUnappliedWork;
+                    : !_applied && _presenter != null && (_session.IsDirty || _presenter.HasUnappliedWork);
             }
         }
 
@@ -119,6 +125,7 @@ namespace FireflyLite.Application.ProjectEditor
         public ProjectEditorForm(ProjectSession session, Func<string, bool> confirm)
         {
             _session = session;
+            _customConfirm = confirm != null;
             // 1、设计器仅建立静态布局。
             InitializeComponent();
             Font = FireflyTheme.UiFont;
@@ -196,7 +203,7 @@ namespace FireflyLite.Application.ProjectEditor
             _applyProjectButton = new Button
             {
                 Name = "applyProjectButton",
-                Text = "应用工程并关闭",
+                Text = "保存并关闭",
                 AutoSize = true,
                 FlatStyle = closeButton.FlatStyle,
                 BackColor = closeButton.BackColor,
@@ -207,47 +214,105 @@ namespace FireflyLite.Application.ProjectEditor
             toolbar.Controls.Add(_applyProjectButton);
             toolbar.Controls.SetChildIndex(_applyProjectButton, toolbar.Controls.GetChildIndex(closeButton));
 
+            _saveAsButton = new Button
+            {
+                Name = "saveAsProjectButton",
+                Text = "另存为",
+                AutoSize = true,
+                FlatStyle = closeButton.FlatStyle,
+                BackColor = closeButton.BackColor,
+                ForeColor = closeButton.ForeColor,
+                UseVisualStyleBackColor = false
+            };
+            _saveAsButton.Click += OnSaveAsProject;
+            toolbar.Controls.Add(_saveAsButton);
+            toolbar.Controls.SetChildIndex(_saveAsButton, toolbar.Controls.GetChildIndex(closeButton));
             // 当前正式工程尚无视觉配置存储契约，避免用户误认为独立示例已经随工程保存。
             visionButton.Enabled = false;
-            notice.Text = "工程会话｜对象编辑后请应用工程；磁盘保存由主窗口负责。视觉配置尚未接入。";
+            notice.Text = "工程会话｜保存后更新正式工程；视觉配置尚未接入。";
         }
 
-        /// <summary>应用当前工程编辑并关闭；失败保留窗口、草稿与原正式数据。</summary>
-        /// <param name="sender">事件来源。</param>
-        /// <param name="e">事件参数。</param>
+        /// <summary>保存工程并关闭；首次保存时选择路径。</summary>
         private void OnApplyProject(object sender, EventArgs e)
         {
-            if (_released || _applied || _presenter == null) return;
+            if (SaveFromWindow(false)) Close();
+        }
+
+        /// <summary>另存工程并关闭；不覆盖已存在的目标文件。</summary>
+        private void OnSaveAsProject(object sender, EventArgs e)
+        {
+            if (SaveFromWindow(true)) Close();
+        }
+
+        /// <summary>统一处理路径选择与草稿保存，失败保留编辑窗口。</summary>
+        /// <param name="saveAs">是否明确另存为新文件。</param>
+        private bool SaveFromWindow(bool saveAs)
+        {
+            if (_released || _applied || _saving || _presenter == null) return false;
+            _saving = true;
             try
             {
-                // 1、先由 Presenter 检查待应用属性及画布输入，再执行完整工程校验。
-                var result = _presenter.Apply(out var validation);
+                if (HasPendingEdits)
+                {
+                    UpdateStatus("请先应用或放弃未提交的属性及画布输入。");
+                    return false;
+                }
+
+                // 首次保存或另存才需要选择文件，取消选择不改变草稿。
+                string path = null;
+                if (saveAs || _session.FilePath == null)
+                {
+                    using (var dialog = new SaveFileDialog
+                    {
+                        Filter = "萤火工程 (*.firefly)|*.firefly",
+                        DefaultExt = "firefly",
+                        AddExtension = true,
+                        FileName = _session.Current.Info.Name,
+                        OverwritePrompt = true
+                    })
+                    {
+                        if (dialog.ShowDialog(this) != DialogResult.OK) return false;
+                        path = dialog.FileName;
+                    }
+                }
+                return TrySaveProject(path);
+            }
+            finally { _saving = false; }
+        }
+
+        /// <summary>执行实际归档保存；只有成功才冻结编辑并允许关闭。</summary>
+        /// <param name="path">新文件路径，空值表示原路径保存。</param>
+        private bool TrySaveProject(string path)
+        {
+            try
+            {
+                // 1、由 Presenter 收集草稿并提交归档，失败不发布正式数据。
+                var result = _presenter.Save(path, out var validation);
                 if (result != ProjectEditorApplyResult.Applied)
                 {
-                    var message = result == ProjectEditorApplyResult.PendingEdits
+                    UpdateStatus(result == ProjectEditorApplyResult.PendingEdits
                         ? "请先应用或放弃未提交的属性及画布输入。"
-                        : validation == null ? "当前工程编辑已失效。" :
-                            string.Join("；", validation.Issues.Where(x => x.Severity == ProjectValidationSeverity.Error)
-                                .Select(x => x.Message));
-                    UpdateStatus(message);
-                    return;
+                        : validation == null ? "当前工程编辑已失效。"
+                        : string.Join("；", validation.Issues.Where(x => x.Severity == ProjectValidationSeverity.Error)
+                            .Select(x => x.Message)));
+                    return false;
                 }
             }
-            catch (Exception ex) when (ex is IOException || ex is InvalidDataException ||
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
                 ex is ArgumentException || ex is InvalidOperationException)
             {
-                UpdateStatus("工程应用失败：" + ex.Message);
-                return;
+                UpdateStatus("工程保存失败：" + ex.Message);
+                return false;
             }
 
-            // 2、成功应用仅更新内存正式工程，禁止暗示已保存磁盘。
-            // 若外部关闭事件取消关闭，也不允许继续编辑已经结束的草稿。
+            // 2、保存已经成功。若外部事件取消关闭，不允许再修改已结束的草稿。
             _applied = true;
             editorLayout.Enabled = false;
             _applyProjectButton.Enabled = false;
+            _saveAsButton.Enabled = false;
             discardButton.Enabled = false;
-            UpdateStatus("工程已应用；请由宿主执行保存。");
-            Close();
+            UpdateStatus("工程已保存。");
+            return true;
         }
 
         #endregion
@@ -260,7 +325,7 @@ namespace FireflyLite.Application.ProjectEditor
         {
             // 1、外部事件或确认对话框可能引发重复关闭请求。
             // 内层请求不得再次通知订阅者，也不得代替外层请求取得放弃授权。
-            if (_checkingClose)
+            if (_checkingClose || _saving)
             {
                 e.Cancel = true;
                 return;
@@ -282,6 +347,15 @@ namespace FireflyLite.Application.ProjectEditor
 
                 // 确认前保守地标记取消；确认回调异常也不得被解释为授权。
                 e.Cancel = true;
+                if (_session != null && !_customConfirm)
+                {
+                    // 保存失败或取消路径选择时，关闭仍保持取消状态。
+                    var choice = MessageBox.Show(this, "工程尚未保存。是否保存后关闭？", "工程编辑",
+                        MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button3);
+                    if (choice == DialogResult.Yes) e.Cancel = !SaveFromWindow(false);
+                    else if (choice == DialogResult.No) e.Cancel = false;
+                    return;
+                }
                 if (_confirm(message))
                 {
                     e.Cancel = false;
@@ -304,6 +378,7 @@ namespace FireflyLite.Application.ProjectEditor
             if (_released) return;
             _released = true;
             if (_applyProjectButton != null) _applyProjectButton.Click -= OnApplyProject;
+            if (_saveAsButton != null) _saveAsButton.Click -= OnSaveAsProject;
             // 最终释放只结束本窗口的草稿，不释放宿主拥有的整个工程会话。
             _presenter?.Dispose();
             if (_objects != null)
@@ -462,9 +537,9 @@ namespace FireflyLite.Application.ProjectEditor
                 "  |  撤销：" + _collection.UndoCount + " / 重做：" + _collection.RedoCount +
                 "  |  " + (_session == null
                     ? (HasUnsavedWork ? "存在未保存内容" : "临时空工程")
-                    : (_applied ? "工程已应用" : HasUnsavedWork ? "存在未应用编辑" : "工程草稿无修改"));
+                    : (_applied ? "工程已保存" : HasUnsavedWork ? "存在未保存编辑" : "工程草稿无修改"));
             actionStatus.Text = string.IsNullOrEmpty(message)
-                ? (_session == null ? "离线参考编辑；工程保存尚未接入。" : "应用工程仅更新正式数据，不直接保存文件。")
+                ? (_session == null ? "离线参考编辑；工程保存尚未接入。" : "工程保存成功后更新正式数据。")
                 : message;
         }
 

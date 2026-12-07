@@ -29,7 +29,7 @@ namespace FireflyLite.Application.Main.Views
             SizeChanged += delegate { ApplySideSplit(); };
             // 按钮只转成「意图事件」，不在视图里做任何业务判断。
             newProjectButton.Click += (s, e) => NewProjectRequested?.Invoke(this, e);
-            saveProjectButton.Click += (s, e) => SaveProjectRequested?.Invoke(this, e);
+            // 主界面不再提供保存入口；工程编辑窗口统一管理文件保存。
             iconButton1.Click += (s, e) => OpenProjectRequested?.Invoke(this, e);
             _editProjectButton.Click += (s, e) => EditProjectRequested?.Invoke(this, e);
             _settingsButton.Click += (s, e) => SettingsRequested?.Invoke(this, e);
@@ -92,7 +92,7 @@ namespace FireflyLite.Application.Main.Views
             modelSourceValue.Text = color;
             workpieceSizeValue.Text = size;
             objectCountValue.Text = count + " 个";
-            _editProjectButton.Enabled = saveProjectButton.Enabled = name != null;
+            _editProjectButton.Enabled = name != null;
         }
 
         /// <summary>
@@ -157,7 +157,7 @@ namespace FireflyLite.Application.Main.Views
         /// <summary>
         /// 用户要保存当前工程。
         /// </summary>
-        public event EventHandler SaveProjectRequested;
+        public event EventHandler SaveProjectRequested { add { } remove { } }
 
         /// <summary>
         /// 用户要编辑当前工程。

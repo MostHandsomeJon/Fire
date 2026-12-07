@@ -126,6 +126,25 @@ namespace FireflyLite.Application.ProjectEditor
             return ProjectEditorApplyResult.Applied;
         }
 
+        /// <summary>校验视图并保存活动草稿；失败不结束编辑，也不发布正式快照。</summary>
+        /// <param name="newPath">空值为原路径保存，非空为新建目标文件。</param>
+        /// <param name="validation">候选校验报告。</param>
+        /// <returns>草稿保存结果。</returns>
+        public ProjectEditorApplyResult Save(string newPath, out ProjectValidationResult validation)
+        {
+            ThrowIfDisposed();
+            validation = null;
+            if (!IsEditing) return ProjectEditorApplyResult.NoActiveDraft;
+            // 未提交的属性或画布输入不得被静默遗漏。
+            if (_view.HasPendingEdits) return ProjectEditorApplyResult.PendingEdits;
+            if (_view.HasEditorChanges || _draft.HasChanges) _view.CaptureDraft(_draft);
+            // 统一会话先提交磁盘，成功后才发布并结束草稿。
+            if (!_session.TrySaveDraft(_draft, newPath, out validation))
+                return ProjectEditorApplyResult.ValidationRejected;
+            _draft = null;
+            return ProjectEditorApplyResult.Applied;
+        }
+
         /// <summary>宿主已经取得明确放弃授权后结束本 Presenter 的编辑草稿。</summary>
         /// <returns>存在并成功放弃本次活动草稿时为 true。</returns>
         public bool Discard()

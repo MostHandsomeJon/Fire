@@ -53,11 +53,9 @@
             this._sideLine3 = new System.Windows.Forms.Panel();
             this._devicePanel = new FireflyLite.Application.UI.ControlStyle.Panel.SectionPanel();
             this.deviceActionsLayout = new System.Windows.Forms.TableLayoutPanel();
-            this.projectActionsLabel = new System.Windows.Forms.Label();
             this.deviceConnectionLabel = new System.Windows.Forms.Label();
             this.markingActionsLabel = new System.Windows.Forms.Label();
             this.newProjectButton = new FireflyLite.Application.UI.ControlStyle.IconButton();
-            this.saveProjectButton = new FireflyLite.Application.UI.ControlStyle.IconButton();
             this._settingsButton = new FireflyLite.Application.UI.ControlStyle.IconButton();
             this.connectButton = new FireflyLite.Application.UI.ControlStyle.IconButton();
             this.disconnectButton = new FireflyLite.Application.UI.ControlStyle.IconButton();
@@ -956,24 +954,20 @@
             this.deviceActionsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 16.66667F));
             this.deviceActionsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 16.66667F));
             this.deviceActionsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 16.66667F));
-            this.deviceActionsLayout.Controls.Add(this.projectActionsLabel, 0, 0);
-            this.deviceActionsLayout.Controls.Add(this.deviceConnectionLabel, 0, 2);
-            this.deviceActionsLayout.Controls.Add(this.markingActionsLabel, 0, 4);
-            this.deviceActionsLayout.Controls.Add(this.newProjectButton, 0, 1);
-            this.deviceActionsLayout.Controls.Add(this.saveProjectButton, 2, 1);
-            this.deviceActionsLayout.Controls.Add(this._settingsButton, 4, 3);
-            this.deviceActionsLayout.Controls.Add(this.connectButton, 0, 3);
-            this.deviceActionsLayout.Controls.Add(this.disconnectButton, 2, 3);
-            this.deviceActionsLayout.Controls.Add(this.captureButton, 0, 5);
-            this.deviceActionsLayout.Controls.Add(this._editProjectButton, 4, 1);
-            this.deviceActionsLayout.Controls.Add(this.startMarkButton, 0, 6);
-            this.deviceActionsLayout.Controls.Add(this.stopMarkButton, 3, 6);
+            this.deviceActionsLayout.Controls.Add(this.deviceConnectionLabel, 0, 0);
+            this.deviceActionsLayout.Controls.Add(this.markingActionsLabel, 0, 2);
+            this.tableLayoutPanel1.Controls.Add(this.newProjectButton, 0, 5);
+            this.deviceActionsLayout.Controls.Add(this._settingsButton, 4, 1);
+            this.deviceActionsLayout.Controls.Add(this.connectButton, 0, 1);
+            this.deviceActionsLayout.Controls.Add(this.disconnectButton, 2, 1);
+            this.deviceActionsLayout.Controls.Add(this.captureButton, 0, 3);
+            this.tableLayoutPanel1.Controls.Add(this._editProjectButton, 2, 5);
+            this.deviceActionsLayout.Controls.Add(this.startMarkButton, 0, 4);
+            this.deviceActionsLayout.Controls.Add(this.stopMarkButton, 3, 4);
             this.deviceActionsLayout.Dock = System.Windows.Forms.DockStyle.Top;
             this.deviceActionsLayout.Location = new System.Drawing.Point(14, 12);
             this.deviceActionsLayout.Name = "deviceActionsLayout";
-            this.deviceActionsLayout.RowCount = 7;
-            this.deviceActionsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 30F));
-            this.deviceActionsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 46F));
+            this.deviceActionsLayout.RowCount = 5;
             this.deviceActionsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 38F));
             this.deviceActionsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 46F));
             this.deviceActionsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 38F));
@@ -984,17 +978,6 @@
             // 
             // projectActionsLabel
             // 
-            this.deviceActionsLayout.SetColumnSpan(this.projectActionsLabel, 6);
-            this.projectActionsLabel.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.projectActionsLabel.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
-            this.projectActionsLabel.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(160)))), ((int)(((byte)(165)))), ((int)(((byte)(180)))));
-            this.projectActionsLabel.Location = new System.Drawing.Point(3, 0);
-            this.projectActionsLabel.Margin = new System.Windows.Forms.Padding(3, 0, 3, 8);
-            this.projectActionsLabel.Name = "projectActionsLabel";
-            this.projectActionsLabel.Size = new System.Drawing.Size(394, 22);
-            this.projectActionsLabel.TabIndex = 0;
-            this.projectActionsLabel.Text = "工程管理";
-            this.projectActionsLabel.TextAlign = System.Drawing.ContentAlignment.BottomLeft;
             // 
             // deviceConnectionLabel
             // 
@@ -1036,7 +1019,7 @@
             this.newProjectButton.BackColor = System.Drawing.Color.Transparent;
             this.newProjectButton.BorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(70)))), ((int)(((byte)(72)))), ((int)(((byte)(99)))));
             this.newProjectButton.ButtonBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(47)))), ((int)(((byte)(52)))), ((int)(((byte)(78)))));
-            this.deviceActionsLayout.SetColumnSpan(this.newProjectButton, 2);
+            this.tableLayoutPanel1.SetColumnSpan(this.newProjectButton, 2);
             this.newProjectButton.Cursor = System.Windows.Forms.Cursors.Hand;
             this.newProjectButton.DangerBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(61)))), ((int)(((byte)(48)))), ((int)(((byte)(73)))));
             this.newProjectButton.DangerBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(112)))), ((int)(((byte)(73)))), ((int)(((byte)(99)))));
@@ -1068,45 +1051,6 @@
             // 
             // saveProjectButton
             // 
-            this.saveProjectButton.AccentBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(36)))), ((int)(((byte)(71)))), ((int)(((byte)(93)))));
-            this.saveProjectButton.AccentBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(48)))), ((int)(((byte)(111)))), ((int)(((byte)(133)))));
-            this.saveProjectButton.AccentHoverBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(43)))), ((int)(((byte)(86)))), ((int)(((byte)(111)))));
-            this.saveProjectButton.AccentHoverBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(73)))), ((int)(((byte)(160)))), ((int)(((byte)(184)))));
-            this.saveProjectButton.AccentPressedBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(28)))), ((int)(((byte)(57)))), ((int)(((byte)(76)))));
-            this.saveProjectButton.AccentTextColor = System.Drawing.Color.FromArgb(((int)(((byte)(125)))), ((int)(((byte)(218)))), ((int)(((byte)(241)))));
-            this.saveProjectButton.AccessibleRole = System.Windows.Forms.AccessibleRole.PushButton;
-            this.saveProjectButton.BackColor = System.Drawing.Color.Transparent;
-            this.saveProjectButton.BorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(70)))), ((int)(((byte)(72)))), ((int)(((byte)(99)))));
-            this.saveProjectButton.ButtonBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(47)))), ((int)(((byte)(52)))), ((int)(((byte)(78)))));
-            this.deviceActionsLayout.SetColumnSpan(this.saveProjectButton, 2);
-            this.saveProjectButton.Cursor = System.Windows.Forms.Cursors.Hand;
-            this.saveProjectButton.DangerBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(61)))), ((int)(((byte)(48)))), ((int)(((byte)(73)))));
-            this.saveProjectButton.DangerBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(112)))), ((int)(((byte)(73)))), ((int)(((byte)(99)))));
-            this.saveProjectButton.DangerHoverBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(77)))), ((int)(((byte)(57)))), ((int)(((byte)(83)))));
-            this.saveProjectButton.DangerHoverBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(157)))), ((int)(((byte)(100)))), ((int)(((byte)(132)))));
-            this.saveProjectButton.DangerPressedBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(49)))), ((int)(((byte)(38)))), ((int)(((byte)(59)))));
-            this.saveProjectButton.DangerTextColor = System.Drawing.Color.FromArgb(((int)(((byte)(239)))), ((int)(((byte)(166)))), ((int)(((byte)(181)))));
-            this.saveProjectButton.DisabledBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(43)))), ((int)(((byte)(46)))), ((int)(((byte)(66)))));
-            this.saveProjectButton.DisabledBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(64)))), ((int)(((byte)(67)))), ((int)(((byte)(88)))));
-            this.saveProjectButton.DisabledTextColor = System.Drawing.Color.FromArgb(((int)(((byte)(119)))), ((int)(((byte)(126)))), ((int)(((byte)(150)))));
-            this.saveProjectButton.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.saveProjectButton.FocusBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(91)))), ((int)(((byte)(181)))), ((int)(((byte)(218)))));
-            this.saveProjectButton.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
-            this.saveProjectButton.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(232)))), ((int)(((byte)(237)))), ((int)(((byte)(248)))));
-            this.saveProjectButton.IconColor = System.Drawing.Color.Empty;
-            this.saveProjectButton.IconImage = ((System.Drawing.Image)(resources.GetObject("saveProjectButton.IconImage")));
-            this.saveProjectButton.Location = new System.Drawing.Point(135, 33);
-            this.saveProjectButton.MinimumSize = new System.Drawing.Size(48, 32);
-            this.saveProjectButton.Name = "saveProjectButton";
-            this.saveProjectButton.NormalBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(47)))), ((int)(((byte)(52)))), ((int)(((byte)(78)))));
-            this.saveProjectButton.NormalBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(70)))), ((int)(((byte)(72)))), ((int)(((byte)(99)))));
-            this.saveProjectButton.NormalHoverBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(55)))), ((int)(((byte)(62)))), ((int)(((byte)(91)))));
-            this.saveProjectButton.NormalHoverBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(112)))), ((int)(((byte)(130)))), ((int)(((byte)(166)))));
-            this.saveProjectButton.NormalPressedBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(37)))), ((int)(((byte)(43)))), ((int)(((byte)(66)))));
-            this.saveProjectButton.Size = new System.Drawing.Size(126, 40);
-            this.saveProjectButton.TabIndex = 1;
-            this.saveProjectButton.Text = "保存工程";
-            this.saveProjectButton.TextColor = System.Drawing.Color.FromArgb(((int)(((byte)(232)))), ((int)(((byte)(237)))), ((int)(((byte)(248)))));
             // 
             // _settingsButton
             // 
@@ -1289,7 +1233,7 @@
             this._editProjectButton.BackColor = System.Drawing.Color.Transparent;
             this._editProjectButton.BorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(70)))), ((int)(((byte)(72)))), ((int)(((byte)(99)))));
             this._editProjectButton.ButtonBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(47)))), ((int)(((byte)(52)))), ((int)(((byte)(78)))));
-            this.deviceActionsLayout.SetColumnSpan(this._editProjectButton, 2);
+            this.tableLayoutPanel1.SetColumnSpan(this._editProjectButton, 1);
             this._editProjectButton.Cursor = System.Windows.Forms.Cursors.Hand;
             this._editProjectButton.DangerBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(61)))), ((int)(((byte)(48)))), ((int)(((byte)(73)))));
             this._editProjectButton.DangerBorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(112)))), ((int)(((byte)(73)))), ((int)(((byte)(99)))));
@@ -1463,13 +1407,14 @@
             this.tableLayoutPanel1.Location = new System.Drawing.Point(12, 10);
             this.tableLayoutPanel1.Margin = new System.Windows.Forms.Padding(0);
             this.tableLayoutPanel1.Name = "tableLayoutPanel1";
-            this.tableLayoutPanel1.RowCount = 5;
+            this.tableLayoutPanel1.RowCount = 6;
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 48F));
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle());
-            this.tableLayoutPanel1.Size = new System.Drawing.Size(404, 160);
+            this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 46F));
+            this.tableLayoutPanel1.Size = new System.Drawing.Size(404, 206);
             this.tableLayoutPanel1.TabIndex = 3;
             // 
             // darkComboBox1
@@ -1537,7 +1482,7 @@
             this.iconButton1.NormalPressedBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(37)))), ((int)(((byte)(43)))), ((int)(((byte)(66)))));
             this.iconButton1.Size = new System.Drawing.Size(112, 44);
             this.iconButton1.TabIndex = 2;
-            this.iconButton1.Text = "打开";
+            this.iconButton1.Text = "浏览";
             this.iconButton1.TextColor = System.Drawing.Color.FromArgb(((int)(((byte)(232)))), ((int)(((byte)(237)))), ((int)(((byte)(248)))));
             // 
             // currentProjectCaption
@@ -2036,11 +1981,9 @@
         private System.Windows.Forms.Panel _sideLine3;
         private UI.ControlStyle.Panel.SectionPanel _devicePanel;
         private System.Windows.Forms.TableLayoutPanel deviceActionsLayout;
-        private System.Windows.Forms.Label projectActionsLabel;
         private System.Windows.Forms.Label deviceConnectionLabel;
         private System.Windows.Forms.Label markingActionsLabel;
         private FireflyLite.Application.UI.ControlStyle.IconButton newProjectButton;
-        private FireflyLite.Application.UI.ControlStyle.IconButton saveProjectButton;
         private FireflyLite.Application.UI.ControlStyle.IconButton _settingsButton;
         private FireflyLite.Application.UI.ControlStyle.IconButton connectButton;
         private FireflyLite.Application.UI.ControlStyle.IconButton disconnectButton;

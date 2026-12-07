@@ -33,16 +33,21 @@ namespace FireflyLite.Tests.ObjectProperties
                     Assert.AreEqual(1, list.ObjectCount);
                     Assert.AreEqual(original.Id, collection.GetSnapshot()[0].Id);
                     Assert.IsFalse(collection.CanUndo);
-                    Assert.IsFalse(form.HasUnsavedWork);
+                    Assert.IsTrue(form.HasUnsavedWork);
                     Assert.IsTrue(session.HasActiveDraft);
                     Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Text));
                     Assert.IsTrue(form.HasUnsavedWork);
                     Assert.AreEqual(1, session.Current.Objects.Count);
-                    // 2、应用后窗口结束草稿，宿主保留正式工程及保存责任。
-                    Invoke(form, "OnApplyProject", null, EventArgs.Empty);
-                    Assert.IsFalse(session.HasActiveDraft);
-                    Assert.AreEqual(2, session.Current.Objects.Count);
-                    Assert.IsNull(session.FilePath);
+                    // 2、首次保存成功后才发布正式对象，避免弹出实际路径对话框。
+                    string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid() + ".firefly");
+                    try
+                    {
+                        Invoke(form, "TrySaveProject", path);
+                        Assert.IsFalse(session.HasActiveDraft);
+                        Assert.AreEqual(2, session.Current.Objects.Count);
+                        Assert.AreEqual(path, session.FilePath);
+                    }
+                    finally { System.IO.File.Delete(path); }
                 }
                 Assert.AreEqual(2, session.Current.Objects.Count);
             }

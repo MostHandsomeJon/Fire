@@ -17,6 +17,9 @@ namespace FireflyLite.Application.Main.Presenters
         /// <summary>当前独占工程会话，由本 Presenter 管理释放。</summary>
         private ProjectSession _session;
 
+        /// <summary>尚未首次保存的新建候选，不影响当前已加载工程。</summary>
+        private ProjectSession _newSession;
+
         /// <summary>工程切换事务防重入标记。</summary>
         private bool _switchingProject;
 
@@ -48,14 +51,61 @@ namespace FireflyLite.Application.Main.Presenters
         }
 
         /// <summary>请求新建普通离线工程。</summary>
-        private void OnNewProject(object sender, EventArgs e) => ExecuteProjectSwitch(true);
+        private void OnNewProject(object sender, EventArgs e)
+        {
+            if (_viewDisposed || _switchingProject) return;
+            _switchingProject = true;
+            try
+            {
+                // 1、结束旧编辑窗；取消时不得建立或替换候选。
+                if (!_windows.CloseProjectEditor() || _viewDisposed) return;
+                if (_session != null && (_session.IsDirty || _session.HasActiveDraft))
+                {
+                    Report("当前工程尚未保存，请先完成编辑。");
+                    return;
+                }
+                // 2、临时会话没有磁盘路径，首次保存才由编辑窗口选择目标。
+                var candidate = ProjectSession.CreateNew("新建工程");
+                _newSession = candidate;
+                try { _windows.ShowProjectEditor(candidate, () => OnNewEditorClosed(candidate)); }
+                catch
+                {
+                    if (ReferenceEquals(_newSession, candidate))
+                    {
+                        _newSession = null;
+                        candidate.Dispose();
+                    }
+                    throw;
+                }
+            }
+            catch (Exception ex) { Report(ex.Message); }
+            finally { _switchingProject = false; }
+        }
+
+        /// <summary>新建窗口关闭时，只有已经保存的候选才成为当前工程。</summary>
+        /// <param name="candidate">该窗口绑定的新建会话。</param>
+        private void OnNewEditorClosed(ProjectSession candidate)
+        {
+            if (!ReferenceEquals(_newSession, candidate)) return;
+            _newSession = null;
+            // 放弃新建不产生文件，也不改变主界面原工程。
+            if (_viewDisposed || candidate.FilePath == null || candidate.IsDirty)
+            {
+                candidate.Dispose();
+                return;
+            }
+            var previous = _session;
+            _session = candidate;
+            previous?.Dispose();
+            RefreshSummary();
+            Report("已保存新工程 " + candidate.Current.Info.Name);
+        }
 
         /// <summary>请求打开已有普通离线工程。</summary>
-        private void OnOpenProject(object sender, EventArgs e) => ExecuteProjectSwitch(false);
+        private void OnOpenProject(object sender, EventArgs e) => ExecuteProjectSwitch();
 
         /// <summary>准备独立候选并在确认后转移会话所有权；失败或取消清理候选。</summary>
-        /// <param name="create">true 为新建，false 为打开。</param>
-        private void ExecuteProjectSwitch(bool create)
+        private void ExecuteProjectSwitch()
         {
             if (_viewDisposed || _switchingProject) return;
             _switchingProject = true;
@@ -69,18 +119,11 @@ namespace FireflyLite.Application.Main.Presenters
                     return;
                 }
 
-                string path = create ? View.ChooseNewProjectPath() : View.ChooseOpenProjectPath();
+                string path = View.ChooseOpenProjectPath();
                 if (path == null || _viewDisposed) return;
 
-                // 2、新建默认仅允许创建新文件；不把对话框选择解释为覆盖授权。
-                // 打开必须经过现有归档验证，旧 XML 不执行自动迁移。
-                if (create && File.Exists(path))
-                {
-                    Report("目标文件已存在，请选择新的工程路径。");
-                    return;
-                }
-                next = create ? ProjectSession.CreateNew(Path.GetFileNameWithoutExtension(path))
-                    : ProjectSession.OpenSaved(path);
+                // 打开必须经过现有归档验证，旧 XML 不自动迁移。
+                next = ProjectSession.OpenSaved(path);
 
                 // 3、候选验证通过后再请求关闭；取消不改原会话或磁盘。
                 if (!_windows.CloseProjectEditor())
@@ -96,8 +139,7 @@ namespace FireflyLite.Application.Main.Presenters
                     return;
                 }
 
-                // 4、新建的实际磁盘提交在关闭确认之后执行；失败仍保留旧会话。
-                if (create) next.SaveAs(path);
+                // 4、候选验证及关闭确认完成后才切换宿主状态。
                 _windows.CloseSettings();
                 if (_viewDisposed) return;
 
@@ -107,8 +149,7 @@ namespace FireflyLite.Application.Main.Presenters
                 next = null;
                 previous?.Dispose();
                 RefreshSummary();
-                Report((create ? "已新建工程 " : "已打开工程 ") + _session.Current.Info.Name);
-                if (create) ShowCurrentEditor();
+                Report("已打开工程 " + _session.Current.Info.Name);
             }
             catch (Exception ex)
             {
@@ -141,7 +182,7 @@ namespace FireflyLite.Application.Main.Presenters
         /// <summary>在已有会话上打开或激活非模态编辑窗。</summary>
         private void OnEditProject(object sender, EventArgs e)
         {
-            if (_viewDisposed || _switchingProject || _session == null) return;
+            if (_viewDisposed || _switchingProject || _session == null || _newSession != null) return;
             try { ShowCurrentEditor(); }
             catch (Exception ex) { Report(ex.Message); }
         }
