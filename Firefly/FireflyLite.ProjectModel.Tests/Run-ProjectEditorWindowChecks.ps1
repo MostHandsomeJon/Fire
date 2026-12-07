@@ -43,6 +43,8 @@ $reviewed = @(
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_WorkpieceDescriptionInputsRoundTrip',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_SaveAndContinuePreservesViewAndNewBaseline',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_InitialLayoutAndSession',
+    'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_SessionLayoutResizeKeepsThreeColumns',
+    'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_InfoTabsUseThemeAndKeepInputsReachable',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_AddAndApplyUpdatesViews',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_AbandonedImportReleasedAndCommittedVersionRetained',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_StagedAssetReferencedOnlyByRedoIsNotRemoved',

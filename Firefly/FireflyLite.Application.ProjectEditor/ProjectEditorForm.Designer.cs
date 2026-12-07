@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Controls;
+using FireflyLite.Application.UI.Theming;
 
 namespace FireflyLite.Application.ProjectEditor
 {
@@ -73,6 +74,7 @@ namespace FireflyLite.Application.ProjectEditor
             this.rootLayout.Controls.Add(this.notice, 0, 1);
             this.rootLayout.Controls.Add(this.editorLayout, 0, 2);
             this.rootLayout.Controls.Add(this.statusLayout, 0, 3);
+            // 工程普通工具栏沿用共享主题；不复制公共主题色值。
             this.toolbar.Dock = DockStyle.Fill;
             this.toolbar.Padding = new Padding(6, 3, 6, 3);
             this.toolbar.WrapContents = false;
@@ -81,24 +83,24 @@ namespace FireflyLite.Application.ProjectEditor
             this.visionButton.Text = "视觉流程配置（离线示例）";
             this.visionButton.AutoSize = true;
             this.visionButton.FlatStyle = FlatStyle.Flat;
-            this.visionButton.BackColor = Color.FromArgb(32, 43, 62);
-            this.visionButton.ForeColor = Color.FromArgb(238, 238, 238);
+            this.visionButton.BackColor = FireflyTheme.PrimaryButton;
+            this.visionButton.ForeColor = FireflyTheme.Text;
             this.visionButton.UseVisualStyleBackColor = false;
             this.toolbar.Controls.Add(this.visionButton);
             this.discardButton.Name = "discardButton";
             this.discardButton.Text = "放弃未应用属性";
             this.discardButton.AutoSize = true;
             this.discardButton.FlatStyle = FlatStyle.Flat;
-            this.discardButton.BackColor = Color.FromArgb(32, 43, 62);
-            this.discardButton.ForeColor = Color.FromArgb(238, 238, 238);
+            this.discardButton.BackColor = FireflyTheme.PrimaryButton;
+            this.discardButton.ForeColor = FireflyTheme.Text;
             this.discardButton.UseVisualStyleBackColor = false;
             this.toolbar.Controls.Add(this.discardButton);
             this.closeButton.Name = "closeButton";
             this.closeButton.Text = "关闭窗口";
             this.closeButton.AutoSize = true;
             this.closeButton.FlatStyle = FlatStyle.Flat;
-            this.closeButton.BackColor = Color.FromArgb(32, 43, 62);
-            this.closeButton.ForeColor = Color.FromArgb(238, 238, 238);
+            this.closeButton.BackColor = FireflyTheme.PrimaryButton;
+            this.closeButton.ForeColor = FireflyTheme.Text;
             this.closeButton.UseVisualStyleBackColor = false;
             this.toolbar.Controls.Add(this.closeButton);
             this.notice.Dock = DockStyle.Fill;
@@ -129,6 +131,10 @@ namespace FireflyLite.Application.ProjectEditor
             this.statusLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             this.statusLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
             this.statusLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+            // 窄窗或较长日志时允许省略显示，避免文字延伸至其他布局区域。
+            this.sessionStatus.AutoEllipsis = true;
+            this.actionStatus.AutoEllipsis = true;
+            this.notice.AutoEllipsis = true;
             this.sessionStatus.Dock = DockStyle.Fill;
             this.sessionStatus.Padding = new Padding(6, 3, 6, 0);
             this.sessionStatus.Text = "对象：0";
@@ -144,8 +150,8 @@ namespace FireflyLite.Application.ProjectEditor
             this.StartPosition = FormStartPosition.CenterScreen;
             this.ClientSize = new Size(1360, 800);
             this.MinimumSize = new Size(1100, 620);
-            this.BackColor = Color.FromArgb(42, 44, 70);
-            this.ForeColor = Color.FromArgb(238, 238, 238);
+            this.BackColor = FireflyTheme.WindowBack;
+            this.ForeColor = FireflyTheme.Text;
             this.AutoScaleMode = AutoScaleMode.Font;
             this.Name = "ProjectEditorForm";
             this.toolbar.ResumeLayout(false);

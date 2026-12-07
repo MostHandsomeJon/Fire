@@ -1,5 +1,7 @@
 using System;
 using System.Reflection;
+using System.Drawing;
+using FireflyLite.Application.UI.Theming;
 using System.Windows.Forms;
 using FireflyLite.Application.ProjectEditor;
 using FireflyLite.Application.UI.Controls;
@@ -294,6 +296,102 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(0, list.ObjectCount);
                 Assert.AreEqual(0L, canvas.SceneRevision.Value);
                 Assert.IsFalse(form.HasUnsavedWork);
+            }
+        }
+
+        /// <summary>实际普通工程编辑窗口在最小、默认及较大尺寸间切换，验证区域互不覆盖。</summary>
+        [TestMethod]
+        public void Editor_SessionLayoutResizeKeepsThreeColumns()
+        {
+            using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("布局验收"))
+            using (var form = new ProjectEditorForm(session, message => false))
+            {
+                var root = Field<TableLayoutPanel>(form, "rootLayout");
+                var editor = Field<TableLayoutPanel>(form, "editorLayout");
+                var tabs = Field<TabControl>(form, "_infoTabs");
+                var list = Field<ObjectListControl>(form, "objectList");
+                var canvas = Field<DrawingCanvasControl>(form, "drawingCanvas");
+                var properties = Field<ObjectPropertiesPanel>(form, "propertiesPanel");
+                var status = Field<TableLayoutPanel>(form, "statusLayout");
+                var original = session.Current;
+                var baseline = Field<ObjectCollection>(form, "_collection");
+                // 1、在同一真实窗口内反复调整大小，不重建控件或修改文档。
+                var handle = form.Handle;
+                foreach (var size in new[] { new Size(1360, 800), new Size(1100, 620),
+                    new Size(1600, 900), new Size(1360, 800) })
+                {
+                    form.ClientSize = size;
+                    form.PerformLayout();
+                    root.PerformLayout();
+                    editor.PerformLayout();
+                    tabs.PerformLayout();
+                    Assert.AreEqual(5, root.RowCount);
+                    Assert.AreEqual(2, root.GetRow(tabs));
+                    Assert.AreEqual(3, root.GetRow(editor));
+                    Assert.AreEqual(4, root.GetRow(status));
+                    Assert.IsTrue(tabs.Bottom <= editor.Top, "信息区遮挡编辑区");
+                    Assert.IsTrue(editor.Bottom <= status.Top, "编辑区遮挡状态栏");
+                    Assert.IsTrue(list.Right <= canvas.Left, "对象列表遮挡画布");
+                    Assert.IsTrue(canvas.Right <= properties.Left, "画布遮挡属性区");
+                    Assert.IsTrue(canvas.Width >= 200 && canvas.Height >= 120,
+                        "普通画布空间不足：" + canvas.Size);
+                    Assert.IsTrue(editor.ClientRectangle.Contains(canvas.Bounds));
+                    Assert.AreSame(baseline, Field<ObjectCollection>(form, "_collection"));
+                    Assert.AreSame(original, session.Current);
+                    Assert.IsFalse(form.HasEditorChanges);
+                    Assert.IsFalse(form.HasPendingEdits);
+                }
+            }
+        }
+
+        /// <summary>共享主题及页签内容保持一致；切换页签不产生工程草稿。</summary>
+        [TestMethod]
+        public void Editor_InfoTabsUseThemeAndKeepInputsReachable()
+        {
+            using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("主题验收"))
+            using (var form = new ProjectEditorForm(session, message => false))
+            {
+                var handle = form.Handle;
+                var tabs = Field<TabControl>(form, "_infoTabs");
+                var info = Field<TableLayoutPanel>(form, "_projectInfoPanel");
+                form.ClientSize = new Size(1100, 620);
+                form.PerformLayout();
+                Field<TableLayoutPanel>(form, "rootLayout").PerformLayout();
+                Assert.AreEqual(FireflyTheme.WindowBack, form.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, form.ForeColor);
+                Assert.AreEqual(FireflyTheme.UiFont, form.Font);
+                Assert.AreEqual(FireflyTheme.PrimaryButton, Field<Button>(form, "_applyProjectButton").BackColor);
+                Assert.AreEqual(FireflyTheme.PrimaryButton, Field<Button>(form, "_saveAsButton").BackColor);
+                Assert.AreEqual(2, tabs.TabCount);
+                // 1、在最小参考客户区检查工程信息输入及只读身份字段。
+                tabs.SelectedIndex = 0;
+                tabs.PerformLayout();
+                info.PerformLayout();
+                Assert.AreEqual(FireflyTheme.ContentBack, info.BackColor);
+                var name = Field<TextBox>(form, "_projectNameInput");
+                var description = Field<TextBox>(form, "_projectDescriptionInput");
+                Assert.IsTrue(name.Width >= 100);
+                Assert.IsTrue(description.Height >= 20);
+                Assert.IsTrue(info.ClientRectangle.Contains(description.Bounds));
+                Assert.IsTrue(Field<TextBox>(form, "_projectIdInput").ReadOnly);
+                Assert.IsTrue(Field<TextBox>(form, "_projectPathInput").ReadOnly);
+                // 2、检查工件普通描述输入在所选页内有可用空间，页签切换不写入草稿。
+                tabs.SelectedIndex = 1;
+                tabs.PerformLayout();
+                var fields = Field<TextBox[]>(form, "_workpieceInputs");
+                var page = tabs.TabPages[1];
+                page.PerformLayout();
+                var layout = (TableLayoutPanel)page.Controls[0];
+                layout.PerformLayout();
+                foreach (var input in fields)
+                {
+                    Assert.AreEqual(FireflyTheme.PrimaryButton, input.BackColor);
+                    Assert.IsTrue(input.Width >= 70 && input.Height > 0, input.Name);
+                    Assert.IsTrue(layout.ClientRectangle.Contains(input.Bounds), input.Name);
+                }
+                Assert.IsFalse(form.HasEditorChanges);
+                Assert.IsFalse(form.HasPendingEdits);
+                Assert.IsFalse(session.HasDraftChanges);
             }
         }
 
