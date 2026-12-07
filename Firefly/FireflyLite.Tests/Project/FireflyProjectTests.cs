@@ -2922,5 +2922,156 @@ namespace FireflyLite.Tests.Project
             Assert.AreEqual(entryName, failure.EntryName);
         }
 
+        /// <summary>空文档预检冻结四项有效 JSON，并保留原有信息提示。</summary>
+        [TestMethod]
+        public void SavePreflight_EmptyDocumentCreatesCompletePlan()
+        {
+            var document = FireflyProject.CreateNew("普通文档");
+            using (var store = new ProjectResourceStore())
+            {
+                var plan = ProjectPackageSavePreflight.Prepare(document, store);
+                Assert.AreEqual(4, plan.Directory.Entries.Count);
+                Assert.AreEqual(0, plan.Directory.ResourceCount);
+                Assert.AreEqual(0, plan.Resources.Entries.Count);
+                Assert.IsFalse(plan.Validation.HasErrors);
+                Assert.IsTrue(plan.Validation.Issues.Any(x => x.Code == ProjectValidationCode.EmptyDocument));
+                ProjectDescriptionCodec.ValidateFormat(plan.GetMetadataBytes(ProjectPackageLayout.FormatEntry));
+                Assert.AreEqual(document.Info.Id, ProjectDescriptionCodec.DecodeDescription(
+                    plan.GetMetadataBytes(ProjectPackageLayout.ProjectEntry)).Info.Id);
+                Assert.AreEqual(0, ProjectObjectCodec.Decode(plan.GetMetadataBytes(ProjectPackageLayout.ObjectsEntry)).Count);
+                Assert.AreEqual(0, ProjectResourceManifestCodec.Decode(
+                    plan.GetMetadataBytes(ProjectPackageLayout.ResourcesEntry)).Entries.Count);
+                foreach (var entry in plan.Directory.Entries)
+                    Assert.AreEqual(entry.ByteLength, plan.GetMetadataBytes(entry.Name).LongLength);
+            }
+        }
+
+        /// <summary>正式版本及原始摘要准确冻结，未登记到文档的历史版本不写入计划。</summary>
+        [TestMethod]
+        public void SavePreflight_PreservesFormalVersionsAndWarnings()
+        {
+            var empty = FireflyProject.CreateNew("普通文档");
+            var a = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var b = new ImageAssetReference(a.ResourceId, Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var image = new ImageObject();
+            image.ReplaceAsset(a);
+            var text = new TextObject();
+            var rectangle = new RectangleObject();
+            text.SetTextProperties("示例", text.Font, text.Layout,
+                TextShapeSettings.AlongCurve(new CurveTextSettings(rectangle.Id)), text.Variables);
+            var document = new FireflyProject(empty.Info,
+                new ProjectObjectDocument(new IGeometryObject[] { image, text, rectangle }),
+                new ProjectResourceManifest(new[] { a }), empty.Workspace);
+            using (var store = new ProjectResourceStore())
+            {
+                var descriptor = new ProjectResourceDescriptor(a);
+                var bytes = new byte[] { 1, 2, 3 };
+                store.Register(descriptor, bytes);
+                store.Register(new ProjectResourceDescriptor(b), new byte[] { 9 });
+                var plan = ProjectPackageSavePreflight.Prepare(document, store);
+                Assert.AreEqual(1, plan.Validation.WarningCount);
+                Assert.AreEqual(1, plan.Resources.Entries.Count);
+                Assert.AreEqual(1, plan.Directory.ResourceCount);
+                Assert.AreEqual(3L, plan.Directory.ResourceBytes);
+                Assert.IsTrue(plan.Resources.Entries[0].Descriptor.HasSameMetadata(descriptor));
+                Assert.IsTrue(plan.Resources.Entries[0].Digest.HasSameContent(ProjectResourceDigest.Compute(bytes)));
+                Assert.AreEqual(2, store.VersionCount);
+                CollectionAssert.AreEqual(new[] { image.Id, text.Id, rectangle.Id }, ProjectObjectCodec.Decode(
+                    plan.GetMetadataBytes(ProjectPackageLayout.ObjectsEntry)).GetSnapshot().Select(x => x.Id).ToArray());
+            }
+        }
+
+        /// <summary>预检计划独立于源仓库生命周期及调用方对返回数组的修改。</summary>
+        [TestMethod]
+        public void SavePreflight_MetadataBytesAreIsolated()
+        {
+            var document = FireflyProject.CreateNew("普通文档");
+            ProjectPackageSavePlan first;
+            ProjectPackageSavePlan second;
+            using (var store = new ProjectResourceStore())
+            {
+                first = ProjectPackageSavePreflight.Prepare(document, store);
+                second = ProjectPackageSavePreflight.Prepare(document, store);
+            }
+            foreach (var item in first.Directory.Entries)
+            {
+                var bytes = first.GetMetadataBytes(item.Name);
+                bytes[0] ^= 0x7f;
+                CollectionAssert.AreEqual(second.GetMetadataBytes(item.Name), first.GetMetadataBytes(item.Name));
+            }
+            Assert.ThrowsException<ArgumentException>(() => first.GetMetadataBytes("Format.json"));
+            Assert.ThrowsException<ArgumentException>(() => first.GetMetadataBytes("assets/extra.bin"));
+            Assert.ThrowsException<ArgumentNullException>(() => first.GetMetadataBytes(null));
+        }
+
+        /// <summary>未支持对象拒绝预检，提供完整审查报告而不是有损序列化。</summary>
+        [TestMethod]
+        public void SavePreflight_RejectsUnsupportedDocumentBeforeResources()
+        {
+            var empty = FireflyProject.CreateNew("普通文档");
+            var point = new PointObject();
+            var document = new FireflyProject(empty.Info, new ProjectObjectDocument(new[] { point }),
+                empty.Resources, empty.Workspace);
+            // 已释放仓库不能被访问；文档错误必须先拦截。
+            var store = new ProjectResourceStore();
+            store.Dispose();
+            var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                ProjectPackageSavePreflight.Prepare(document, store));
+            Assert.IsTrue(ProjectPackageSavePreflight.TryGetValidation(ex, out var report));
+            Assert.AreEqual(point.Id, report.Issues.Single(x => x.Code == ProjectValidationCode.UnsupportedObjectRecord).ObjectId.Value);
+            Assert.IsFalse(ProjectPackageSavePreflight.TryGetValidation(new System.IO.InvalidDataException(ex.Message), out var unused));
+            Assert.AreEqual(1, document.Objects.Count);
+        }
+
+        /// <summary>缺失准确版本及元数据冲突仍使用原有单资源诊断。</summary>
+        [TestMethod]
+        public void SavePreflight_RejectsMissingOrConflictingResource()
+        {
+            var empty = FireflyProject.CreateNew("普通文档");
+            var a = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var document = new FireflyProject(empty.Info, empty.Objects, new ProjectResourceManifest(new[] { a }), empty.Workspace);
+            using (var store = new ProjectResourceStore())
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectPackageSavePreflight.Prepare(document, store));
+                var key = new ProjectResourceKey(a.ResourceId, a.ContentVersion);
+                AssertResourceFailure(ex, key, ProjectResourceFailureStage.Capture,
+                    ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.NotFound);
+                var other = new ImageAssetReference(a.ResourceId, a.ContentVersion, "other.png", ImageAssetFormat.Png);
+                store.Register(new ProjectResourceDescriptor(other), new byte[] { 1 });
+                ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageSavePreflight.Prepare(document, store));
+                AssertResourceFailure(ex, key, ProjectResourceFailureStage.Capture,
+                    ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.MetadataMismatch);
+                Assert.AreEqual(1, store.VersionCount);
+                Assert.IsFalse(ProjectPackageSavePreflight.TryGetValidation(ex, out var unused));
+            }
+        }
+
+        /// <summary>目标资源容量和实际 JSON 字节上限独立检查，失败不改变原稿或仓库。</summary>
+        [TestMethod]
+        public void SavePreflight_RejectsLimitsAndInvalidMetadata()
+        {
+            var empty = FireflyProject.CreateNew("普通文档");
+            var a = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var b = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "b.png", ImageAssetFormat.Png);
+            var document = new FireflyProject(empty.Info, empty.Objects, new ProjectResourceManifest(new[] { a, b }), empty.Workspace);
+            using (var store = new ProjectResourceStore())
+            {
+                store.Register(new ProjectResourceDescriptor(a), new byte[] { 1, 2 });
+                store.Register(new ProjectResourceDescriptor(b), new byte[] { 3, 4 });
+                foreach (var limits in new[] { new ProjectResourceLimits(1, 4, 2),
+                    new ProjectResourceLimits(2, 3, 2), new ProjectResourceLimits(2, 4, 1) })
+                    Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageSavePreflight.Prepare(document, store, limits));
+                Assert.AreEqual(4L, ProjectPackageSavePreflight.Prepare(document, store,
+                    new ProjectResourceLimits(2, 4, 2)).Resources.TotalBytes);
+                var invalid = empty.WithDescription("普通文档", new string((char)0xD800, 1), empty.Workpiece);
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageSavePreflight.Prepare(invalid, store));
+                var oversized = empty.WithDescription("普通文档", new string('a', ProjectPackageLayout.MaxProjectBytes), empty.Workpiece);
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageSavePreflight.Prepare(oversized, store));
+                Assert.AreEqual(2, store.VersionCount);
+                Assert.AreEqual(4L, store.TotalBytes);
+            }
+        }
+
     }
 }
