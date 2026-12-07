@@ -21,7 +21,7 @@ $temporary = Join-Path $testDir ('CommonUi.' + [Guid]::NewGuid().ToString('N') +
 $classes = @(
     'BarcodePropertyBinderTests', 'ImagePropertyBinderTests', 'ObjectListCoordinatorTests',
     'ObjectPropertiesPanelTests', 'PrimitiveDetailTests',
-    'CanvasFoundationTests', 'CanvasRenderingTests', 'CanvasEditGestureTests', 'ActionButtonAppearanceTests'
+    'CanvasFoundationTests', 'CanvasRenderingTests', 'CanvasEditGestureTests', 'ActionButtonAppearanceTests', 'IconButtonAppearanceTests'
 )
 $includes = @($classes | ForEach-Object { "ObjectProperties\$_.cs" })
 $expected = @()

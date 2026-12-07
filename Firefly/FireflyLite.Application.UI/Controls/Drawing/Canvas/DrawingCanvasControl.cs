@@ -24,8 +24,6 @@ namespace FireflyLite.Application.UI.Controls
         private Point _lastMouse;
         private object _owner;
         private readonly CanvasEditGesture _gesture=new CanvasEditGesture();
-        private ComboBox _editTool;
-        private Button _applyGesture,_cancelGesture,_undoButton,_redoButton;
         private bool _canUndo,_canRedo;
         private CanvasReference _editReference;
         private double _handleOffsetX,_handleOffsetY;
@@ -274,24 +272,13 @@ namespace FireflyLite.Application.UI.Controls
 
         private CanvasEditTool CurrentTool => (CanvasEditTool)_editTool.SelectedIndex;
 
+        /// <summary>连接设计器已声明的编辑工具，不再在运行时重新创建控件。</summary>
         private void BuildEditTools()
         {
-            _editTool=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=100};
-            _editTool.Items.AddRange(new object[]{"选择","点","直线","矩形","圆","椭圆","移动选中","调整尺寸","直线起点","直线终点"});
-            _editTool.SelectedIndex=0;
-            _applyGesture=new Button{Text="应用编辑",AutoSize=true,Enabled=false};
-            _cancelGesture=new Button{Text="取消",AutoSize=true,Enabled=false};
-            _undoButton=new Button{Text="撤销",AutoSize=true,Enabled=false};
-            _redoButton=new Button{Text="重做",AutoSize=true,Enabled=false};
+            // 1、保留原有历史请求及工具枚举顺序；按钮仅替换视觉实现。
             _undoButton.Click+=(s,e)=>RequestHistory(false);
             _redoButton.Click+=(s,e)=>RequestHistory(true);
-            _tools.Controls.Add(_undoButton);_tools.Controls.Add(_redoButton);
-            _tools.Controls.Add(_editTool);_tools.Controls.Add(_applyGesture);_tools.Controls.Add(_cancelGesture);
-            _tools.Controls.SetChildIndex(_editTool,0);
-            _tools.Controls.SetChildIndex(_applyGesture,1);
-            _tools.Controls.SetChildIndex(_cancelGesture,2);
-            _tools.Controls.SetChildIndex(_undoButton,3);
-            _tools.Controls.SetChildIndex(_redoButton,4);
+            // 2、保存已接受工具并绑定原有草稿保护逻辑。
             _acceptedTool=CurrentTool;
             _editTool.SelectedIndexChanged+=(s,e)=>
             {

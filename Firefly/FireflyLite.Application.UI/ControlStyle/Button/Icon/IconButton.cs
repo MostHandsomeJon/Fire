@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using FireflyLite.Application.UI.Theming;
 
 namespace FireflyLite.Application.UI.ControlStyle
 {
@@ -86,7 +87,8 @@ namespace FireflyLite.Application.UI.ControlStyle
 
             BackColor = Color.Transparent;
             ForeColor = Color.FromArgb(232, 237, 248);
-            Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Regular, GraphicsUnit.Point);
+            // 使用共享主题字体，避免每个按钮分别持有一份 GDI 字体。
+            Font = FireflyTheme.UiFont;
             Size = new Size(228, 54);
             MinimumSize = new Size(48, 32);
             TabStop = true;
@@ -467,6 +469,42 @@ namespace FireflyLite.Application.UI.ControlStyle
         }
 
         #endregion
+
+        /// <summary>横向逻辑内边距，绘制时随 DPI 缩放并限制在客户区内。</summary>
+        private int _horizontalContentPadding = 12;
+
+        /// <summary>96 DPI 下左右内容留白；紧凑工具栏可独立设为较小值。</summary>
+        [Category("图标按钮")]
+        [DefaultValue(12)]
+        public int HorizontalContentPadding
+        {
+            get { return _horizontalContentPadding; }
+            set { _horizontalContentPadding = Math.Max(0, value); Invalidate(); }
+        }
+
+        /// <summary>纵向逻辑内边距。</summary>
+        private int _verticalContentPadding = 6;
+
+        /// <summary>96 DPI 下上下内容留白。</summary>
+        [Category("图标按钮")]
+        [DefaultValue(6)]
+        public int VerticalContentPadding
+        {
+            get { return _verticalContentPadding; }
+            set { _verticalContentPadding = Math.Max(0, value); Invalidate(); }
+        }
+
+        /// <summary>次要按钮的持久选中状态，由宿主决定，不自动切换业务状态。</summary>
+        private bool _selected;
+
+        /// <summary>次要按钮选中时显示主题选中色；不改变 Click 及其他类型语义。</summary>
+        [Category("图标按钮")]
+        [DefaultValue(false)]
+        public bool Selected
+        {
+            get { return _selected; }
+            set { if (_selected == value) return; _selected = value; Invalidate(); }
+        }
 
         #region 颜色
 
@@ -974,40 +1012,49 @@ namespace FireflyLite.Application.UI.ControlStyle
             base.OnPaint(e);
 
             Graphics graphics = e.Graphics;
-            graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-
             Rectangle bounds = ClientRectangle;
             if (bounds.Width <= 1 || bounds.Height <= 1)
-            {
                 return;
-            }
-            // 右下各收 1px，避免边框画到客户区外。
+
+            // 1、保留原画布状态；右下收一像素，边框留在客户区内。
             bounds.Width -= 1;
             bounds.Height -= 1;
-
-            Color backColor;
-            Color borderColor;
-            Color textColor;
-            GetCurrentPalette(out backColor, out borderColor, out textColor);
-
-            using (GraphicsPath path = CreateRoundRectangle(bounds, _cornerRadius))
-            using (SolidBrush brush = new SolidBrush(backColor))
+            GraphicsState state = graphics.Save();
+            try
             {
-                graphics.FillPath(brush, path);
-                if (_borderThickness > 0f)
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                Color backColor, borderColor, textColor;
+                GetCurrentPalette(out backColor, out borderColor, out textColor);
+
+                // 2、圆角和边框使用逻辑尺寸，按绘制 DPI 缩放后限制在当前矩形内。
+                int radius = ScaleLogical(_cornerRadius, graphics.DpiX,
+                    Math.Min(bounds.Width, bounds.Height) / 2);
+                float thickness = Math.Min(Math.Min(bounds.Width, bounds.Height),
+                    _borderThickness * Math.Max(1f, graphics.DpiX / 96f));
+                using (GraphicsPath path = CreateRoundRectangle(bounds, radius))
+                using (SolidBrush brush = new SolidBrush(backColor))
                 {
-                    Color finalBorder = Focused && ShowFocusCues && Enabled ? _focusBorderColor : borderColor;
-                    using (Pen pen = new Pen(finalBorder, _borderThickness))
+                    graphics.FillPath(brush, path);
+                    if (thickness > 0f)
                     {
-                        pen.Alignment = PenAlignment.Inset;
-                        graphics.DrawPath(pen, path);
+                        Color finalBorder = Focused && ShowFocusCues && Enabled ? _focusBorderColor : borderColor;
+                        using (Pen pen = new Pen(finalBorder, thickness))
+                        {
+                            pen.Alignment = PenAlignment.Inset;
+                            graphics.DrawPath(pen, path);
+                        }
                     }
                 }
-            }
 
-            DrawContent(graphics, bounds, textColor);
+                // 3、内容另行限制布局，避免缩小窗口时图标或文字越界。
+                DrawContent(graphics, bounds, textColor);
+            }
+            finally
+            {
+                graphics.Restore(state);
+            }
         }
 
         /// <summary>
@@ -1040,143 +1087,82 @@ namespace FireflyLite.Application.UI.ControlStyle
                 return;
             }
 
+            // 选中属于持久外观；禁用和实际按下态的优先级仍然更高。
+            if (_selected && !pressed)
+            {
+                backColor = FireflyTheme.SelectionBack;
+                borderColor = _mouseOver ? _normalHoverBorderColor : _focusBorderColor;
+                textColor = FireflyTheme.SelectionText;
+                return;
+            }
             backColor = pressed ? _normalPressedBackColor : (_mouseOver ? _normalHoverBackColor : _normalBackColor);
             borderColor = _mouseOver ? _normalHoverBorderColor : _normalBorderColor;
             textColor = ForeColor;
         }
 
-        /// <summary>
-        /// 按对齐方式摆放图标和文字。有图标时文字固定在图标右侧。
-        /// </summary>
-        private void DrawContent(Graphics graphics, Rectangle bounds, Color textColor)
+        /// <summary>逻辑尺寸转换为当前绘制像素，并在转换前限制到可用范围。</summary>
+        private static int ScaleLogical(int value, float dpi, int maximum)
         {
-            // 1、上下布局单独处理：图标在上，文字在下，各自居中。
-            if (_iconLayout == IconButtonLayout.Vertical)
-            {
-                DrawVerticalContent(graphics, bounds, textColor);
-                return;
-            }
-
-            // 2、横排布局：图标在左，文字在右。
-            string text = Text ?? String.Empty;
-            bool hasText = text.Length > 0;
-            bool hasIcon = _icon != null;
-            int iconSize = hasIcon ? Math.Min(_iconSize, Math.Max(8, bounds.Height - 12)) : 0;
-            int gap = hasIcon && hasText ? _iconTextGap : 0;
-
-            Size measured = Size.Empty;
-            if (hasText)
-            {
-                measured = TextRenderer.MeasureText(graphics, text, Font,
-                    new Size(Math.Max(1, bounds.Width - 24), Math.Max(1, bounds.Height)),
-                    TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-            }
-
-            int maxTextWidth = Math.Max(0, bounds.Width - iconSize - gap - 24);
-            int textWidth = hasText ? Math.Min(measured.Width, maxTextWidth) : 0;
-            int textHeight = hasText ? Math.Min(measured.Height, bounds.Height) : 0;
-            int groupWidth = iconSize + gap + textWidth;
-            int groupHeight = Math.Max(iconSize, textHeight);
-
-            int groupX = GetHorizontalStart(bounds, groupWidth);
-            int groupY = GetVerticalStart(bounds, groupHeight);
-
-            if (hasIcon)
-            {
-                Rectangle iconBounds = new Rectangle(groupX, groupY + (groupHeight - iconSize) / 2, iconSize, iconSize);
-                DrawIcon(graphics, iconBounds, textColor);
-            }
-
-            if (hasText)
-            {
-                Rectangle textBounds;
-                TextFormatFlags flags = TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter |
-                                        TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
-
-                if (hasIcon)
-                {
-                    textBounds = new Rectangle(groupX + iconSize + gap, groupY, textWidth, groupHeight);
-                    flags |= TextFormatFlags.Left;
-                }
-                else
-                {
-                    textBounds = new Rectangle(bounds.Left + 12, bounds.Top + 2, Math.Max(0, bounds.Width - 24), Math.Max(0, bounds.Height - 4));
-                    if (IsHorizontalLeft(_contentAlignment))
-                    {
-                        flags |= TextFormatFlags.Left;
-                    }
-                    else if (IsHorizontalRight(_contentAlignment))
-                    {
-                        flags |= TextFormatFlags.Right;
-                    }
-                    else
-                    {
-                        flags |= TextFormatFlags.HorizontalCenter;
-                    }
-
-                    flags &= ~TextFormatFlags.VerticalCenter;
-                    if (IsVerticalTop(_contentAlignment))
-                    {
-                        flags |= TextFormatFlags.Top;
-                    }
-                    else if (IsVerticalBottom(_contentAlignment))
-                    {
-                        flags |= TextFormatFlags.Bottom;
-                    }
-                    else
-                    {
-                        flags |= TextFormatFlags.VerticalCenter;
-                    }
-                }
-
-                TextRenderer.DrawText(graphics, text, Font, textBounds, textColor, flags);
-            }
+            return (int)Math.Min(Math.Max(0, maximum),
+                Math.Round(Math.Max(0, value) * (double)Math.Max(1f, dpi / 96f)));
         }
 
-        /// <summary>
-        /// 上下布局：图标在上，文字在下，两者整体按对齐方式放置。水平方向始终居中。
-        /// </summary>
-        private void DrawVerticalContent(Graphics graphics, Rectangle bounds, Color textColor)
+        /// <summary>统一处理横排、竖排及纯图标、纯文字，所有内容均限制在内区。</summary>
+        private void DrawContent(Graphics graphics, Rectangle bounds, Color textColor)
         {
-            // 1、先量文字。宽度不超过按钮宽度减两侧 8px，超出的部分用省略号。
+            // 1、先确定可用内区；极窄或极矮控件仍保留至少一个可绘制像素。
+            int px = ScaleLogical(_horizontalContentPadding, graphics.DpiX, (bounds.Width - 1) / 2);
+            int py = ScaleLogical(_verticalContentPadding, graphics.DpiY, (bounds.Height - 1) / 2);
+            Rectangle inner = Rectangle.Inflate(bounds, -px, -py);
+            if (inner.Width <= 0 || inner.Height <= 0)
+                return;
+
+            // 2、按当前 DPI 计算图标和间距，再根据实际空间收缩。
+            bool vertical = _iconLayout == IconButtonLayout.Vertical;
             string text = Text ?? String.Empty;
             bool hasText = text.Length > 0;
-            bool hasIcon = _icon != null;
+            int iconSize = _icon == null ? 0 :
+                ScaleLogical(_iconSize, graphics.DpiX, Math.Min(inner.Width, inner.Height));
+            int gap = iconSize > 0 && hasText ?
+                ScaleLogical(_iconTextGap, graphics.DpiX, vertical ? inner.Height : inner.Width) : 0;
 
-            Size measured = Size.Empty;
-            if (hasText)
+            // 3、测量文字；优先保证图标不超出，剩余空间显示单行文字。
+            TextFormatFlags flags = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding |
+                TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter;
+            Size measured = hasText ? TextRenderer.MeasureText(graphics, text, Font,
+                inner.Size, flags) : Size.Empty;
+            int available = Math.Max(0, (vertical ? inner.Height : inner.Width) - iconSize);
+            gap = Math.Min(gap, Math.Max(0, available - 1));
+            int textWidth = hasText ? Math.Min(measured.Width, vertical ? inner.Width : Math.Max(0, available - gap)) : 0;
+            int textHeight = hasText ? Math.Min(measured.Height, vertical ? Math.Max(0, available - gap) : inner.Height) : 0;
+            if (textWidth <= 0 || textHeight <= 0)
             {
-                measured = TextRenderer.MeasureText(graphics, text, Font,
-                    new Size(Math.Max(1, bounds.Width - 16), Math.Max(1, bounds.Height)),
-                    TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                textWidth = textHeight = gap = 0;
             }
-            int textHeight = hasText ? Math.Min(measured.Height, bounds.Height) : 0;
 
-            // 2、算图标边长。上下都要留出文字和间距，剩余高度不够时取最小 8px。
-            int gap = hasIcon && hasText ? _iconTextGap : 0;
-            int available = bounds.Height - 12 - textHeight - gap;
-            int iconSize = hasIcon ? Math.Min(_iconSize, Math.Max(8, available)) : 0;
+            // 4、按内容组整体对齐，确保图标矩形和文字矩形位于同一内区。
+            int groupWidth = vertical ? Math.Max(iconSize, textWidth) : iconSize + gap + textWidth;
+            int groupHeight = vertical ? iconSize + gap + textHeight : Math.Max(iconSize, textHeight);
+            int x = IsHorizontalLeft(_contentAlignment) ? inner.Left :
+                (IsHorizontalRight(_contentAlignment) ? inner.Right - groupWidth : inner.Left + (inner.Width - groupWidth) / 2);
+            int y = IsVerticalTop(_contentAlignment) ? inner.Top :
+                (IsVerticalBottom(_contentAlignment) ? inner.Bottom - groupHeight : inner.Top + (inner.Height - groupHeight) / 2);
 
-            // 3、整组高度 = 图标 + 间距 + 文字，按对齐方式放在按钮里。
-            int groupHeight = iconSize + gap + textHeight;
-            int groupTop = GetVerticalStart(bounds, groupHeight);
-            int centreX = bounds.Left + bounds.Width / 2;
-
-            // 4、图标水平居中画在组的顶部。
-            if (hasIcon)
+            // 5、图标接口继续复用原有实现；无剩余空间时跳过文字而不是传入负矩形。
+            if (iconSize > 0)
             {
-                Rectangle iconBounds = new Rectangle(centreX - iconSize / 2, groupTop, iconSize, iconSize);
+                Rectangle iconBounds = vertical
+                    ? new Rectangle(x + (groupWidth - iconSize) / 2, y, iconSize, iconSize)
+                    : new Rectangle(x, y + (groupHeight - iconSize) / 2, iconSize, iconSize);
                 DrawIcon(graphics, iconBounds, textColor);
             }
-
-            // 5、文字水平居中画在图标下方，宽度取按钮内边距之内的整行。
-            if (hasText)
+            if (textWidth > 0 && textHeight > 0)
             {
-                Rectangle textBounds = new Rectangle(bounds.Left + 8, groupTop + iconSize + gap, bounds.Width - 16, textHeight);
-                TextFormatFlags flags = TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter |
-                                        TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding |
-                                        TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
-                TextRenderer.DrawText(graphics, text, Font, textBounds, textColor, flags);
+                Rectangle textBounds = vertical
+                    ? new Rectangle(x + (groupWidth - textWidth) / 2, y + iconSize + gap, textWidth, textHeight)
+                    : new Rectangle(x + iconSize + gap, y + (groupHeight - textHeight) / 2, textWidth, textHeight);
+                TextRenderer.DrawText(graphics, text, Font, textBounds, textColor,
+                    flags | (vertical ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left));
             }
         }
 
@@ -1200,38 +1186,6 @@ namespace FireflyLite.Application.UI.ControlStyle
             {
                 graphics.Restore(iconState);
             }
-        }
-
-        /// <summary>
-        /// 内容组的左边。左右对齐留 14px，否则水平居中。
-        /// </summary>
-        private int GetHorizontalStart(Rectangle bounds, int width)
-        {
-            if (IsHorizontalLeft(_contentAlignment))
-            {
-                return bounds.Left + 14;
-            }
-            if (IsHorizontalRight(_contentAlignment))
-            {
-                return bounds.Right - 14 - width;
-            }
-            return bounds.Left + (bounds.Width - width) / 2;
-        }
-
-        /// <summary>
-        /// 内容组的上边。上下对齐留 6px，否则垂直居中。
-        /// </summary>
-        private int GetVerticalStart(Rectangle bounds, int height)
-        {
-            if (IsVerticalTop(_contentAlignment))
-            {
-                return bounds.Top + 6;
-            }
-            if (IsVerticalBottom(_contentAlignment))
-            {
-                return bounds.Bottom - 6 - height;
-            }
-            return bounds.Top + (bounds.Height - height) / 2;
         }
 
         /// <summary>

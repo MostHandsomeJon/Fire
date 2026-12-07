@@ -48,39 +48,37 @@ namespace FireflyLite.Application.UI.Resources
         public static Image ProjectionRevolution { get { return Get("projection-revolution.png"); } }
 
         /// <summary>
-        /// 按文件名加载图标，例如 folder-open.png。
+        /// 按文件名加载内嵌 PNG，例如 folder-open.png。返回程序集共享只读位图，
+        /// 调用方不得修改或释放；需要独立所有权时自行复制。
         /// </summary>
         public static Image Get(string fileName)
         {
             if (string.IsNullOrEmpty(fileName))
                 return null;
 
-            Image cached;
+            // 1、资源文件名统一小写，首次请求也保持与缓存键一致的大小写规则。
+            string key = fileName.ToLowerInvariant();
             lock (Cache)
             {
-                if (Cache.TryGetValue(fileName, out cached))
+                // 2、查找、解码、发布在同一临界区；避免两个线程同时创建同一位图。
+                Image cached;
+                if (Cache.TryGetValue(key, out cached))
                     return cached;
+
+                string resourceName = ResourcePrefix + key;
+                Stream stream = Assembly.GetManifestResourceStream(resourceName);
+                if (stream == null)
+                    throw new InvalidOperationException("未找到内嵌图标资源: " + resourceName);
+
+                // 3、复制源图后释放临时图及流，缓存仅保留一个独立位图。
+                using (stream)
+                using (var temp = Image.FromStream(stream))
+                {
+                    cached = new Bitmap(temp);
+                }
+                Cache.Add(key, cached);
+                return cached;
             }
-
-            string resourceName = ResourcePrefix + fileName;
-            Stream stream = Assembly.GetManifestResourceStream(resourceName);
-            if (stream == null)
-                throw new InvalidOperationException("未找到内嵌图标资源: " + resourceName);
-
-            Image image;
-            using (stream)
-            using (var temp = Image.FromStream(stream))
-            {
-                // 脱离流，避免流关闭后位图失效。
-                image = new Bitmap(temp);
-            }
-
-            lock (Cache)
-            {
-                Cache[fileName] = image;
-            }
-
-            return image;
         }
     }
 }
