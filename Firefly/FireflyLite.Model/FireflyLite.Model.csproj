@@ -120,6 +120,7 @@
     <Compile Include="Projection\ProjectionValidator.cs" />
     <Compile Include="Vision\VisionWorkflow.cs" />
     <Compile Include="Project\FireflyProject.cs" />
+    <Compile Include="Project\ProjectSession.cs" />
     <Compile Include="Project\WorkpieceInfo.cs" />
     <Compile Include="Project\ProjectObjectRecord.cs" />
     <Compile Include="Project\ProjectTextData.cs" />

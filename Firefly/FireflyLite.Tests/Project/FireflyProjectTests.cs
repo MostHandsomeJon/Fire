@@ -4420,6 +4420,147 @@ namespace FireflyLite.Tests.Project
             });
         }
 
+
+        /// <summary>新建工程会话具有独立身份、空资源、无保存路径及明确未保存状态。</summary>
+        [TestMethod]
+        public void ProjectSession_NewInstancesAreIndependentAndUnsaved()
+        {
+            using (var first = ProjectSession.CreateNew("普通文档"))
+            using (var second = ProjectSession.CreateNew("普通文档"))
+            {
+                // 同名工程仍拥有独立身份，不把空文档误认为已经保存。
+                Assert.AreNotEqual(first.Current.Info.Id, second.Current.Info.Id);
+                Assert.IsTrue(first.IsDirty);
+                Assert.IsTrue(second.IsDirty);
+                Assert.IsNull(first.FilePath);
+                Assert.IsNull(first.SavedBaseline);
+                Assert.AreEqual(0, first.Current.Objects.Count);
+                Assert.AreEqual(0L, first.Current.Resources.TotalResourceCount);
+                Assert.AreEqual(0, first.ResourceCount);
+                Assert.AreEqual(0, second.ResourceCount);
+            }
+        }
+
+        /// <summary>资源登记不修改正式文档，两个会话及已取得的只读流相互独立。</summary>
+        [TestMethod]
+        public void ProjectSession_ResourceOwnershipAndDisposalAreIndependent()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(
+                Guid.NewGuid(), Guid.NewGuid(), "sample.png", ImageAssetFormat.Png));
+            var bytes = new byte[] { 1, 2, 3 };
+            using (var first = ProjectSession.CreateNew("第一份"))
+            using (var second = ProjectSession.CreateNew("第二份"))
+            {
+                var snapshot = first.Current;
+                // 1、登记资源不等于正式应用；输入数组也不能反向修改仓库字节。
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, first.RegisterResource(descriptor, bytes));
+                bytes[0] = 9;
+                Assert.AreSame(snapshot, first.Current);
+                Assert.AreEqual(0L, first.Current.Resources.TotalResourceCount);
+                Assert.AreEqual(1, first.ResourceCount);
+                Assert.AreEqual(ProjectResourceStoreStatus.NotFound, second.TryOpenResource(descriptor, out var missing));
+                Assert.IsNull(missing);
+                Assert.AreEqual(ProjectResourceStoreStatus.VersionConflict, first.RegisterResource(descriptor, bytes));
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, first.TryOpenResource(descriptor, out var retained));
+                using (retained)
+                {
+                    // 2、释放会话不影响已交付的只读流或另一个独立会话。
+                    first.Dispose();
+                    first.Dispose();
+                    Assert.ThrowsException<ObjectDisposedException>(() => { var ignored = first.Current; });
+                    Assert.ThrowsException<ObjectDisposedException>(() => { var ignored = first.ResourceCount; });
+                    Assert.ThrowsException<ObjectDisposedException>(() => first.RegisterResource(descriptor, bytes));
+                    Assert.ThrowsException<ObjectDisposedException>(() => first.TryOpenResource(descriptor, out var unused));
+                    Assert.IsFalse(retained.CanWrite);
+                    Assert.AreEqual(1, retained.ReadByte());
+                    Assert.AreEqual(2, retained.ReadByte());
+                    Assert.AreEqual(3, retained.ReadByte());
+                    Assert.AreEqual(0, second.ResourceCount);
+                    Assert.IsTrue(second.IsDirty);
+                }
+            }
+        }
+
+        /// <summary>打开已保存的完整归档建立干净基线，释放磁盘输入并独占资源。</summary>
+        [TestMethod]
+        public void ProjectSession_OpenSavedRestoresBaselineAndIndependentResources()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "session.firefly");
+                var initial = FireflyProject.CreateNew("普通文档");
+                var asset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "sample.png", ImageAssetFormat.Png);
+                var descriptor = new ProjectResourceDescriptor(asset);
+                var image = new ImageObject();
+                image.ReplaceAsset(asset);
+                var project = new FireflyProject(initial.Info, new ProjectObjectDocument(new[] { image }),
+                    new ProjectResourceManifest(new[] { asset }), initial.Workspace);
+                using (var store = new ProjectResourceStore())
+                {
+                    store.Register(descriptor, new byte[] { 4, 5 });
+                    ProjectPackageFileSaver.Save(path, ProjectPackageSavePreflight.Prepare(project, store),
+                        store, ProjectPackageFileSaveMode.CreateNew);
+                }
+                var before = System.IO.File.ReadAllBytes(path);
+                using (var first = ProjectSession.OpenSaved(path))
+                using (var second = ProjectSession.OpenSaved(path))
+                {
+                    // 1、身份、正式快照及保存路径来自真实归档，不生成新的工程身份。
+                    Assert.AreEqual(project.Info.Id, first.Current.Info.Id);
+                    Assert.AreEqual(image.Id, first.Current.Objects.GetSnapshot().Single().Id);
+                    Assert.AreSame(first.Current, first.SavedBaseline);
+                    Assert.AreEqual(System.IO.Path.GetFullPath(path), first.FilePath);
+                    Assert.IsFalse(first.IsDirty);
+                    Assert.AreEqual(1, first.ResourceCount);
+                    Assert.AreNotSame(first.Current, second.Current);
+                    // 2、打开后不再持有磁盘句柄；读取及临时资源登记均不写盘。
+                    using (var exclusive = new System.IO.FileStream(path, System.IO.FileMode.Open,
+                        System.IO.FileAccess.Read, System.IO.FileShare.None))
+                        Assert.AreEqual(before.LongLength, exclusive.Length);
+                    var pending = new ProjectResourceDescriptor(new ImageAssetReference(
+                        Guid.NewGuid(), Guid.NewGuid(), "pending.png", ImageAssetFormat.Png));
+                    Assert.AreEqual(ProjectResourceStoreStatus.Ready, first.RegisterResource(pending, new byte[] { 7 }));
+                    Assert.IsFalse(first.IsDirty);
+                    Assert.AreEqual(1L, first.Current.Resources.TotalResourceCount);
+                    Assert.AreEqual(1, second.ResourceCount);
+                    first.Dispose();
+                    Assert.AreEqual(ProjectResourceStoreStatus.Ready, second.TryOpenResource(descriptor, out var stream));
+                    using (stream)
+                    {
+                        Assert.AreEqual(4, stream.ReadByte());
+                        Assert.AreEqual(5, stream.ReadByte());
+                    }
+                    CollectionAssert.AreEqual(before, System.IO.File.ReadAllBytes(path));
+                }
+            });
+        }
+
+        /// <summary>无效文件不能建立保存基线，失败不修改磁盘或已有会话。</summary>
+        [TestMethod]
+        public void ProjectSession_InvalidOpenDoesNotChangeExistingSessionOrFile()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "legacy.firefly");
+                var bytes = System.Text.Encoding.UTF8.GetBytes("<FireflyProject><Objects /></FireflyProject>");
+                System.IO.File.WriteAllBytes(path, bytes);
+                using (var existing = ProjectSession.CreateNew("已有普通文档"))
+                {
+                    var snapshot = existing.Current;
+                    // 旧 XML 与 ZIP 契约不同，拒绝读取，不执行隐式迁移。
+                    Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectSession.OpenSaved(path));
+                    Assert.ThrowsException<System.IO.FileNotFoundException>(() =>
+                        ProjectSession.OpenSaved(System.IO.Path.Combine(directory, "missing.firefly")));
+                    Assert.AreSame(snapshot, existing.Current);
+                    Assert.IsTrue(existing.IsDirty);
+                    Assert.IsNull(existing.FilePath);
+                    Assert.IsNull(existing.SavedBaseline);
+                    CollectionAssert.AreEqual(bytes, System.IO.File.ReadAllBytes(path));
+                    CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                }
+            });
+        }
+
         /// <summary>检查磁盘候选的准确资源内容；只使用人工不透明测试字节。</summary>
         /// <param name="candidate">已经验证的独立文档候选。</param>
         /// <param name="descriptor">准确资源描述。</param>
