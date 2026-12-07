@@ -29,6 +29,21 @@ namespace FireflyLite.Model.Project
         public static ProjectPackageDirectory Inspect(Stream source, ProjectResourceLimits limits = null,
             long maxArchiveBytes = DefaultMaxArchiveBytes)
         {
+            // 公开目录检查不保留归档对象；源流仍属于调用方。
+            using (OpenValidated(source, limits, maxArchiveBytes, out var directory))
+                return directory;
+        }
+
+        /// <summary>打开同一个已预检归档供内部元数据读取，失败时释放归档但不关闭源流。</summary>
+        /// <param name="source">稳定、位于起点的归档输入。</param>
+        /// <param name="limits">解压声明容量。</param>
+        /// <param name="maxArchiveBytes">物理归档容量。</param>
+        /// <param name="directory">成功时返回独立目录快照。</param>
+        /// <returns>只读归档，由内部调用方负责释放。</returns>
+        internal static ZipArchive OpenValidated(Stream source, ProjectResourceLimits limits,
+            long maxArchiveBytes, out ProjectPackageDirectory directory)
+        {
+            directory = null;
             if (source == null) throw new ArgumentNullException(nameof(source));
             if (maxArchiveBytes <= 0) throw new ArgumentOutOfRangeException(nameof(maxArchiveBytes));
             limits = limits ?? new ProjectResourceLimits();
@@ -47,7 +62,8 @@ namespace FireflyLite.Model.Project
             // 3、只读打开，始终保留调用方的源流所有权。
             // 流游标会移动；调用方后续重新读取时必须显式回到起点。
             source.Position = 0;
-            using (var archive = new ZipArchive(source, ZipArchiveMode.Read, true, Encoding.UTF8))
+            var archive = new ZipArchive(source, ZipArchiveMode.Read, true, Encoding.UTF8);
+            try
             {
                 if (archive.Entries.Count != declaredCount)
                     throw new InvalidDataException("归档实际目录数量与结束记录不一致。");
@@ -69,7 +85,14 @@ namespace FireflyLite.Model.Project
                 // 只发布声明快照；实际 JSON、原始字节、摘要及跨模块引用留给后续读取阶段。
                 if (source.Length != archiveLength)
                     throw new InvalidDataException("归档读取期间物理长度发生变化。");
-                return new ProjectPackageDirectory(entries, limits);
+                directory = new ProjectPackageDirectory(entries, limits);
+                return archive;
+            }
+            catch
+            {
+                // 目录预检失败不交付归档实例；保持调用方源流所有权。
+                archive.Dispose();
+                throw;
             }
         }
 

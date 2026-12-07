@@ -2305,5 +2305,161 @@ namespace FireflyLite.Tests.Project
             }
         }
 
+        /// <summary>四项真实 JSON 独立恢复，保留描述与原稿身份，源流仍归调用方。</summary>
+        [TestMethod]
+        public void MetadataReader_RoundTripsIndependentMetadata()
+        {
+            var project = FireflyProject.CreateNew("样例工程");
+            var circle = new CircleObject();
+            circle.Rename("样例圆");
+            var entries = CreateMetadataEntries(project, new ProjectObjectDocument(new[] { circle }));
+            var bytes = CreateMetadataZip(entries);
+            ProjectPackageMetadata restored;
+            using (var stream = new System.IO.MemoryStream(bytes, false))
+            {
+                restored = ProjectPackageMetadataReader.Read(stream);
+                Assert.IsTrue(stream.CanRead);
+            }
+            Assert.AreEqual(project.Info.Id, restored.Description.Info.Id);
+            Assert.AreEqual("样例工程", restored.Description.Info.Name);
+            Assert.AreEqual(circle.Id, restored.Objects.GetSnapshot()[0].Id);
+            Assert.AreEqual("样例圆", restored.Objects.GetSnapshot()[0].Name);
+            Assert.AreEqual(4, restored.Directory.Entries.Count);
+            Assert.AreEqual(0, restored.Resources.Entries.Count);
+        }
+
+        /// <summary>格式识别优先于其他 JSON，错误格式不读取后续内容。</summary>
+        [TestMethod]
+        public void MetadataReader_RejectsUnsupportedFormatFirst()
+        {
+            var entries = CreateMetadataEntries(FireflyProject.CreateNew("工程"));
+            entries[ProjectPackageLayout.FormatEntry] = System.Text.Encoding.UTF8.GetBytes(
+                "{\"formatId\":\"firefly.offline-project\",\"schemaRevision\":2}");
+            entries[ProjectPackageLayout.ProjectEntry] = new byte[] { 255 };
+            using (var stream = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            {
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageMetadataReader.Read(stream));
+                Assert.IsTrue(stream.CanRead);
+            }
+        }
+
+        /// <summary>任何固定条目的非法 JSON 均不能产生元数据候选。</summary>
+        [TestMethod]
+        public void MetadataReader_RejectsInvalidJsonInEverySection()
+        {
+            foreach (var name in new[] { ProjectPackageLayout.FormatEntry, ProjectPackageLayout.ProjectEntry,
+                ProjectPackageLayout.ObjectsEntry, ProjectPackageLayout.ResourcesEntry })
+            {
+                var entries = CreateMetadataEntries(FireflyProject.CreateNew("工程"));
+                entries[name] = System.Text.Encoding.UTF8.GetBytes("{\"invalid\":true}");
+                using (var stream = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+                {
+                    Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageMetadataReader.Read(stream));
+                    Assert.IsTrue(stream.CanRead);
+                }
+            }
+        }
+
+        /// <summary>只恢复资源声明；同长度不同摘要的人工资源尚不在元数据读取范围内。</summary>
+        [TestMethod]
+        public void MetadataReader_DoesNotReadResourcePayload()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(),
+                "sample.png", ImageAssetFormat.Png));
+            var declaration = new ProjectPackageResource(descriptor, ProjectResourceDigest.Compute(new byte[] { 1, 2 }));
+            var entries = CreateMetadataEntries(FireflyProject.CreateNew("工程"));
+            entries[ProjectPackageLayout.ResourcesEntry] = ProjectResourceManifestCodec.Encode(new ProjectPackageResources(new[] { declaration }));
+            entries[declaration.EntryName] = new byte[] { 9, 9 };
+            using (var stream = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+            {
+                var restored = ProjectPackageMetadataReader.Read(stream);
+                Assert.AreEqual(1, restored.Resources.Entries.Count);
+                Assert.IsTrue(declaration.Digest.HasSameContent(restored.Resources.Entries[0].Digest));
+                Assert.AreEqual(2L, restored.Directory.ResourceBytes);
+            }
+        }
+
+        /// <summary>资源清单与真实 ZIP 目录声明的缺失、额外或长度冲突均拒绝。</summary>
+        [TestMethod]
+        public void MetadataReader_RejectsResourceDirectoryConflicts()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(),
+                "sample.png", ImageAssetFormat.Png));
+            var declaration = new ProjectPackageResource(descriptor, ProjectResourceDigest.Compute(new byte[] { 1, 2 }));
+            var entries = CreateMetadataEntries(FireflyProject.CreateNew("工程"));
+            entries[ProjectPackageLayout.ResourcesEntry] = ProjectResourceManifestCodec.Encode(new ProjectPackageResources(new[] { declaration }));
+            foreach (var payload in new[] { null, new byte[] { 1 }, new byte[] { 1, 2, 3 } })
+            {
+                if (payload == null) entries.Remove(declaration.EntryName);
+                else entries[declaration.EntryName] = payload;
+                using (var stream = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+                    Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageMetadataReader.Read(stream));
+            }
+            entries[declaration.EntryName] = new byte[] { 1, 2 };
+            entries[ProjectPackageLayout.GetResourcePath(new ProjectResourceKey(Guid.NewGuid(), Guid.NewGuid()))] = new byte[] { 1 };
+            using (var stream = new System.IO.MemoryStream(CreateMetadataZip(entries), false))
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageMetadataReader.Read(stream));
+        }
+
+        /// <summary>中央目录中元数据长度声明被修改时，不接受短读或额外实际解压字节。</summary>
+        [TestMethod]
+        public void MetadataReader_RejectsIncorrectActualMetadataLength()
+        {
+            var entries = CreateMetadataEntries(FireflyProject.CreateNew("工程"));
+            var original = CreateMetadataZip(entries);
+            // 测试归档由框架生成；末尾普通 ZIP 结束记录包含中央目录起点。
+            int central = BitConverter.ToInt32(original, original.Length - 22 + 16);
+            int size = entries[ProjectPackageLayout.FormatEntry].Length;
+            Assert.AreEqual(0x02014b50u, BitConverter.ToUInt32(original, central));
+            Assert.AreEqual(ProjectPackageLayout.FormatEntry,
+                System.Text.Encoding.UTF8.GetString(original, central + 46, BitConverter.ToUInt16(original, central + 28)));
+            foreach (int declared in new[] { size - 1, size + 1 })
+            {
+                var invalid = (byte[])original.Clone();
+                Array.Copy(BitConverter.GetBytes(declared), 0, invalid, central + 24, 4);
+                using (var stream = new System.IO.MemoryStream(invalid, false))
+                    Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageMetadataReader.Read(stream));
+            }
+        }
+
+        /// <summary>生成四项独立人工元数据，供实际归档读取测试复用。</summary>
+        /// <param name="project">离线描述模型。</param>
+        /// <param name="objects">可选普通图形原稿。</param>
+        /// <returns>按固定名称组织的独立字节。</returns>
+        private static System.Collections.Generic.Dictionary<string, byte[]> CreateMetadataEntries(
+            FireflyProject project, ProjectObjectDocument objects = null)
+        {
+            return new System.Collections.Generic.Dictionary<string, byte[]>(StringComparer.Ordinal)
+            {
+                { ProjectPackageLayout.FormatEntry, ProjectDescriptionCodec.EncodeFormat() },
+                { ProjectPackageLayout.ProjectEntry, ProjectDescriptionCodec.EncodeDescription(
+                    new ProjectDescriptionSnapshot(project.Info, project.Workpiece, project.Workspace)) },
+                { ProjectPackageLayout.ObjectsEntry, ProjectObjectCodec.Encode(objects ?? project.Objects) },
+                { ProjectPackageLayout.ResourcesEntry, ProjectResourceManifestCodec.Encode(
+                    new ProjectPackageResources(new ProjectPackageResource[0])) }
+            };
+        }
+
+        /// <summary>构建实际内存 ZIP，固定先写格式条目，其余顺序不限。</summary>
+        /// <param name="entries">人工条目内容。</param>
+        /// <returns>独立归档字节。</returns>
+        private static byte[] CreateMetadataZip(System.Collections.Generic.Dictionary<string, byte[]> entries)
+        {
+            using (var stream = new System.IO.MemoryStream())
+            {
+                using (var archive = new System.IO.Compression.ZipArchive(stream,
+                    System.IO.Compression.ZipArchiveMode.Create, true))
+                {
+                    // 确保格式条目位于第一条，供声明长度修改测试确定定位。
+                    foreach (var pair in entries.OrderBy(item => item.Key == ProjectPackageLayout.FormatEntry ? 0 : 1))
+                    {
+                        var entry = archive.CreateEntry(pair.Key, System.IO.Compression.CompressionLevel.Optimal);
+                        using (var output = entry.Open()) output.Write(pair.Value, 0, pair.Value.Length);
+                    }
+                }
+                return stream.ToArray();
+            }
+        }
+
     }
 }

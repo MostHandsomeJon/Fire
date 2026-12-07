@@ -144,6 +144,7 @@
     <Compile Include="Project\ProjectResourceStreamIntegrity.cs" />
     <Compile Include="Project\ProjectResourceFailure.cs" />
     <Compile Include="Project\ProjectPackageZipDirectory.cs" />
+    <Compile Include="Project\ProjectPackageMetadataReader.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
