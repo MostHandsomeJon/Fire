@@ -104,3 +104,38 @@ G14.1—G14.4 已完成源码提交，G14.5 仅完成静态复查及待验收记
 沿用本文件的中文类、字段、属性、方法、参数及内部逻辑注释规范。公共显示控件复用 FireflyTheme，不新增独立配色。记录验收实际执行的提交、环境和结果，不以计划断言替代测试证据。
 
 本轮仅维护 feature/vision-framework 的显示验收记录，不新增生产代码，不修改 feature/firefly-project-file、dev 或 master，不执行分支合并或变基。G15.1—G15.4 已提交，G15.5 完成静态审查记录，实际 Windows 编译、测试和绘制验收仍未关闭。
+
+
+## G16.5：图片属性界面显示回归审查（2026-12-07）
+
+本节仅涉及普通图片引用信息显示、公共主题、只读文字、状态提示及控件资源所有权，不涉及图片处理算法、加工、设备接口或工程文件接入。静态复查基线：c4877b6a7bb133d4170f80411dc5c0db8566ce93。
+
+| 阶段 | 生产代码提交 | 测试提交 | 回归方法 | 运行证据 |
+| --- | --- | --- | --- | --- |
+| G16.1 | 3e26ac7 | 616b001 | ImagePropertyBinderTests.Presentation_UsesSharedThemeForImagePanel | 未取得 |
+| G16.2 | 10e3b0c | 2f1b404 | ImagePropertyBinderTests.Presentation_ResourceInformationKeepsReadableText | 未取得 |
+| G16.3 | d3584a4 / 3fac2c7 | 18c4afb | ImagePropertyBinderTests.Presentation_DisplayFeedbackKeepsFullStatus | 未取得 |
+| G16.4 | 9653699 | c4877b6 | ImagePropertyBinderTests.Presentation_LayoutAndFeedbackResourcesStayIndependent | 未取得 |
+
+静态核查：四个方法均存在，具有 TestMethod 标记及中文方法说明；FireflyLite.Tests.csproj 显式包含 ImagePropertyBinderTests.cs，目标 .NET Framework 4.8.1、x64、MSTest 2.2.10。四个测试提交的 push workflow runs 均返回空列表，不证明编译、测试发现或实际执行成功。
+
+### 图片界面专项待验收清单
+
+| 编号 | 检查项 | 预期 | 结果 |
+| --- | --- | --- | --- |
+| IMG01 | 公共主题 | 外壳、三类页签、内容布局、公共按钮与字体保持一致 | 待实测 |
+| IMG02 | 初始资源信息 | 初始资源页显示尚未选择资源；只读标题与引用信息明确区分 | 待实测 |
+| IMG03 | 长资源文字 | 长名称、多行人工说明保持原文，支持折行与纵向滚动 | 待实测 |
+| IMG04 | 表格显示 | 公共表头、网格线、选中色及交替行显示一致 | 待实测 |
+| IMG05 | 固定说明 | 八项固定标签及辅助访问名称保持完整原文 | 待实测 |
+| IMG06 | 状态提示 | 长状态完整反馈、更新与清空同步，不改变资源说明文本 | 待实测 |
+| IMG07 | 公共输入样式 | 四个文本输入框及原生下拉框保持公共配色；文本框采用 FixedSingle 边框 | 待实测 |
+| IMG08 | 动态页签资源 | 未附着子页和独占提示组件释放；重复释放后引用清理；共享字体保留 | 待实测 |
+| IMG09 | 多面板隔离 | 两个面板独立拥有提示组件和子页，释放其一不影响另一面板的显示反馈 | 待实测 |
+| IMG10 | 窄面板及 DPI | 320、460 px 宽度及 100%、125%、150%、200% 缩放下检查实际可见性、折行、滚动和悬停 | 待实测 |
+
+以上测试只验证所声明的显示控件属性、人工文本及资源状态，不验证实际图片解码、格式识别或预览成功。宽度配置断言不等同实际绘制和 DPI 验收；重复释放及多面板隔离断言不证明长期无内存泄漏。原生悬停提示由 Windows 绘制。动态页签当前新增测试覆盖初始未附着页的释放，其他附着状态仍需实际验收。
+
+沿用本文件中文类、字段、属性、方法、参数、返回值及方法内部逻辑注释规范，公共主题复用 FireflyTheme，不新增独立颜色体系。验收记录须注明实际运行提交、环境与结果。
+
+本轮仅更新 feature/vision-framework 的显示验收记录，不新增生产代码，不修改 feature/firefly-project-file、dev 或 master，不执行分支合并或变基。G16.1—G16.4 已提交，G16.5 完成静态审查记录；实际 Windows 构建、自动化测试及桌面验收仍未关闭。
