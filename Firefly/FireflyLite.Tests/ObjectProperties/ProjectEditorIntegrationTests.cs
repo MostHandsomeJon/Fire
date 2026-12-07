@@ -260,6 +260,8 @@ namespace FireflyLite.Tests.ObjectProperties
                 var widthLabel = Field<Label>(form, "workpieceWidthLabel");
                 var name = Field<TextBox>(form, "_projectNameInput");
                 var nameLabel = Field<Label>(form, "projectNameLabel");
+                // 未归档的新工程本身可能处于未保存状态，记录初始状态而不是强制为 false。
+                bool baselineUnsaved = form.HasUnsavedWork;
                 name.Text = "";
                 Assert.AreEqual(FireflyTheme.InputInvalidText, nameLabel.ForeColor);
                 name.Text = "信息验收";
@@ -282,7 +284,10 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(FireflyTheme.InputInvalidText, widthLabel.ForeColor);
                 inputs[4].Text = "";
                 Assert.AreEqual(FireflyTheme.MutedText, widthLabel.ForeColor);
-                Assert.IsFalse(form.HasUnsavedWork);
+                Assert.IsFalse(form.HasEditorChanges);
+                Assert.IsFalse(form.HasPendingEdits);
+                Assert.IsFalse(session.HasDraftChanges);
+                Assert.AreEqual(baselineUnsaved, form.HasUnsavedWork);
                 for (int i = 0; i < inputs.Length; i++) Assert.AreEqual(i, inputs[i].TabIndex);
                 var path = Field<TextBox>(form, "_projectPathInput");
                 Assert.IsTrue(path.ReadOnly);
@@ -432,18 +437,28 @@ namespace FireflyLite.Tests.ObjectProperties
                 var original = session.Current;
                 name.Text = "待保存的名称";
 
-                form.ClientSize = new Size(1360, 800);
-                editor.PerformLayout();
-                int initialCanvas = canvas.Width;
-                form.ClientSize = new Size(1800, 900);
-                editor.PerformLayout();
-                int expandedCanvas = canvas.Width;
-                int left = editor.GetColumnWidths()[0];
-                int right = editor.GetColumnWidths()[2];
-                double scale = editor.DeviceDpi / 96d;
-                Assert.IsTrue(left <= Math.Round(350 * scale) + 2, "列表列超过上限：" + left);
-                Assert.IsTrue(right <= Math.Round(440 * scale) + 2, "属性列超过上限：" + right);
-                Assert.IsTrue(expandedCanvas > initialCanvas, "放大窗口应扩展中央画布");
+                // CI 的桌面最大跟踪尺寸可能限制顶层窗口；直接改变真实布局区域，
+                // 与生产路径使用相同 SizeChanged 事件及三栏控件，不绕过列宽算法。
+                var root = Field<TableLayoutPanel>(form, "rootLayout");
+                root.SuspendLayout();
+                try
+                {
+                    editor.Width = 1360;
+                    editor.PerformLayout();
+                    Assert.AreEqual(1360, editor.Width);
+                    int initialCanvas = canvas.Width;
+                    editor.Width = 1800;
+                    editor.PerformLayout();
+                    Assert.AreEqual(1800, editor.Width);
+                    int expandedCanvas = canvas.Width;
+                    int left = editor.GetColumnWidths()[0];
+                    int right = editor.GetColumnWidths()[2];
+                    double scale = editor.DeviceDpi / 96d;
+                    Assert.IsTrue(left <= Math.Round(350 * scale) + 2, "列表列超过上限：" + left);
+                    Assert.IsTrue(right <= Math.Round(440 * scale) + 2, "属性列超过上限：" + right);
+                    Assert.IsTrue(expandedCanvas > initialCanvas, "放大编辑区应扩展中央画布");
+                }
+                finally { root.ResumeLayout(true); }
 
                 form.ClientSize = new Size(1100, 620);
                 editor.PerformLayout();

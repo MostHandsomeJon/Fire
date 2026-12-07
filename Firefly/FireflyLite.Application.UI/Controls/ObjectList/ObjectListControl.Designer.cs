@@ -45,6 +45,11 @@ namespace FireflyLite.Application.UI.Controls
             if (disposing)
             {
                 if (_status != null) _status.TextChanged -= StatusTextChanged;
+                if (_list != null)
+                {
+                    _list.ClientSizeChanged -= OnListClientSizeChanged;
+                    _list.HandleCreated -= OnListClientSizeChanged;
+                }
                 if (components != null)
                 {
                     components.Dispose();
@@ -257,7 +262,7 @@ namespace FireflyLite.Application.UI.Controls
             this._number.Text = "序号";
             this._number.Width = 58;
             this._name.Text = "对象名称";
-            // 保持已有列宽；较长名称可通过原生行提示查看完整文字。
+            // Designer 参考宽度；运行时名称列按可用宽度扩展，完整名称保留在原生行提示。
             this._name.Width = 125;
             this._kind.Text = "类型";
             this._kind.Width = 66;

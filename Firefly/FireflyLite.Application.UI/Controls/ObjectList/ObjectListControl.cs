@@ -29,6 +29,9 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>当前正式行的独立数组。</summary>
         private ObjectListRow[] _rows = new ObjectListRow[0];
         private int _matchCount;
+
+        /// <summary>调整列宽时避免原生列表客户区变化引起重复布局。</summary>
+        private bool _adjustingColumns;
         private string _statusError = string.Empty;
 
         /// <summary>当前查询条件；筛选不改变正式集合、版本或选中身份。</summary>
@@ -93,7 +96,14 @@ namespace FireflyLite.Application.UI.Controls
             _visibility.Click += (sender, args) => Request(ObjectListAction.ToggleVisibility);
             _clear.Click += (sender, args) => Request(ObjectListAction.ClearSelection);
             _search.QueryChanged += (sender, args) => RefreshVisibleRows(_selected);
-            if (LicenseManager.UsageMode != LicenseUsageMode.Designtime && !DesignMode) UpdateEmptyState();
+            if (LicenseManager.UsageMode != LicenseUsageMode.Designtime && !DesignMode)
+            {
+                // 设计器保留参考列宽；实际窗口根据列表客户区重新分配。
+                _list.ClientSizeChanged += OnListClientSizeChanged;
+                _list.HandleCreated += OnListClientSizeChanged;
+                UpdateColumnWidths();
+                UpdateEmptyState();
+            }
             UpdateButtons();
         }
 
@@ -197,6 +207,53 @@ namespace FireflyLite.Application.UI.Controls
         #endregion
 
         #region 私有方法
+
+        /// <summary>列表尺寸或原生句柄变化后重新分配显示列。</summary>
+        private void OnListClientSizeChanged(object sender, EventArgs e)
+        {
+            UpdateColumnWidths();
+        }
+
+        /// <summary>按实际 DPI 换算 96 DPI 下的参考列宽。</summary>
+        private int ColumnPixels(int logical)
+        {
+            return Math.Max(1, (int)Math.Round(logical * _list.DeviceDpi / 96d));
+        }
+
+        /// <summary>优先让名称列获得剩余空间，始终保留序号、类型、状态及版本。</summary>
+        private void UpdateColumnWidths()
+        {
+            if (_adjustingColumns || _list == null || _list.IsDisposed ||
+                IsDisposed || Disposing || _list.Columns.Count != 5) return;
+            int available = _list.ClientSize.Width;
+            if (available <= 0) return;
+
+            // 1、固定语义列采用可读的逻辑宽度；留出滚动条空间，避免内容增减时名称列反复跳动。
+            int number = ColumnPixels(48);
+            int kind = ColumnPixels(48);
+            int visible = ColumnPixels(44);
+            int version = ColumnPixels(46);
+            int reserve = Math.Max(SystemInformation.VerticalScrollBarWidth, ColumnPixels(17));
+            int name = Math.Max(ColumnPixels(64), available - reserve - number - kind - visible - version);
+
+            // 2、极窄区域保留最小可读宽度，必要时允许原生横向滚动，不隐藏列或截断正式名称。
+            _adjustingColumns = true;
+            try
+            {
+                SetColumnWidth(_number, number);
+                SetColumnWidth(_name, name);
+                SetColumnWidth(_kind, kind);
+                SetColumnWidth(_visible, visible);
+                SetColumnWidth(_version, version);
+            }
+            finally { _adjustingColumns = false; }
+        }
+
+        /// <summary>只在值变化时更新原生列，避免不必要的重绘与尺寸消息。</summary>
+        private static void SetColumnWidth(ColumnHeader column, int width)
+        {
+            if (column.Width != width) column.Width = width;
+        }
 
         /// <summary>名称、中文类型及枚举名采用不区分大小写的子串匹配。</summary>
         private static bool Matches(ObjectListRow row, string query)

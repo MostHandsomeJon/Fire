@@ -385,7 +385,7 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(ColumnHeaderStyle.Nonclickable, list.HeaderStyle);
                 Assert.AreEqual(SortOrder.None, list.Sorting);
                 Assert.AreEqual("对象名称", list.Columns[1].Text);
-                Assert.AreEqual(125, list.Columns[1].Width);
+                Assert.IsTrue(list.Columns[1].Width > 0);
 
                 // 2、人工构造纯显示行，核对原生控件保留完整文字及独立行提示。
                 //    不设置业务身份，不调用正式行加载或选择处理接口。
@@ -396,17 +396,25 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(name, list.Items[0].SubItems[1].Text);
                 Assert.AreEqual(name, list.Items[0].ToolTipText);
 
-                // 3、改变宿主宽度时，保留既有名称列宽和显示原文。
-                //    这些断言只检查属性，真实悬停、失焦及 DPI 绘制需 Windows 验收。
-                foreach (int width in new[] { 320, 460 })
+                // 3、直接改变真实列表客户区宽度，验证名称列随空间增长而扩展。
+                //    独立测试宿主不依赖 CI 屏幕尺寸；实际整窗布局仍由工程窗口测试覆盖。
+                var host = list.Parent;
+                host.SuspendLayout();
+                int previous = 0;
+                try
                 {
-                    view.Width = width;
-                    view.PerformLayout();
-                    Assert.AreEqual(125, list.Columns[1].Width);
+                    foreach (int width in new[] { 320, 460 })
+                    {
+                        list.Width = width;
+                        Assert.AreEqual(width, list.Width);
+                        Assert.IsTrue(list.Columns[1].Width > previous, "名称列应随客户区扩展");
+                        previous = list.Columns[1].Width;
                     Assert.AreEqual(name, sample.SubItems[1].Text);
                     Assert.AreEqual(name, sample.ToolTipText);
-                    Assert.IsFalse(list.HideSelection);
+                        Assert.IsFalse(list.HideSelection);
+                    }
                 }
+                finally { host.ResumeLayout(true); }
 
                 // 4、删除人工显示行并核对列表恢复为空，不改变正式对象数据。
                 list.Items.Clear();
