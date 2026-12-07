@@ -1,15 +1,21 @@
 using System.Drawing;
 using System.Windows.Forms;
+using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Application.UI.Theming;
 
 namespace FireflyLite.Application.UI.Controls
 {
     partial class PrimitiveDetailsControl
     {
         private System.ComponentModel.IContainer components = null;
+        /// <summary>显示区域的布局容器，沿用公共主题背景。</summary>
         private TableLayoutPanel _layout;
         private ComboBox _mode;
+        /// <summary>当前显示说明标签，保留原有文字来源。</summary>
         private Label _hint;
+        /// <summary>普通属性表格，公共主题只负责外观。</summary>
         private DataGridView _grid;
+        /// <summary>公共主操作按钮；不改变现有点击事件。</summary>
         private Button _apply;
 
         protected override void Dispose(bool disposing)
@@ -20,13 +26,15 @@ namespace FireflyLite.Application.UI.Controls
 
         #region 组件设计器生成的代码
 
+        /// <summary>初始化基础图形属性面板的显示布局及公共控件。</summary>
         private void InitializeComponent()
         {
             this._layout = new TableLayoutPanel();
             this._mode = new ComboBox();
             this._hint = new Label();
             this._grid = new DataGridView();
-            this._apply = new Button();
+            // 1、复用公共主按钮，保留原有布局及事件入口。
+            this._apply = new PrimaryButton();
             ((System.ComponentModel.ISupportInitialize)(this._grid)).BeginInit();
             this._layout.SuspendLayout();
             this.SuspendLayout();
@@ -37,7 +45,9 @@ namespace FireflyLite.Application.UI.Controls
             this._layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54F));
             this._layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             this._layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36F));
+            // 2、布局容器沿用共享背景，不改变行列尺寸及子控件顺序。
             this._layout.Dock = DockStyle.Fill;
+            this._layout.BackColor = FireflyTheme.ContentBack;
             this._layout.Padding = new Padding(6);
             this._layout.Controls.Add(this._mode, 0, 0);
             this._layout.Controls.Add(this._hint, 0, 1);
@@ -46,29 +56,42 @@ namespace FireflyLite.Application.UI.Controls
             this._mode.Dock = DockStyle.Fill;
             this._mode.DropDownStyle = ComboBoxStyle.DropDownList;
             this._mode.Name = "_mode";
-            this._mode.BackColor = Color.FromArgb(32, 43, 62);
-            this._mode.ForeColor = Color.White;
+            // 3、仅统一原生下拉框和说明标签的显示色，保留选项与原有选择行为。
+            this._mode.BackColor = FireflyTheme.PrimaryButton;
+            this._mode.ForeColor = FireflyTheme.Text;
+            this._mode.AccessibleName = "图形属性模式";
             this._hint.Dock = DockStyle.Fill;
-            this._hint.ForeColor = Color.FromArgb(210, 220, 230);
+            this._hint.ForeColor = FireflyTheme.MutedText;
+            this._hint.AccessibleName = "图形属性说明";
             this._grid.Dock = DockStyle.Fill;
             this._grid.Name = "_grid";
-            this._grid.BackgroundColor = Color.FromArgb(32, 43, 62);
+            // 4、统一表格外观，保持原有列宽策略、行操作限制和数据规则。
+            this._grid.BackgroundColor = FireflyTheme.ContentBack;
+            this._grid.EnableHeadersVisualStyles = false;
+            this._grid.GridColor = FireflyTheme.GridLine;
+            this._grid.AccessibleName = "图形属性表格";
             this._grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
             this._grid.RowHeadersWidth = 36;
             this._grid.AllowUserToOrderColumns = false;
             this._grid.AllowUserToAddRows = false;
             this._grid.AllowUserToDeleteRows = false;
-            this._grid.DefaultCellStyle.BackColor = Color.FromArgb(42, 44, 70);
-            this._grid.DefaultCellStyle.ForeColor = Color.White;
+            this._grid.DefaultCellStyle.BackColor = FireflyTheme.ContentBack;
+            this._grid.DefaultCellStyle.ForeColor = FireflyTheme.Text;
+            this._grid.DefaultCellStyle.SelectionBackColor = FireflyTheme.SelectionBack;
+            this._grid.DefaultCellStyle.SelectionForeColor = FireflyTheme.SelectionText;
+            this._grid.AlternatingRowsDefaultCellStyle.BackColor = FireflyTheme.GridRowAlt;
+            this._grid.ColumnHeadersDefaultCellStyle.BackColor = FireflyTheme.GridHeaderBack;
+            this._grid.ColumnHeadersDefaultCellStyle.ForeColor = FireflyTheme.GridHeaderText;
+            this._grid.RowHeadersDefaultCellStyle.BackColor = FireflyTheme.GridHeaderBack;
+            this._grid.RowHeadersDefaultCellStyle.ForeColor = FireflyTheme.GridHeaderText;
             this._apply.Dock = DockStyle.Fill;
             this._apply.Name = "_apply";
             this._apply.Text = "应用";
-            this._apply.FlatStyle = FlatStyle.Flat;
-            this._apply.BackColor = Color.FromArgb(57, 101, 143);
-            this._apply.ForeColor = Color.White;
-            this._apply.UseVisualStyleBackColor = false;
-            this.BackColor = Color.FromArgb(42, 44, 70);
-            this.ForeColor = Color.White;
+            this._apply.AccessibleName = this._apply.Text;
+            // 5、共享字体由应用统一拥有，不创建局部字体或独立主题。
+            this.BackColor = FireflyTheme.ContentBack;
+            this.ForeColor = FireflyTheme.Text;
+            this.Font = FireflyTheme.UiFont;
             this.AutoScaleMode = AutoScaleMode.Font;
             this.Controls.Add(this._layout);
             this.Name = "PrimitiveDetailsControl";
