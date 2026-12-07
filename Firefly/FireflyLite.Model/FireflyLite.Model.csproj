@@ -141,6 +141,7 @@
     <Compile Include="Project\ProjectResourceManifestCodec.cs" />
     <Compile Include="Project\ProjectPackageResourceContent.cs" />
     <Compile Include="Project\ProjectResourceStreamIntegrity.cs" />
+    <Compile Include="Project\ProjectResourceFailure.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>

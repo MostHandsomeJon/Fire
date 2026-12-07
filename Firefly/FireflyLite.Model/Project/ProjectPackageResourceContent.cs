@@ -54,39 +54,54 @@ namespace FireflyLite.Model.Project
                 foreach (var resource in checkedResources.Entries)
                 {
                     var status = store.VerifyContent(resource.Descriptor, resource.Digest);
-                    RequireReady(status, resource);
+                    RequireReady(status, resource, ProjectResourceFailureStage.WritePreflight);
                     status = store.TryOpen(resource.Descriptor, out var content);
-                    RequireReady(status, resource);
+                    RequireReady(status, resource, ProjectResourceFailureStage.WritePreflight);
 
                     // 成功取得流即纳入释放范围，再检查起点和实际长度。
                     opened.Add(new OpenedResource(resource, content));
                     if (content == null || !content.CanRead || !content.CanSeek ||
                         content.Position != 0 || content.Length != resource.Digest.ByteLength)
-                        throw new InvalidDataException("源资源流不符合声明：" + resource.EntryName);
+                        throw ProjectResourceFailure.Create(resource.Descriptor.Key, ProjectResourceFailureStage.WritePreflight,
+                            ProjectResourceFailureCode.InvalidStream);
                 }
 
                 // 2、全部源资源验证成功后才请求目标条目。只使用派生名称，不传递原始显示文件名。
                 var buffer = new byte[BufferSize];
                 foreach (var item in opened)
                 {
-                    using (var destination = createEntry(item.Resource.EntryName))
+                    var stage = ProjectResourceFailureStage.CreateEntry;
+                    try
                     {
-                        if (destination == null || !destination.CanWrite)
-                            throw new InvalidDataException("资源目标流不可写：" + item.Resource.EntryName);
-                        if (destination.CanSeek && (destination.Position != 0 || destination.Length != 0))
-                            throw new InvalidDataException("资源目标流必须为空：" + item.Resource.EntryName);
-
-                        // 3、原始字节逐段复制，验证声明长度及末尾，不转换或追加内容。
-                        long remaining = item.Resource.Digest.ByteLength;
-                        while (remaining > 0)
+                        using (var destination = createEntry(item.Resource.EntryName))
                         {
-                            int requested = (int)Math.Min(buffer.Length, remaining);
-                            int count = ReadChunk(item.Content, buffer, 0, requested, item.Resource);
-                            destination.Write(buffer, 0, count);
-                            remaining -= count;
+                            if (destination == null || !destination.CanWrite ||
+                                (destination.CanSeek && (destination.Position != 0 || destination.Length != 0)))
+                                throw ProjectResourceFailure.Create(item.Resource.Descriptor.Key, stage,
+                                    ProjectResourceFailureCode.InvalidStream);
+
+                            // 3、只向新条目写入原始字节；异常时保留准确版本及当前阶段。
+                            stage = ProjectResourceFailureStage.WriteEntry;
+                            long remaining = item.Resource.Digest.ByteLength;
+                            while (remaining > 0)
+                            {
+                                int requested = (int)Math.Min(buffer.Length, remaining);
+                                int count = ReadChunk(item.Content, buffer, 0, requested, item.Resource);
+                                destination.Write(buffer, 0, count);
+                                remaining -= count;
+                            }
+                            if (item.Content.ReadByte() != -1)
+                                throw ProjectResourceFailure.Create(item.Resource.Descriptor.Key, stage,
+                                    ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.ContentLengthMismatch);
+                            stage = ProjectResourceFailureStage.CloseEntry;
                         }
-                        if (item.Content.ReadByte() != -1)
-                            throw new InvalidDataException("源资源存在额外字节：" + item.Resource.EntryName);
+                    }
+                    catch (Exception ex) when (!ProjectResourceFailure.TryGet(ex, out var ignored) &&
+                        ProjectResourceFailure.TryClassify(ex, out _))
+                    {
+                        ProjectResourceFailure.TryClassify(ex, out var code);
+                        // 已带诊断的异常原样传播；仅封装预期的流及访问异常。
+                        throw ProjectResourceFailure.Create(item.Resource.Descriptor.Key, stage, code, inner: ex);
                     }
                 }
             }
@@ -122,20 +137,35 @@ namespace FireflyLite.Model.Project
                 {
                     // 2、仅按准确版本读取，不回退至其他文件名或内容版本。
                     // 允许不可定位的顺序解压流，不依赖其 Length 或 Position。
-                    using (var source = openEntry(resource.EntryName))
+                    var stage = ProjectResourceFailureStage.OpenEntry;
+                    try
                     {
-                        if (source == null || !source.CanRead)
-                            throw new InvalidDataException("资源条目缺失或不可读：" + resource.EntryName);
-                        if (source.CanSeek && (source.Position != 0 || source.Length != resource.Digest.ByteLength))
-                            throw new InvalidDataException("资源流起点或长度无效：" + resource.EntryName);
+                        using (var source = openEntry(resource.EntryName))
+                        {
+                            if (source == null)
+                                throw ProjectResourceFailure.Create(resource.Descriptor.Key, stage,
+                                    ProjectResourceFailureCode.MissingEntry);
+                            if (!source.CanRead)
+                                throw ProjectResourceFailure.Create(resource.Descriptor.Key, stage,
+                                    ProjectResourceFailureCode.InvalidStream);
 
-                        // 3、统一顺序流实际长度和增量摘要验证，拒绝截断、额外字节及异常计数。
-                        var status = ProjectResourceStreamIntegrity.ReadVerified(source, resource.Digest,
-                            limits.MaxResourceBytes, out var bytes);
-                        RequireReady(status, resource);
+                            // 3、统一入口区分声明长度和摘要错误，避免在这里提前丢失具体状态。
+                            stage = ProjectResourceFailureStage.ReadEntry;
+                            var status = ProjectResourceStreamIntegrity.ReadVerified(source, resource.Digest,
+                                limits.MaxResourceBytes, out var bytes);
+                            RequireReady(status, resource, stage);
 
-                        // 4、仓库仍对其独占副本进行独立摘要验证，不因上游已验证而跳过登记边界。
-                        RequireReady(candidate.RegisterVerified(resource.Descriptor, bytes, resource.Digest), resource);
+                            // 4、在独立候选仓库登记，保留原有二次摘要校验及失败隔离。
+                            stage = ProjectResourceFailureStage.Register;
+                            RequireReady(candidate.RegisterVerified(resource.Descriptor, bytes, resource.Digest), resource, stage);
+                            stage = ProjectResourceFailureStage.CloseEntry;
+                        }
+                    }
+                    catch (Exception ex) when (!ProjectResourceFailure.TryGet(ex, out var ignored) &&
+                        ProjectResourceFailure.TryClassify(ex, out _))
+                    {
+                        ProjectResourceFailure.TryClassify(ex, out var code);
+                        throw ProjectResourceFailure.Create(resource.Descriptor.Key, stage, code, inner: ex);
                     }
                 }
                 // 5、全部条目成功后才交付新仓库；现有工程及源容器不受修改。
@@ -159,19 +189,24 @@ namespace FireflyLite.Model.Project
             ProjectPackageResource resource)
         {
             int count = source.Read(buffer, offset, requested);
-            if (count == 0) throw new EndOfStreamException("资源条目提前结束：" + resource.EntryName);
+            if (count == 0)
+                throw ProjectResourceFailure.Create(resource.Descriptor.Key, ProjectResourceFailureStage.WriteEntry,
+                    ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.ContentLengthMismatch);
             if (count < 0 || count > requested)
-                throw new InvalidDataException("资源流读取计数无效：" + resource.EntryName);
+                throw ProjectResourceFailure.Create(resource.Descriptor.Key, ProjectResourceFailureStage.WriteEntry,
+                    ProjectResourceFailureCode.InvalidStream);
             return count;
         }
 
         /// <summary>将仓库失败状态转换为带准确条目身份的文档异常。</summary>
         /// <param name="status">仓库操作结果。</param>
         /// <param name="resource">正在处理的正式资源。</param>
-        private static void RequireReady(ProjectResourceStoreStatus status, ProjectPackageResource resource)
+        /// <param name="stage">当前失败阶段。</param>
+        private static void RequireReady(ProjectResourceStoreStatus status, ProjectPackageResource resource,
+            ProjectResourceFailureStage stage)
         {
             if (status != ProjectResourceStoreStatus.Ready)
-                throw new InvalidDataException("资源条目处理失败：" + resource.EntryName + " / " + status);
+                throw ProjectResourceFailure.Create(resource.Descriptor.Key, stage, ProjectResourceFailureCode.StoreRejected, status);
         }
     }
 }

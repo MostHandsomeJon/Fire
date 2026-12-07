@@ -98,8 +98,8 @@ namespace FireflyLite.Model.Project
                 // 2、复用仓库的准确元数据匹配；绝不回退到同名或其他版本。
                 var status = store.TryGetDigest(resource, out var digest);
                 if (status != ProjectResourceStoreStatus.Ready)
-                    throw new InvalidDataException("资源摘要声明无法取得：" + resource.Key.ResourceId.ToString("N") +
-                        "/" + resource.Key.ContentVersion.ToString("N") + " / " + status);
+                    throw ProjectResourceFailure.Create(resource.Key, ProjectResourceFailureStage.Capture,
+                        ProjectResourceFailureCode.StoreRejected, status);
                 entries.Add(new ProjectPackageResource(resource, digest));
             }
             // 3、仅冻结声明。实际内容校验由后续独立服务负责。
@@ -111,12 +111,28 @@ namespace FireflyLite.Model.Project
         public void ValidateDirectory(ProjectPackageDirectory directory)
         {
             if (directory == null) throw new ArgumentNullException(nameof(directory));
-            // 先检查准确版本集合，再检查每项长度；总量相同不代表逐项相同。
-            directory.ValidateManifest(Manifest);
-            var lengths = directory.Entries.ToDictionary(item => item.Name, item => item.ByteLength, StringComparer.Ordinal);
+            // 1、逐项核对准确版本和长度；提供具体缺失键而不是只报告数量差异。
+            var lengths = directory.Entries.Where(item => ProjectPackageLayout.GetMetadataLimit(item.Name) == 0)
+                .ToDictionary(item => item.Name, item => item.ByteLength, StringComparer.Ordinal);
             foreach (var entry in Entries)
-                if (lengths[entry.EntryName] != entry.Digest.ByteLength)
-                    throw new InvalidDataException("资源清单与目录声明长度不一致：" + entry.EntryName);
+            {
+                if (!lengths.TryGetValue(entry.EntryName, out var length))
+                    throw ProjectResourceFailure.Create(entry.Descriptor.Key, ProjectResourceFailureStage.Directory,
+                        ProjectResourceFailureCode.MissingEntry);
+                if (length != entry.Digest.ByteLength)
+                    throw ProjectResourceFailure.Create(entry.Descriptor.Key, ProjectResourceFailureStage.Directory,
+                        ProjectResourceFailureCode.DirectoryLengthMismatch, ProjectResourceStoreStatus.ContentLengthMismatch);
+                lengths.Remove(entry.EntryName);
+            }
+
+            // 2、正式清单全部匹配后拒绝任何额外版本；目录预检已保证规范名称。
+            foreach (var name in lengths.Keys.OrderBy(item => item, StringComparer.Ordinal))
+            {
+                if (!ProjectPackageLayout.TryGetResourceKey(name, out var key))
+                    throw new InvalidDataException("资源目录条目无效。");
+                throw ProjectResourceFailure.Create(key, ProjectResourceFailureStage.Directory,
+                    ProjectResourceFailureCode.UnexpectedEntry);
+            }
         }
     }
 

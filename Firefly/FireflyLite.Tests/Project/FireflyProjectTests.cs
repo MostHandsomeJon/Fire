@@ -1812,5 +1812,160 @@ namespace FireflyLite.Tests.Project
             }
         }
 
+        /// <summary>捕获失败保留准确版本和既有仓库状态，不依赖异常消息。</summary>
+        [TestMethod]
+        public void ResourceFailure_CaptureDistinguishesMissingAndConflict()
+        {
+            var a = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var missing = new ImageAssetReference(a.ResourceId, Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var conflict = new ImageAssetReference(a.ResourceId, a.ContentVersion, "b.png", ImageAssetFormat.Png);
+            using (var store = new ProjectResourceStore())
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectPackageResources.Capture(new ProjectResourceManifest(new[] { a }), store));
+                AssertResourceFailure(ex, new ProjectResourceKey(a.ResourceId, a.ContentVersion),
+                    ProjectResourceFailureStage.Capture, ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.NotFound);
+                store.Register(new ProjectResourceDescriptor(a), new byte[] { 1 });
+                ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectPackageResources.Capture(new ProjectResourceManifest(new[] { missing }), store));
+                AssertResourceFailure(ex, new ProjectResourceKey(missing.ResourceId, missing.ContentVersion),
+                    ProjectResourceFailureStage.Capture, ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.VersionNotFound);
+                ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectPackageResources.Capture(new ProjectResourceManifest(new[] { conflict }), store));
+                AssertResourceFailure(ex, new ProjectResourceKey(a.ResourceId, a.ContentVersion),
+                    ProjectResourceFailureStage.Capture, ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.MetadataMismatch);
+                Assert.AreEqual(1, store.VersionCount);
+            }
+        }
+
+        /// <summary>目录缺项、额外版本、长度错误均报告准确资源键。</summary>
+        [TestMethod]
+        public void ResourceFailure_DirectoryIdentifiesExactEntry()
+        {
+            var a = new ProjectPackageResource(new ProjectResourceDescriptor(new ImageAssetReference(
+                Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png)), ProjectResourceDigest.Compute(new byte[] { 1, 2 }));
+            var resources = new ProjectPackageResources(new[] { a });
+            var missing = new ProjectPackageDirectory(PackageMetadataEntries());
+            var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => resources.ValidateDirectory(missing));
+            AssertResourceFailure(ex, a.Descriptor.Key, ProjectResourceFailureStage.Directory, ProjectResourceFailureCode.MissingEntry);
+            var wrong = new ProjectPackageDirectory(PackageMetadataEntries().Concat(new[] { new ProjectPackageEntry(a.EntryName, 1) }));
+            ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => resources.ValidateDirectory(wrong));
+            AssertResourceFailure(ex, a.Descriptor.Key, ProjectResourceFailureStage.Directory,
+                ProjectResourceFailureCode.DirectoryLengthMismatch, ProjectResourceStoreStatus.ContentLengthMismatch);
+            var extra = new ProjectResourceKey(a.Descriptor.Key.ResourceId, Guid.NewGuid());
+            var extended = new ProjectPackageDirectory(ResourceContentDirectory(resources).Entries.Concat(
+                new[] { new ProjectPackageEntry(ProjectPackageLayout.GetResourcePath(extra), 1) }));
+            ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => resources.ValidateDirectory(extended));
+            AssertResourceFailure(ex, extra, ProjectResourceFailureStage.Directory, ProjectResourceFailureCode.UnexpectedEntry);
+        }
+
+        /// <summary>实际内容长度和摘要失败保留精确状态，包括可定位流。</summary>
+        [TestMethod]
+        public void ResourceFailure_ReadPreservesIntegrityStatus()
+        {
+            var resource = new ProjectPackageResource(new ProjectResourceDescriptor(new ImageAssetReference(
+                Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png)), ProjectResourceDigest.Compute(new byte[] { 1, 2 }));
+            var resources = new ProjectPackageResources(new[] { resource });
+            foreach (var bytes in new[] { new byte[] { 1 }, new byte[] { 1, 2, 3 }, new byte[] { 1, 9 } })
+            {
+                var stream = new System.IO.MemoryStream(bytes, false);
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageResourceContent.ReadEntries(
+                    resources, ResourceContentDirectory(resources), name => stream));
+                AssertResourceFailure(ex, resource.Descriptor.Key, ProjectResourceFailureStage.ReadEntry, ProjectResourceFailureCode.StoreRejected,
+                    bytes.Length == 2 ? ProjectResourceStoreStatus.ContentDigestMismatch : ProjectResourceStoreStatus.ContentLengthMismatch);
+                Assert.IsFalse(stream.CanRead);
+            }
+        }
+
+        /// <summary>条目打开失败的原始异常和阶段得以保留，非预期编程错误不被吞掉。</summary>
+        [TestMethod]
+        public void ResourceFailure_OpenRetainsUnderlyingException()
+        {
+            var resource = new ProjectPackageResource(new ProjectResourceDescriptor(new ImageAssetReference(
+                Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png)), ProjectResourceDigest.Compute(new byte[] { 1 }));
+            var resources = new ProjectPackageResources(new[] { resource });
+            var directory = ResourceContentDirectory(resources);
+            var cause = new System.IO.FileNotFoundException("测试来源缺失");
+            var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                ProjectPackageResourceContent.ReadEntries(resources, directory, name => throw cause));
+            AssertResourceFailure(ex, resource.Descriptor.Key, ProjectResourceFailureStage.OpenEntry, ProjectResourceFailureCode.MissingEntry);
+            Assert.AreSame(cause, ex.InnerException);
+            ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                ProjectPackageResourceContent.ReadEntries(resources, directory, name => null));
+            AssertResourceFailure(ex, resource.Descriptor.Key, ProjectResourceFailureStage.OpenEntry, ProjectResourceFailureCode.MissingEntry);
+            Assert.ThrowsException<ArgumentException>(() => ProjectPackageResourceContent.ReadEntries(resources, directory,
+                name => throw new ArgumentException("测试调用错误")));
+        }
+
+        /// <summary>写入预检错误和目标访问异常分别报告阶段，源仓库保持不变。</summary>
+        [TestMethod]
+        public void ResourceFailure_WriteRetainsStageAndStatus()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var resource = new ProjectPackageResource(descriptor, ProjectResourceDigest.Compute(new byte[] { 1 }));
+            var resources = new ProjectPackageResources(new[] { resource });
+            using (var store = new ProjectResourceStore())
+            {
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectPackageResourceContent.WriteEntries(resources, store, name => { Assert.Fail("不应创建条目"); return null; }));
+                AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.WritePreflight,
+                    ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.NotFound);
+                store.Register(descriptor, new byte[] { 1 });
+                var cause = new UnauthorizedAccessException("测试目标拒绝");
+                ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectPackageResourceContent.WriteEntries(resources, store, name => throw cause));
+                AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.CreateEntry, ProjectResourceFailureCode.AccessDenied);
+                Assert.AreSame(cause, ex.InnerException);
+                Assert.AreEqual(1, store.VersionCount);
+            }
+        }
+
+        /// <summary>第二个条目失败时不返回部分仓库，先前条目和失败条目流均释放。</summary>
+        [TestMethod]
+        public void ResourceFailure_MultiEntryFailureIsolated()
+        {
+            var a = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var b = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "b.png", ImageAssetFormat.Png));
+            var digest = ProjectResourceDigest.Compute(new byte[] { 1 });
+            var resources = new ProjectPackageResources(new[] { new ProjectPackageResource(a, digest), new ProjectPackageResource(b, digest) });
+            var first = new System.IO.MemoryStream(new byte[] { 1 }, false);
+            var second = new System.IO.MemoryStream(new byte[] { 9 }, false);
+            int calls = 0;
+            var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                ProjectPackageResourceContent.ReadEntries(resources, ResourceContentDirectory(resources), name =>
+                {
+                    Assert.AreEqual(resources.Entries[calls].EntryName, name);
+                    return calls++ == 0 ? first : second;
+                }));
+            AssertResourceFailure(ex, resources.Entries[1].Descriptor.Key, ProjectResourceFailureStage.ReadEntry,
+                ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.ContentDigestMismatch);
+            Assert.AreEqual(2, calls);
+            Assert.IsFalse(first.CanRead);
+            Assert.IsFalse(second.CanRead);
+            // 同一声明可使用新的独立流再次完整恢复，无需修改原文档或清单。
+            using (var restored = ProjectPackageResourceContent.ReadEntries(resources, ResourceContentDirectory(resources),
+                name => new System.IO.MemoryStream(new byte[] { 1 }, false)))
+                Assert.AreEqual(2, restored.VersionCount);
+        }
+
+        /// <summary>断言结构化错误身份、阶段及状态，不比较本地化消息。</summary>
+        /// <param name="exception">实际异常。</param>
+        /// <param name="key">预期准确资源键。</param>
+        /// <param name="stage">预期阶段。</param>
+        /// <param name="code">预期类别。</param>
+        /// <param name="status">可选预期仓库状态。</param>
+        private static void AssertResourceFailure(Exception exception, ProjectResourceKey key,
+            ProjectResourceFailureStage stage, ProjectResourceFailureCode code, ProjectResourceStoreStatus? status = null)
+        {
+            Assert.IsTrue(ProjectResourceFailure.TryGet(exception, out var failure));
+            Assert.AreEqual(key, failure.Key);
+            Assert.AreEqual(ProjectPackageLayout.GetResourcePath(key), failure.EntryName);
+            Assert.AreEqual(stage, failure.Stage);
+            Assert.AreEqual(code, failure.Code);
+            Assert.AreEqual(status, failure.StoreStatus);
+            Assert.IsFalse(ProjectResourceFailure.TryGet(new Exception(), out var unrelated));
+            Assert.IsNull(unrelated);
+        }
+
     }
 }
