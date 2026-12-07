@@ -221,8 +221,11 @@ namespace FireflyLite.Application.UI.Controls
             this._label_opacity.TextAlign = ContentAlignment.MiddleLeft;
             this._resourceLayout.Controls.Add(this._label_opacity, 0, 5);
             this._resourceLayout.Controls.Add(this._opacity, 1, 5);
-            this._opacity.BackColor = Color.FromArgb(32, 43, 62);
-            this._opacity.ForeColor = Color.White;
+            // 普通输入区域与只读资源信息共用公共深色配色及边框。
+            // 保留输入控件类型、默认文本、原有事件及属性校验逻辑。
+            this._opacity.BackColor = FireflyTheme.PrimaryButton;
+            this._opacity.ForeColor = FireflyTheme.Text;
+            this._opacity.BorderStyle = BorderStyle.FixedSingle;
             this._rasterTab.Text = "像素外观";
             this._rasterTab.Name = "_rasterTab";
             this._rasterTab.BackColor = FireflyTheme.ContentBack;
@@ -248,8 +251,9 @@ namespace FireflyLite.Application.UI.Controls
             this._label_mode.TextAlign = ContentAlignment.MiddleLeft;
             this._rasterLayout.Controls.Add(this._label_mode, 0, 0);
             this._rasterLayout.Controls.Add(this._mode, 1, 0);
-            this._mode.BackColor = Color.FromArgb(32, 43, 62);
-            this._mode.ForeColor = Color.White;
+            // 原生下拉框仅统一颜色，保留原来的列表选择行为和显示格式。
+            this._mode.BackColor = FireflyTheme.PrimaryButton;
+            this._mode.ForeColor = FireflyTheme.Text;
             this._mode.DropDownStyle = ComboBoxStyle.DropDownList;
             this._rasterLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
             this._invert.Name = "_invert";
@@ -267,8 +271,9 @@ namespace FireflyLite.Application.UI.Controls
             this._label_brightness.TextAlign = ContentAlignment.MiddleLeft;
             this._rasterLayout.Controls.Add(this._label_brightness, 0, 2);
             this._rasterLayout.Controls.Add(this._brightness, 1, 2);
-            this._brightness.BackColor = Color.FromArgb(32, 43, 62);
-            this._brightness.ForeColor = Color.White;
+            this._brightness.BackColor = FireflyTheme.PrimaryButton;
+            this._brightness.ForeColor = FireflyTheme.Text;
+            this._brightness.BorderStyle = BorderStyle.FixedSingle;
             this._rasterLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
             this._contrast.Name = "_contrast";
             this._contrast.AccessibleName = "对比度 (-1—1)";
@@ -278,8 +283,9 @@ namespace FireflyLite.Application.UI.Controls
             this._label_contrast.TextAlign = ContentAlignment.MiddleLeft;
             this._rasterLayout.Controls.Add(this._label_contrast, 0, 3);
             this._rasterLayout.Controls.Add(this._contrast, 1, 3);
-            this._contrast.BackColor = Color.FromArgb(32, 43, 62);
-            this._contrast.ForeColor = Color.White;
+            this._contrast.BackColor = FireflyTheme.PrimaryButton;
+            this._contrast.ForeColor = FireflyTheme.Text;
+            this._contrast.BorderStyle = BorderStyle.FixedSingle;
             this._rasterLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
             this._threshold.Name = "_threshold";
             this._threshold.AccessibleName = "二值阈值 (0—255)";
@@ -289,8 +295,9 @@ namespace FireflyLite.Application.UI.Controls
             this._label_threshold.TextAlign = ContentAlignment.MiddleLeft;
             this._rasterLayout.Controls.Add(this._label_threshold, 0, 4);
             this._rasterLayout.Controls.Add(this._threshold, 1, 4);
-            this._threshold.BackColor = Color.FromArgb(32, 43, 62);
-            this._threshold.ForeColor = Color.White;
+            this._threshold.BackColor = FireflyTheme.PrimaryButton;
+            this._threshold.ForeColor = FireflyTheme.Text;
+            this._threshold.BorderStyle = BorderStyle.FixedSingle;
             this._vectorTab.Text = "矢量图层";
             this._vectorTab.Name = "_vectorTab";
             this._vectorTab.BackColor = FireflyTheme.ContentBack;
