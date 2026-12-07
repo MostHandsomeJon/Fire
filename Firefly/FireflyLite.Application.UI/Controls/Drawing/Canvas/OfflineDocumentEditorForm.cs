@@ -786,7 +786,8 @@ namespace FireflyLite.Application.UI.Controls
                     message="当前图片格式不受支持；请选择 PNG、JPEG、BMP、GIF、TIFF 或 TGA 图片。";
                     break;
                 case ImagePreviewStatus.NoAsset:
-                    message="尚未提供待导入图片资源。";
+                    // 同一状态也用于无文档会话；只依据现有会话区分显示语义。
+                    message=_editor.HasDocument?"尚未提供待导入图片资源。":"尚未打开文档；无法导入图片。";
                     break;
                 default:
                     // 未识别为导入成功的状态不能借用预览完成等文字作为导入结果。
