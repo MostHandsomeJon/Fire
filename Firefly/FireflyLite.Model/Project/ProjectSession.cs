@@ -70,9 +70,11 @@ namespace FireflyLite.Model.Project
         /// <summary>当前独占编辑草稿；未进入编辑时为空。</summary>
         private ProjectEditDraft _activeDraft;
         /// <summary>最近已验证的磁盘快照；新建会话尚无保存基线。</summary>
-        private readonly FireflyProject _savedBaseline;
+        private FireflyProject _savedBaseline;
         /// <summary>当前已保存路径；新建会话不绑定虚构路径。</summary>
-        private readonly string _filePath;
+        private string _filePath;
+        /// <summary>最近实际读取或提交的归档物理指纹；未保存时为空。</summary>
+        private ProjectResourceDigest _savedFingerprint;
         /// <summary>会话资源是否已释放。</summary>
         private bool _disposed;
 
@@ -111,13 +113,15 @@ namespace FireflyLite.Model.Project
         /// <param name="savedBaseline">实际读取的保存基线，或空值。</param>
         /// <param name="filePath">已读取的完整路径，或空值。</param>
         /// <param name="resources">独占资源仓库。</param>
+        /// <param name="savedFingerprint">最近读取的归档指纹，或空值。</param>
         private ProjectSession(FireflyProject current, FireflyProject savedBaseline,
-            string filePath, ProjectResourceStore resources)
+            string filePath, ProjectResourceStore resources, ProjectResourceDigest savedFingerprint = null)
         {
             _current = current;
             _savedBaseline = savedBaseline;
             _filePath = filePath;
             _resources = resources;
+            _savedFingerprint = savedFingerprint;
         }
 
         /// <summary>建立新的独立工程会话；不创建或覆盖磁盘文件。</summary>
@@ -149,6 +153,8 @@ namespace FireflyLite.Model.Project
             using (var input = File.OpenRead(fullPath))
             using (var candidate = ProjectPackageDocumentReader.Read(input, limits, maxArchiveBytes))
             {
+                // 在原始输入流仍保持打开时获取实际读取文件的物理指纹。
+                var fingerprint = ProjectPackageFileSaver.ComputeFingerprint(input);
                 var resources = new ProjectResourceStore(limits);
                 try
                 {
@@ -169,7 +175,7 @@ namespace FireflyLite.Model.Project
                         }
                     }
                     // 3、全部成功才发布会话；正式与保存基线指向同一不可变快照。
-                    return new ProjectSession(candidate.Document, candidate.Document, fullPath, resources);
+                    return new ProjectSession(candidate.Document, candidate.Document, fullPath, resources, fingerprint);
                 }
                 catch
                 {
@@ -264,6 +270,79 @@ namespace FireflyLite.Model.Project
         {
             _activeDraft?.Close();
             _activeDraft = null;
+        }
+
+        /// <summary>保存当前正式工程到已有路径，禁止静默覆盖外部修改。</summary>
+        /// <returns>本次实际提交的归档目录。</returns>
+        public ProjectPackageDirectory Save()
+        {
+            EnsureCanSave();
+            if (_filePath == null || _savedFingerprint == null)
+                throw new InvalidOperationException("新建工程必须先选择另存路径。");
+            // 已有文件必须仍与上次实际读取或提交的指纹匹配。
+            return SaveTo(_filePath, ProjectPackageFileSaveMode.ReplaceExisting, _savedFingerprint);
+        }
+
+        /// <summary>另存正式工程；默认仅新建，覆盖其他有效新格式文件必须明确选择。</summary>
+        /// <param name="path">新的目标文件路径，不得等于当前路径。</param>
+        /// <param name="mode">明确新建或覆盖其他有效新格式工程。</param>
+        /// <returns>本次实际提交的归档目录。</returns>
+        public ProjectPackageDirectory SaveAs(string path,
+            ProjectPackageFileSaveMode mode = ProjectPackageFileSaveMode.CreateNew)
+        {
+            EnsureCanSave();
+            if (string.IsNullOrWhiteSpace(path))
+                throw new ArgumentException("工程文件路径不能为空。", nameof(path));
+            if (mode != ProjectPackageFileSaveMode.CreateNew && mode != ProjectPackageFileSaveMode.ReplaceExisting)
+                throw new ArgumentOutOfRangeException(nameof(mode));
+
+            // 1、同一路径必须走普通保存，不能通过另存为绕过旧指纹检查。
+            var target = Path.GetFullPath(path);
+            if (string.Equals(target, _filePath, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("当前工程路径请使用普通保存。");
+            if (!string.Equals(Path.GetExtension(target), ProjectPackageLayout.Extension, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("目标必须使用离线工程扩展名。", nameof(path));
+
+            ProjectResourceDigest expected = null;
+            if (mode == ProjectPackageFileSaveMode.ReplaceExisting)
+            {
+                // 2、只接受明确授权且可完整验证的新格式工程，不覆盖旧 XML 或损坏资料。
+                // 使用同一输入流获取目标指纹，写入前仍须再次检查。
+                using (var input = File.OpenRead(target))
+                using (var candidate = ProjectPackageDocumentReader.Read(input, _resources.Limits))
+                    expected = ProjectPackageFileSaver.ComputeFingerprint(input);
+            }
+            // 3、全部提交成功后才切换路径与保存基线；原路径文件保持不变。
+            return SaveTo(target, mode, expected);
+        }
+
+        /// <summary>确保当前正式快照可保存，不隐式应用或放弃活动草稿。</summary>
+        private void EnsureCanSave()
+        {
+            ThrowIfDisposed();
+            if (_activeDraft != null)
+                throw new InvalidOperationException("请先应用或放弃活动工程草稿。");
+        }
+
+        /// <summary>统一正式数据预检、磁盘事务和成功后的会话状态发布。</summary>
+        /// <param name="target">已确定的完整目标路径。</param>
+        /// <param name="mode">明确保存方式。</param>
+        /// <param name="expected">替换目标必须匹配的归档指纹。</param>
+        /// <returns>实际提交的归档目录。</returns>
+        private ProjectPackageDirectory SaveTo(string target, ProjectPackageFileSaveMode mode,
+            ProjectResourceDigest expected)
+        {
+            // 1、冻结当前正式快照。失败保持旧路径、基线及未保存状态，不删除资源。
+            var snapshot = _current;
+            var plan = ProjectPackageSavePreflight.Prepare(snapshot, _resources, _resources.Limits);
+            var directory = ProjectPackageFileSaver.SaveChecked(target, plan, _resources, mode,
+                expected, out var fingerprint);
+
+            // 2、只有系统提交返回成功才发布保存状态；不重新读取可能被外部修改的目标。
+            _savedBaseline = snapshot;
+            _filePath = target;
+            _savedFingerprint = fingerprint;
+            return directory;
         }
 
         /// <summary>登记会话内的原始资源，不修改正式清单或保存基线。</summary>

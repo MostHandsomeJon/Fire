@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 
 namespace FireflyLite.Model.Project
 {
@@ -29,7 +30,24 @@ namespace FireflyLite.Model.Project
         /// <summary>提交前再次检查目标。</summary>
         ValidateCommitTarget = 6,
         /// <summary>系统移动或替换提交。</summary>
-        Commit = 7
+        Commit = 7,
+        /// <summary>计算待提交归档的完整物理字节摘要。</summary>
+        CaptureFingerprint = 8
+    }
+
+    /// <summary>磁盘目标内容已经变化，禁止用旧会话数据静默覆盖。</summary>
+    public sealed class ProjectFileConflictException : IOException
+    {
+        /// <summary>发生内容冲突的目标完整路径。</summary>
+        public string FilePath { get; }
+
+        /// <summary>创建明确的文件内容冲突诊断。</summary>
+        /// <param name="path">发生冲突的目标路径。</param>
+        internal ProjectFileConflictException(string path)
+            : base("工程文件内容已发生变化，请重新打开或另存为。")
+        {
+            FilePath = path;
+        }
     }
 
     /// <summary>不可变进程内保存诊断，不替换原异常或单资源诊断。</summary>
@@ -120,6 +138,44 @@ namespace FireflyLite.Model.Project
             ProjectResourceStore store, ProjectPackageFileSaveMode mode,
             long maxArchiveBytes = ProjectPackageZipDirectory.DefaultMaxArchiveBytes)
         {
+            // 保持既有调用契约；独立文件服务不要求会话指纹。
+            return SaveCore(path, plan, store, mode, maxArchiveBytes, null, false, out var ignored);
+        }
+
+        /// <summary>会话保存入口，校验旧文件指纹并返回本次真正提交的归档指纹。</summary>
+        /// <param name="path">目标路径。</param>
+        /// <param name="plan">冻结保存计划。</param>
+        /// <param name="store">源资源仓库。</param>
+        /// <param name="mode">明确新建或替换方式。</param>
+        /// <param name="expected">替换时必须提供已确认的目标指纹，新建时为空。</param>
+        /// <param name="fingerprint">成功时返回待提交归档的完整物理字节摘要。</param>
+        /// <param name="maxArchiveBytes">物理归档容量限制。</param>
+        /// <returns>实际提交的归档目录。</returns>
+        internal static ProjectPackageDirectory SaveChecked(string path, ProjectPackageSavePlan plan,
+            ProjectResourceStore store, ProjectPackageFileSaveMode mode, ProjectResourceDigest expected,
+            out ProjectResourceDigest fingerprint,
+            long maxArchiveBytes = ProjectPackageZipDirectory.DefaultMaxArchiveBytes)
+        {
+            if ((mode == ProjectPackageFileSaveMode.ReplaceExisting) != (expected != null))
+                throw new ArgumentException("会话替换必须提供目标文件指纹。", nameof(expected));
+            return SaveCore(path, plan, store, mode, maxArchiveBytes, expected, true, out fingerprint);
+        }
+
+        /// <summary>统一保存事务，保持旧入口和会话入口的异常及清理契约。</summary>
+        /// <param name="path">目标路径。</param>
+        /// <param name="plan">冻结保存计划。</param>
+        /// <param name="store">源资源仓库。</param>
+        /// <param name="mode">明确提交方式。</param>
+        /// <param name="maxArchiveBytes">物理容量限制。</param>
+        /// <param name="expected">可选目标指纹。</param>
+        /// <param name="captureFingerprint">是否计算本次归档指纹。</param>
+        /// <param name="fingerprint">成功提交的归档指纹。</param>
+        /// <returns>实际提交的归档目录。</returns>
+        private static ProjectPackageDirectory SaveCore(string path, ProjectPackageSavePlan plan,
+            ProjectResourceStore store, ProjectPackageFileSaveMode mode, long maxArchiveBytes,
+            ProjectResourceDigest expected, bool captureFingerprint, out ProjectResourceDigest fingerprint)
+        {
+            fingerprint = null;
             if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("目标文档路径不能为空。", nameof(path));
             if (plan == null) throw new ArgumentNullException(nameof(plan));
             if (store == null) throw new ArgumentNullException(nameof(store));
@@ -141,6 +197,7 @@ namespace FireflyLite.Model.Project
                 if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
                     throw new DirectoryNotFoundException("目标文档目录不存在。");
                 ValidateTarget(target, mode);
+                CheckExpectedTarget(target, expected);
 
                 // 2、独占创建同目录临时文件，仅在创建成功后取得清理责任。
                 stage = ProjectPackageFileSaveStage.CreateTemporary;
@@ -149,6 +206,7 @@ namespace FireflyLite.Model.Project
                     FileShare.None, 64 * 1024, FileOptions.None);
                 ownsTemporary = true;
                 ProjectPackageDirectory written = null;
+                ProjectResourceDigest writtenFingerprint = null;
 
                 // 3、写入、回读及刷新失败时必须保留主异常，再单独尝试关闭。
                 RunWithClose(() =>
@@ -157,11 +215,19 @@ namespace FireflyLite.Model.Project
                     written = ProjectPackageZipWriter.Write(stream, plan, store, maxArchiveBytes);
                     stage = ProjectPackageFileSaveStage.FlushTemporary;
                     stream.Flush(true);
+                    // 在独占临时流关闭前计算指纹，不依赖提交后重新读取目标路径。
+                    if (captureFingerprint)
+                    {
+                        stage = ProjectPackageFileSaveStage.CaptureFingerprint;
+                        writtenFingerprint = ComputeFingerprint(stream);
+                    }
                 }, stream.Dispose, () => stage = ProjectPackageFileSaveStage.CloseTemporary);
 
                 // 4、关闭成功才进入提交前检查，禁止新建/覆盖模式相互降级。
                 stage = ProjectPackageFileSaveStage.ValidateCommitTarget;
                 ValidateTarget(target, mode);
+                // 再次检查已确认内容，缩小外部修改窗口；不承诺跨进程原子比较替换。
+                CheckExpectedTarget(target, expected);
                 stage = ProjectPackageFileSaveStage.Commit;
                 if (mode == ProjectPackageFileSaveMode.CreateNew)
                     File.Move(temporary, target);
@@ -170,6 +236,7 @@ namespace FireflyLite.Model.Project
 
                 // 5、系统提交成功后转移临时文件所有权，不再尝试删除该路径。
                 ownsTemporary = false;
+                fingerprint = writtenFingerprint;
                 return written;
             }
             catch (Exception ex)
@@ -227,6 +294,38 @@ namespace FireflyLite.Model.Project
                 // 清理失败不能掩盖已经发生的保存失败，且不自动重试或扩大清理范围。
                 if (primary == null) throw;
                 CleanupFailures.GetValue(primary, key => ex);
+            }
+        }
+
+        /// <summary>对稳定的完整归档流计算物理长度和 SHA-256，不分配整份文件数组。</summary>
+        /// <param name="stream">调用方持有的可读可定位归档流。</param>
+        /// <returns>完整物理字节指纹。</returns>
+        internal static ProjectResourceDigest ComputeFingerprint(Stream stream)
+        {
+            // 使用同一已打开流，避免通过另一个路径句柄取得不同文件的摘要。
+            stream.Position = 0;
+            using (var algorithm = SHA256.Create())
+            {
+                var length = stream.Length;
+                var hash = algorithm.ComputeHash(stream);
+                if (stream.Length != length || stream.Position != length)
+                    throw new IOException("计算工程归档摘要期间文件长度发生变化。");
+                return new ProjectResourceDigest(length, BitConverter.ToString(hash).Replace("-", string.Empty));
+            }
+        }
+
+        /// <summary>检查磁盘目标是否仍为宿主明确确认的原始内容。</summary>
+        /// <param name="target">完整目标路径。</param>
+        /// <param name="expected">期望指纹；无指纹时保留旧入口行为。</param>
+        private static void CheckExpectedTarget(string target, ProjectResourceDigest expected)
+        {
+            if (expected == null) return;
+            using (var input = File.OpenRead(target))
+            {
+                // 先检查长度，避免对异常扩大的文件进行无界摘要计算。
+                if (input.Length != expected.ByteLength ||
+                    !expected.HasSameContent(ComputeFingerprint(input)))
+                    throw new ProjectFileConflictException(target);
             }
         }
 

@@ -4721,6 +4721,191 @@ namespace FireflyLite.Tests.Project
             }
         }
 
+
+        /// <summary>首次另存与后续连续保存更新真实路径和基线，且恢复正式内容。</summary>
+        [TestMethod]
+        public void ProjectSession_SaveAsAndSavePublishBaselineOnlyAfterCommit()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "session.firefly");
+                using (var session = ProjectSession.CreateNew("初始工程"))
+                {
+                    // 1、新建不写盘，普通保存要求先明确选择目标。
+                    Assert.ThrowsException<InvalidOperationException>(() => session.Save());
+                    Assert.IsTrue(session.IsDirty);
+                    Assert.AreEqual(0, System.IO.Directory.GetFiles(directory).Length);
+                    session.SaveAs(path);
+                    Assert.AreSame(session.Current, session.SavedBaseline);
+                    Assert.AreEqual(path, session.FilePath);
+                    Assert.IsFalse(session.IsDirty);
+                    // 2、修改正式快照后连续保存，第二次使用本次提交的物理指纹。
+                    for (int i = 1; i <= 2; i++)
+                    {
+                        var draft = session.BeginDraft();
+                        draft.Info = new ProjectInfo(session.Current.Info.Id, "工程 " + i);
+                        Assert.IsTrue(session.TryApplyDraft(draft, out var report));
+                        Assert.IsTrue(session.IsDirty);
+                        session.Save();
+                        Assert.AreSame(session.Current, session.SavedBaseline);
+                        Assert.IsFalse(session.IsDirty);
+                        using (var reopened = ProjectSession.OpenSaved(path))
+                        {
+                            Assert.AreEqual(session.Current.Info.Id, reopened.Current.Info.Id);
+                            Assert.AreEqual("工程 " + i, reopened.Current.Info.Name);
+                        }
+                    }
+                    CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                }
+            });
+        }
+
+        /// <summary>活动草稿阻止保存，目标冲突及失败另存均保留正式数据和保存状态。</summary>
+        [TestMethod]
+        public void ProjectSession_SaveRejectsDraftAndPreservesStateOnFailure()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "saved.firefly");
+                var occupied = System.IO.Path.Combine(directory, "occupied.firefly");
+                using (var session = ProjectSession.CreateNew("原工程"))
+                {
+                    session.SaveAs(path);
+                    var before = System.IO.File.ReadAllBytes(path);
+                    var baseline = session.SavedBaseline;
+                    var draft = session.BeginDraft();
+                    draft.Info = new ProjectInfo(session.Current.Info.Id, "修改工程");
+                    // 1、任何活动草稿都必须先得到明确处理，不隐式应用或放弃。
+                    Assert.ThrowsException<InvalidOperationException>(() => session.Save());
+                    Assert.ThrowsException<InvalidOperationException>(() => session.SaveAs(occupied));
+                    Assert.IsTrue(session.HasDraftChanges);
+                    Assert.IsFalse(draft.IsClosed);
+                    Assert.IsTrue(session.TryApplyDraft(draft, out var report));
+                    var current = session.Current;
+                    // 2、默认另存禁止覆盖，失败不能把正式修改标记为已保存。
+                    System.IO.File.WriteAllBytes(occupied, new byte[] { 9, 8, 7 });
+                    Assert.ThrowsException<System.IO.IOException>(() => session.SaveAs(occupied));
+                    Assert.AreSame(current, session.Current);
+                    Assert.AreSame(baseline, session.SavedBaseline);
+                    Assert.AreEqual(path, session.FilePath);
+                    Assert.IsTrue(session.IsDirty);
+                    CollectionAssert.AreEqual(before, System.IO.File.ReadAllBytes(path));
+                    CollectionAssert.AreEqual(new byte[] { 9, 8, 7 }, System.IO.File.ReadAllBytes(occupied));
+                    Assert.AreEqual(2, System.IO.Directory.GetFiles(directory).Length);
+                }
+            });
+        }
+
+        /// <summary>外部文件内容发生同长度变化时检测指纹冲突，另存可独立保全正式修改。</summary>
+        [TestMethod]
+        public void ProjectSession_ExternalFileChangeBlocksOverwriteAndAllowsNewTarget()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "original.firefly");
+                var recovery = System.IO.Path.Combine(directory, "recovery.firefly");
+                using (var session = ProjectSession.CreateNew("原工程"))
+                {
+                    session.SaveAs(path);
+                    var baseline = session.SavedBaseline;
+                    var draft = session.BeginDraft();
+                    draft.Info = new ProjectInfo(session.Current.Info.Id, "本地修改");
+                    Assert.IsTrue(session.TryApplyDraft(draft, out var report));
+                    var current = session.Current;
+                    // 1、保持物理长度不变，模拟外部修改；不能只依赖文件大小或时间。
+                    var external = System.IO.File.ReadAllBytes(path);
+                    external[0] ^= 1;
+                    System.IO.File.WriteAllBytes(path, external);
+                    var ex = Assert.ThrowsException<ProjectFileConflictException>(() => session.Save());
+                    Assert.AreEqual(path, ex.FilePath);
+                    Assert.IsTrue(ProjectPackageFileSaver.TryGetFailure(ex, out var failure));
+                    Assert.AreEqual(ProjectPackageFileSaveStage.ValidateTarget, failure.Stage);
+                    Assert.IsFalse(failure.CommitStateUncertain);
+                    Assert.ThrowsException<InvalidOperationException>(() => session.SaveAs(path, ProjectPackageFileSaveMode.ReplaceExisting));
+                    Assert.AreSame(baseline, session.SavedBaseline);
+                    Assert.AreSame(current, session.Current);
+                    Assert.AreEqual(path, session.FilePath);
+                    Assert.IsTrue(session.IsDirty);
+                    // 2、另存新文件后原冲突文件仍保持外部字节，恢复文件具有当前工程身份。
+                    session.SaveAs(recovery);
+                    Assert.IsFalse(session.IsDirty);
+                    Assert.AreSame(current, session.SavedBaseline);
+                    Assert.AreEqual(recovery, session.FilePath);
+                    CollectionAssert.AreEqual(external, System.IO.File.ReadAllBytes(path));
+                    using (var restored = ProjectSession.OpenSaved(recovery))
+                    {
+                        Assert.AreEqual(current.Info.Id, restored.Current.Info.Id);
+                        Assert.AreEqual("本地修改", restored.Current.Info.Name);
+                    }
+                    Assert.AreEqual(2, System.IO.Directory.GetFiles(directory).Length);
+                }
+            });
+        }
+
+        /// <summary>明确另存覆盖只接受有效新格式目标，不覆盖旧 XML，原文件保持独立。</summary>
+        [TestMethod]
+        public void ProjectSession_ExplicitSaveAsReplacementPreservesLegacyAndSource()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var source = System.IO.Path.Combine(directory, "source.firefly");
+                var target = System.IO.Path.Combine(directory, "target.firefly");
+                var legacy = System.IO.Path.Combine(directory, "legacy.firefly");
+                var xml = System.Text.Encoding.UTF8.GetBytes("<FireflyProject><Objects /></FireflyProject>");
+                System.IO.File.WriteAllBytes(legacy, xml);
+                using (var session = ProjectSession.CreateNew("源工程"))
+                using (var other = ProjectSession.CreateNew("其他工程"))
+                {
+                    session.SaveAs(source);
+                    other.SaveAs(target);
+                    var original = System.IO.File.ReadAllBytes(source);
+                    // 1、即使指定覆盖，旧格式也不能被静默迁移。
+                    Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                        session.SaveAs(legacy, ProjectPackageFileSaveMode.ReplaceExisting));
+                    Assert.AreEqual(source, session.FilePath);
+                    CollectionAssert.AreEqual(xml, System.IO.File.ReadAllBytes(legacy));
+                    // 2、明确替换有效新格式目标后仅切换当前会话路径。
+                    session.SaveAs(target, ProjectPackageFileSaveMode.ReplaceExisting);
+                    Assert.AreEqual(target, session.FilePath);
+                    Assert.IsFalse(session.IsDirty);
+                    Assert.AreSame(session.Current, session.SavedBaseline);
+                    using (var restored = ProjectSession.OpenSaved(target))
+                        Assert.AreEqual(session.Current.Info.Id, restored.Current.Info.Id);
+                    Assert.ThrowsException<ProjectFileConflictException>(() => other.Save());
+                    CollectionAssert.AreEqual(original, System.IO.File.ReadAllBytes(source));
+                    Assert.AreEqual(3, System.IO.Directory.GetFiles(directory).Length);
+                }
+            });
+        }
+
+        /// <summary>原文件被移除时不自动重建，保存失败保留路径及正式修改。</summary>
+        [TestMethod]
+        public void ProjectSession_MissingSavedFileDoesNotSilentlyRecreate()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "missing.firefly");
+                using (var session = ProjectSession.CreateNew("普通工程"))
+                {
+                    session.SaveAs(path);
+                    var baseline = session.SavedBaseline;
+                    var draft = session.BeginDraft();
+                    draft.Info = new ProjectInfo(session.Current.Info.Id, "未保存修改");
+                    Assert.IsTrue(session.TryApplyDraft(draft, out var report));
+                    var current = session.Current;
+                    // 已有目标消失后保持替换语义，不自动降级为新建。
+                    System.IO.File.Delete(path);
+                    Assert.ThrowsException<System.IO.FileNotFoundException>(() => session.Save());
+                    Assert.IsFalse(System.IO.File.Exists(path));
+                    Assert.AreEqual(0, System.IO.Directory.GetFiles(directory).Length);
+                    Assert.AreSame(current, session.Current);
+                    Assert.AreSame(baseline, session.SavedBaseline);
+                    Assert.AreEqual(path, session.FilePath);
+                    Assert.IsTrue(session.IsDirty);
+                }
+            });
+        }
+
         /// <summary>检查磁盘候选的准确资源内容；只使用人工不透明测试字节。</summary>
         /// <param name="candidate">已经验证的独立文档候选。</param>
         /// <param name="descriptor">准确资源描述。</param>
