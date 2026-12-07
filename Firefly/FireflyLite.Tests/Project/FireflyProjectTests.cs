@@ -1494,5 +1494,144 @@ namespace FireflyLite.Tests.Project
             Assert.AreEqual(8L, ProjectResourceManifestCodec.Decode(bytes, new ProjectResourceLimits(4, 8, 2)).TotalBytes);
         }
 
+        /// <summary>准确版本原始字节独立写入与恢复，不纳入清单外历史资料。</summary>
+        [TestMethod]
+        public void ResourceContent_RoundTripsExactVersions()
+        {
+            var id = Guid.NewGuid();
+            var a = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var b = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var extra = new ProjectResourceDescriptor(new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var payloads = new System.Collections.Generic.Dictionary<string, System.IO.MemoryStream>(StringComparer.Ordinal);
+            var first = new byte[] { 0, 1, 255, 3 };
+            var second = new byte[70001];
+            for (int i = 0; i < second.Length; i++) second[i] = (byte)(i % 251);
+            using (var store = new ProjectResourceStore())
+            {
+                store.Register(a, first);
+                store.Register(b, second);
+                store.Register(extra, new byte[] { 5 });
+                var resources = ProjectPackageResources.Capture(new ProjectResourceManifest(new[] { a.Image, b.Image }), store);
+                ProjectPackageResourceContent.WriteEntries(resources, store, name =>
+                {
+                    var output = new System.IO.MemoryStream();
+                    payloads.Add(name, output);
+                    return output;
+                });
+                // 1、目标流已释放，原始内容和版本名称分别保持准确。
+                Assert.AreEqual(2, payloads.Count);
+                Assert.IsTrue(payloads.Values.All(stream => !stream.CanWrite));
+                CollectionAssert.AreEqual(first, payloads[ProjectPackageLayout.GetResourcePath(a.Key)].ToArray());
+                CollectionAssert.AreEqual(second, payloads[ProjectPackageLayout.GetResourcePath(b.Key)].ToArray());
+                var directory = ResourceContentDirectory(resources);
+                using (var restored = ProjectPackageResourceContent.ReadEntries(resources, directory,
+                    name => new System.IO.MemoryStream(payloads[name].ToArray(), false)))
+                {
+                    // 2、新候选与源仓库相互独立，准确版本及真实字节摘要均核验。
+                    Assert.AreEqual(2, restored.VersionCount);
+                    Assert.AreEqual(3, store.VersionCount);
+                    Assert.AreEqual(ProjectResourceStoreStatus.Ready, restored.VerifyContent(a, ProjectResourceDigest.Compute(first)));
+                    Assert.AreEqual(ProjectResourceStoreStatus.Ready, restored.VerifyContent(b, ProjectResourceDigest.Compute(second)));
+                    Assert.AreEqual(ProjectResourceStoreStatus.VersionNotFound, restored.TryOpen(extra, out var unused));
+                    Assert.IsNull(unused);
+                }
+            }
+        }
+
+        /// <summary>空正式资源清单不请求任何目标或来源条目。</summary>
+        [TestMethod]
+        public void ResourceContent_EmptyManifestInvokesNoCallbacks()
+        {
+            using (var store = new ProjectResourceStore())
+            {
+                var resources = ProjectPackageResources.Capture(FireflyProject.CreateNew("工程").Resources, store);
+                ProjectPackageResourceContent.WriteEntries(resources, store, name => { Assert.Fail("不应创建条目"); return null; });
+                using (var restored = ProjectPackageResourceContent.ReadEntries(resources, ResourceContentDirectory(resources),
+                    name => { Assert.Fail("不应读取条目"); return null; }))
+                    Assert.AreEqual(0, restored.VersionCount);
+            }
+        }
+
+        /// <summary>任何源资源预检失败时，尚未创建任何临时容器条目。</summary>
+        [TestMethod]
+        public void ResourceContent_WritePreflightsAllResources()
+        {
+            var a = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            var b = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "b.png", ImageAssetFormat.Png));
+            var digest = ProjectResourceDigest.Compute(new byte[] { 1 });
+            var resources = new ProjectPackageResources(new[] { new ProjectPackageResource(a, digest), new ProjectPackageResource(b, digest) });
+            using (var store = new ProjectResourceStore())
+            {
+                store.Register(a, new byte[] { 1 });
+                int calls = 0;
+                Func<string, System.IO.Stream> create = name => { calls++; return new System.IO.MemoryStream(); };
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageResourceContent.WriteEntries(resources, store, create));
+                Assert.AreEqual(0, calls);
+                // 同长度不同内容也不能进入目标容器。
+                store.Register(b, new byte[] { 2 });
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageResourceContent.WriteEntries(resources, store, create));
+                Assert.AreEqual(0, calls);
+            }
+        }
+
+        /// <summary>目录版本、声明长度与容量不匹配时拒绝打开任何资源条目。</summary>
+        [TestMethod]
+        public void ResourceContent_ReadPreflightsDirectoryAndLimits()
+        {
+            var resource = new ProjectPackageResource(new ProjectResourceDescriptor(new ImageAssetReference(
+                Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png)), ProjectResourceDigest.Compute(new byte[] { 1, 2 }));
+            var resources = new ProjectPackageResources(new[] { resource });
+            int calls = 0;
+            Func<string, System.IO.Stream> open = name => { calls++; return null; };
+            var incorrect = new ProjectPackageDirectory(PackageMetadataEntries().Concat(new[] { new ProjectPackageEntry(resource.EntryName, 1) }));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageResourceContent.ReadEntries(resources, incorrect, open));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageResourceContent.ReadEntries(resources,
+                ResourceContentDirectory(resources), open, new ProjectResourceLimits(1, 1, 1)));
+            Assert.AreEqual(0, calls);
+        }
+
+        /// <summary>真实内容长度错误、摘要错误或缺失时不交付候选，已打开流释放。</summary>
+        [TestMethod]
+        public void ResourceContent_RejectsInvalidContentAndClosesStreams()
+        {
+            var resource = new ProjectPackageResource(new ProjectResourceDescriptor(new ImageAssetReference(
+                Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png)), ProjectResourceDigest.Compute(new byte[] { 1, 2 }));
+            var resources = new ProjectPackageResources(new[] { resource });
+            var directory = ResourceContentDirectory(resources);
+            foreach (var invalid in new[] { new byte[] { 1 }, new byte[] { 1, 2, 3 }, new byte[] { 1, 9 } })
+            {
+                var stream = new System.IO.MemoryStream(invalid, false);
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageResourceContent.ReadEntries(resources, directory, name => stream));
+                Assert.IsFalse(stream.CanRead);
+            }
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageResourceContent.ReadEntries(resources, directory, name => null));
+        }
+
+        /// <summary>非空目标流被拒绝且关闭，不覆写或追加既有字节。</summary>
+        [TestMethod]
+        public void ResourceContent_RejectsNonemptyDestination()
+        {
+            var descriptor = new ProjectResourceDescriptor(new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png));
+            using (var store = new ProjectResourceStore())
+            {
+                store.Register(descriptor, new byte[] { 1, 2 });
+                var resources = ProjectPackageResources.Capture(new ProjectResourceManifest(new[] { descriptor.Image }), store);
+                var target = new System.IO.MemoryStream(new byte[] { 9, 8 });
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageResourceContent.WriteEntries(resources, store, name => target));
+                Assert.IsFalse(target.CanWrite);
+                CollectionAssert.AreEqual(new byte[] { 9, 8 }, target.ToArray());
+                Assert.AreEqual(1, store.VersionCount);
+            }
+        }
+
+        /// <summary>为通用条目传输测试构造准确的逻辑目录，不创建磁盘文件。</summary>
+        /// <param name="resources">正式资源声明。</param>
+        /// <returns>经预检的完整目录。</returns>
+        private static ProjectPackageDirectory ResourceContentDirectory(ProjectPackageResources resources)
+        {
+            return new ProjectPackageDirectory(PackageMetadataEntries().Concat(resources.Entries.Select(
+                entry => new ProjectPackageEntry(entry.EntryName, entry.Digest.ByteLength))));
+        }
+
     }
 }

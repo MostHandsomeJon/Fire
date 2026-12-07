@@ -139,6 +139,7 @@
     <Compile Include="Project\ProjectImageCodec.cs" />
     <Compile Include="Project\ProjectJsonSyntax.cs" />
     <Compile Include="Project\ProjectResourceManifestCodec.cs" />
+    <Compile Include="Project\ProjectPackageResourceContent.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
