@@ -74,7 +74,7 @@ namespace FireflyLite.Application.UI.Controls
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var tools=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true};
+            var tools=CreateActionRow();
             AddButton(tools,new SecondaryButton(),"新建",NewDocument);
             AddButton(tools,new SecondaryButton(),"打开",OpenDocument);
             AddButton(tools,new SecondaryButton(),"导入旧资源包",ImportLegacy);
@@ -86,32 +86,32 @@ namespace FireflyLite.Application.UI.Controls
             AddButton(tools,new SecondaryButton(),"关闭",Close);
             root.Controls.Add(tools,0,0);root.Controls.Add(_state,0,1);
             // 路径使用单行只读公共输入框：长路径可水平滚动、选择和复制，不撑高编辑区。
-            var pathRow=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,AutoSize=true};
+            var pathRow=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,AutoSize=true,BackColor=FireflyTheme.ContentBack};
             pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             pathRow.Controls.Add(new BodyLabel{Text="文档路径",AutoSize=true,Anchor=AnchorStyles.Left},0,0);
             pathRow.Controls.Add(_filePath,1,0);
             root.Controls.Add(pathRow,0,2);
             // 3、左侧编辑文字，右侧维护静态图片列表及预览；不直接读写文件。
-            var content=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1};
+            var content=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,BackColor=FireflyTheme.ContentBack};
             content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
             content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
-            var left=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,Padding=new Padding(4)};
+            var left=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,Padding=new Padding(4),BackColor=FireflyTheme.ContentBack};
             left.RowStyles.Add(new RowStyle(SizeType.AutoSize));left.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             left.RowStyles.Add(new RowStyle(SizeType.AutoSize));left.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             left.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             left.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             left.Controls.Add(new BodyLabel{Text="文档名称",AutoSize=true},0,0);left.Controls.Add(_title,0,1);
             left.Controls.Add(new BodyLabel{Text="文字说明（UTF-8 最大 64 KiB）",AutoSize=true},0,2);left.Controls.Add(_notes,0,3);
-            var edits=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true};
+            var edits=CreateActionRow();
             AddButton(edits,_apply,"应用草稿",()=>ShowResult(_editor.TryApplyDraft()));
             AddButton(edits,_discard,"放弃草稿",DiscardDraft);
             left.Controls.Add(_textFeedback,0,4);
             left.Controls.Add(edits,0,5);
-            var right=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(4)};
+            var right=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(4),BackColor=FireflyTheme.ContentBack};
             right.RowStyles.Add(new RowStyle(SizeType.AutoSize));right.RowStyles.Add(new RowStyle(SizeType.Percent,45));
             right.RowStyles.Add(new RowStyle(SizeType.Percent,55));right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var imageTools=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true};
+            var imageTools=CreateActionRow();
             AddButton(imageTools,_import,"导入图片",ImportImages);
             AddButton(imageTools,_remove,"移除选中",RemoveImage);
             right.Controls.Add(imageTools,0,0);right.Controls.Add(_images,0,1);right.Controls.Add(_preview,0,2);
@@ -147,17 +147,41 @@ namespace FireflyLite.Application.UI.Controls
                 _feedbackTip.SetToolTip(control,control.Text);
         }
 
-        /// <summary>创建操作按钮并绑定指定回调，尺寸随中文文字长度调整。</summary>
+        /// <summary>创建普通文档窗口的公共操作行，统一内容区背景及换行布局。</summary>
+        /// <returns>可随内容高度调整、允许按钮换行的布局容器。</returns>
+        private static FlowLayoutPanel CreateActionRow()
+        {
+            // 1、工具栏、文字操作区、图片操作区使用同一种布局策略，
+            //    背景直接引用公共主题，避免嵌套容器因宿主变化回退到系统灰色。
+            // 2、宽度由父容器分配，允许按钮在窄窗口内换行；
+            //    自动高度随行数调整，不使用固定的一行工具栏高度。
+            return new FlowLayoutPanel
+            {
+                Dock=DockStyle.Fill,
+                AutoSize=true,
+                WrapContents=true,
+                BackColor=FireflyTheme.ContentBack
+            };
+        }
+
+        /// <summary>创建操作按钮并绑定指定回调，尺寸随公共字体测量结果调整。</summary>
         /// <param name="host">承载按钮的布局容器。</param>
         /// <param name="button">需要配置的公共按钮。</param>
         /// <param name="text">按钮显示文字。</param>
         /// <param name="action">按钮点击回调。</param>
         private static void AddButton(FlowLayoutPanel host,Button button,string text,Action action)
         {
-            // 统一按钮类型负责绘制禁用/悬停状态；根据公共字体测量文本，避免中文按钮被截断。
+            // 1、沿用公共按钮自身的字体、绘制及交互状态，不覆盖主题样式。
             button.Text=text;
             button.AutoSize=false;
-            button.Size=new Size(Math.Max(72,TextRenderer.MeasureText(text,button.Font).Width+24),28);
+
+            // 2、按实际公共字体测量文字宽高，保留原有 72×28 最小尺寸。
+            //    避免只测宽度而在字体回退或较高字体度量时垂直裁切文字。
+            //    这里是初始尺寸计算，后续窗口缩放仍由 WinForms 负责。
+            Size measured=TextRenderer.MeasureText(text,button.Font);
+            button.Size=new Size(Math.Max(72,measured.Width+24),Math.Max(28,measured.Height+8));
+
+            // 3、绑定既有业务入口后加入操作行，布局容器统一处理排列及换行。
             button.Click+=(s,e)=>action();
             host.Controls.Add(button);
         }
