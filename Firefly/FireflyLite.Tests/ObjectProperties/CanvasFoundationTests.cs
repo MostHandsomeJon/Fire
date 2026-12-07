@@ -2,6 +2,9 @@ using System;
 using System.Drawing;
 using System.Reflection;
 using FireflyLite.Application.UI.Controls;
+using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Application.UI.Theming;
+using System.Windows.Forms;
 using FireflyLite.Model.Objects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -194,6 +197,37 @@ namespace FireflyLite.Tests.ObjectProperties
                 using (var next = new ObjectListCoordinator(new ObjectCollection(), list, panel))
                 using (var nextBridge = new CanvasSelectionCoordinator(canvas, next))
                     Assert.IsTrue(next.TryAdd(GeometryObjectType.Point));
+            }
+        }
+
+        /// <summary>验证二维参考画布外壳及纯视图按钮复用公共主题；不涉及图形计算或真实 DPI。</summary>
+        [TestMethod]
+        public void ViewToolbar_UsesSharedTheme()
+        {
+            using (var canvas = new DrawingCanvasControl())
+            {
+                // 1、检查外壳的字体与背景，以及设计器中的实际容器主题。
+                Assert.AreEqual(FireflyTheme.ContentBack, canvas.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, canvas.ForeColor);
+                Assert.AreEqual(FireflyTheme.UiFont.Name, canvas.Font.Name);
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var type = typeof(DrawingCanvasControl);
+                foreach (string name in new[] { "_layout", "_tools", "_footer" })
+                {
+                    var container = (Control)type.GetField(name, flags).GetValue(canvas);
+                    Assert.AreEqual(FireflyTheme.ContentBack, container.BackColor, name);
+                }
+
+                // 2、只检查四个纯显示操作按钮的公共类型、字体及辅助访问名称。
+                //    不触发编辑命令，不把控件属性断言当作实际桌面渲染验收。
+                foreach (string name in new[] { "_zoomIn", "_zoomOut", "_fit", "_reset" })
+                {
+                    var button = (Button)type.GetField(name, flags).GetValue(canvas);
+                    Assert.IsInstanceOfType(button, typeof(SecondaryButton));
+                    Assert.AreEqual(FireflyTheme.UiFont.Name, button.Font.Name, name);
+                    Assert.AreEqual(button.Text, button.AccessibleName, name);
+                    Assert.IsTrue(button.AutoSize, name);
+                }
             }
         }
 
