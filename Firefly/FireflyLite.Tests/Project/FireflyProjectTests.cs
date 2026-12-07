@@ -3986,6 +3986,135 @@ namespace FireflyLite.Tests.Project
             });
         }
 
+
+        /// <summary>全部已支持对象、工件描述及正式资源经真实磁盘往返后保持原始契约。</summary>
+        [TestMethod]
+        public void PackageRoundTrip_AllSupportedObjectsAndReferenceResources()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "完整离线文档.firefly");
+                var empty = FireflyProject.CreateNew("完整离线文档");
+                var reference = new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "参考资料.stl");
+                var currentAsset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "原稿.svg", ImageAssetFormat.Svg);
+                var historyAsset = new ImageAssetReference(currentAsset.ResourceId, Guid.NewGuid(), "原稿.svg", ImageAssetFormat.Svg);
+                var referenceDescriptor = new ProjectResourceDescriptor(reference);
+                var currentDescriptor = new ProjectResourceDescriptor(currentAsset);
+                var historyDescriptor = new ProjectResourceDescriptor(historyAsset);
+                var referenceBytes = new byte[] { 2, 0, 3 };
+                var currentBytes = new byte[] { 8, 255, 0, 1 };
+                var curve = new CurveObject();
+                var text = new TextObject();
+                text.SetTextProperties("普通原稿", text.Font, text.Layout,
+                    TextShapeSettings.AlongCurve(new CurveTextSettings(curve.Id)), text.Variables);
+                var image = new ImageObject();
+                image.ReplaceAsset(currentAsset);
+                var objects = new IGeometryObject[] { text, new RectangleObject(), new LineObject(),
+                    new CircleObject(), new EllipseObject(), new PolygonObject(), curve, new SpiralObject(),
+                    new BarcodeObject(), image };
+                var workpiece = new WorkpieceInfo("样品", "普通资料", "蓝色", 2.25, null, 0.125, reference);
+                var document = new FireflyProject(empty.Info, new ProjectObjectDocument(objects),
+                    new ProjectResourceManifest(new[] { currentAsset }, new[] { reference }),
+                    new ProjectWorkspaceSettings(false, true), workpiece);
+                using (var source = new ProjectResourceStore())
+                {
+                    // 1、正式资源与历史版本同时存在于源仓库，仅正式清单进入归档。
+                    source.Register(referenceDescriptor, referenceBytes);
+                    source.Register(currentDescriptor, currentBytes);
+                    source.Register(historyDescriptor, new byte[] { 7, 6 });
+                    var plan = ProjectPackageSavePreflight.Prepare(document, source);
+                    ProjectPackageFileSaver.Save(path, plan, source, ProjectPackageFileSaveMode.CreateNew);
+                    using (var input = System.IO.File.OpenRead(path))
+                    using (var candidate = ProjectPackageDocumentReader.Read(input))
+                    {
+                        // 2、核对对象身份、顺序、类别、参考描述与所有逻辑元数据。
+                        Assert.AreEqual(document.Info.Id, candidate.Document.Info.Id);
+                        CollectionAssert.AreEqual(objects.Select(x => x.Id).ToArray(),
+                            candidate.Document.Objects.GetSnapshot().Select(x => x.Id).ToArray());
+                        CollectionAssert.AreEqual(objects.Select(x => x.ObjectType).ToArray(),
+                            candidate.Document.Objects.GetSnapshot().Select(x => x.ObjectType).ToArray());
+                        Assert.IsTrue(reference.HasSameReference(candidate.Document.Workpiece.ReferenceModel));
+                        Assert.AreEqual(workpiece.LengthMm, candidate.Document.Workpiece.LengthMm);
+                        Assert.IsNull(candidate.Document.Workpiece.WidthMm);
+                        Assert.IsFalse(candidate.Document.Workspace.ShowGrid);
+                        Assert.IsTrue(candidate.Document.Workspace.ShowAxes);
+                        var restoredPlan = ProjectPackageSavePreflight.Prepare(candidate.Document, source);
+                        foreach (var name in new[] { ProjectPackageLayout.FormatEntry, ProjectPackageLayout.ProjectEntry,
+                            ProjectPackageLayout.ObjectsEntry, ProjectPackageLayout.ResourcesEntry })
+                            CollectionAssert.AreEqual(plan.GetMetadataBytes(name), restoredPlan.GetMetadataBytes(name));
+                        CollectionAssert.AreEqual(plan.Validation.Issues.Select(x => x.Code).ToArray(),
+                            candidate.Validation.Issues.Select(x => x.Code).ToArray());
+                        // 3、实际磁盘候选只能返回正式原始字节，不回退到历史版本。
+                        Assert.AreEqual(2, candidate.ResourceCount);
+                        Assert.AreEqual(7L, candidate.ResourceBytes);
+                        AssertCandidateBytes(candidate, currentDescriptor, currentBytes);
+                        AssertCandidateBytes(candidate, referenceDescriptor, referenceBytes);
+                        Assert.AreEqual(ProjectResourceStoreStatus.VersionNotFound,
+                            candidate.TryOpen(historyDescriptor, out var missing));
+                        Assert.IsNull(missing);
+                    }
+                    Assert.AreEqual(3, source.VersionCount);
+                    CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                }
+            });
+        }
+
+        /// <summary>同一实际归档在精确容量边界可恢复，收紧任一读取边界不改变磁盘或后续候选。</summary>
+        [TestMethod]
+        public void PackageRoundTrip_ReadLimitsAreIndependentAndNonDestructive()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "边界.firefly");
+                var empty = FireflyProject.CreateNew("离线边界");
+                var a = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+                var b = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "b.png", ImageAssetFormat.Png);
+                var first = new ProjectResourceDescriptor(a);
+                var second = new ProjectResourceDescriptor(b);
+                var document = new FireflyProject(empty.Info, empty.Objects,
+                    new ProjectResourceManifest(new[] { a, b }), empty.Workspace);
+                using (var store = new ProjectResourceStore())
+                {
+                    // 1、创建具有两个准确资源版本的普通离线文件。
+                    store.Register(first, new byte[] { 1, 2 });
+                    store.Register(second, new byte[] { 3, 4 });
+                    ProjectPackageFileSaver.Save(path, ProjectPackageSavePreflight.Prepare(document, store),
+                        store, ProjectPackageFileSaveMode.CreateNew);
+                }
+                var before = System.IO.File.ReadAllBytes(path);
+                var exact = new ProjectResourceLimits(2, 4, 2);
+                // 2、分别降低单项、总量、版本数及物理归档上限，确保拒绝而非部分恢复。
+                foreach (var limit in new[] { new ProjectResourceLimits(1, 4, 2),
+                    new ProjectResourceLimits(2, 3, 2), new ProjectResourceLimits(2, 4, 1) })
+                {
+                    using (var input = System.IO.File.OpenRead(path))
+                    {
+                        Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                            ProjectPackageDocumentReader.Read(input, limit, before.LongLength));
+                        Assert.IsTrue(input.CanRead);
+                    }
+                }
+                using (var input = System.IO.File.OpenRead(path))
+                {
+                    Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                        ProjectPackageDocumentReader.Read(input, exact, before.LongLength - 1));
+                    Assert.IsTrue(input.CanRead);
+                }
+                // 3、失败后重新读取同一未改变的文件，精确边界应恢复全部内容。
+                CollectionAssert.AreEqual(before, System.IO.File.ReadAllBytes(path));
+                using (var input = System.IO.File.OpenRead(path))
+                using (var restored = ProjectPackageDocumentReader.Read(input, exact, before.LongLength))
+                {
+                    Assert.AreEqual(document.Info.Id, restored.Document.Info.Id);
+                    Assert.AreEqual(2, restored.ResourceCount);
+                    Assert.AreEqual(4L, restored.ResourceBytes);
+                    AssertCandidateBytes(restored, first, new byte[] { 1, 2 });
+                    AssertCandidateBytes(restored, second, new byte[] { 3, 4 });
+                }
+                CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+            });
+        }
+
         /// <summary>检查磁盘候选的准确资源内容；只使用人工不透明测试字节。</summary>
         /// <param name="candidate">已经验证的独立文档候选。</param>
         /// <param name="descriptor">准确资源描述。</param>
