@@ -113,6 +113,14 @@ namespace FireflyLite.Application.UI.Forms
             UpdateStatus();
         }
 
+        /// <summary>跨屏 DPI 改变时刷新真实状态，即使客户区尺寸不变也更新。</summary>
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            base.OnDpiChanged(e);
+            // 读取控件自身的 DeviceDpi，不将配置的 PerMonitorV2 当作实际缩放结果。
+            UpdateStatus();
+        }
+
         /// <summary>显示当前真实窗口参数和分类。</summary>
         private void UpdateStatus()
         {

@@ -85,6 +85,23 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>独立窗口实际切页及缩放后，状态栏与真实客户区和 DPI 一致。</summary>
+        [TestMethod]
+        public void Gallery_StatusTracksActualWindowAndCategory()
+        {
+            using (var gallery = new UiGalleryForm { ShowInTaskbar = false })
+            {
+                gallery.Show();
+                var tabs = Field<PageTabControl>(gallery, "_tabs");
+                tabs.SelectedIndex = 2;
+                gallery.ClientSize = new System.Drawing.Size(940, 600);
+                var status = Field<Label>(gallery, "_status");
+                Assert.IsTrue(status.Text.Contains(tabs.SelectedTab.Text));
+                Assert.IsTrue(status.Text.Contains(gallery.ClientSize.Width + " × " + gallery.ClientSize.Height));
+                Assert.IsTrue(status.Text.Contains("DPI " + gallery.DeviceDpi));
+            }
+        }
+
         /// <summary>读取实际展示窗口中的 Designer 控件，避免替代实现。</summary>
         private static T Field<T>(object owner, string name)
         {

@@ -1,5 +1,6 @@
 using System;
-using System.Windows.Forms;
+// 使用显式 WinForms 类型别名，避免 FireflyLite.Application 命名空间遮蔽。
+using WinFormsApplication = System.Windows.Forms.Application;
 using FireflyLite.Application.UI.Forms;
 
 namespace FireflyLite.UiGallery
@@ -11,10 +12,10 @@ namespace FireflyLite.UiGallery
         [STAThread]
         private static void Main()
         {
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
+            WinFormsApplication.EnableVisualStyles();
+            WinFormsApplication.SetCompatibleTextRenderingDefault(false);
             using (var form = new UiGalleryForm())
-                Application.Run(form);
+                WinFormsApplication.Run(form);
         }
     }
 }
