@@ -4,6 +4,60 @@ using System.IO;
 namespace FireflyLite.Model.Project
 {
     /// <summary>
+    /// 工程窗口的独立离线编辑草稿；各模块采用不可变快照。
+    /// 允许暂时缺少模块，只有会话应用入口可以发布正式数据。
+    /// </summary>
+    public sealed class ProjectEditDraft
+    {
+        /// <summary>草稿建立时的正式工程快照，用于比较变更及固定工程身份。</summary>
+        internal FireflyProject BaseSnapshot { get; }
+
+        /// <summary>草稿是否已经应用、放弃或随所属会话释放。</summary>
+        public bool IsClosed { get; private set; }
+
+        /// <summary>待应用的工程基础信息；工程身份不得修改。</summary>
+        public ProjectInfo Info { get; set; }
+
+        /// <summary>待应用的对象文档；对象编辑器应交付独立快照。</summary>
+        public ProjectObjectDocument Objects { get; set; }
+
+        /// <summary>待应用的正式资源清单；原始字节由所属会话管理。</summary>
+        public ProjectResourceManifest Resources { get; set; }
+
+        /// <summary>待应用的工作区显示选项。</summary>
+        public ProjectWorkspaceSettings Workspace { get; set; }
+
+        /// <summary>待应用的工件描述。</summary>
+        public WorkpieceInfo Workpiece { get; set; }
+
+        /// <summary>是否更换了任一模块快照；采用保守的引用比较，不执行深度序列化。</summary>
+        public bool HasChanges => !ReferenceEquals(Info, BaseSnapshot.Info) ||
+            !ReferenceEquals(Objects, BaseSnapshot.Objects) ||
+            !ReferenceEquals(Resources, BaseSnapshot.Resources) ||
+            !ReferenceEquals(Workspace, BaseSnapshot.Workspace) ||
+            !ReferenceEquals(Workpiece, BaseSnapshot.Workpiece);
+
+        /// <summary>依据当前正式数据建立独立草稿。</summary>
+        /// <param name="source">当前不可变正式快照。</param>
+        internal ProjectEditDraft(FireflyProject source)
+        {
+            // 只共享不可变模块；对象可编辑副本由 GetSnapshot 提供。
+            BaseSnapshot = source;
+            Info = source.Info;
+            Objects = source.Objects;
+            Resources = source.Resources;
+            Workspace = source.Workspace;
+            Workpiece = source.Workpiece;
+        }
+
+        /// <summary>标记草稿结束；即使外部仍持有草稿也不能再次发布。</summary>
+        internal void Close()
+        {
+            IsClosed = true;
+        }
+    }
+
+    /// <summary>
     /// 普通离线工程的单一会话，拥有独立资源仓库及正式、已保存数据基线。
     /// 由宿主在同一编辑线程使用，不依赖窗口、Presenter 或设备。
     /// </summary>
@@ -12,7 +66,9 @@ namespace FireflyLite.Model.Project
         /// <summary>会话独占的原始字节仓库，不向调用方交付仓库所有权。</summary>
         private readonly ProjectResourceStore _resources;
         /// <summary>当前正式工程快照。</summary>
-        private readonly FireflyProject _current;
+        private FireflyProject _current;
+        /// <summary>当前独占编辑草稿；未进入编辑时为空。</summary>
+        private ProjectEditDraft _activeDraft;
         /// <summary>最近已验证的磁盘快照；新建会话尚无保存基线。</summary>
         private readonly FireflyProject _savedBaseline;
         /// <summary>当前已保存路径；新建会话不绑定虚构路径。</summary>
@@ -124,6 +180,92 @@ namespace FireflyLite.Model.Project
             }
         }
 
+        /// <summary>当前是否存在尚未结束的独占编辑草稿。</summary>
+        public bool HasActiveDraft
+        {
+            get { ThrowIfDisposed(); return _activeDraft != null; }
+        }
+
+        /// <summary>活动草稿是否更换了至少一个模块快照。</summary>
+        public bool HasDraftChanges
+        {
+            get { ThrowIfDisposed(); return _activeDraft != null && _activeDraft.HasChanges; }
+        }
+
+        /// <summary>开启一次独占编辑；已有草稿必须先应用或明确放弃。</summary>
+        /// <returns>与当前正式快照关联的编辑草稿。</returns>
+        public ProjectEditDraft BeginDraft()
+        {
+            ThrowIfDisposed();
+            // 不隐式丢弃现有草稿，也不允许并行窗口覆盖同一正式数据。
+            if (_activeDraft != null)
+                throw new InvalidOperationException("工程已存在活动编辑草稿。");
+            _activeDraft = new ProjectEditDraft(_current);
+            return _activeDraft;
+        }
+
+        /// <summary>审查并应用活动草稿，不写磁盘、不改变已保存基线。</summary>
+        /// <param name="draft">本会话当前活动草稿。</param>
+        /// <param name="validation">文档审查报告；无效草稿身份时为空。</param>
+        /// <returns>应用成功为 true；非活动、身份不符或文档校验失败为 false。</returns>
+        /// <exception cref="InvalidDataException">编码或原始资源预检失败，保留现有结构化诊断。</exception>
+        public bool TryApplyDraft(ProjectEditDraft draft, out ProjectValidationResult validation)
+        {
+            ThrowIfDisposed();
+            validation = null;
+
+            // 1、拒绝其他会话、已关闭或过期草稿，禁止借编辑入口替换工程身份。
+            if (draft == null || !ReferenceEquals(draft, _activeDraft) || draft.IsClosed ||
+                !ReferenceEquals(draft.BaseSnapshot, _current))
+                return false;
+            if (draft.Info != null && draft.Info.Id != _current.Info.Id)
+                return false;
+
+            // 2、先返回完整文档审查诊断；允许用户修正失败草稿后再次应用。
+            validation = ProjectValidator.InspectCandidate(draft.Info, draft.Objects, draft.Resources,
+                draft.Workspace, draft.Workpiece);
+            if (validation.HasErrors) return false;
+
+            // 3、未修改的草稿不创建新正式快照，避免把已保存工程误标为未保存。
+            if (!draft.HasChanges)
+            {
+                EndDraft();
+                return true;
+            }
+
+            // 4、复用正式聚合与保存预检，核对编码、容量及准确资源字节。
+            // 预检异常保留原诊断；正式快照、路径、保存基线及草稿均保持不变。
+            var candidate = new FireflyProject(draft.Info, draft.Objects, draft.Resources,
+                draft.Workspace, draft.Workpiece);
+            var plan = ProjectPackageSavePreflight.Prepare(candidate, _resources, _resources.Limits);
+
+            // 5、全部检查成功后一次发布，关闭草稿；此处没有磁盘写入。
+            validation = plan.Validation;
+            _current = candidate;
+            EndDraft();
+            return true;
+        }
+
+        /// <summary>明确放弃本次活动草稿，不恢复磁盘、不删除已登记资源。</summary>
+        /// <param name="draft">本会话当前活动草稿。</param>
+        /// <returns>成功结束活动草稿为 true；其他草稿不产生任何修改。</returns>
+        public bool DiscardDraft(ProjectEditDraft draft)
+        {
+            ThrowIfDisposed();
+            if (draft == null || !ReferenceEquals(draft, _activeDraft) || draft.IsClosed)
+                return false;
+            // 正式快照和保存基线保持原样；资源回收属于后续显式审查。
+            EndDraft();
+            return true;
+        }
+
+        /// <summary>结束活动草稿，解除会话引用并防止再次应用。</summary>
+        private void EndDraft()
+        {
+            _activeDraft?.Close();
+            _activeDraft = null;
+        }
+
         /// <summary>登记会话内的原始资源，不修改正式清单或保存基线。</summary>
         /// <param name="descriptor">准确资源描述。</param>
         /// <param name="bytes">原始资料字节，登记期间不得并发修改。</param>
@@ -131,7 +273,7 @@ namespace FireflyLite.Model.Project
         public ProjectResourceStoreStatus RegisterResource(ProjectResourceDescriptor descriptor, byte[] bytes)
         {
             ThrowIfDisposed();
-            // 资源先登记、后由未来草稿应用阶段明确纳入正式清单。
+            // 资源先登记、后由草稿应用入口明确纳入正式清单。
             return _resources.Register(descriptor, bytes);
         }
 
@@ -151,6 +293,7 @@ namespace FireflyLite.Model.Project
             // 幂等释放，不重复清理，也不主动关闭其他调用方持有的流。
             if (_disposed) return;
             _disposed = true;
+            EndDraft();
             _resources.Dispose();
         }
 

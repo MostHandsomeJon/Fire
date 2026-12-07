@@ -4561,6 +4561,166 @@ namespace FireflyLite.Tests.Project
             });
         }
 
+
+        /// <summary>草稿编辑和放弃不改变正式快照，拒绝并行及已经关闭的草稿。</summary>
+        [TestMethod]
+        public void ProjectSession_DraftIsolationAndDiscard()
+        {
+            using (var session = ProjectSession.CreateNew("原工程"))
+            using (var other = ProjectSession.CreateNew("其他工程"))
+            {
+                var original = session.Current;
+                var draft = session.BeginDraft();
+                Assert.IsTrue(session.HasActiveDraft);
+                Assert.IsFalse(session.HasDraftChanges);
+                Assert.ThrowsException<InvalidOperationException>(() => session.BeginDraft());
+                // 1、替换草稿模块，不触及正式快照或保存基线。
+                draft.Info = new ProjectInfo(original.Info.Id, "新名称", "新说明");
+                draft.Objects = new ProjectObjectDocument(new[] { new TextObject() });
+                Assert.IsTrue(session.HasDraftChanges);
+                Assert.AreSame(original, session.Current);
+                Assert.AreEqual(0, original.Objects.Count);
+                Assert.IsFalse(other.TryApplyDraft(draft, out var foreignReport));
+                Assert.IsNull(foreignReport);
+                Assert.IsFalse(other.DiscardDraft(draft));
+                // 2、放弃后旧草稿不可再次应用，新的草稿仍从正式数据建立。
+                Assert.IsTrue(session.DiscardDraft(draft));
+                Assert.IsTrue(draft.IsClosed);
+                Assert.IsFalse(session.HasActiveDraft);
+                Assert.IsFalse(session.HasDraftChanges);
+                Assert.AreSame(original, session.Current);
+                var next = session.BeginDraft();
+                Assert.IsFalse(session.TryApplyDraft(draft, out var staleReport));
+                Assert.IsNull(staleReport);
+                Assert.IsFalse(next.HasChanges);
+                Assert.AreEqual("原工程", next.Info.Name);
+                session.Dispose();
+                Assert.IsTrue(next.IsClosed);
+                Assert.ThrowsException<ObjectDisposedException>(() => session.BeginDraft());
+            }
+        }
+
+        /// <summary>正式应用保留工程身份、独立对象快照及已保存磁盘基线。</summary>
+        [TestMethod]
+        public void ProjectSession_ApplyDraftPublishesOnlyValidatedSnapshot()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "draft.firefly");
+                var original = FireflyProject.CreateNew("已保存");
+                using (var store = new ProjectResourceStore())
+                    ProjectPackageFileSaver.Save(path, ProjectPackageSavePreflight.Prepare(original, store),
+                        store, ProjectPackageFileSaveMode.CreateNew);
+                var before = System.IO.File.ReadAllBytes(path);
+                using (var session = ProjectSession.OpenSaved(path))
+                {
+                    var baseline = session.SavedBaseline;
+                    // 1、未修改的草稿应用不改变干净状态。
+                    Assert.IsTrue(session.TryApplyDraft(session.BeginDraft(), out var unchangedReport));
+                    Assert.IsFalse(unchangedReport.HasErrors);
+                    Assert.AreSame(baseline, session.Current);
+                    Assert.IsFalse(session.IsDirty);
+                    // 2、正式应用新快照，路径及保存基线仍指向原文件。
+                    var draft = session.BeginDraft();
+                    var text = new TextObject();
+                    draft.Info = new ProjectInfo(baseline.Info.Id, "修改名称");
+                    draft.Objects = new ProjectObjectDocument(new[] { text });
+                    draft.Workspace = new ProjectWorkspaceSettings(false, true);
+                    Assert.IsFalse(session.IsDirty);
+                    Assert.IsTrue(session.HasDraftChanges);
+                    Assert.IsTrue(session.TryApplyDraft(draft, out var report));
+                    Assert.IsFalse(report.HasErrors);
+                    Assert.IsTrue(draft.IsClosed);
+                    Assert.IsFalse(session.HasActiveDraft);
+                    Assert.IsTrue(session.IsDirty);
+                    Assert.AreSame(baseline, session.SavedBaseline);
+                    Assert.AreEqual(path, session.FilePath);
+                    Assert.AreEqual(baseline.Info.Id, session.Current.Info.Id);
+                    Assert.AreEqual(text.Id, session.Current.Objects.GetSnapshot().Single().Id);
+                    Assert.IsFalse(session.Current.Workspace.ShowGrid);
+                    // 3、修改已结束草稿及取出的对象副本均不改变已发布快照。
+                    var published = session.Current;
+                    draft.Info = new ProjectInfo(baseline.Info.Id, "后续修改");
+                    draft.Objects = baseline.Objects;
+                    Assert.IsFalse(session.TryApplyDraft(draft, out var closedReport));
+                    Assert.IsNull(closedReport);
+                    Assert.AreSame(published, session.Current);
+                    Assert.AreEqual("修改名称", session.Current.Info.Name);
+                    Assert.AreEqual(1, session.Current.Objects.Count);
+                    CollectionAssert.AreEqual(before, System.IO.File.ReadAllBytes(path));
+                }
+            });
+        }
+
+        /// <summary>无效模块、工程身份及不支持对象均拒绝发布，保留草稿供修正。</summary>
+        [TestMethod]
+        public void ProjectSession_InvalidDraftCanBeCorrectedWithoutPublication()
+        {
+            using (var session = ProjectSession.CreateNew("原工程"))
+            {
+                var original = session.Current;
+                var draft = session.BeginDraft();
+                draft.Info = new ProjectInfo(Guid.NewGuid(), "其他身份");
+                Assert.IsFalse(session.TryApplyDraft(draft, out var identityReport));
+                Assert.IsNull(identityReport);
+                draft.Info = original.Info;
+                draft.Workspace = null;
+                Assert.IsFalse(session.TryApplyDraft(draft, out var missingReport));
+                Assert.IsTrue(missingReport.Issues.Any(x => x.Code == ProjectValidationCode.MissingSection));
+                draft.Workspace = original.Workspace;
+                var point = new PointObject();
+                draft.Objects = new ProjectObjectDocument(new[] { point });
+                Assert.IsFalse(session.TryApplyDraft(draft, out var unsupportedReport));
+                Assert.IsTrue(unsupportedReport.Issues.Any(x => x.Code == ProjectValidationCode.UnsupportedObjectRecord));
+                Assert.AreSame(original, session.Current);
+                Assert.IsTrue(session.HasActiveDraft);
+                Assert.IsFalse(draft.IsClosed);
+                // 修正同一活动草稿，无需重新建立工程身份或丢弃其他模块。
+                draft.Objects = new ProjectObjectDocument(new[] { new RectangleObject() });
+                Assert.IsTrue(session.TryApplyDraft(draft, out var corrected));
+                Assert.IsFalse(corrected.HasErrors);
+                Assert.AreEqual(original.Info.Id, session.Current.Info.Id);
+                Assert.AreEqual(1, session.Current.Objects.Count);
+            }
+        }
+
+        /// <summary>草稿资源缺失时保留正式快照及诊断，登记准确原稿后允许重新应用。</summary>
+        [TestMethod]
+        public void ProjectSession_DraftResourceFailureRetainsDraftAndBaseline()
+        {
+            using (var session = ProjectSession.CreateNew("普通工程"))
+            {
+                var original = session.Current;
+                var asset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "sample.png", ImageAssetFormat.Png);
+                var descriptor = new ProjectResourceDescriptor(asset);
+                var image = new ImageObject();
+                image.ReplaceAsset(asset);
+                var draft = session.BeginDraft();
+                draft.Objects = new ProjectObjectDocument(new[] { image });
+                Assert.IsFalse(session.TryApplyDraft(draft, out var missingReference));
+                Assert.IsTrue(missingReference.Issues.Any(x => x.Code == ProjectValidationCode.MissingImageReference));
+                draft.Resources = new ProjectResourceManifest(new[] { asset });
+                // 1、清单存在不等同于真实字节存在，复用既有准确资源诊断。
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    session.TryApplyDraft(draft, out var unused));
+                AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.Capture,
+                    ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.NotFound);
+                Assert.AreSame(original, session.Current);
+                Assert.IsNull(session.SavedBaseline);
+                Assert.IsNull(session.FilePath);
+                Assert.IsTrue(session.HasActiveDraft);
+                Assert.IsFalse(draft.IsClosed);
+                // 2、仅登记不透明人工字节后重试，正式清单及对象一起发布。
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, session.RegisterResource(descriptor, new byte[] { 1, 2 }));
+                Assert.AreSame(original, session.Current);
+                Assert.IsTrue(session.TryApplyDraft(draft, out var report));
+                Assert.IsFalse(report.HasErrors);
+                Assert.IsTrue(session.Current.Resources.Contains(asset));
+                Assert.AreEqual(image.Id, session.Current.Objects.GetSnapshot().Single().Id);
+                Assert.AreEqual(1, session.ResourceCount);
+            }
+        }
+
         /// <summary>检查磁盘候选的准确资源内容；只使用人工不透明测试字节。</summary>
         /// <param name="candidate">已经验证的独立文档候选。</param>
         /// <param name="descriptor">准确资源描述。</param>
