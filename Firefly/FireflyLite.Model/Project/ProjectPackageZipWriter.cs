@@ -7,7 +7,7 @@ using System.Text;
 namespace FireflyLite.Model.Project
 {
     /// <summary>
-    /// 普通离线 ZIP 元数据写入。只保存已经冻结的描述字节，
+    /// 普通离线 ZIP 写入。只保存已经冻结的描述与不透明原始字节，
     /// 不解析原始资料、不访问外部路径、不执行文档内容。
     /// </summary>
     public static class ProjectPackageZipWriter
@@ -53,6 +53,111 @@ namespace FireflyLite.Model.Project
             // 3、归档关闭后才有完整中央目录。复用读取端验证物理大小和实际目录。
             // 不承诺失败时回滚；宿主必须丢弃失败的临时归档。
             return InspectWrittenDirectory(destination, plan, maxArchiveBytes);
+        }
+
+        /// <summary>
+        /// 将普通离线文档的冻结元数据及正式原始字节写入独占临时归档。
+        /// 成功前核对实际解压字节；失败时宿主必须丢弃整个目标流。
+        /// </summary>
+        /// <param name="destination">空白、可读写可定位的独占临时流，由调用方释放。</param>
+        /// <param name="plan">已通过预检的不可变保存计划。</param>
+        /// <param name="store">原始不透明字节仓库，由调用方管理。</param>
+        /// <param name="maxArchiveBytes">成品归档物理大小上限。</param>
+        /// <returns>实际验证通过的独立目录，成功时目标游标回到起点。</returns>
+        public static ProjectPackageDirectory Write(Stream destination, ProjectPackageSavePlan plan,
+            ProjectResourceStore store, long maxArchiveBytes = ProjectPackageZipDirectory.DefaultMaxArchiveBytes)
+        {
+            if (destination == null) throw new ArgumentNullException(nameof(destination));
+            if (plan == null) throw new ArgumentNullException(nameof(plan));
+            if (store == null) throw new ArgumentNullException(nameof(store));
+            if (maxArchiveBytes <= 0) throw new ArgumentOutOfRangeException(nameof(maxArchiveBytes));
+            ValidateDestination(destination);
+
+            // 1、重新核对来源和冻结声明。在创建 ZIP 前拒绝缺失、错误版本或摘要冲突。
+            // 保存计划不锁定源仓库生命周期，后续传输服务仍独立执行全量源预检。
+            var resources = new ProjectPackageResources(plan.Resources.Entries, store.Limits);
+            resources.ValidateDirectory(plan.Directory);
+            foreach (var resource in resources.Entries)
+            {
+                var status = store.VerifyContent(resource.Descriptor, resource.Digest);
+                if (status != ProjectResourceStoreStatus.Ready)
+                    throw ProjectResourceFailure.Create(resource.Descriptor.Key, ProjectResourceFailureStage.WritePreflight,
+                        ProjectResourceFailureCode.StoreRejected, status);
+            }
+
+            // 2、复用同一归档和既有条目传输服务，按规范名称保存正式原始字节。
+            // 不扫描文件系统，不写入清单外的资源，不重新解释或转换原始资料。
+            ZipArchive archive = null;
+            Exception primary = null;
+            try
+            {
+                archive = new ZipArchive(destination, ZipArchiveMode.Create, true, Encoding.UTF8);
+                WriteMetadata(archive, plan);
+                ProjectPackageResourceContent.WriteEntries(resources, store, name =>
+                {
+                    var entry = archive.CreateEntry(name, CompressionLevel.Optimal);
+                    entry.LastWriteTime = EntryTime;
+                    return entry.Open();
+                });
+            }
+            catch (Exception ex)
+            {
+                // 3、在关闭归档前保留主异常，避免二次关闭失败替代原始资源诊断。
+                primary = ex;
+                throw;
+            }
+            finally
+            {
+                if (archive != null)
+                {
+                    try { archive.Dispose(); }
+                    catch (Exception ex)
+                    {
+                        if (primary == null) throw;
+                        ProjectResourceFailure.RecordCloseFailure(primary, ex);
+                    }
+                }
+            }
+
+            // 4、成品回读验证成功才返回；不是磁盘事务提交，也不承担失败流回滚。
+            var directory = InspectWrittenDirectory(destination, plan, maxArchiveBytes);
+            VerifyWrittenContent(destination, plan, maxArchiveBytes);
+            return directory;
+        }
+
+        /// <summary>逐项回读冻结元数据和原始资源，不构建第二份完整字节仓库。</summary>
+        /// <param name="destination">已关闭创建归档的稳定临时流。</param>
+        /// <param name="plan">本次冻结计划。</param>
+        /// <param name="maxArchiveBytes">物理归档上限。</param>
+        private static void VerifyWrittenContent(Stream destination, ProjectPackageSavePlan plan, long maxArchiveBytes)
+        {
+            destination.Position = 0;
+            using (var archive = ProjectPackageZipDirectory.OpenValidated(destination, plan.Limits,
+                maxArchiveBytes, out var directory))
+            {
+                // 1、逐项核对元数据的真实解压字节，避免同长度错误内容通过目录检查。
+                foreach (var name in MetadataNames)
+                {
+                    var bytes = ProjectPackageMetadataReader.ReadEntry(archive, directory, name);
+                    if (!bytes.SequenceEqual(plan.GetMetadataBytes(name)))
+                        throw new InvalidDataException("写入后的冻结元数据内容不一致：" + name);
+                }
+
+                // 2、增量核验准确资源条目。每次只打开一个条目，不保留第二份完整内容。
+                plan.Resources.ValidateDirectory(directory);
+                foreach (var resource in plan.Resources.Entries)
+                {
+                    using (var input = archive.GetEntry(resource.EntryName).Open())
+                    {
+                        var status = ProjectResourceStreamIntegrity.Verify(input, resource.Digest, plan.Limits.MaxResourceBytes);
+                        if (status != ProjectResourceStoreStatus.Ready)
+                            throw ProjectResourceFailure.Create(resource.Descriptor.Key, ProjectResourceFailureStage.ReadEntry,
+                                ProjectResourceFailureCode.StoreRejected, status);
+                    }
+                }
+            }
+            // 3、成功关闭回读归档后复位；目标流仍由宿主管理。
+            destination.Position = 0;
         }
 
         /// <summary>验证目标流契约，不截断、不覆盖、不移动既有内容。</summary>

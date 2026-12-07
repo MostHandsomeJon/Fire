@@ -96,7 +96,7 @@ namespace FireflyLite.Model.Project
         /// <param name="directory">独立目录声明。</param>
         /// <param name="name">固定元数据名称。</param>
         /// <returns>与声明长度完全一致的独立字节数组。</returns>
-        private static byte[] ReadEntry(ZipArchive archive, ProjectPackageDirectory directory, string name)
+        internal static byte[] ReadEntry(ZipArchive archive, ProjectPackageDirectory directory, string name)
         {
             // 1、仅允许固定元数据名称；不通过外部文件名或任意路径寻找条目。
             int limit = ProjectPackageLayout.GetMetadataLimit(name);

@@ -3212,5 +3212,179 @@ namespace FireflyLite.Tests.Project
             }
         }
 
+        /// <summary>普通离线归档保留准确版本和人工字节，排除清单外历史资源。</summary>
+        [TestMethod]
+        public void ZipResourceWriter_RoundTripsExactVersions()
+        {
+            var empty = FireflyProject.CreateNew("普通文档");
+            var id = Guid.NewGuid();
+            var a = new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var b = new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var extra = new ImageAssetReference(id, Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var image = new ImageObject();
+            image.ReplaceAsset(a);
+            var document = new FireflyProject(empty.Info, new ProjectObjectDocument(new[] { image }),
+                new ProjectResourceManifest(new[] { a, b }), empty.Workspace);
+            var first = new byte[] { 0, 255, 1 };
+            var second = new byte[70003];
+            for (int i = 0; i < second.Length; i++) second[i] = (byte)(i % 251);
+            using (var store = new ProjectResourceStore())
+            using (var output = new System.IO.MemoryStream())
+            {
+                var da = new ProjectResourceDescriptor(a);
+                var db = new ProjectResourceDescriptor(b);
+                store.Register(da, first);
+                store.Register(db, second);
+                store.Register(new ProjectResourceDescriptor(extra), new byte[] { 9 });
+                var plan = ProjectPackageSavePreflight.Prepare(document, store);
+                var directory = ProjectPackageZipWriter.Write(output, plan, store);
+                Assert.AreEqual(6, directory.Entries.Count);
+                Assert.AreEqual(2, directory.ResourceCount);
+                Assert.AreEqual(70006L, directory.ResourceBytes);
+                Assert.AreEqual(0L, output.Position);
+                Assert.AreEqual(3, store.VersionCount);
+                using (var restored = ProjectPackageDocumentReader.Read(output))
+                {
+                    Assert.AreEqual(document.Info.Id, restored.Document.Info.Id);
+                    Assert.AreEqual(image.Id, restored.Document.Objects.GetSnapshot()[0].Id);
+                    Assert.AreEqual(2, restored.ResourceCount);
+                    foreach (var pair in new[] { Tuple.Create(da, first), Tuple.Create(db, second) })
+                    {
+                        Assert.AreEqual(ProjectResourceStoreStatus.Ready, restored.TryOpen(pair.Item1, out var stream));
+                        using (stream)
+                        using (var buffer = new System.IO.MemoryStream())
+                        {
+                            stream.CopyTo(buffer);
+                            CollectionAssert.AreEqual(pair.Item2, buffer.ToArray());
+                        }
+                    }
+                    Assert.AreEqual(ProjectResourceStoreStatus.VersionNotFound,
+                        restored.TryOpen(new ProjectResourceDescriptor(extra), out var unused));
+                    Assert.IsNull(unused);
+                }
+            }
+        }
+
+        /// <summary>空资源计划也能通过完整入口，保留旧入口的内容语义。</summary>
+        [TestMethod]
+        public void ZipResourceWriter_EmptyPlanRemainsCompatible()
+        {
+            using (var store = new ProjectResourceStore())
+            using (var output = new System.IO.MemoryStream())
+            {
+                var plan = ProjectPackageSavePreflight.Prepare(FireflyProject.CreateNew("普通文档"), store);
+                Assert.AreEqual(4, ProjectPackageZipWriter.Write(output, plan, store).Entries.Count);
+                using (var restored = ProjectPackageDocumentReader.Read(output))
+                    Assert.AreEqual(0, restored.ResourceCount);
+                Assert.IsTrue(output.CanWrite);
+            }
+        }
+
+        /// <summary>来源缺失及同长度摘要冲突必须在创建归档前拒绝。</summary>
+        [TestMethod]
+        public void ZipResourceWriter_RejectsChangedSourceBeforeWriting()
+        {
+            var empty = FireflyProject.CreateNew("普通文档");
+            var asset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var descriptor = new ProjectResourceDescriptor(asset);
+            var document = new FireflyProject(empty.Info, empty.Objects,
+                new ProjectResourceManifest(new[] { asset }), empty.Workspace);
+            using (var original = new ProjectResourceStore())
+            using (var other = new ProjectResourceStore())
+            using (var output = new System.IO.MemoryStream())
+            {
+                original.Register(descriptor, new byte[] { 1, 2 });
+                var plan = ProjectPackageSavePreflight.Prepare(document, original);
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectPackageZipWriter.Write(output, plan, other));
+                AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.WritePreflight,
+                    ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.NotFound);
+                Assert.AreEqual(0L, output.Length);
+                other.Register(descriptor, new byte[] { 1, 9 });
+                ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectPackageZipWriter.Write(output, plan, other));
+                AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.WritePreflight,
+                    ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.ContentDigestMismatch);
+                Assert.AreEqual(0L, output.Length);
+                Assert.AreEqual(0L, output.Position);
+                Assert.AreEqual(1, original.VersionCount);
+            }
+        }
+
+        /// <summary>不同元数据的同一版本不得替代冻结的准确资源。</summary>
+        [TestMethod]
+        public void ZipResourceWriter_RejectsConflictingMetadata()
+        {
+            var empty = FireflyProject.CreateNew("普通文档");
+            var a = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var b = new ImageAssetReference(a.ResourceId, a.ContentVersion, "other.png", ImageAssetFormat.Png);
+            var document = new FireflyProject(empty.Info, empty.Objects,
+                new ProjectResourceManifest(new[] { a }), empty.Workspace);
+            using (var original = new ProjectResourceStore())
+            using (var other = new ProjectResourceStore())
+            using (var output = new System.IO.MemoryStream())
+            {
+                original.Register(new ProjectResourceDescriptor(a), new byte[] { 1 });
+                other.Register(new ProjectResourceDescriptor(b), new byte[] { 1 });
+                var plan = ProjectPackageSavePreflight.Prepare(document, original);
+                var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectPackageZipWriter.Write(output, plan, other));
+                AssertResourceFailure(ex, new ProjectResourceKey(a.ResourceId, a.ContentVersion),
+                    ProjectResourceFailureStage.WritePreflight, ProjectResourceFailureCode.StoreRejected,
+                    ProjectResourceStoreStatus.MetadataMismatch);
+                Assert.AreEqual(0L, output.Length);
+            }
+        }
+
+        /// <summary>完整入口拒绝非空目标，成品容量失败后同一计划可以在新流重试。</summary>
+        [TestMethod]
+        public void ZipResourceWriter_TargetAndPhysicalLimits()
+        {
+            var empty = FireflyProject.CreateNew("普通文档");
+            var a = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var document = new FireflyProject(empty.Info, empty.Objects,
+                new ProjectResourceManifest(new[] { a }), empty.Workspace);
+            using (var store = new ProjectResourceStore())
+            using (var occupied = new System.IO.MemoryStream(new byte[] { 7, 8 }))
+            using (var limited = new System.IO.MemoryStream())
+            using (var retry = new System.IO.MemoryStream())
+            {
+                store.Register(new ProjectResourceDescriptor(a), new byte[] { 1, 2 });
+                var plan = ProjectPackageSavePreflight.Prepare(document, store);
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageZipWriter.Write(occupied, plan, store));
+                CollectionAssert.AreEqual(new byte[] { 7, 8 }, occupied.ToArray());
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectPackageZipWriter.Write(limited, plan, store, 1));
+                Assert.IsTrue(limited.CanWrite);
+                Assert.AreEqual(1, ProjectPackageZipWriter.Write(retry, plan, store).ResourceCount);
+                Assert.AreEqual(0L, retry.Position);
+                Assert.AreEqual(1, store.VersionCount);
+            }
+        }
+
+        /// <summary>归档底层写失败时保留主异常及宿主所有权，计划不被修改。</summary>
+        [TestMethod]
+        public void ZipResourceWriter_WriteFailureKeepsSourceAndPlan()
+        {
+            var empty = FireflyProject.CreateNew("普通文档");
+            var a = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+            var descriptor = new ProjectResourceDescriptor(a);
+            var document = new FireflyProject(empty.Info, empty.Objects,
+                new ProjectResourceManifest(new[] { a }), empty.Workspace);
+            var cause = new System.IO.IOException("测试写入失败");
+            using (var store = new ProjectResourceStore())
+            using (var failing = new FailingEntryStream(null, cause, null))
+            using (var retry = new System.IO.MemoryStream())
+            {
+                store.Register(descriptor, new byte[] { 1 });
+                var plan = ProjectPackageSavePreflight.Prepare(document, store);
+                var ex = Assert.ThrowsException<System.IO.IOException>(() => ProjectPackageZipWriter.Write(failing, plan, store));
+                Assert.AreSame(cause, ex);
+                Assert.IsTrue(failing.CanWrite);
+                Assert.AreEqual(0, failing.CloseCalls);
+                Assert.AreEqual(ProjectResourceStoreStatus.Ready, store.VerifyContent(descriptor, plan.Resources.Entries[0].Digest));
+                Assert.AreEqual(1, ProjectPackageZipWriter.Write(retry, plan, store).ResourceCount);
+            }
+        }
+
     }
 }
