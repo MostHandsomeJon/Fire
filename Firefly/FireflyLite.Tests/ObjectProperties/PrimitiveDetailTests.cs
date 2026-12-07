@@ -262,6 +262,63 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证已有状态及只读说明的显示、完整提示和清理边界。</summary>
+        [TestMethod]
+        public void Presentation_StatusAndReadOnlyHintStayIndependent()
+        {
+            using (var arc = new ArcPropertiesControl())
+            using (var details = new PrimitiveDetailsControl())
+            {
+                // 1、只检查现有说明控件的显示属性，不装入对象或触发提交。
+                var hint = Field<Label>(details, "_hint");
+                var status = Field<Label>(arc, "_status");
+                var caption = Field<Label>(arc, "_rotationLabel");
+                var arcTip = Field<ToolTip>(arc, "_captionTip");
+                var hintTip = Field<ToolTip>(details, "_hintTip");
+                Assert.IsFalse(hint.AutoSize);
+                Assert.IsFalse(hint.TabStop);
+                Assert.AreEqual(FireflyTheme.ContentBack, hint.BackColor);
+                Assert.AreEqual(FireflyTheme.MutedText, hint.ForeColor);
+                Assert.AreEqual(System.Drawing.ContentAlignment.MiddleLeft, hint.TextAlign);
+                Assert.IsTrue(status.AutoEllipsis);
+                Assert.AreEqual("圆弧属性反馈", status.AccessibleName);
+                Assert.AreNotSame(arcTip, hintTip);
+
+                // 2、使用人工文字验证状态提示完整性，不将显示样本解释为实际结果。
+                string fixedText = caption.Text;
+                string message = "人工状态：" + new string('字', 120);
+                hint.Text = "独立说明样本";
+                status.Text = message;
+                Assert.AreEqual(message, arcTip.GetToolTip(status));
+                Assert.AreEqual(message, status.AccessibleDescription);
+                Assert.AreEqual(fixedText, arcTip.GetToolTip(caption));
+                Assert.AreEqual(hint.Text, hintTip.GetToolTip(hint));
+
+                // 3、状态替换与清空只影响对应标签，保留其他说明原文。
+                status.Text = "新的显示状态";
+                Assert.AreEqual(status.Text, arcTip.GetToolTip(status));
+                status.Text = string.Empty;
+                Assert.AreEqual(string.Empty, arcTip.GetToolTip(status));
+                Assert.AreEqual(string.Empty, status.AccessibleDescription);
+                Assert.AreEqual(fixedText, arcTip.GetToolTip(caption));
+                Assert.AreEqual(hint.Text, hintTip.GetToolTip(hint));
+
+                // 4、重复释放后清除独占引用；另一面板继续显示普通说明。
+                arc.Dispose();
+                arc.Dispose();
+                Assert.IsTrue(arc.IsDisposed);
+                Assert.IsNull(Field<ToolTip>(arc, "_captionTip"));
+                Assert.IsNull(Field<System.ComponentModel.IContainer>(arc, "components"));
+                Assert.IsFalse(details.IsDisposed);
+                hint.Text = "释放后独立说明";
+                Assert.AreEqual(hint.Text, hintTip.GetToolTip(hint));
+                details.Dispose();
+                Assert.IsNull(Field<ToolTip>(details, "_hintTip"));
+                Assert.IsTrue(TextRenderer.MeasureText("属性说明", FireflyTheme.UiFont).Width > 0);
+                // 以上为显示契约断言，不代替实际桌面绘制和长期内存验收。
+            }
+        }
+
         #endregion
 
         #region 私有方法
