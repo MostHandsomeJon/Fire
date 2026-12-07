@@ -149,6 +149,56 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证属性栏初始空选择、长名称显示边界及清除选择后的标题恢复。</summary>
+        [TestMethod]
+        public void Header_EmptySelectionAndLongName()
+        {
+            using (var panel = new ObjectPropertiesPanel())
+            {
+                // 1、无需创建宿主窗口或触发 Load，即可检查运行时初始空状态。
+                var title = Field<Label>(panel, "_title");
+                var badge = Field<Label>(panel, "_typeBadge");
+                var tabs = Field<TabControl>(panel, "_tabControl");
+                Assert.IsNull(panel.Profile);
+                Assert.AreEqual(0, tabs.TabPages.Count);
+                Assert.AreEqual(ObjectPropertySections.None, panel.SelectedSection);
+                Assert.AreEqual(string.Empty, panel.ObjectName);
+                Assert.AreEqual("未选择对象", title.Text);
+                Assert.AreEqual(string.Empty, badge.Text);
+
+                // 2、切换普通文字对象的属性显示能力，检查长名称保留原始输入。
+                panel.Profile = ObjectPropertyProfiles.ForOffline(new TextObject());
+                string name = new string('名', 120);
+                panel.ObjectName = name;
+                Assert.AreEqual(name, panel.ObjectName);
+                Assert.AreEqual(name, title.Text);
+                Assert.AreEqual(name, title.AccessibleName);
+                Assert.AreEqual("文字", badge.Text);
+                Assert.IsFalse(title.AutoSize);
+                Assert.IsTrue(title.AutoEllipsis);
+
+                // 3、使用两种属性栏宽度检查标题与类型标签实际布局边界。
+                //    不要求固定像素宽度，也不将程序化布局当成真实 DPI 验收。
+                foreach (int width in new[] { 460, 320 })
+                {
+                    panel.Width = width;
+                    panel.PerformLayout();
+                    title.Parent.PerformLayout();
+                    Assert.IsTrue(title.Width > 0);
+                    Assert.IsTrue(title.Right <= badge.Left, "对象名称不能覆盖类型标签。");
+                }
+
+                // 4、清除显示选择时恢复空状态；提示文字不能替换真实名称输入。
+                panel.Profile = null;
+                Assert.AreEqual("未选择对象", title.Text);
+                Assert.AreEqual(name, panel.ObjectName);
+                panel.ObjectName = string.Empty;
+                Assert.AreEqual("未选择对象", title.Text);
+                Assert.AreEqual(0, tabs.TabPages.Count);
+                Assert.AreEqual(string.Empty, badge.Text);
+            }
+        }
+
         #endregion
 
         #region 私有方法
