@@ -375,6 +375,78 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证图片显示布局的公共配色及独立面板资源所有权。</summary>
+        [TestMethod]
+        public void Presentation_LayoutAndFeedbackResourcesStayIndependent()
+        {
+            using (var first = new ImagePropertiesControl())
+            using (var second = new ImagePropertiesControl())
+            {
+                // 1、仅检查现有输入控件的外观及原有控件类型。
+                //    不装入图片对象，不读取文件，不执行图像处理或属性提交。
+                foreach (string name in new[] { "_opacity", "_brightness", "_contrast", "_threshold" })
+                {
+                    var box = Field<TextBox>(second, name);
+                    Assert.AreEqual(FireflyTheme.PrimaryButton, box.BackColor, name);
+                    Assert.AreEqual(FireflyTheme.Text, box.ForeColor, name);
+                    Assert.AreEqual(BorderStyle.FixedSingle, box.BorderStyle, name);
+                }
+                var mode = Field<ComboBox>(second, "_mode");
+                Assert.AreEqual(FireflyTheme.PrimaryButton, mode.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, mode.ForeColor);
+                Assert.AreEqual(ComboBoxStyle.DropDownList, mode.DropDownStyle);
+
+                // 2、两个普通显示面板分别拥有独立提示；直接检查布局配置，
+                //    不将程序化宽度调整等同于真实页签绘制或 DPI 验收。
+                var firstTip = Field<ToolTip>(first, "_feedbackTip");
+                var secondTip = Field<ToolTip>(second, "_feedbackTip");
+                Assert.IsNotNull(firstTip);
+                Assert.IsNotNull(secondTip);
+                Assert.AreNotSame(firstTip, secondTip);
+                var tabs = Field<TabControl>(second, "_tabs");
+                var resourcePage = Field<TabPage>(second, "_resourceTab");
+                foreach (int width in new[] { 320, 460 })
+                {
+                    second.Width = width;
+                    second.PerformLayout();
+                    Assert.AreEqual(1, tabs.TabPages.Count);
+                    Assert.AreSame(resourcePage, tabs.TabPages[0]);
+                    Assert.IsTrue(resourcePage.AutoScroll);
+                    Assert.AreEqual(FireflyTheme.ContentBack, resourcePage.BackColor);
+                    Assert.AreSame(secondTip, Field<ToolTip>(second, "_feedbackTip"));
+                }
+
+                // 3、首个面板释放时，第二个面板及其未附着的页签仍然有效。
+                //    用普通人工状态文字核对独立提示，不触发资源选择或预览。
+                var firstRaster = Field<TabPage>(first, "_rasterTab");
+                var firstVector = Field<TabPage>(first, "_vectorTab");
+                var secondRaster = Field<TabPage>(second, "_rasterTab");
+                var secondVector = Field<TabPage>(second, "_vectorTab");
+                first.Dispose();
+                first.Dispose();
+                Assert.IsTrue(firstRaster.IsDisposed);
+                Assert.IsTrue(firstVector.IsDisposed);
+                Assert.IsNull(Field<ToolTip>(first, "_feedbackTip"));
+                Assert.IsFalse(second.IsDisposed);
+                Assert.IsFalse(secondRaster.IsDisposed);
+                Assert.IsFalse(secondVector.IsDisposed);
+                var status = Field<Label>(second, "_status");
+                status.Text = "独立面板显示样本";
+                Assert.AreEqual(status.Text, secondTip.GetToolTip(status));
+                status.Text = string.Empty;
+                Assert.AreEqual(string.Empty, secondTip.GetToolTip(status));
+
+                // 4、最后关闭第二个面板，确认其独占资源清理且共享字体仍可使用。
+                second.Dispose();
+                second.Dispose();
+                Assert.IsTrue(secondRaster.IsDisposed);
+                Assert.IsTrue(secondVector.IsDisposed);
+                Assert.IsNull(Field<ToolTip>(second, "_feedbackTip"));
+                Assert.IsNull(Field<System.ComponentModel.IContainer>(second, "components"));
+                Assert.IsTrue(TextRenderer.MeasureText("图片属性", FireflyTheme.UiFont).Width > 0);
+            }
+        }
+
         #endregion
 
         #region 私有方法
