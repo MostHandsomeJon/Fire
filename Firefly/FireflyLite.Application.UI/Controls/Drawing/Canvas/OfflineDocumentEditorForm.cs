@@ -20,7 +20,8 @@ namespace FireflyLite.Application.UI.Controls
         private readonly TextBox _notes=new InputTextBox{Dock=DockStyle.Fill,Multiline=true,ScrollBars=ScrollBars.Vertical,MaxLength=OfflineDocument.MaxNotesBytes,AccessibleName="文字说明"};
         /// <summary>静态图片资源列表；仅显示当前文档草稿中的资源。</summary>
         private readonly ListBox _images=new ItemListBox{Dock=DockStyle.Fill,AccessibleName="图片资源列表"};
-        private readonly PictureBox _preview=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BackColor=FireflyTheme.ContentBack,BorderStyle=BorderStyle.FixedSingle};
+        /// <summary>静态图片显示区域；空白时由下方只读说明明确当前显示状态。</summary>
+        private readonly PictureBox _preview=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BackColor=FireflyTheme.ContentBack,BorderStyle=BorderStyle.FixedSingle,AccessibleName="静态图片预览"};
         /// <summary>图片详情，长文件名只在当前列宽内显示，完整信息保留在工具提示中。</summary>
         private readonly Label _details=new MutedLabel{Dock=DockStyle.Fill,AutoSize=false,AutoEllipsis=true,Height=24,AccessibleName="图片详情",TabStop=false};
         /// <summary>底部操作反馈，固定为一行，避免长错误消息挤压编辑区域。</summary>
@@ -374,16 +375,43 @@ namespace FireflyLite.Application.UI.Controls
         private void RefreshPreview()
         {
             var selected=SelectedResource;
-            // 1、同一不可变资源不重复解码；切换时先清除旧图片引用。
+            // 1、没有选择时也要刷新空白说明，避免同为空引用时跳过显示更新。
+            //    仅更新普通图片显示信息，不改变列表选择或文档内容。
+            if(selected==null&&_previewed==null)
+            {
+                UpdateEmptyPreviewPresentation();
+                return;
+            }
+            // 同一不可变资源不重复解码；切换时先清除旧图片引用。
             if(ReferenceEquals(selected,_previewed))return;
             ReleasePreview();
-            if(selected==null)return;
+            if(selected==null)
+            {
+                UpdateEmptyPreviewPresentation();
+                return;
+            }
             _previewed=selected;
             // 2、解码受限的静态缩略图；原始资源字节保持不变。
             var result=OfflineImageThumbnail.Create(selected,OfflineImageThumbnail.MaxSide,out var bitmap,out var size);
             _preview.Image=bitmap;
             _details.Text=selected.Reference.FileName+" | "+selected.ByteLength+" bytes | "+
                 (result==ImagePreviewStatus.Drawn?size.Width+" × "+size.Height:OfflineImageRaster.Describe(result));
+        }
+
+        /// <summary>显示当前没有图片选择的原因，不改变文档、图片或选择状态。</summary>
+        private void UpdateEmptyPreviewPresentation()
+        {
+            // 1、区分无文档、空资源列表、已有资源但未选择三个普通显示场景。
+            //    只使用现有会话状态和列表数量，不读取文件或创建占位图片。
+            if(!_editor.HasDocument)
+                _details.Text="尚未打开文档。";
+            else if(_images.Items.Count==0)
+                _details.Text="当前文档暂无图片资源。";
+            else
+                _details.Text="尚未选择图片资源。";
+
+            // 2、沿用已登记的反馈控件同步完整提示和辅助访问说明；
+            //    不创建额外组件，不将空白状态误认为实际图片预览结果。
         }
 
         /// <summary>解除 PictureBox 引用并释放由窗口拥有的位图。</summary>
