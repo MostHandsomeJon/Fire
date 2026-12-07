@@ -139,3 +139,38 @@ G14.1—G14.4 已完成源码提交，G14.5 仅完成静态复查及待验收记
 沿用本文件中文类、字段、属性、方法、参数、返回值及方法内部逻辑注释规范，公共主题复用 FireflyTheme，不新增独立颜色体系。验收记录须注明实际运行提交、环境与结果。
 
 本轮仅更新 feature/vision-framework 的显示验收记录，不新增生产代码，不修改 feature/firefly-project-file、dev 或 master，不执行分支合并或变基。G16.1—G16.4 已提交，G16.5 完成静态审查记录；实际 Windows 构建、自动化测试及桌面验收仍未关闭。
+
+
+## G17.5：基础图形属性界面显示回归审查（2026-12-07）
+
+本节仅涉及普通属性界面的公共主题、固定说明、动态文字提示、表格显示配置及控件资源所有权，不涉及几何计算、加工、设备接口或工程文件接入。静态复查基线：4db26dc7cba679dac7d70037bb7a301eff44cedd。
+
+| 阶段 | 生产代码提交 | 测试提交 | 回归方法 | 运行证据 |
+| --- | --- | --- | --- | --- |
+| G17.1 | b4a6cab / 8d7a217 | 7d18f49 | PrimitiveDetailTests.Presentation_UsesSharedThemeForPrimitivePanels | 未取得 |
+| G17.2 | c3a6c93 / f6cc73f | 470bfdd | PrimitiveDetailTests.Presentation_CaptionsAndHintKeepCompleteText | 未取得 |
+| G17.3 | 40c8bd7 / 26a270b | 007342a | PrimitiveDetailTests.Presentation_StatusAndReadOnlyHintStayIndependent | 未取得 |
+| G17.4 | dc44fe7 / 96ab76a | 4db26dc | PrimitiveDetailTests.Presentation_LayoutAndRepeatedLifetime | 未取得 |
+
+静态核查：四个方法均存在，具有 TestMethod 标记及中文方法说明；FireflyLite.Tests.csproj 显式包含 PrimitiveDetailTests.cs，目标 .NET Framework 4.8.1、x64、MSTest 2.2.10。四个测试提交的 push workflow runs 均返回空列表，不证明编译、测试发现或实际执行成功。
+
+### 基础图形界面专项待验收清单
+
+| 编号 | 检查项 | 预期 | 结果 |
+| --- | --- | --- | --- |
+| PRM01 | 公共主题 | 两个面板背景、公共字体、主按钮及正文颜色保持一致 | 待实测 |
+| PRM02 | 表格样式 | 公共表头、网格线、交替行及选中色正确显示 | 待实测 |
+| PRM03 | 固定说明 | 三项固定标签保持完整原文、公共说明色及辅助访问名称 | 待实测 |
+| PRM04 | 动态说明 | 长说明的完整提示和辅助访问同步，清空后无旧提示 | 待实测 |
+| PRM05 | 状态反馈 | 长状态更新、清空与固定说明互不影响 | 待实测 |
+| PRM06 | 只读显示 | 说明和状态标签不占用 Tab 焦点，保留原有输入控件顺序 | 待实测 |
+| PRM07 | 表格滚动 | 保留原列宽策略及双向滚动配置，行列标题选中色一致 | 待实测 |
+| PRM08 | 独占资源 | 两个面板分别拥有独立提示组件，释放其一不影响另一面板 | 待实测 |
+| PRM09 | 重复生命周期 | 三轮双面板创建与交替关闭，重复释放后组件引用清理，共享字体保留 | 待实测 |
+| PRM10 | 窄面板及 DPI | 320、460 px 宽度及 100%、125%、150%、200% 缩放下核对实际可见性、滚动和悬停 | 待实测 |
+
+新增测试只检查声明的显示控件属性、人工文本、提示身份与资源状态，不验证实际绘制、几何数据或其他业务结果。程序化宽度调整不等同于真实桌面可见性及 DPI 验收。重复创建和释放断言不证明长期无内存泄漏；原生提示外观由 Windows 绘制。
+
+继续沿用本文件的中文类、字段、属性、方法、参数、返回值和内部逻辑注释规范。公共显示控件复用 FireflyTheme，不建立独立配色。验收记录必须注明实际执行提交、环境及证据。
+
+本轮仅更新 feature/vision-framework 的显示验收记录，不新增生产代码，不修改 feature/firefly-project-file、dev 或 master，不执行分支合并或变基。G17.1—G17.4 已提交，G17.5 完成静态审查记录；实际 Windows 编译、自动化测试和桌面验收仍未关闭。
