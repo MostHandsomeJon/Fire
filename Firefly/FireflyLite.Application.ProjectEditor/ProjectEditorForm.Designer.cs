@@ -115,6 +115,8 @@ namespace FireflyLite.Application.ProjectEditor
             this.statusLayout.SuspendLayout();
             this.toolbar.SuspendLayout();
 
+            this.rootLayout.Name = "rootLayout";
+            this.rootLayout.BackColor = FireflyTheme.ContentBack;
             this.rootLayout.Dock = DockStyle.Fill;
             this.rootLayout.ColumnCount = 1;
             this.rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -368,14 +370,16 @@ namespace FireflyLite.Application.ProjectEditor
             this.notice.ForeColor = Color.FromArgb(215, 190, 144);
             this.notice.Text = "临时离线工程｜对象原稿仅在本窗口保留；中央视图为离线屏幕预览，尚未接入工程文件。";
 
+            this.editorLayout.Name = "editorLayout";
+            this.editorLayout.BackColor = FireflyTheme.ContentBack;
             this.editorLayout.Dock = DockStyle.Fill;
             this.editorLayout.ColumnCount = 3;
             this.editorLayout.RowCount = 1;
-            // 三栏按比例共享实际客户区；避免字体自动缩放后的固定侧栏挤占中央普通编辑区。
-            // 默认 1360 宽时接近原 350/590/420 布局，缩小窗口时左右栏共同收缩。
-            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 26F));
-            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 43F));
-            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 31F));
+            // 设计时保留可视化三栏；两侧以参考宽度排版，中央使用剩余空间。
+            // 运行时只调整列宽，不改变子控件身份、父级或业务数据。
+            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 320F));
+            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 420F));
             this.editorLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             this.objectList.Name = "objectList";
             this.objectList.Dock = DockStyle.Fill;
@@ -387,6 +391,8 @@ namespace FireflyLite.Application.ProjectEditor
             this.editorLayout.Controls.Add(this.drawingCanvas, 1, 0);
             this.editorLayout.Controls.Add(this.propertiesPanel, 2, 0);
 
+            this.statusLayout.Name = "statusLayout";
+            this.statusLayout.BackColor = FireflyTheme.ContentBack;
             this.statusLayout.Dock = DockStyle.Fill;
             this.statusLayout.ColumnCount = 1;
             this.statusLayout.RowCount = 2;

@@ -371,6 +371,49 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>大窗口优先扩展画布，两侧列宽受限；调整尺寸不会覆盖未保存文字。</summary>
+        [TestMethod]
+        public void Editor_ResponsiveColumnsPrioritizeCanvasAndRetainDraft()
+        {
+            using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("响应布局"))
+            using (var form = new ProjectEditorForm(session, message => false))
+            {
+                form.Show();
+                var editor = Field<TableLayoutPanel>(form, "editorLayout");
+                var list = Field<ObjectListControl>(form, "objectList");
+                var canvas = Field<DrawingCanvasControl>(form, "drawingCanvas");
+                var properties = Field<ObjectPropertiesPanel>(form, "propertiesPanel");
+                var name = Field<TextBox>(form, "_projectNameInput");
+                var original = session.Current;
+                name.Text = "待保存的名称";
+
+                form.ClientSize = new Size(1360, 800);
+                editor.PerformLayout();
+                int initialCanvas = canvas.Width;
+                form.ClientSize = new Size(1800, 900);
+                editor.PerformLayout();
+                int expandedCanvas = canvas.Width;
+                int left = editor.GetColumnWidths()[0];
+                int right = editor.GetColumnWidths()[2];
+                double scale = editor.DeviceDpi / 96d;
+                Assert.IsTrue(left <= Math.Round(350 * scale) + 2, "列表列超过上限：" + left);
+                Assert.IsTrue(right <= Math.Round(440 * scale) + 2, "属性列超过上限：" + right);
+                Assert.IsTrue(expandedCanvas > initialCanvas, "放大窗口应扩展中央画布");
+
+                form.ClientSize = new Size(1100, 620);
+                editor.PerformLayout();
+                Assert.IsTrue(list.Right <= canvas.Left);
+                Assert.IsTrue(canvas.Right <= properties.Left);
+                Assert.IsTrue(editor.ClientRectangle.Contains(canvas.Bounds));
+                Assert.AreEqual("待保存的名称", name.Text);
+                Assert.AreSame(original, session.Current);
+                Assert.AreSame(canvas, Field<DrawingCanvasControl>(form, "drawingCanvas"));
+                Assert.AreEqual(SizeType.Absolute, editor.ColumnStyles[0].SizeType);
+                Assert.AreEqual(SizeType.Percent, editor.ColumnStyles[1].SizeType);
+                Assert.AreEqual(SizeType.Absolute, editor.ColumnStyles[2].SizeType);
+            }
+        }
+
         /// <summary>共享主题及页签内容保持一致；切换页签不产生工程草稿。</summary>
         [TestMethod]
         public void Editor_InfoTabsUseThemeAndKeepInputsReachable()

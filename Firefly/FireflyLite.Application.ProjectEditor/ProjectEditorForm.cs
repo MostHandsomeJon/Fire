@@ -48,6 +48,9 @@ namespace FireflyLite.Application.ProjectEditor
         private TextBox[] _workpieceInputs;
         /// <summary>保存对话框及磁盘事务防重入状态。</summary>
         private bool _saving;
+
+        /// <summary>列宽调整期间防止布局消息重入。</summary>
+        private bool _adjustingEditorColumns;
         /// <summary>测试或旧入口提供的二选一关闭确认策略。</summary>
         private readonly bool _customConfirm;
         /// <summary>是否已经成功应用本次工程编辑。</summary>
@@ -162,7 +165,10 @@ namespace FireflyLite.Application.ProjectEditor
             InitializeComponent();
             Font = FireflyTheme.UiFont;
             _confirm = confirm ?? new Func<string, bool>(ConfirmWithDialog);
-            if (LicenseManager.UsageMode == LicenseUsageMode.Designtime) return;
+            if (LicenseManager.UsageMode == LicenseUsageMode.Designtime || DesignMode) return;
+            // 仅运行时调整列宽；设计器仍可直接编辑原三栏布局。
+            editorLayout.SizeChanged += OnEditorLayoutSizeChanged;
+            UpdateEditorColumns();
             // 设计器始终保留完整普通工程布局；旧独立入口在运行时隐藏会话专属控件。
             if (_session == null)
             {
@@ -190,6 +196,71 @@ namespace FireflyLite.Application.ProjectEditor
                 // 窗口初始化失败时放弃本次独占草稿，不释放宿主会话。
                 Dispose();
                 throw;
+            }
+        }
+
+        /// <summary>编辑区实际可用尺寸变化时重新分配三栏宽度。</summary>
+        private void OnEditorLayoutSizeChanged(object sender, EventArgs e)
+        {
+            UpdateEditorColumns();
+        }
+
+        /// <summary>实际跨屏 DPI 改变后重新计算列宽，保留已有编辑内容。</summary>
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            base.OnDpiChanged(e);
+            if (LicenseManager.UsageMode != LicenseUsageMode.Designtime && !DesignMode)
+                UpdateEditorColumns();
+        }
+
+        /// <summary>将 96 DPI 逻辑宽度转换为当前编辑区设备像素。</summary>
+        private int EditorPixels(int logical)
+        {
+            return Math.Max(1, (int)Math.Round(logical * editorLayout.DeviceDpi / 96d));
+        }
+
+        /// <summary>在侧栏合理范围内优先给二维画布分配剩余空间。</summary>
+        private void UpdateEditorColumns()
+        {
+            if (_adjustingEditorColumns || _released || Disposing || IsDisposed ||
+                editorLayout == null || editorLayout.ColumnStyles.Count != 3) return;
+            int width = editorLayout.ClientSize.Width - editorLayout.Padding.Horizontal;
+            if (width <= 0) return;
+
+            // 1、普通宽度沿用接近现有的比例，但侧栏设逻辑尺寸上限。
+            int left = Math.Max(EditorPixels(250), Math.Min(EditorPixels(350), (int)Math.Round(width * 0.26d)));
+            int right = Math.Max(EditorPixels(360), Math.Min(EditorPixels(440), (int)Math.Round(width * 0.31d)));
+
+            // 2、窄窗优先预留画布空间。极窄的临时布局允许侧栏降到参考最小值以下，
+            //    避免绝对列宽总和超过客户区；正式窗体仍使用 Designer 的最小尺寸约束。
+            int center = Math.Min(EditorPixels(320), Math.Max(1, width / 3));
+            int budget = Math.Max(0, width - center);
+            if (left + right > budget)
+            {
+                left = (int)((long)budget * left / (left + right));
+                right = budget - left;
+            }
+
+            var leftStyle = editorLayout.ColumnStyles[0];
+            var rightStyle = editorLayout.ColumnStyles[2];
+            if (leftStyle.SizeType == SizeType.Absolute && rightStyle.SizeType == SizeType.Absolute &&
+                Math.Abs(leftStyle.Width - left) < 0.5f && Math.Abs(rightStyle.Width - right) < 0.5f)
+                return;
+
+            // 3、批量更新列宽，防止两次布局导致闪烁或临时覆盖；不重新创建任何编辑器。
+            _adjustingEditorColumns = true;
+            editorLayout.SuspendLayout();
+            try
+            {
+                leftStyle.SizeType = SizeType.Absolute;
+                leftStyle.Width = left;
+                rightStyle.SizeType = SizeType.Absolute;
+                rightStyle.Width = right;
+            }
+            finally
+            {
+                try { editorLayout.ResumeLayout(true); }
+                finally { _adjustingEditorColumns = false; }
             }
         }
 
