@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
+using FireflyLite.Application.UI.Theming;
 using FireflyLite.Model.Objects;
 
 namespace FireflyLite.Application.UI.Controls
@@ -12,6 +13,9 @@ namespace FireflyLite.Application.UI.Controls
     public partial class BarcodePropertiesControl : UserControl
     {
         #region 字段与属性
+
+        /// <summary>固定说明的悬停提示，由本控件组件容器统一拥有及释放。</summary>
+        private ToolTip _captionTip;
 
         private BarcodeObject _baseline;
         private string _loadedContent;
@@ -31,6 +35,9 @@ namespace FireflyLite.Application.UI.Controls
         public BarcodePropertiesControl()
         {
             InitializeComponent();
+
+            // 先完善固定标签的纯显示配置；不改变下拉项、选择状态或原有编辑事件。
+            InitializeCaptionFeedback();
             Choices(_symbology, typeof(BarcodeSymbology));
             Choices(_qrCorrection, typeof(QrErrorCorrection));
             Choices(_qrMode, typeof(QrEncodingMode), new[] { "自动", "数字", "字母数字", "字节", "日文汉字" });
@@ -57,6 +64,44 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         #endregion
+
+        /// <summary>统一固定属性说明的完整文字提示和公共显示颜色。</summary>
+        private void InitializeCaptionFeedback()
+        {
+            // 1、提示对象属于当前属性面板，交由已有组件容器管理。
+            //    不创建共享字体、独立窗口或每个标签各自的提示资源。
+            if (components == null) components = new Container();
+            _captionTip = new ToolTip(components);
+
+            // 2、只枚举设计器的固定说明标签，不读取任何输入值或对象数据。
+            //    保留原始文字、单位、页签归属和现有布局。
+            var captions = new[]
+            {
+                _label_symbology, _label_code39Gap, _label_qrCorrection,
+                _label_qrMode, _label_qrVersion, _label_qrMask,
+                _label_rows, _label_columns, _label_pdfCorrection,
+                _label_module, _label_barHeight, _label_fixedWidth,
+                _label_fixedHeight, _label_left, _label_right,
+                _label_top, _label_bottom, _label_fontKind,
+                _label_family, _label_height, _label_width,
+                _label_space, _label_slant, _label_spacingMode,
+                _label_spacing, _label_lineSpacing, _label_alignment,
+                _label_arrangement, _label_offsetX, _label_offsetY,
+                _label_humanWidth, _label_humanHeight, _label_custom
+            };
+
+            // 3、窄面板内允许省略显示；辅助访问和悬停提示保留完整原文。
+            //    所有固定说明统一使用公共次要文字色，避免额外的局部主题。
+            foreach (var caption in captions)
+            {
+                caption.AutoEllipsis = true;
+                caption.ForeColor = FireflyTheme.MutedText;
+                caption.AccessibleName = caption.Text;
+                _captionTip.SetToolTip(caption, caption.Text);
+            }
+
+            // 4、固定说明无需订阅 TextChanged；组件容器关闭时统一清理提示。
+        }
 
         #region 公共方法
 
