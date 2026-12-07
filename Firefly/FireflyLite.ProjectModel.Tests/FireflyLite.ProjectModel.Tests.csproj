@@ -64,6 +64,9 @@
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\TextBox\RoundedTextBox.Designer.cs"><Link>ControlStyle\TextBox\RoundedTextBox.Designer.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Panel\EmptyStateControl.cs"><Link>ControlStyle\Panel\EmptyStateControl.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Panel\EmptyStateControl.Designer.cs"><Link>ControlStyle\Panel\EmptyStateControl.Designer.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\TextBox\SearchBox.cs"><Link>ControlStyle\TextBox\SearchBox.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\TextBox\SearchBox.Designer.cs"><Link>ControlStyle\TextBox\SearchBox.Designer.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\TextBox\InputTextBox.cs"><Link>ControlStyle\TextBox\InputTextBox.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Layout\ResponsiveToolPanel.cs"><Link>ControlStyle\Layout\ResponsiveToolPanel.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Button\Icon\IconButton.Icon.cs"><Link>ControlStyle\Button\Icon\IconButton.Icon.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Icon\FileIconPainter.cs"><Link>ControlStyle\Icon\FileIconPainter.cs</Link></Compile>

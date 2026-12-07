@@ -17,6 +17,7 @@ namespace FireflyLite.Application.UI.Controls
         private DetailListView _list;
         private System.Windows.Forms.Panel _listHost;
         private EmptyStateControl _emptyState;
+        private SearchBox _search;
         private ImageList _icons;
         private ColumnHeader _number;
         private ColumnHeader _name;
@@ -71,6 +72,7 @@ namespace FireflyLite.Application.UI.Controls
             this._list = new DetailListView();
             this._listHost = new System.Windows.Forms.Panel();
             this._emptyState = new EmptyStateControl();
+            this._search = new SearchBox();
             this._icons = new ImageList(this.components);
             this._number = new ColumnHeader();
             this._name = new ColumnHeader();
@@ -96,8 +98,9 @@ namespace FireflyLite.Application.UI.Controls
             this._layout.BackColor = FireflyTheme.ContentBack;
             this._layout.ColumnCount = 1;
             this._layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            this._layout.RowCount = 3;
+            this._layout.RowCount = 4;
             this._layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            this._layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
             this._layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             this._layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44F));
             this._layout.Controls.Add(this._tools, 0, 0);
@@ -113,8 +116,13 @@ namespace FireflyLite.Application.UI.Controls
             this._emptyState.Visible = false;
             this._listHost.Controls.Add(this._emptyState);
             this._listHost.Controls.Add(this._list);
-            this._layout.Controls.Add(this._listHost, 0, 1);
-            this._layout.Controls.Add(this._status, 0, 2);
+            this._search.Name = "_search";
+            this._search.Caption = "搜索";
+            this._search.Dock = DockStyle.Fill;
+            this._search.Margin = Padding.Empty;
+            this._layout.Controls.Add(this._search, 0, 1);
+            this._layout.Controls.Add(this._listHost, 0, 2);
+            this._layout.Controls.Add(this._status, 0, 3);
             this._tools.Dock = DockStyle.Fill;
             this._tools.BackColor = FireflyTheme.ContentBack;
             this._tools.WrapContents = true;

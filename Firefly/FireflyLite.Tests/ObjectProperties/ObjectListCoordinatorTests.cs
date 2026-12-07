@@ -501,18 +501,83 @@ namespace FireflyLite.Tests.ObjectProperties
                 var empty = PresentationField<EmptyStateControl>(view, "_emptyState");
                 var list = PresentationField<DetailListView>(view, "_list");
                 Assert.IsTrue(empty.Visible);
-                Assert.IsFalse(list.Visible);
+                Assert.IsTrue(list.Visible);
+                Assert.IsFalse(list.Enabled);
+                Assert.IsFalse(list.TabStop);
                 Assert.AreEqual("暂无对象", empty.Heading);
                 Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Rectangle));
                 Assert.IsFalse(empty.Visible);
                 Assert.IsTrue(list.Visible);
+                Assert.IsTrue(list.Enabled);
                 Assert.AreEqual(coordinator.SelectedId, view.SelectedId);
                 Assert.AreSame(list, PresentationField<DetailListView>(view, "_list"));
                 Assert.IsTrue(coordinator.TryRemove(view.GetRows()[0].Version, true));
                 Assert.IsTrue(empty.Visible);
-                Assert.IsFalse(list.Visible);
+                Assert.IsTrue(list.Visible);
+                Assert.IsFalse(list.Enabled);
+                Assert.IsFalse(list.TabStop);
                 Assert.AreEqual(0, view.ObjectCount);
                 Assert.IsFalse(view.SelectedId.HasValue);
+            }
+        }
+
+        /// <summary>公共搜索控件发布真实变化，清除操作不产生重复通知。</summary>
+        [TestMethod]
+        public void SearchBox_QueryChangeAndClear()
+        {
+            using (var search = new SearchBox())
+            {
+                int changes = 0;
+                search.QueryChanged += (sender, args) => changes++;
+                search.Query = "矩形";
+                search.Query = "矩形";
+                Assert.AreEqual(1, changes);
+                PresentationField<Button>(search, "_clear").PerformClick();
+                Assert.AreEqual(string.Empty, search.Query);
+                Assert.AreEqual(2, changes);
+                Assert.IsFalse(PresentationField<Button>(search, "_clear").Enabled);
+            }
+        }
+
+        /// <summary>筛选保留正式身份、序号、版本及未提交草稿；清除查询恢复可见选择。</summary>
+        [TestMethod]
+        public void Search_FilterPreservesSelectionAndDraft()
+        {
+            using (var view = new ObjectListControl())
+            using (var panel = new ObjectPropertiesPanel())
+            {
+                var items = new ObjectCollection();
+                using (var c = new ObjectListCoordinator(items, view, panel))
+                {
+                    Assert.IsTrue(c.TryAdd(GeometryObjectType.Rectangle));
+                    Assert.IsTrue(c.TryAdd(GeometryObjectType.Point));
+                    var id = c.SelectedId;
+                    var rows = view.GetRows();
+                    long revision = items.Revision;
+                    panel.ObjectName = "未提交草稿";
+                    int requests = 0;
+                    view.SelectionRequested += (sender, args) => requests++;
+                    view.SearchText = " RECTANGLE ";
+                    Assert.AreEqual(2, view.ObjectCount);
+                    Assert.AreEqual(1, view.MatchCount);
+                    Assert.AreEqual(id, view.SelectedId);
+                    Assert.AreEqual(id, c.SelectedId);
+                    Assert.AreEqual("未提交草稿", panel.ObjectName);
+                    Assert.IsTrue(c.Properties.HasPendingEdits);
+                    Assert.IsFalse(PresentationField<Button>(view, "_remove").Enabled);
+                    var list = PresentationField<DetailListView>(view, "_list");
+                    Assert.AreEqual("1", list.Items[0].Text);
+                    Assert.AreEqual(rows[0].Id, (Guid)list.Items[0].Tag);
+                    view.SearchText = "无匹配_123";
+                    Assert.AreEqual(0, view.MatchCount);
+                    Assert.AreEqual("未找到匹配对象", PresentationField<EmptyStateControl>(view, "_emptyState").Heading);
+                    view.SearchText = string.Empty;
+                    Assert.AreEqual(2, view.MatchCount);
+                    Assert.IsTrue(list.Items[1].Selected);
+                    Assert.AreEqual(revision, items.Revision);
+                    Assert.AreSame(rows[1].Version, view.GetRows()[1].Version);
+                    Assert.AreEqual(0, requests);
+                }
             }
         }
 

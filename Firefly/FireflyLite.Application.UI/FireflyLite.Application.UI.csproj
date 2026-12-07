@@ -380,6 +380,8 @@
     </Compile>
     <Compile Include="ControlStyle\Panel\EmptyStateControl.cs"><SubType>UserControl</SubType></Compile>
     <Compile Include="ControlStyle\Panel\EmptyStateControl.Designer.cs"><DependentUpon>EmptyStateControl.cs</DependentUpon></Compile>
+    <Compile Include="ControlStyle\TextBox\SearchBox.cs"><SubType>UserControl</SubType></Compile>
+    <Compile Include="ControlStyle\TextBox\SearchBox.Designer.cs"><DependentUpon>SearchBox.cs</DependentUpon></Compile>
     <Compile Include="ControlStyle\Layout\ResponsiveToolPanel.cs" />
     <Compile Include="ControlStyle\Button\FireflyTextButton.cs" />
     <Compile Include="ControlStyle\Button\PrimaryButton.cs">

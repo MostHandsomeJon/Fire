@@ -28,6 +28,21 @@ namespace FireflyLite.Application.UI.Controls
 
         /// <summary>当前正式行的独立数组。</summary>
         private ObjectListRow[] _rows = new ObjectListRow[0];
+        private int _matchCount;
+        private string _statusError = string.Empty;
+
+        /// <summary>当前查询条件；筛选不改变正式集合、版本或选中身份。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public string SearchText
+        {
+            get { return _search.Query; }
+            set { _search.Query = value; }
+        }
+
+        /// <summary>可见匹配行数；ObjectCount 和 GetRows 仍返回完整正式数据。</summary>
+        [Browsable(false)]
+        public int MatchCount => _matchCount;
 
         /// <summary>正式选中身份，不依赖列表行索引。</summary>
         [Browsable(false)]
@@ -77,6 +92,7 @@ namespace FireflyLite.Application.UI.Controls
             _bottom.Click += (sender, args) => Request(ObjectListAction.Bottom);
             _visibility.Click += (sender, args) => Request(ObjectListAction.ToggleVisibility);
             _clear.Click += (sender, args) => Request(ObjectListAction.ClearSelection);
+            _search.QueryChanged += (sender, args) => RefreshVisibleRows(_selected);
             if (LicenseManager.UsageMode != LicenseUsageMode.Designtime && !DesignMode) UpdateEmptyState();
             UpdateButtons();
         }
@@ -107,6 +123,13 @@ namespace FireflyLite.Application.UI.Controls
         internal void LoadRows(IEnumerable<ObjectListRow> rows, Guid? selected)
         {
             _rows = rows.ToArray();
+            RefreshVisibleRows(selected);
+        }
+
+        /// <summary>只重建可见行，使用正式序号和身份；不通知协调器选择变化。</summary>
+        private void RefreshVisibleRows(Guid? selected)
+        {
+            string query = (_search.Query ?? string.Empty).Trim();
             _updating = true;
             _list.BeginUpdate();
             try
@@ -115,6 +138,7 @@ namespace FireflyLite.Application.UI.Controls
                 for (int i = 0; i < _rows.Length; i++)
                 {
                     var row = _rows[i];
+                    if (!Matches(row, query)) continue;
                     var entry = new ListViewItem((i + 1).ToString()) { Tag = row.Id, ImageKey = row.Type.ToString() };
                     // 完整名称同时保留在名称列与原生行提示中。
                     // 仅复制已有显示文字，不截断原文，不改变 Tag、身份或选择规则。
@@ -125,7 +149,8 @@ namespace FireflyLite.Application.UI.Controls
                     entry.SubItems.Add("V" + row.Version.Version);
                     _list.Items.Add(entry);
                 }
-                // 刷新完成后先恢复内容区，再同步正式选中身份，整个过程禁止用户事件。
+                _matchCount = _list.Items.Count;
+                // 更新覆盖层后同步正式选中身份，整个过程禁止用户事件。
                 UpdateEmptyState();
                 SetSelectionCore(selected);
             }
@@ -135,6 +160,7 @@ namespace FireflyLite.Application.UI.Controls
                 _updating = false;
             }
             UpdateButtons();
+            RefreshStatus();
         }
 
         /// <summary>恢复或确认选择，不重新构造列表。</summary>
@@ -144,23 +170,52 @@ namespace FireflyLite.Application.UI.Controls
             try { SetSelectionCore(id); }
             finally { _updating = false; }
             UpdateButtons();
+            RefreshStatus();
         }
 
         /// <summary>统一非阻塞状态提示。</summary>
         internal void SetStatus(string error)
         {
-            _status.Text = string.IsNullOrEmpty(error) ? "对象数量：" + _rows.Length : error;
+            _statusError = error ?? string.Empty;
+            RefreshStatus();
+        }
+
+        /// <summary>保留宿主错误优先级；筛选仅改变数量说明，不清除错误。</summary>
+        private void RefreshStatus()
+        {
+            if (_statusError.Length != 0) { _status.Text = _statusError; return; }
+            string message = "对象数量：" + _rows.Length;
+            if (!string.IsNullOrWhiteSpace(_search.Query))
+            {
+                message += " / 匹配：" + _matchCount;
+                if (_selected.HasValue && !_rows.Any(r => r.Id == _selected.Value && Matches(r, _search.Query.Trim())))
+                    message += "（选中对象未显示）";
+            }
+            _status.Text = message;
         }
 
         #endregion
 
         #region 私有方法
 
-        /// <summary>仅依据正式行数切换视图，不清除选择或发布业务操作。</summary>
+        /// <summary>名称、中文类型及枚举名采用不区分大小写的子串匹配。</summary>
+        private static bool Matches(ObjectListRow row, string query)
+        {
+            if (string.IsNullOrEmpty(query)) return true;
+            return (row.Name ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                ObjectPropertyProfiles.CaptionFor(row.Type).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                row.Type.ToString().IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>覆盖无对象或无匹配状态；保留原生列表句柄和布局，禁止被覆盖的列表交互。</summary>
         private void UpdateEmptyState()
         {
-            bool empty = _rows.Length == 0;
-            _list.Visible = !empty;
+            bool empty = _matchCount == 0;
+            _list.Visible = true;
+            _list.Enabled = !empty;
+            _list.TabStop = !empty;
+            _emptyState.SetMessage(_rows.Length == 0 ? "暂无对象" : "未找到匹配对象",
+                _rows.Length == 0 ? "请选择对象类型，再点击添加。" : "请修改或清除搜索条件。");
             _emptyState.Visible = empty;
             if (empty) _emptyState.BringToFront();
         }
@@ -212,8 +267,10 @@ namespace FireflyLite.Application.UI.Controls
         private void UpdateButtons()
         {
             int index = Array.FindIndex(_rows, r => r.Id == _selected);
-            bool selected = index >= 0;
-            _duplicate.Enabled = _remove.Enabled = _visibility.Enabled = _clear.Enabled = selected;
+            // 筛选隐藏正式选中对象时，禁用作用于该对象的按钮；仍允许明确取消选择。
+            bool selected = index >= 0 && Matches(_rows[index], (_search.Query ?? string.Empty).Trim());
+            _clear.Enabled = index >= 0;
+            _duplicate.Enabled = _remove.Enabled = _visibility.Enabled = selected;
             _up.Enabled = _top.Enabled = selected && index > 0;
             _down.Enabled = _bottom.Enabled = selected && index < _rows.Length - 1;
         }
