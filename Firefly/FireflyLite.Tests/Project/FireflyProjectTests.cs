@@ -3538,5 +3538,181 @@ namespace FireflyLite.Tests.Project
             finally { System.IO.Directory.Delete(directory, true); }
         }
 
+        /// <summary>目标初始冲突提供阶段诊断，不产生临时路径。</summary>
+        [TestMethod]
+        public void FileSaveRecovery_ReportsInitialTargetFailure()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "existing.firefly");
+                System.IO.File.WriteAllBytes(path, new byte[] { 1 });
+                using (var store = new ProjectResourceStore())
+                {
+                    var plan = ProjectPackageSavePreflight.Prepare(FireflyProject.CreateNew("普通文档"), store);
+                    var ex = Assert.ThrowsException<System.IO.IOException>(() =>
+                        ProjectPackageFileSaver.Save(path, plan, store, ProjectPackageFileSaveMode.CreateNew));
+                    Assert.IsTrue(ProjectPackageFileSaver.TryGetFailure(ex, out var failure));
+                    Assert.AreEqual(ProjectPackageFileSaveStage.ValidateTarget, failure.Stage);
+                    Assert.AreEqual(ProjectPackageFileSaveMode.CreateNew, failure.Mode);
+                    Assert.IsNull(failure.TemporaryPath);
+                    Assert.IsFalse(failure.CommitStateUncertain);
+                    Assert.IsFalse(ProjectPackageFileSaver.TryGetFailure(new System.IO.IOException(ex.Message), out var unused));
+                    CollectionAssert.AreEqual(new byte[] { 1 }, System.IO.File.ReadAllBytes(path));
+                }
+            });
+        }
+
+        /// <summary>归档验证失败保留实际阶段及临时身份，只清理自身文件。</summary>
+        [TestMethod]
+        public void FileSaveRecovery_ValidationFailureCleansOnlyOwnedTemporary()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var other = System.IO.Path.Combine(directory, ".firefly-save-other.tmp");
+                var path = System.IO.Path.Combine(directory, "new.firefly");
+                System.IO.File.WriteAllBytes(other, new byte[] { 7, 8 });
+                using (var store = new ProjectResourceStore())
+                {
+                    var plan = ProjectPackageSavePreflight.Prepare(FireflyProject.CreateNew("普通文档"), store);
+                    var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                        ProjectPackageFileSaver.Save(path, plan, store, ProjectPackageFileSaveMode.CreateNew, 1));
+                    Assert.IsTrue(ProjectPackageFileSaver.TryGetFailure(ex, out var failure));
+                    Assert.AreEqual(ProjectPackageFileSaveStage.WriteArchive, failure.Stage);
+                    Assert.AreEqual(directory, System.IO.Path.GetDirectoryName(failure.TemporaryPath));
+                    Assert.IsFalse(System.IO.File.Exists(failure.TemporaryPath));
+                    Assert.IsFalse(failure.CommitStateUncertain);
+                    Assert.IsFalse(ProjectPackageFileSaver.TryGetCleanupFailure(ex, out var unused));
+                    CollectionAssert.AreEqual(new byte[] { 7, 8 }, System.IO.File.ReadAllBytes(other));
+                    Assert.IsFalse(System.IO.File.Exists(path));
+                    ProjectPackageFileSaver.Save(path, plan, store, ProjectPackageFileSaveMode.CreateNew);
+                    Assert.AreEqual(2, System.IO.Directory.GetFiles(directory).Length);
+                }
+            });
+        }
+
+        /// <summary>文件共享冲突保留提交阶段的不确定状态；解除冲突后独立重试。</summary>
+        [TestMethod]
+        public void FileSaveRecovery_CommitFailureAndRetry()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "replace.firefly");
+                using (var store = new ProjectResourceStore())
+                {
+                    var first = FireflyProject.CreateNew("旧文档");
+                    var next = FireflyProject.CreateNew("新文档");
+                    ProjectPackageFileSaver.Save(path, ProjectPackageSavePreflight.Prepare(first, store),
+                        store, ProjectPackageFileSaveMode.CreateNew);
+                    var original = System.IO.File.ReadAllBytes(path);
+                    var plan = ProjectPackageSavePreflight.Prepare(next, store);
+                    using (var locked = new System.IO.FileStream(path, System.IO.FileMode.Open,
+                        System.IO.FileAccess.Read, System.IO.FileShare.Read))
+                    {
+                        var ex = Assert.ThrowsException<System.IO.IOException>(() =>
+                            ProjectPackageFileSaver.Save(path, plan, store, ProjectPackageFileSaveMode.ReplaceExisting));
+                        Assert.IsTrue(ProjectPackageFileSaver.TryGetFailure(ex, out var failure));
+                        Assert.AreEqual(ProjectPackageFileSaveStage.Commit, failure.Stage);
+                        Assert.IsTrue(failure.CommitStateUncertain);
+                        Assert.IsFalse(System.IO.File.Exists(failure.TemporaryPath));
+                    }
+                    CollectionAssert.AreEqual(original, System.IO.File.ReadAllBytes(path));
+                    ProjectPackageFileSaver.Save(path, plan, store, ProjectPackageFileSaveMode.ReplaceExisting);
+                    using (var input = System.IO.File.OpenRead(path))
+                    using (var restored = ProjectPackageDocumentReader.Read(input))
+                        Assert.AreEqual(next.Info.Id, restored.Document.Info.Id);
+                    CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                }
+            });
+        }
+
+        /// <summary>故障注入：写入及关闭同时失败时主异常不被替换，关闭只尝试一次。</summary>
+        [TestMethod]
+        public void FileSaveRecovery_PreservesPrimaryAndCloseFailure()
+        {
+            var primary = new System.IO.IOException("测试主异常");
+            var close = new System.IO.IOException("测试关闭异常");
+            int calls = 0;
+            bool closing = false;
+            // 使用反射验证私有生命周期边界，不在生产公开接口增加故障注入参数。
+            var method = typeof(ProjectPackageFileSaver).GetMethod("RunWithClose",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            Assert.IsNotNull(method);
+            var ex = Assert.ThrowsException<System.Reflection.TargetInvocationException>(() => method.Invoke(null,
+                new object[] { (Action)(() => throw primary), (Action)(() => { calls++; throw close; }),
+                    (Action)(() => closing = true) }));
+            Assert.AreSame(primary, ex.InnerException);
+            Assert.IsTrue(ProjectPackageFileSaver.TryGetTemporaryCloseFailure(primary, out var actual));
+            Assert.AreSame(close, actual);
+            Assert.AreEqual(1, calls);
+            Assert.IsFalse(closing);
+
+            // 单独关闭失败应直接成为主异常，且标记关闭阶段。
+            ex = Assert.ThrowsException<System.Reflection.TargetInvocationException>(() => method.Invoke(null,
+                new object[] { (Action)(() => { }), (Action)(() => { calls++; throw close; }),
+                    (Action)(() => closing = true) }));
+            Assert.AreSame(close, ex.InnerException);
+            Assert.IsTrue(closing);
+            Assert.AreEqual(2, calls);
+        }
+
+        /// <summary>故障注入：清理异常只附加于主异常，不重复删除或扩大范围。</summary>
+        [TestMethod]
+        public void FileSaveRecovery_PreservesCleanupFailure()
+        {
+            var primary = new System.IO.IOException("测试主异常");
+            var cleanup = new UnauthorizedAccessException("测试清理拒绝");
+            var method = typeof(ProjectPackageFileSaver).GetMethod("CleanupTemporary",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            Assert.IsNotNull(method);
+            int calls = 0;
+            Action<string> delete = path =>
+            {
+                Assert.AreEqual("owned.tmp", path);
+                calls++;
+                throw cleanup;
+            };
+            method.Invoke(null, new object[] { "owned.tmp", primary, delete });
+            Assert.IsTrue(ProjectPackageFileSaver.TryGetCleanupFailure(primary, out var actual));
+            Assert.AreSame(cleanup, actual);
+            Assert.AreEqual(1, calls);
+            Assert.IsFalse(ProjectPackageFileSaver.TryGetCleanupFailure(new Exception(), out var unused));
+            var ex = Assert.ThrowsException<System.Reflection.TargetInvocationException>(() =>
+                method.Invoke(null, new object[] { "owned.tmp", null, delete }));
+            Assert.AreSame(cleanup, ex.InnerException);
+            Assert.AreEqual(2, calls);
+        }
+
+        /// <summary>原有单资源诊断与磁盘阶段诊断并存，失败后原文件及源仓库保持独立。</summary>
+        [TestMethod]
+        public void FileSaveRecovery_PreservesResourceDiagnostics()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "new.firefly");
+                var empty = FireflyProject.CreateNew("普通文档");
+                var asset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+                var descriptor = new ProjectResourceDescriptor(asset);
+                var document = new FireflyProject(empty.Info, empty.Objects,
+                    new ProjectResourceManifest(new[] { asset }), empty.Workspace);
+                using (var original = new ProjectResourceStore())
+                using (var missing = new ProjectResourceStore())
+                {
+                    original.Register(descriptor, new byte[] { 1 });
+                    var plan = ProjectPackageSavePreflight.Prepare(document, original);
+                    var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                        ProjectPackageFileSaver.Save(path, plan, missing, ProjectPackageFileSaveMode.CreateNew));
+                    AssertResourceFailure(ex, descriptor.Key, ProjectResourceFailureStage.WritePreflight,
+                        ProjectResourceFailureCode.StoreRejected, ProjectResourceStoreStatus.NotFound);
+                    Assert.IsTrue(ProjectPackageFileSaver.TryGetFailure(ex, out var failure));
+                    Assert.AreEqual(ProjectPackageFileSaveStage.WriteArchive, failure.Stage);
+                    Assert.IsFalse(System.IO.File.Exists(failure.TemporaryPath));
+                    Assert.AreEqual(0, System.IO.Directory.GetFileSystemEntries(directory).Length);
+                    Assert.AreEqual(1, original.VersionCount);
+                    ProjectPackageFileSaver.Save(path, plan, original, ProjectPackageFileSaveMode.CreateNew);
+                    Assert.IsTrue(System.IO.File.Exists(path));
+                }
+            });
+        }
+
     }
 }

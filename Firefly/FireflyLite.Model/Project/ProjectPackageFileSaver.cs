@@ -13,12 +13,84 @@ namespace FireflyLite.Model.Project
         ReplaceExisting = 2
     }
 
+    /// <summary>普通离线文件保存的实际失败阶段。</summary>
+    public enum ProjectPackageFileSaveStage
+    {
+        /// <summary>目标路径及初始状态检查。</summary>
+        ValidateTarget = 1,
+        /// <summary>取得独占临时文件。</summary>
+        CreateTemporary = 2,
+        /// <summary>写入并回读验证临时归档。</summary>
+        WriteArchive = 3,
+        /// <summary>刷新临时文件。</summary>
+        FlushTemporary = 4,
+        /// <summary>关闭临时文件。</summary>
+        CloseTemporary = 5,
+        /// <summary>提交前再次检查目标。</summary>
+        ValidateCommitTarget = 6,
+        /// <summary>系统移动或替换提交。</summary>
+        Commit = 7
+    }
+
+    /// <summary>不可变进程内保存诊断，不替换原异常或单资源诊断。</summary>
+    public sealed class ProjectPackageFileSaveFailure
+    {
+        /// <summary>实际失败阶段。</summary>
+        public ProjectPackageFileSaveStage Stage { get; }
+        /// <summary>明确保存方式。</summary>
+        public ProjectPackageFileSaveMode Mode { get; }
+        /// <summary>已取得所有权的临时路径；不表示该文件当前仍存在。</summary>
+        public string TemporaryPath { get; }
+        /// <summary>是否已进入系统提交调用；此时失败后的目标状态必须由调用方核实。</summary>
+        public bool CommitStateUncertain => Stage == ProjectPackageFileSaveStage.Commit;
+
+        /// <summary>创建失败诊断快照。</summary>
+        /// <param name="stage">实际阶段。</param>
+        /// <param name="mode">保存方式。</param>
+        /// <param name="temporaryPath">已取得所有权的临时路径或空值。</param>
+        internal ProjectPackageFileSaveFailure(ProjectPackageFileSaveStage stage,
+            ProjectPackageFileSaveMode mode, string temporaryPath)
+        {
+            Stage = stage;
+            Mode = mode;
+            TemporaryPath = temporaryPath;
+        }
+    }
+
     /// <summary>
     /// 普通离线归档磁盘保存服务。仅处理用户指定的文件和同目录临时文件，
     /// 不解析原始资料、不执行文档内容，不管理设备或应用会话。
     /// </summary>
     public static class ProjectPackageFileSaver
     {
+        /// <summary>按实际异常实例关联保存阶段，不使用 Exception.Data。</summary>
+        private static readonly ConditionalWeakTable<Exception, ProjectPackageFileSaveFailure> Failures =
+            new ConditionalWeakTable<Exception, ProjectPackageFileSaveFailure>();
+
+        /// <summary>按主异常实例保留临时文件流关闭失败，与归档内部关闭诊断分开。</summary>
+        private static readonly ConditionalWeakTable<Exception, Exception> TemporaryCloseFailures =
+            new ConditionalWeakTable<Exception, Exception>();
+
+        /// <summary>取得保存阶段诊断，保留原异常类型及堆栈。</summary>
+        /// <param name="exception">实际异常。</param>
+        /// <param name="failure">存在时返回诊断。</param>
+        /// <returns>存在诊断时为 true。</returns>
+        public static bool TryGetFailure(Exception exception, out ProjectPackageFileSaveFailure failure)
+        {
+            failure = null;
+            return exception != null && Failures.TryGetValue(exception, out failure);
+        }
+
+        /// <summary>取得临时文件流的附加关闭异常，不与资源条目关闭异常混用。</summary>
+        /// <param name="exception">实际保存主异常。</param>
+        /// <param name="closeFailure">存在时返回附加异常。</param>
+        /// <returns>存在关闭失败时为 true。</returns>
+        public static bool TryGetTemporaryCloseFailure(Exception exception, out Exception closeFailure)
+        {
+            closeFailure = null;
+            return exception != null && TemporaryCloseFailures.TryGetValue(exception, out closeFailure);
+        }
+
         /// <summary>按主异常实例保留临时文件清理失败，不覆盖原始诊断。</summary>
         private static readonly ConditionalWeakTable<Exception, Exception> CleanupFailures =
             new ConditionalWeakTable<Exception, Exception>();
@@ -55,45 +127,76 @@ namespace FireflyLite.Model.Project
                 throw new ArgumentOutOfRangeException(nameof(mode));
             if (maxArchiveBytes <= 0) throw new ArgumentOutOfRangeException(nameof(maxArchiveBytes));
 
-            // 1、解析明确的目标路径。不创建父目录、不隐式改变扩展名或保存方式。
-            var target = Path.GetFullPath(path);
-            if (!string.Equals(Path.GetExtension(target), ProjectPackageLayout.Extension, StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("目标必须使用离线文档扩展名。", nameof(path));
-            var directory = Path.GetDirectoryName(target);
-            if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
-                throw new DirectoryNotFoundException("目标文档目录不存在。");
-            ValidateTarget(target, mode);
-
-            // 2、临时文件位于同一目录，使用唯一名称及 CreateNew，不能覆盖任何已有文件。
-            // 只在成功取得文件所有权后执行清理，避免误删其他调用者的文件。
-            var temporary = Path.Combine(directory, ".firefly-save-" + Guid.NewGuid().ToString("N") + ".tmp");
+            var stage = ProjectPackageFileSaveStage.ValidateTarget;
+            string temporary = null;
             bool ownsTemporary = false;
             Exception primary = null;
             try
             {
-                ProjectPackageDirectory written;
-                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite,
-                    FileShare.None, 64 * 1024, FileOptions.None))
-                {
-                    ownsTemporary = true;
-                    // 3、既有写入服务执行完整归档写入、关闭及逐项回读核验。
-                    written = ProjectPackageZipWriter.Write(stream, plan, store, maxArchiveBytes);
-                    // 4、在关闭临时文件前请求刷新到底层存储。此操作不保证目录项断电持久性。
-                    stream.Flush(true);
-                }
-
-                // 5、提交前再次检查目标基本状态，禁止把新建/替换模式相互降级。
-                // 最终冲突由操作系统的 Move/Replace 决定；检查与提交不是并发版本锁。
+                // 1、解析明确目标；不创建父目录、不隐式改变扩展名或保存方式。
+                var target = Path.GetFullPath(path);
+                if (!string.Equals(Path.GetExtension(target), ProjectPackageLayout.Extension, StringComparison.OrdinalIgnoreCase))
+                    throw new ArgumentException("目标必须使用离线文档扩展名。", nameof(path));
+                var directory = Path.GetDirectoryName(target);
+                if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+                    throw new DirectoryNotFoundException("目标文档目录不存在。");
                 ValidateTarget(target, mode);
+
+                // 2、独占创建同目录临时文件，仅在创建成功后取得清理责任。
+                stage = ProjectPackageFileSaveStage.CreateTemporary;
+                temporary = Path.Combine(directory, ".firefly-save-" + Guid.NewGuid().ToString("N") + ".tmp");
+                var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite,
+                    FileShare.None, 64 * 1024, FileOptions.None);
+                ownsTemporary = true;
+                ProjectPackageDirectory written = null;
+
+                // 3、写入、回读及刷新失败时必须保留主异常，再单独尝试关闭。
+                RunWithClose(() =>
+                {
+                    stage = ProjectPackageFileSaveStage.WriteArchive;
+                    written = ProjectPackageZipWriter.Write(stream, plan, store, maxArchiveBytes);
+                    stage = ProjectPackageFileSaveStage.FlushTemporary;
+                    stream.Flush(true);
+                }, stream.Dispose, () => stage = ProjectPackageFileSaveStage.CloseTemporary);
+
+                // 4、关闭成功才进入提交前检查，禁止新建/覆盖模式相互降级。
+                stage = ProjectPackageFileSaveStage.ValidateCommitTarget;
+                ValidateTarget(target, mode);
+                stage = ProjectPackageFileSaveStage.Commit;
                 if (mode == ProjectPackageFileSaveMode.CreateNew)
                     File.Move(temporary, target);
                 else
                     File.Replace(temporary, target, null);
 
-                // 6、只有系统提交成功才返回。不删除旧文件后再移动，也不复制覆盖作为回退。
+                // 5、系统提交成功后转移临时文件所有权，不再尝试删除该路径。
                 ownsTemporary = false;
                 return written;
             }
+            catch (Exception ex)
+            {
+                primary = ex;
+                // 保留已有异常实例、资源诊断及堆栈。参数错误不伪装成 I/O 失败。
+                if (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
+                    ex is NotSupportedException || ex is System.Security.SecurityException)
+                    Failures.GetValue(ex, key => new ProjectPackageFileSaveFailure(stage, mode, ownsTemporary ? temporary : null));
+                throw;
+            }
+            finally
+            {
+                // 6、只清理本次取得所有权且尚未提交的临时文件。
+                // 不扫描目录、不清理历史残留、不尝试自动恢复目标文件。
+                if (ownsTemporary) CleanupTemporary(temporary, primary, File.Delete);
+            }
+        }
+
+        /// <summary>执行临时流操作及一次关闭，主失败不被关闭异常替换。</summary>
+        /// <param name="work">写入和刷新操作。</param>
+        /// <param name="close">关闭操作。</param>
+        /// <param name="markClosing">仅无主失败时记录关闭阶段。</param>
+        private static void RunWithClose(Action work, Action close, Action markClosing)
+        {
+            Exception primary = null;
+            try { work(); }
             catch (Exception ex)
             {
                 primary = ex;
@@ -101,17 +204,29 @@ namespace FireflyLite.Model.Project
             }
             finally
             {
-                // 7、仅清理由本次创建且未成功提交的临时文件。
-                // 清理失败保留主异常及附加诊断；不枚举或清理其他临时文件。
-                if (ownsTemporary)
+                // 已存在主异常时不改变其阶段；否则关闭失败应归类为关闭阶段。
+                if (primary == null) markClosing();
+                try { close(); }
+                catch (Exception ex)
                 {
-                    try { File.Delete(temporary); }
-                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-                    {
-                        if (primary == null) throw;
-                        CleanupFailures.GetValue(primary, key => ex);
-                    }
+                    if (primary == null) throw;
+                    TemporaryCloseFailures.GetValue(primary, key => ex);
                 }
+            }
+        }
+
+        /// <summary>尝试删除本次拥有的临时文件，保留主失败及附加清理失败。</summary>
+        /// <param name="temporary">当前事务拥有的临时路径。</param>
+        /// <param name="primary">已存在的主异常或空值。</param>
+        /// <param name="delete">删除操作，仅由内部调用提供。</param>
+        private static void CleanupTemporary(string temporary, Exception primary, Action<string> delete)
+        {
+            try { delete(temporary); }
+            catch (Exception ex)
+            {
+                // 清理失败不能掩盖已经发生的保存失败，且不自动重试或扩大清理范围。
+                if (primary == null) throw;
+                CleanupFailures.GetValue(primary, key => ex);
             }
         }
 
