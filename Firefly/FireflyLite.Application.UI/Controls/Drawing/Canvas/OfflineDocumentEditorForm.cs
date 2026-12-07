@@ -280,7 +280,7 @@ namespace FireflyLite.Application.UI.Controls
             RefreshPreview();
         }
 
-        /// <summary>按需同步文本控件，避免无变化的刷新破坏文字编辑选区。</summary>
+        /// <summary>按需同步文本控件：同一文档的无变化刷新保留编辑状态，切换或替换内容时清理原生撤销历史。</summary>
         /// <param name="control">需要同步的公共文本输入框。</param>
         /// <param name="value">当前草稿中的文本。</param>
         /// <param name="sameDocument">是否仍显示同一文档。</param>
@@ -293,6 +293,12 @@ namespace FireflyLite.Application.UI.Controls
             // 2、实际内容变更时才赋值；跨文档或替换内容后清除旧选区。
             if(!unchanged)control.Text=value;
             control.Select(0,0);
+
+            // 3、不同文档可能恰好具有相同文字，此时不会重新赋值 Text，
+            //    但原生输入框仍可能保存前一文档的撤销记录。显式清理，
+            //    防止 Ctrl+Z 将旧内容带入当前草稿；同文档且内容不变已在上方返回。
+            //    不为清空不存在的撤销记录而额外创建控件句柄。
+            if(control.IsHandleCreated)control.ClearUndo();
         }
 
         /// <summary>仅为新选择创建静态缩略图，释放前一次预览。</summary>
