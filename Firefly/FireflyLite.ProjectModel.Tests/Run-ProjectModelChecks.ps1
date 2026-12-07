@@ -34,12 +34,19 @@ foreach ($file in @('FireflyProjectTests.cs', 'ProjectObjectRecordTests.cs', 'Pr
         $expected += ('FireflyLite.Tests.Project.' + $class + '.' + $match.Groups[1].Value)
     }
 }
-# 集成分支额外验证真实公共列表的显示契约；仅当专项源码明确存在时纳入。
-$uiSource = Join-Path $PSScriptRoot 'IntegrationListPresentationTests.cs'
-if (-not (Test-Path -LiteralPath $uiSource -PathType Leaf)) { throw 'Integration UI source missing.' }
-$uiExpected = @('EmptyListUsesSharedTheme', 'StatusHintsAndDisposalAreIndependent', 'EmptyRefreshDoesNotPublishSelection')
-foreach ($method in $uiExpected) {
-    $expected += ('FireflyLite.Tests.Integration.IntegrationListPresentationTests.' + $method)
+# 集成分支使用明确的测试文件清单，逐项读取普通 TestMethod 声明。
+# 与原有模型基线一样，禁止遗漏、重复或无结果测试；不自动扫描其他测试项目。
+foreach ($file in @('IntegrationListPresentationTests.cs', 'IntegrationPropertyInputTests.cs')) {
+    $source = Get-Content -LiteralPath (Join-Path $PSScriptRoot $file) -Raw
+    $matches = [regex]::Matches($source, '\[TestMethod\]\s*public\s+void\s+(\w+)\s*\(')
+    $attributeCount = [regex]::Matches($source, '\[TestMethod\]').Count
+    if ($matches.Count -ne $attributeCount -or $matches.Count -eq 0) {
+        throw "Integration test declaration baseline differs: $file"
+    }
+    $class = [IO.Path]::GetFileNameWithoutExtension($file)
+    foreach ($match in $matches) {
+        $expected += ('FireflyLite.Tests.Integration.' + $class + '.' + $match.Groups[1].Value)
+    }
 }
 if (@($expected | Sort-Object -Unique).Count -ne $expected.Count) {
     throw 'Duplicate expected test name.'

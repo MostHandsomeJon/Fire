@@ -60,6 +60,7 @@
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\ListView\DetailListView.cs"><Link>ControlStyle\ListView\DetailListView.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\Theming\FireflyTheme.cs"><Link>Theming\FireflyTheme.cs</Link></Compile>
     <Compile Include="IntegrationListPresentationTests.cs" />
+    <Compile Include="IntegrationPropertyInputTests.cs" />
     <None Include="packages.config" />
   </ItemGroup>
   <Target Name="EnsureProjectTestPackages" BeforeTargets="PrepareForBuild">
