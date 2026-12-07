@@ -3386,5 +3386,157 @@ namespace FireflyLite.Tests.Project
             }
         }
 
+        /// <summary>新建实际磁盘归档，读取端可独立恢复且没有遗留临时文件。</summary>
+        [TestMethod]
+        public void FileSaver_CreateNewRoundTrip()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var document = FireflyProject.CreateNew("普通文档");
+                var path = System.IO.Path.Combine(directory, "new.firefly");
+                using (var store = new ProjectResourceStore())
+                {
+                    var plan = ProjectPackageSavePreflight.Prepare(document, store);
+                    var result = ProjectPackageFileSaver.Save(path, plan, store, ProjectPackageFileSaveMode.CreateNew);
+                    Assert.AreEqual(4, result.Entries.Count);
+                    using (var input = System.IO.File.OpenRead(path))
+                    using (var restored = ProjectPackageDocumentReader.Read(input))
+                        Assert.AreEqual(document.Info.Id, restored.Document.Info.Id);
+                    CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                }
+            });
+        }
+
+        /// <summary>显式替换完成后，新归档可读取，目标文件名不发生变化。</summary>
+        [TestMethod]
+        public void FileSaver_ReplacesExistingDocument()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "replace.firefly");
+                using (var store = new ProjectResourceStore())
+                {
+                    var first = FireflyProject.CreateNew("第一份文档");
+                    var second = FireflyProject.CreateNew("第二份文档");
+                    ProjectPackageFileSaver.Save(path, ProjectPackageSavePreflight.Prepare(first, store),
+                        store, ProjectPackageFileSaveMode.CreateNew);
+                    ProjectPackageFileSaver.Save(path, ProjectPackageSavePreflight.Prepare(second, store),
+                        store, ProjectPackageFileSaveMode.ReplaceExisting);
+                    using (var input = System.IO.File.OpenRead(path))
+                    using (var restored = ProjectPackageDocumentReader.Read(input))
+                        Assert.AreEqual(second.Info.Id, restored.Document.Info.Id);
+                    CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                }
+            });
+        }
+
+        /// <summary>两种提交模式不能隐式相互切换，原文件字节不受影响。</summary>
+        [TestMethod]
+        public void FileSaver_RequiresExplicitSaveMode()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "existing.firefly");
+                var missing = System.IO.Path.Combine(directory, "missing.firefly");
+                var original = new byte[] { 1, 2, 3 };
+                System.IO.File.WriteAllBytes(path, original);
+                using (var store = new ProjectResourceStore())
+                {
+                    var plan = ProjectPackageSavePreflight.Prepare(FireflyProject.CreateNew("普通文档"), store);
+                    Assert.ThrowsException<System.IO.IOException>(() =>
+                        ProjectPackageFileSaver.Save(path, plan, store, ProjectPackageFileSaveMode.CreateNew));
+                    Assert.ThrowsException<System.IO.FileNotFoundException>(() =>
+                        ProjectPackageFileSaver.Save(missing, plan, store, ProjectPackageFileSaveMode.ReplaceExisting));
+                    CollectionAssert.AreEqual(original, System.IO.File.ReadAllBytes(path));
+                    Assert.IsFalse(System.IO.File.Exists(missing));
+                    CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                }
+            });
+        }
+
+        /// <summary>完整写入或成品验证失败时，原有文件不被覆盖，临时文件被清理。</summary>
+        [TestMethod]
+        public void FileSaver_FailedValidationPreservesOriginal()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "original.firefly");
+                var empty = FireflyProject.CreateNew("普通文档");
+                using (var store = new ProjectResourceStore())
+                {
+                    var original = ProjectPackageSavePreflight.Prepare(empty, store);
+                    ProjectPackageFileSaver.Save(path, original, store, ProjectPackageFileSaveMode.CreateNew);
+                    var before = System.IO.File.ReadAllBytes(path);
+                    var next = ProjectPackageSavePreflight.Prepare(FireflyProject.CreateNew("新的文档"), store);
+                    var ex = Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                        ProjectPackageFileSaver.Save(path, next, store, ProjectPackageFileSaveMode.ReplaceExisting, 1));
+                    CollectionAssert.AreEqual(before, System.IO.File.ReadAllBytes(path));
+                    Assert.IsFalse(ProjectPackageFileSaver.TryGetCleanupFailure(ex, out var unused));
+                    CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                    var missing = System.IO.Path.Combine(directory, "failed.firefly");
+                    Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                        ProjectPackageFileSaver.Save(missing, next, store, ProjectPackageFileSaveMode.CreateNew, 1));
+                    Assert.IsFalse(System.IO.File.Exists(missing));
+                    CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                }
+            });
+        }
+
+        /// <summary>Windows 文件共享冲突时禁止删除原文件或进行非原子覆盖回退。</summary>
+        [TestMethod]
+        public void FileSaver_LockedTargetRetainsOriginal()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "locked.firefly");
+                var original = new byte[] { 4, 5, 6 };
+                System.IO.File.WriteAllBytes(path, original);
+                using (var store = new ProjectResourceStore())
+                {
+                    var plan = ProjectPackageSavePreflight.Prepare(FireflyProject.CreateNew("普通文档"), store);
+                    // 独占读取不允许删除或替换目标；失败时不进行降级写入。
+                    using (var locked = new System.IO.FileStream(path, System.IO.FileMode.Open,
+                        System.IO.FileAccess.Read, System.IO.FileShare.Read))
+                    {
+                        Assert.ThrowsException<System.IO.IOException>(() =>
+                            ProjectPackageFileSaver.Save(path, plan, store, ProjectPackageFileSaveMode.ReplaceExisting));
+                        Assert.AreEqual(original.Length, locked.Length);
+                    }
+                    CollectionAssert.AreEqual(original, System.IO.File.ReadAllBytes(path));
+                    CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(directory));
+                }
+            });
+        }
+
+        /// <summary>非法扩展名、提交模式及缺失父目录在创建临时文件前拦截。</summary>
+        [TestMethod]
+        public void FileSaver_RejectsInvalidTargetBeforeCreatingFiles()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                using (var store = new ProjectResourceStore())
+                {
+                    var plan = ProjectPackageSavePreflight.Prepare(FireflyProject.CreateNew("普通文档"), store);
+                    Assert.ThrowsException<ArgumentException>(() => ProjectPackageFileSaver.Save(
+                        System.IO.Path.Combine(directory, "wrong.txt"), plan, store, ProjectPackageFileSaveMode.CreateNew));
+                    Assert.ThrowsException<ArgumentOutOfRangeException>(() => ProjectPackageFileSaver.Save(
+                        System.IO.Path.Combine(directory, "wrong.firefly"), plan, store, (ProjectPackageFileSaveMode)0));
+                    Assert.ThrowsException<System.IO.DirectoryNotFoundException>(() => ProjectPackageFileSaver.Save(
+                        System.IO.Path.Combine(directory, "missing", "new.firefly"), plan, store, ProjectPackageFileSaveMode.CreateNew));
+                    Assert.AreEqual(0, System.IO.Directory.GetFileSystemEntries(directory).Length);
+                }
+            });
+        }
+
+        /// <summary>仅在测试专用独占目录进行磁盘保存回归，不接触外部文件。</summary>
+        /// <param name="test">使用独立测试目录的操作。</param>
+        private static void WithSaveTestDirectory(Action<string> test)
+        {
+            var directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Firefly.SaveTest." + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(directory);
+            try { test(directory); }
+            finally { System.IO.Directory.Delete(directory, true); }
+        }
+
     }
 }
