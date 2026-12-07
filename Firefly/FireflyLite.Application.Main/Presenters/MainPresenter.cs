@@ -220,7 +220,7 @@ namespace FireflyLite.Application.Main.Presenters
                 next.Dispose();
                 next = null;
                 next = ProjectSession.OpenSaved(path);
-                _windows.CloseSettings();
+                // 系统设置是独立宿主窗口，工程切换不关闭或写入其配置。
                 if (_viewDisposed) return;
 
                 // 5、先转移所有权，再释放原会话。已关闭的编辑窗不再持有旧资源。
@@ -290,12 +290,13 @@ namespace FireflyLite.Application.Main.Presenters
             if (!_switchingProject) RefreshSummary();
         }
 
-        /// <summary>保留原系统设置入口；新归档尚无旧 XML 参数的迁移契约。</summary>
+        /// <summary>打开独立系统设置窗口，不传递当前工程、活动草稿或工程保存回调。</summary>
         private void OnSettings(object sender, EventArgs e)
         {
             if (_viewDisposed || _switchingProject) return;
-            // 不将旧 XML 参数写入新归档，也不改变系统设置内部逻辑。
-            _windows.ShowSettings(null, null);
+            // 只表达窗口打开意图；设置内部数据来源及保存由原宿主独立管理。
+            try { _windows.ShowSettings(); }
+            catch (Exception ex) { Report("系统设置窗口打开失败：" + ex.Message); }
         }
 
         /// <summary>从同一个正式快照读取名称、工件描述及对象数量。</summary>

@@ -128,11 +128,12 @@ namespace FireflyLite.Shell.Services
         /// 打开或激活系统设置窗。
         /// Show 前先相对主窗居中，避免显示后再挪位置造成白闪。
         /// </summary>
-        public void ShowSettings(System.Xml.Linq.XElement parameters, System.Action<System.Xml.Linq.XElement> save)
+        public void ShowSettings()
         {
             if (_settings == null || _settings.IsDisposed)
             {
-                _settings = new SettingsForm(null, parameters, save, _deviceAssembly);
+                // 保留原构造兼容入口；普通工程不再向设置窗口注入文档参数或保存回调。
+                _settings = new SettingsForm(null, null, null, _deviceAssembly);
                 // 先建句柄再居中，否则 Width/Height 还是未布局的默认值，会偏左上。
                 var unused = _settings.Handle;
                 CenterOverOwner(_settings);
@@ -182,7 +183,8 @@ namespace FireflyLite.Shell.Services
             CloseSettings();
         }
 
-        public void CloseSettings()
+        /// <summary>仅由窗口宿主最终释放系统设置，不属于工程切换契约。</summary>
+        private void CloseSettings()
         {
             if (_settings != null)
             {

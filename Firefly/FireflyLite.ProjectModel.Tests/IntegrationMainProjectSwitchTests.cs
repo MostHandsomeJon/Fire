@@ -509,6 +509,52 @@ namespace FireflyLite.Tests.Integration
             }
         }
 
+        /// <summary>系统设置不要求存在工程，普通工程切换不关闭独立设置窗口。</summary>
+        [TestMethod]
+        public void SystemSettingsIndependentOfProjectSelection()
+        {
+            using (var f = new Fixture())
+            {
+                f.View.Settings();
+                Assert.AreEqual(1, f.Windows.SettingsOpenCount);
+                Assert.IsNull(f.View.Name);
+                f.OpenInitial();
+                f.View.Settings();
+                Assert.AreEqual(2, f.Windows.SettingsOpenCount);
+                f.View.OpenPath = f.Next;
+                f.View.Open();
+                Assert.AreEqual("next", f.View.Name);
+                Assert.AreEqual(0, f.Windows.SettingsCloseCount);
+                f.View.Settings();
+                Assert.AreEqual(3, f.Windows.SettingsOpenCount);
+            }
+        }
+
+        /// <summary>系统设置打开失败不修改活动工程草稿、正式快照或归档。</summary>
+        [TestMethod]
+        public void SystemSettingsFailurePreservesProjectDraftAndArchive()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.Edit();
+                var session = f.Windows.EditorSession;
+                var original = session.Current;
+                var draft = session.BeginDraft();
+                draft.SetProjectInfo("未保存名称", "");
+                var bytes = File.ReadAllBytes(f.Old);
+                f.Windows.SettingsFailure = new InvalidOperationException("测试窗口异常");
+                f.View.Settings();
+                StringAssert.Contains(f.View.Log, "系统设置窗口打开失败");
+                Assert.AreSame(original, session.Current);
+                Assert.IsTrue(session.HasActiveDraft);
+                Assert.IsTrue(draft.HasChanges);
+                Assert.AreEqual("old", f.View.Name);
+                CollectionAssert.AreEqual(bytes, File.ReadAllBytes(f.Old));
+                Assert.IsTrue(session.DiscardDraft(draft));
+            }
+        }
+
         /// <summary>独立临时目录及被动视图，隔离每个测试的磁盘文件。</summary>
         private sealed class Fixture : IDisposable
         {
@@ -552,6 +598,8 @@ namespace FireflyLite.Tests.Integration
             public bool AllowClose = true;
             public int CloseCount;
             public int SettingsCloseCount;
+            public int SettingsOpenCount;
+            public Exception SettingsFailure;
             public string LastEditorName;
             public Action OnClose;
 
@@ -585,7 +633,11 @@ namespace FireflyLite.Tests.Integration
                 if (AllowClose) CloseEditorForTest();
                 return AllowClose;
             }
-            public void ShowSettings(XElement parameters, Action<XElement> save) { }
+            public void ShowSettings()
+            {
+                SettingsOpenCount++;
+                if (SettingsFailure != null) throw SettingsFailure;
+            }
             public void CloseSettings() => SettingsCloseCount++;
         }
 
@@ -603,7 +655,7 @@ namespace FireflyLite.Tests.Integration
             public event EventHandler EditProjectRequested;
             public event EventHandler SaveProjectRequested;
             public event EventHandler ObjectSettingsRequested { add { } remove { } }
-            public event EventHandler SettingsRequested { add { } remove { } }
+            public event EventHandler SettingsRequested;
             public event EventHandler ConnectRequested { add { } remove { } }
             public event EventHandler TeachRequested { add { } remove { } }
             public event EventHandler StartMarkRequested { add { } remove { } }
@@ -631,6 +683,7 @@ namespace FireflyLite.Tests.Integration
             }
             public void Open() => OpenProjectRequested?.Invoke(this, EventArgs.Empty);
             public void New() => NewProjectRequested?.Invoke(this, EventArgs.Empty);
+            public void Settings() => SettingsRequested?.Invoke(this, EventArgs.Empty);
             public void Edit() => EditProjectRequested?.Invoke(this, EventArgs.Empty);
             public void RunOnUi(Action action) => action();
             private EventHandler _disposed;

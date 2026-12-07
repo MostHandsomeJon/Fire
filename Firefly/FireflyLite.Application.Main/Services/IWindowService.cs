@@ -21,9 +21,9 @@ namespace FireflyLite.Application.Main.Services
         bool CloseProjectEditor();
 
         /// <summary>
-        /// 打开系统设置窗。已打开时只切到前台。
+        /// 打开独立系统设置窗口；已打开时仅激活，不接受工程文档或工程保存回调。
+        /// 系统设置窗口由宿主负责生命周期，不随普通工程文件切换。
         /// </summary>
-        void ShowSettings(System.Xml.Linq.XElement parameters, System.Action<System.Xml.Linq.XElement> save);
-        void CloseSettings();
+        void ShowSettings();
     }
 }
