@@ -571,3 +571,24 @@ G22 五项计划资料工作已提交收尾，独立普通文档自动化已有�
 19 项人工检查编号及 P0/P1/P2 分类保持不变，本轮不是人工通过记录。已有 dd21729 候选归档内 README 是旧快照，人工验收以本轮修正后的仓库 README 为准；若产生包含新 README 的新构建，应核对其实际 CI 和归档身份，不能把旧 BuildInfo 或归档摘要用作新构建结果。
 
 本轮在检查环境实际读取已下载的六个 ZIP（16021301361、16020444720、16027185152、16025903945、16027721132、16027132839），逐一计算 SHA-256、检查条目 CRC，读取三个 EXE 的字节与 BuildInfo、解析三份 TRX。归档摘要分别与历史 G11.5、G21.2、G22.1 已登记值一致；三个 EXE 摘要与各自 BuildInfo 一致，PE 文件头均为 AMD64/PE32+；三个 TRX 实际通过数分别为 75、84、84。未执行 EXE，未进行数字签名或真实 Windows 桌面验证。原候选构建身份仍为 dd21729，对应 Run 47744389539。本轮不扩大测试范围、不改生产代码或其他分支。
+
+
+## UAT.1：独立普通文档候选版本核验及基础桌面验收入口（2026-12-07）
+
+本轮固定包含四项修正后人工验收规则的候选构建 65d66a8aec5c1aac17a6831ac49f171515b63533，对应 [Run 47752131478](https://github.com/MostHandsomeJon/Fire/actions/runs/47752131478)、job 146407161660，completed / success。实际日志显示两个独立项目均 0 Warning(s)、0 Error(s)，84/84 测试通过，Verified image method baseline: 84，EXE 启动冒烟 ExitCode=0；Node.js 20 弃用提示仍为工具链维护事项。
+
+| 实际下载产物 | 字节数 | 本轮重新计算 SHA-256 |
+| --- | ---: | --- |
+| [程序 ZIP 16031240031](https://github.com/MostHandsomeJon/Fire/actions/runs/47752131478/artifacts/16031240031) | 53954 | ff40272c17d23851370dec487e28cc757e729f6eceac14e8bc5606a86fd70b00 |
+| [TRX ZIP 16030701082](https://github.com/MostHandsomeJon/Fire/actions/runs/47752131478/artifacts/16030701082) | 18192 | aac43addc479b5ed22e9cacdee630e65a861b394fa92c58fad93f38590b0e6a9 |
+
+本轮使用 Python 实际读取两个 ZIP 原始字节，摘要与 GitHub 元数据一致，testzip 均返回 None。程序归档包含 BuildInfo.txt（183 字节）、FireflyLite.OfflineDocument.Standalone.exe（95744 字节）、README.md（19908 字节）。BuildInfo 的 Commit 为 65d66a8aec5c1aac17a6831ac49f171515b63533、Configuration=Release、Platform=x64、StartupSmoke=Passed。实际 EXE SHA-256 为 889d01ee287bcd2df3d51e79bf8008a602f5e972dc7366d8f69a4b9224bddb46，与 BuildInfo 一致；PE 签名有效，Machine=0x8664，Optional Header Magic=0x20b。实际包内 README 含 M02、M03c、M04c、M08a 修正后的规则，均未执行。TRX 归档含 e13ec4ebbf4845158c794c926bc8d063/offline.trx（112489 字节），XML Counters total=84、executed=84、passed=84，failed/error/timeout/aborted/notExecuted 均为 0。归档元数据到期时间 2027-03-07T04:51:14Z。
+
+### UAT.1 实际桌面执行状态
+
+| 验收编号 | 依照包内 README 执行 | 结果 |
+| --- | --- | --- |
+| M01 | 在真实 Windows 环境无参数启动、观察空白窗口并正常关闭 | 未执行 |
+| M02 | 新建临时普通文档、编辑文字、导入静态图片、保存 .odoc、关闭后重新打开并手动选择图片 | 未执行 |
+
+本轮完成候选版本的 CI 和静态文件核验，但没有可操作的真实 Windows 桌面，未启动下载的 EXE、未观察实际界面或输入操作。UAT.1 不得标记通过。实际执行者按 README 第 5 节记录运行环境、构建身份、截图及现象，出现缺陷后再修复并回归。其余 17 项人工验收仍未执行；不把自动化或静态校验当作人工通过。不修改生产代码、测试白名单、公共主题、其他分支或工作流。
