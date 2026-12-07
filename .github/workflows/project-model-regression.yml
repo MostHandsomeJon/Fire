@@ -27,6 +27,8 @@ jobs:
           $ErrorActionPreference = 'Stop'
           nuget restore Firefly/FireflyLite.ProjectModel.Tests/packages.config -PackagesDirectory Firefly/packages -NonInteractive
           if ($LASTEXITCODE -ne 0) { throw 'NuGet restore failed.' }
+          nuget restore Firefly/FireflyLite.Model/packages.config -PackagesDirectory Firefly/packages -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw 'Model NuGet restore failed.' }
       - name: Build actual model and independent regression project
         shell: powershell
         run: |

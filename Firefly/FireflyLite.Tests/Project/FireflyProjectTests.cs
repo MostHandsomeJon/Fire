@@ -1232,5 +1232,133 @@ namespace FireflyLite.Tests.Project
                 new ProjectPackageEntry(ProjectPackageLayout.ResourcesEntry, 1) };
         }
 
+        /// <summary>格式声明独立于用户描述，拒绝其他格式及修订号。</summary>
+        [TestMethod]
+        public void DescriptionCodec_ValidatesFormatIdentity()
+        {
+            var bytes = ProjectDescriptionCodec.EncodeFormat();
+            ProjectDescriptionCodec.ValidateFormat(bytes);
+            var json = System.Text.Encoding.UTF8.GetString(bytes);
+            Assert.AreEqual("{\"formatId\":\"firefly.offline-project\",\"schemaRevision\":1}", json);
+            foreach (var invalid in new[] { json.Replace("firefly.offline-project", "odoc"),
+                json.Replace(":1", ":2"), json.Replace(":1", ":\"1\""), json.Replace(":1", ":1.0"),
+                json.Replace("\"schemaRevision\":1", "\"schemaRevision\":1,\"schemaRevision\":1"),
+                json + "{}", "{}" })
+                Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    ProjectDescriptionCodec.ValidateFormat(System.Text.Encoding.UTF8.GetBytes(invalid)));
+        }
+
+        /// <summary>空白工程描述往返保留稳定身份、空字段及未知值。</summary>
+        [TestMethod]
+        public void DescriptionCodec_EmptyProjectRoundTrip()
+        {
+            var project = FireflyProject.CreateNew("空白工程");
+            var snapshot = new ProjectDescriptionSnapshot(project.Info, project.Workpiece, project.Workspace);
+            var bytes = ProjectDescriptionCodec.EncodeDescription(snapshot);
+            var restored = ProjectDescriptionCodec.DecodeDescription(bytes);
+            Assert.AreEqual(project.Info.Id, restored.Info.Id);
+            Assert.AreEqual("空白工程", restored.Info.Name);
+            Assert.AreEqual(string.Empty, restored.Info.Description);
+            Assert.IsNull(restored.Workpiece.ReferenceModel);
+            Assert.IsNull(restored.Workpiece.LengthMm);
+            Assert.IsTrue(restored.Workspace.ShowGrid);
+            Assert.IsTrue(restored.Workspace.ShowAxes);
+            CollectionAssert.AreEqual(bytes, ProjectDescriptionCodec.EncodeDescription(restored));
+        }
+
+        /// <summary>中文、换行、日期样式字符串及准确引用保留原始描述语义。</summary>
+        [TestMethod]
+        public void DescriptionCodec_PreservesCompleteMetadata()
+        {
+            var reference = new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "参考资料.stl");
+            var info = new ProjectInfo(Guid.NewGuid(), "样例", "说明\n\t\"原文\" 😀");
+            var workpiece = new WorkpieceInfo("样品", "2026-12-07T00:00:00Z", "蓝色", 2.25, null, 0.125, reference);
+            var snapshot = new ProjectDescriptionSnapshot(info, workpiece, new ProjectWorkspaceSettings(false, true));
+            var bytes = ProjectDescriptionCodec.EncodeDescription(snapshot);
+            var restored = ProjectDescriptionCodec.DecodeDescription(bytes);
+            Assert.AreEqual(info.Id, restored.Info.Id);
+            Assert.AreEqual(info.Description, restored.Info.Description);
+            Assert.AreEqual(workpiece.Material, restored.Workpiece.Material);
+            Assert.AreEqual(workpiece.LengthMm, restored.Workpiece.LengthMm);
+            Assert.IsNull(restored.Workpiece.WidthMm);
+            Assert.AreEqual(workpiece.HeightMm, restored.Workpiece.HeightMm);
+            Assert.IsTrue(reference.HasSameReference(restored.Workpiece.ReferenceModel));
+            Assert.IsFalse(restored.Workspace.ShowGrid);
+            Assert.IsTrue(restored.Workspace.ShowAxes);
+            CollectionAssert.AreEqual(bytes, ProjectDescriptionCodec.EncodeDescription(restored));
+        }
+
+        /// <summary>缺失、重复、未知及大小写错误字段均拒绝，不做默认值填补。</summary>
+        [TestMethod]
+        public void DescriptionCodec_RejectsFieldSchemaErrors()
+        {
+            var project = FireflyProject.CreateNew("工程");
+            var json = System.Text.Encoding.UTF8.GetString(ProjectDescriptionCodec.EncodeDescription(
+                new ProjectDescriptionSnapshot(project.Info, project.Workpiece, project.Workspace)));
+            foreach (var invalid in new[] { json.Replace("\"showAxes\":true", "\"showAxes\":true,\"extra\":false"),
+                json.Replace(",\"showAxes\":true", ""), json.Replace("\"showAxes\"", "\"ShowAxes\""),
+                json.Replace("\"showAxes\":true", "\"showAxes\":true,\"showAxes\":false"),
+                json.Replace("\"showAxes\":true", "\"showAxes\":1"), json.Replace("\"lengthMm\":null", "\"lengthMm\":\"1\""),
+                json.Replace("\"lengthMm\":null", "\"lengthMm\":0"), json.Replace("\"lengthMm\":null", "\"lengthMm\":-1"),
+                json.Replace("\"lengthMm\":null", "\"lengthMm\":NaN"),
+                json.Replace(project.Info.Id.ToString("N"), new string('0', 32)), json + "{}" })
+                Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectDescriptionCodec.DecodeDescription(
+                    System.Text.Encoding.UTF8.GetBytes(invalid)));
+        }
+
+        /// <summary>实际 UTF-8 长度、无效编码及深层内容不能绕过解析边界。</summary>
+        [TestMethod]
+        public void DescriptionCodec_RejectsInvalidByteBoundaries()
+        {
+            Assert.ThrowsException<ArgumentNullException>(() => ProjectDescriptionCodec.DecodeDescription(null));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectDescriptionCodec.DecodeDescription(new byte[0]));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectDescriptionCodec.DecodeDescription(new byte[] { 0xff, 0xfe }));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectDescriptionCodec.DecodeDescription(
+                new byte[ProjectPackageLayout.MaxProjectBytes + 1]));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectDescriptionCodec.ValidateFormat(
+                new byte[ProjectPackageLayout.MaxFormatBytes + 1]));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectDescriptionCodec.DecodeDescription(
+                System.Text.Encoding.UTF8.GetBytes("\uFEFF{}")));
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectDescriptionCodec.DecodeDescription(
+                System.Text.Encoding.UTF8.GetBytes("{\"x\":" + new string('[', 20) + "0" + new string(']', 20) + "}")));
+        }
+
+        /// <summary>编码同样检查字节容量及原始 Unicode，不将非法文本写入包。</summary>
+        [TestMethod]
+        public void DescriptionCodec_RejectsOversizedAndInvalidTextOnWrite()
+        {
+            var workspace = new ProjectWorkspaceSettings();
+            var workpiece = new WorkpieceInfo();
+            var oversized = new ProjectDescriptionSnapshot(new ProjectInfo(Guid.NewGuid(), "工程",
+                new string('中', ProjectPackageLayout.MaxProjectBytes / 2)), workpiece, workspace);
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectDescriptionCodec.EncodeDescription(oversized));
+            var invalid = new ProjectDescriptionSnapshot(new ProjectInfo(Guid.NewGuid(), "工程", new string((char)0xD800, 1)),
+                workpiece, workspace);
+            Assert.ThrowsException<System.IO.InvalidDataException>(() => ProjectDescriptionCodec.EncodeDescription(invalid));
+            Assert.ThrowsException<ArgumentNullException>(() => ProjectDescriptionCodec.EncodeDescription(null));
+        }
+
+        /// <summary>描述编解码与区域设置无关，保留小数和显式空值。</summary>
+        [TestMethod]
+        public void DescriptionCodec_UsesInvariantNumberRepresentation()
+        {
+            var previous = System.Threading.Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                System.Threading.Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("fr-FR");
+                var snapshot = new ProjectDescriptionSnapshot(new ProjectInfo(Guid.NewGuid(), "工程"),
+                    new WorkpieceInfo(lengthMm: 12.5), new ProjectWorkspaceSettings());
+                var bytes = ProjectDescriptionCodec.EncodeDescription(snapshot);
+                StringAssert.Contains(System.Text.Encoding.UTF8.GetString(bytes), "\"lengthMm\":12.5");
+                var restored = ProjectDescriptionCodec.DecodeDescription(bytes);
+                Assert.AreEqual(12.5, restored.Workpiece.LengthMm.Value);
+                Assert.IsNull(restored.Workpiece.WidthMm);
+            }
+            finally
+            {
+                System.Threading.Thread.CurrentThread.CurrentCulture = previous;
+            }
+        }
+
     }
 }
