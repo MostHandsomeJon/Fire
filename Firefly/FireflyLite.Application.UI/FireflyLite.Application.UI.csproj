@@ -523,6 +523,8 @@
     <None Include="Language\Packs\zh-CN.lang" />
     <None Include="Language\Packs\en-US.lang" />
     <None Include="Language\Packs\vi-VN.lang" />
+    <Compile Include="Forms\UiGalleryForm.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="Forms\UiGalleryForm.Designer.cs"><DependentUpon>UiGalleryForm.cs</DependentUpon></Compile>
     <Compile Include="Forms\FireflyForm.cs">
       <SubType>Form</SubType>
     </Compile>

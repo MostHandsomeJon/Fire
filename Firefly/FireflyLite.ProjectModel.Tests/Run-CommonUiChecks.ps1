@@ -21,7 +21,7 @@ $temporary = Join-Path $testDir ('CommonUi.' + [Guid]::NewGuid().ToString('N') +
 $classes = @(
     'BarcodePropertyBinderTests', 'ImagePropertyBinderTests', 'ObjectListCoordinatorTests',
     'ObjectPropertiesPanelTests', 'PrimitiveDetailTests',
-    'CanvasFoundationTests', 'CanvasRenderingTests', 'CanvasEditGestureTests', 'ActionButtonAppearanceTests', 'IconButtonAppearanceTests', 'InputControlContractTests', 'PageTabAppearanceTests', 'TableAppearanceTests', 'ResponsiveToolbarTests'
+    'CanvasFoundationTests', 'CanvasRenderingTests', 'CanvasEditGestureTests', 'ActionButtonAppearanceTests', 'IconButtonAppearanceTests', 'InputControlContractTests', 'PageTabAppearanceTests', 'TableAppearanceTests', 'ResponsiveToolbarTests', 'UiGalleryTests'
 )
 $includes = @($classes | ForEach-Object { "ObjectProperties\$_.cs" })
 # 真实公共滚动条的既有专项也加入联合回归，不复制测试源码。
@@ -75,6 +75,11 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Formal public UI build failed.' }
     $uiDll = (Get-Item -LiteralPath (Join-Path $firefly 'FireflyLite.Application.UI\bin\x64\Release\FireflyLite.Application.UI.dll')).FullName
     Write-Host "Formal UI DLL built: $uiDll"
+    # 独立离线展示入口也必须通过构建；不启动应用、不访问外部设备。
+    $galleryProject = Join-Path $firefly 'FireflyLite.UiGallery\FireflyLite.UiGallery.csproj'
+    & msbuild $galleryProject /t:Build /p:Configuration=Release /p:Platform=x64 /p:BuildProjectReferences=false /nologo
+    if ($LASTEXITCODE -ne 0) { throw 'Offline UI gallery launcher build failed.' }
+    Write-Host "Offline UI gallery launcher built."
     $project.Save($temporary)
     & msbuild $temporary /t:Build /p:Configuration=Release /p:Platform=x64 /nologo
     if ($LASTEXITCODE -ne 0) { throw 'Selected common UI test build failed.' }

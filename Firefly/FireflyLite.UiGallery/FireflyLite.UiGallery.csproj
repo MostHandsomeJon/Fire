@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">x64</Platform>
+    <ProjectGuid>{D58B1ECA-A5B8-4831-B912-43DD5F489A01}</ProjectGuid>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>FireflyLite.UiGallery</RootNamespace>
+    <AssemblyName>FireflyLite.UiGallery</AssemblyName>
+    <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <Platforms>x64</Platforms>
+    <LangVersion>7.3</LangVersion>
+    <OutputPath>bin\x64\$(Configuration)\</OutputPath>
+    <Deterministic>true</Deterministic>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Windows.Forms" />
+    <Compile Include="Program.cs" />
+    <None Include="App.config" />
+    <ProjectReference Include="..\FireflyLite.Application.UI\FireflyLite.Application.UI.csproj">
+      <Project>{F0E1F2A3-B4C5-4D6E-7F8A-9B0C1D2E3F4A}</Project>
+      <Name>FireflyLite.Application.UI</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>
