@@ -5,6 +5,8 @@ using System.Windows.Forms;
 using FireflyLite.Application.UI.Controls;
 using FireflyLite.Application.UI.Theming;
 using FireflyLite.Model.Objects;
+using FireflyLite.Model.Project;
+using System.IO;
 using FireflyLite.Model.Vision;
 using FireflyLite.Vision.Operators;
 
@@ -12,14 +14,27 @@ namespace FireflyLite.Application.ProjectEditor
 {
     /// <summary>
     /// 非模态离线工程编辑窗，承载对象列表、二维参考视图及统一属性栏。
-    /// 本会话只管理临时原稿，不读取或保存工程文件，不连接设备。
+    /// 支持旧独立离线入口及宿主会话入口；不直接写入工程文件或连接设备。
     /// </summary>
-    public sealed partial class ProjectEditorForm : Form
+    public sealed partial class ProjectEditorForm : Form, IProjectEditorView
     {
         #region 字段与属性
 
         /// <summary>本窗口独占的临时对象集合。</summary>
-        private readonly ObjectCollection _collection = new ObjectCollection();
+        private ObjectCollection _collection = new ObjectCollection();
+
+        /// <summary>宿主拥有的工程会话；旧独立入口为空。</summary>
+        private readonly ProjectSession _session;
+        /// <summary>本窗口拥有的 MVP 协调器。</summary>
+        private ProjectEditorPresenter _presenter;
+        /// <summary>正式及临时图片的非拥有型读取适配器。</summary>
+        private ProjectImageAssetAdapter _sessionImages;
+        /// <summary>加载完成时的集合修订，加载本身不计入修改。</summary>
+        private long _loadedRevision;
+        /// <summary>会话模式的应用并关闭按钮。</summary>
+        private Button _applyProjectButton;
+        /// <summary>是否已经成功应用本次工程编辑。</summary>
+        private bool _applied;
 
         /// <summary>窗口独占原始图片资源；后续导入流程复用此仓库。</summary>
         private readonly ImageAssetStore _imageAssets = new ImageAssetStore();
@@ -53,9 +68,18 @@ namespace FireflyLite.Application.ProjectEditor
 
         /// <summary>存在正式原稿修改、未应用输入或可能修改过的视觉示例。</summary>
         [Browsable(false)]
-        public bool HasUnsavedWork => _collection.Revision != 0 ||
-            (_objects != null && _objects.Properties.HasPendingEdits) ||
-            (drawingCanvas!=null&&drawingCanvas.HasPendingCanvasEdit) || _visionOpened;
+        public bool HasUnsavedWork => _session == null
+            ? _collection.Revision != 0 || HasPendingEdits || _visionOpened
+            : !_applied && _presenter != null && _presenter.HasUnappliedWork;
+
+        /// <summary>属性和画布尚未应用的输入。</summary>
+        [Browsable(false)]
+        public bool HasPendingEdits => (_objects != null && _objects.Properties.HasPendingEdits) ||
+            (drawingCanvas != null && drawingCanvas.HasPendingCanvasEdit);
+
+        /// <summary>编辑集合相对于装载时发生的实际操作；保守地保留撤销后的修改提示。</summary>
+        [Browsable(false)]
+        public bool HasEditorChanges => _collection.Revision != _loadedRevision;
 
         #endregion
 
@@ -68,16 +92,47 @@ namespace FireflyLite.Application.ProjectEditor
 
         /// <summary>创建离线工程编辑窗并允许宿主提供确认策略。</summary>
         /// <param name="confirm">确认回调，空值使用默认对话框。</param>
-        public ProjectEditorForm(Func<string, bool> confirm)
+        public ProjectEditorForm(Func<string, bool> confirm) : this(null, confirm)
         {
+        }
+
+        /// <summary>创建由真实工程会话支撑的非模态编辑窗口；宿主负责显示及会话生命周期。</summary>
+        /// <param name="session">真实工程会话；空值仅用于兼容旧独立入口。</param>
+        /// <param name="confirm">明确放弃等操作的确认回调；空值使用现有对话框。</param>
+        public ProjectEditorForm(ProjectSession session, Func<string, bool> confirm)
+        {
+            _session = session;
             // 1、设计器仅建立静态布局。
             InitializeComponent();
             Font = FireflyTheme.UiFont;
             _confirm = confirm ?? new Func<string, bool>(ConfirmWithDialog);
             if (LicenseManager.UsageMode == LicenseUsageMode.Designtime) return;
 
-            // 2、三个区域共享同一集合，属性绑定器仅由列表协调器创建。
-            drawingCanvas.UseImageAssets(_imageAssets);
+            try
+            {
+                // 2、先装载正式数据再建立协调器，避免把加载当成用户编辑。
+                if (_session != null)
+                {
+                    _sessionImages = new ProjectImageAssetAdapter(_session, _imageAssets);
+                    _presenter = new ProjectEditorPresenter(_session, this);
+                    _presenter.BeginEdit();
+                    ConfigureSessionToolbar();
+                }
+                InitializeEditorControls();
+            }
+            catch
+            {
+                // 窗口初始化失败时放弃本次独占草稿，不释放宿主会话。
+                Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>建立原有三个编辑区域的协调关系及事件连接。</summary>
+        private void InitializeEditorControls()
+        {
+            // 属性、画布及列表复用原控件；正式图片由会话读取，不复制到临时仓库。
+            drawingCanvas.UseImageAssets(_sessionImages == null ? (IImageAssetResolver)_imageAssets : _sessionImages);
             _objects = new ObjectListCoordinator(_collection, objectList, propertiesPanel);
             try { _canvasBridge = new CanvasSelectionCoordinator(drawingCanvas, _objects); }
             catch { _objects.Dispose(); throw; }
@@ -97,6 +152,87 @@ namespace FireflyLite.Application.ProjectEditor
             UpdateStatus(null);
         }
 
+        /// <summary>由 Presenter 装载正式对象副本；只允许在协调器建立之前调用。</summary>
+        /// <param name="project">当前正式工程快照。</param>
+        void IProjectEditorView.LoadProject(FireflyProject project)
+        {
+            if (_objects != null) throw new InvalidOperationException("当前窗口已装载工程。");
+            _collection = new ObjectCollection(project.Objects.GetSnapshot());
+            _loadedRevision = _collection.Revision;
+            Text = "工程编辑 - " + project.Info.Name;
+        }
+
+        /// <summary>将当前对象及图片引用采集到草稿，其他工程模块保持原值。</summary>
+        /// <param name="draft">由 Presenter 持有的活动草稿。</param>
+        void IProjectEditorView.CaptureDraft(ProjectEditDraft draft)
+        {
+            // 先完成对象副本和资源清单采集，再统一更新草稿，避免暴露部分正式数据。
+            var objects = new ProjectObjectDocument(_collection.GetSnapshot());
+            var manifest = _sessionImages.CaptureManifest(_session.Current.Resources, objects);
+            draft.Objects = objects;
+            draft.Resources = manifest;
+        }
+
+        /// <summary>会话模式增加明确应用入口，沿用现有工具栏样式及三栏布局。</summary>
+        private void ConfigureSessionToolbar()
+        {
+            _applyProjectButton = new Button
+            {
+                Name = "applyProjectButton",
+                Text = "应用工程并关闭",
+                AutoSize = true,
+                FlatStyle = closeButton.FlatStyle,
+                BackColor = closeButton.BackColor,
+                ForeColor = closeButton.ForeColor,
+                UseVisualStyleBackColor = false
+            };
+            _applyProjectButton.Click += OnApplyProject;
+            toolbar.Controls.Add(_applyProjectButton);
+            toolbar.Controls.SetChildIndex(_applyProjectButton, toolbar.Controls.GetChildIndex(closeButton));
+
+            // 当前正式工程尚无视觉配置存储契约，避免用户误认为独立示例已经随工程保存。
+            visionButton.Enabled = false;
+            notice.Text = "工程会话｜对象编辑后请应用工程；磁盘保存由主窗口负责。视觉配置尚未接入。";
+        }
+
+        /// <summary>应用当前工程编辑并关闭；失败保留窗口、草稿与原正式数据。</summary>
+        /// <param name="sender">事件来源。</param>
+        /// <param name="e">事件参数。</param>
+        private void OnApplyProject(object sender, EventArgs e)
+        {
+            if (_released || _applied || _presenter == null) return;
+            try
+            {
+                // 1、先由 Presenter 检查待应用属性及画布输入，再执行完整工程校验。
+                var result = _presenter.Apply(out var validation);
+                if (result != ProjectEditorApplyResult.Applied)
+                {
+                    var message = result == ProjectEditorApplyResult.PendingEdits
+                        ? "请先应用或放弃未提交的属性及画布输入。"
+                        : validation == null ? "当前工程编辑已失效。" :
+                            string.Join("；", validation.Issues.Where(x => x.Severity == ProjectValidationSeverity.Error)
+                                .Select(x => x.Message));
+                    UpdateStatus(message);
+                    return;
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is InvalidDataException ||
+                ex is ArgumentException || ex is InvalidOperationException)
+            {
+                UpdateStatus("工程应用失败：" + ex.Message);
+                return;
+            }
+
+            // 2、成功应用仅更新内存正式工程，禁止暗示已保存磁盘。
+            // 若外部关闭事件取消关闭，也不允许继续编辑已经结束的草稿。
+            _applied = true;
+            editorLayout.Enabled = false;
+            _applyProjectButton.Enabled = false;
+            discardButton.Enabled = false;
+            UpdateStatus("工程已应用；请由宿主执行保存。");
+            Close();
+        }
+
         #endregion
 
         #region 窗口生命周期
@@ -110,8 +246,11 @@ namespace FireflyLite.Application.ProjectEditor
                 e.CloseReason == CloseReason.WindowsShutDown ||
                 e.CloseReason == CloseReason.TaskManagerClosing) return;
 
-            // 当前没有保存服务，确认文字明确说明放弃范围，不伪造保存成功。
-            if (!_confirm("当前窗口存在未保存的离线工程内容或未应用属性、画布草稿。关闭后，本窗口的对象及视觉示例草稿将丢失。确定关闭吗？"))
+            // 会话模式只放弃窗口草稿，不能暗示主窗口已应用的正式数据会丢失。
+            var message = _session == null
+                ? "当前窗口存在未保存的离线工程内容或未应用属性、画布草稿。关闭后，本窗口的对象及视觉示例草稿将丢失。确定关闭吗？"
+                : "当前窗口存在未应用的工程编辑内容。关闭将放弃本次草稿，保留原正式工程。确定关闭吗？";
+            if (!_confirm(message))
             {
                 e.Cancel = true;
                 UpdateStatus("已取消关闭，保留当前编辑内容。");
@@ -123,6 +262,9 @@ namespace FireflyLite.Application.ProjectEditor
         {
             if (_released) return;
             _released = true;
+            if (_applyProjectButton != null) _applyProjectButton.Click -= OnApplyProject;
+            // 最终释放只结束本窗口的草稿，不释放宿主拥有的整个工程会话。
+            _presenter?.Dispose();
             if (_objects != null)
             {
                 _objects.RemoveRequested -= OnRemoveRequested;
@@ -277,9 +419,11 @@ namespace FireflyLite.Application.ProjectEditor
             sessionStatus.Text = "对象：" + _collection.Count +
                 "  |  正式修订：" + _collection.Revision +
                 "  |  撤销：" + _collection.UndoCount + " / 重做：" + _collection.RedoCount +
-                "  |  " + (HasUnsavedWork ? "存在未保存内容" : "临时空工程");
+                "  |  " + (_session == null
+                    ? (HasUnsavedWork ? "存在未保存内容" : "临时空工程")
+                    : (_applied ? "工程已应用" : HasUnsavedWork ? "存在未应用编辑" : "工程草稿无修改"));
             actionStatus.Text = string.IsNullOrEmpty(message)
-                ? "离线参考编辑；工程保存尚未接入。"
+                ? (_session == null ? "离线参考编辑；工程保存尚未接入。" : "应用工程仅更新正式数据，不直接保存文件。")
                 : message;
         }
 

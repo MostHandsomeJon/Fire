@@ -5483,6 +5483,96 @@ namespace FireflyLite.Tests.Project
             }
         }
 
+        /// <summary>正式对象加载不产生撤销记录，实际编辑后仅撤销本次操作。</summary>
+        [TestMethod]
+        public void ProjectEditor_LoadedCollectionDoesNotUndoFormalObjects()
+        {
+            var text = new TextObject();
+            var rectangle = new RectangleObject();
+            var document = new ProjectObjectDocument(new IGeometryObject[] { text, rectangle });
+            var collection = new ObjectCollection(document.GetSnapshot());
+            // 1、原稿身份、顺序和独立版本均保留，但加载不是可撤销命令。
+            CollectionAssert.AreEqual(new[] { text.Id, rectangle.Id }, collection.GetSnapshot().Select(x => x.Id).ToArray());
+            Assert.IsFalse(collection.CanUndo);
+            Assert.IsFalse(collection.CanRedo);
+            Assert.IsNull(collection.LastChange);
+            Assert.IsFalse(collection.TryUndo());
+            Assert.IsTrue(collection.TryGetVersion(text.Id, out var version));
+            Assert.IsTrue(collection.IsCurrent(version));
+            // 2、真正删除后可撤销，不会继续删除已经加载的其他正式对象。
+            Assert.IsTrue(collection.Remove(text.Id));
+            Assert.IsTrue(collection.TryUndo());
+            Assert.AreEqual(2, collection.Count);
+            Assert.IsFalse(collection.TryUndo());
+            Assert.AreEqual(2, document.Count);
+        }
+
+        /// <summary>工程图片直接读取会话，临时导入仅在正式对象引用后纳入清单。</summary>
+        [TestMethod]
+        public void ProjectEditor_SessionImageBridgePreservesFormalAndPendingResources()
+        {
+            using (var session = ProjectSession.CreateNew("普通工程"))
+            using (var pending = new FireflyLite.Application.UI.Controls.ImageAssetStore())
+            {
+                var a = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+                var b = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "b.png", ImageAssetFormat.Png);
+                var c = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "c.png", ImageAssetFormat.Png);
+                var reference = new ProjectReferenceModel(Guid.NewGuid(), Guid.NewGuid(), "reference.stl");
+                session.RegisterResource(new ProjectResourceDescriptor(a), new byte[] { 1 });
+                session.RegisterResource(new ProjectResourceDescriptor(reference), new byte[] { 2 });
+                pending.Register(b, new byte[] { 3 });
+                pending.Register(c, new byte[] { 4 });
+                var bridge = new FireflyLite.Application.ProjectEditor.ProjectImageAssetAdapter(session, pending);
+                // 1、正式及临时原稿均可预览，不复制正式图片到临时仓库。
+                Assert.AreEqual(FireflyLite.Application.UI.Controls.ImagePreviewStatus.Ready, bridge.TryOpen(a, out var formal));
+                using (formal) Assert.AreEqual(1, formal.ReadByte());
+                Assert.AreEqual(FireflyLite.Application.UI.Controls.ImagePreviewStatus.Ready, bridge.TryOpen(b, out var local));
+                using (local) Assert.AreEqual(3, local.ReadByte());
+                Assert.AreEqual(2L, pending.TotalBytes);
+                var baseline = new ProjectResourceManifest(new[] { a }, new[] { reference });
+                var image = new ImageObject();
+                image.ReplaceAsset(b);
+                var objects = new ProjectObjectDocument(new[] { image });
+                // 2、保留正式清单原有图片和参考资料，仅追加被引用的临时版本。
+                var manifest = bridge.CaptureManifest(baseline, objects);
+                Assert.IsTrue(manifest.Contains(a));
+                Assert.IsTrue(manifest.Contains(b));
+                Assert.IsFalse(manifest.Contains(c));
+                Assert.IsTrue(manifest.ContainsReferenceModel(reference));
+                Assert.AreEqual(3, session.ResourceCount);
+                Assert.AreEqual(0L, session.Current.Resources.TotalResourceCount);
+                // 3、重复采集不会覆盖已登记版本，原正式快照仍未改变。
+                Assert.AreEqual(3L, bridge.CaptureManifest(baseline, objects).TotalResourceCount);
+                Assert.AreEqual(3, session.ResourceCount);
+            }
+        }
+
+        /// <summary>正式资源元数据不符时禁止从临时仓库降级读取。</summary>
+        [TestMethod]
+        public void ProjectEditor_SessionImageBridgeRejectsMetadataConflict()
+        {
+            using (var session = ProjectSession.CreateNew("普通工程"))
+            using (var pending = new FireflyLite.Application.UI.Controls.ImageAssetStore())
+            {
+                var asset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "a.png", ImageAssetFormat.Png);
+                var conflicting = new ImageAssetReference(asset.ResourceId, asset.ContentVersion, "other.png", asset.Format);
+                session.RegisterResource(new ProjectResourceDescriptor(asset), new byte[] { 1 });
+                pending.Register(conflicting, new byte[] { 9 });
+                var bridge = new FireflyLite.Application.ProjectEditor.ProjectImageAssetAdapter(session, pending);
+                // 即使旧仓库能按 ID 读取，也不能掩盖正式仓库的准确元数据冲突。
+                Assert.AreEqual(FireflyLite.Application.UI.Controls.ImagePreviewStatus.FormatMismatch,
+                    bridge.TryOpen(conflicting, out var stream));
+                Assert.IsNull(stream);
+                var image = new ImageObject();
+                image.ReplaceAsset(conflicting);
+                Assert.ThrowsException<System.IO.InvalidDataException>(() =>
+                    bridge.CaptureManifest(new ProjectResourceManifest(new[] { asset }),
+                        new ProjectObjectDocument(new[] { image })));
+                Assert.AreEqual(1, session.ResourceCount);
+                Assert.AreEqual(0L, session.Current.Resources.TotalResourceCount);
+            }
+        }
+
         /// <summary>检查磁盘候选的准确资源内容；只使用人工不透明测试字节。</summary>
         /// <param name="candidate">已经验证的独立文档候选。</param>
         /// <param name="descriptor">准确资源描述。</param>

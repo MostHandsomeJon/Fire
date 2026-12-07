@@ -52,6 +52,24 @@ namespace FireflyLite.Model.Objects
 
         #region 公共方法
 
+        /// <summary>创建没有对象和编辑历史的独立集合。</summary>
+        public ObjectCollection()
+        {
+        }
+
+        /// <summary>从已有正式对象初始化编辑集合，加载本身不构成可撤销操作。</summary>
+        /// <param name="source">按正式顺序排列的对象快照。</param>
+        public ObjectCollection(IEnumerable<IGeometryObject> source)
+        {
+            if (source == null) throw new ArgumentNullException(nameof(source));
+            // 1、沿用已有复制、类型及身份校验，为每个对象建立独立版本凭据。
+            foreach (var item in source) Add(item);
+            // 2、保留实际版本计数，不让撤销删除本次加载的正式对象。
+            _undo.Clear();
+            _redo.Clear();
+            LastChange = null;
+        }
+
         /// <summary>返回按当前顺序排列的独立对象副本。</summary>
         /// <returns>只读列表，列表中的对象也是独立副本。</returns>
         public IReadOnlyList<IGeometryObject> GetSnapshot()

@@ -14,6 +14,60 @@ namespace FireflyLite.Tests.ObjectProperties
     {
         #region 测试方法
 
+        /// <summary>真实会话窗口装载正式对象，关闭或应用不释放宿主会话。</summary>
+        [TestMethod]
+        public void Editor_SessionWindowLoadsAndAppliesFormalObjects()
+        {
+            using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("工程"))
+            {
+                var draft = session.BeginDraft();
+                var original = new RectangleObject();
+                draft.Objects = new FireflyLite.Model.Project.ProjectObjectDocument(new[] { original });
+                Assert.IsTrue(session.TryApplyDraft(draft, out var validation));
+                using (var form = new ProjectEditorForm(session, message => true))
+                {
+                    var collection = Field<ObjectCollection>(form, "_collection");
+                    var coordinator = Field<ObjectListCoordinator>(form, "_objects");
+                    var list = Field<ObjectListControl>(form, "objectList");
+                    // 1、真实窗口加载正式快照，加载不生成撤销记录或修改提示。
+                    Assert.AreEqual(1, list.ObjectCount);
+                    Assert.AreEqual(original.Id, collection.GetSnapshot()[0].Id);
+                    Assert.IsFalse(collection.CanUndo);
+                    Assert.IsFalse(form.HasUnsavedWork);
+                    Assert.IsTrue(session.HasActiveDraft);
+                    Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Text));
+                    Assert.IsTrue(form.HasUnsavedWork);
+                    Assert.AreEqual(1, session.Current.Objects.Count);
+                    // 2、应用后窗口结束草稿，宿主保留正式工程及保存责任。
+                    Invoke(form, "OnApplyProject", null, EventArgs.Empty);
+                    Assert.IsFalse(session.HasActiveDraft);
+                    Assert.AreEqual(2, session.Current.Objects.Count);
+                    Assert.IsNull(session.FilePath);
+                }
+                Assert.AreEqual(2, session.Current.Objects.Count);
+            }
+        }
+
+        /// <summary>直接释放会话窗口只结束草稿，不覆盖原正式对象。</summary>
+        [TestMethod]
+        public void Editor_SessionWindowDisposalKeepsFormalDocument()
+        {
+            using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("工程"))
+            {
+                var original = session.Current;
+                using (var form = new ProjectEditorForm(session, message => false))
+                {
+                    var coordinator = Field<ObjectListCoordinator>(form, "_objects");
+                    Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Rectangle));
+                    Assert.IsTrue(form.HasUnsavedWork);
+                    Assert.IsTrue(session.HasActiveDraft);
+                }
+                Assert.AreSame(original, session.Current);
+                Assert.IsFalse(session.HasActiveDraft);
+                Assert.AreEqual(0, session.Current.Objects.Count);
+            }
+        }
+
         /// <summary>三个独立控件位于同一三栏布局，初始集合为空。</summary>
         [TestMethod]
         public void Editor_InitialLayoutAndSession()

@@ -16,12 +16,27 @@ namespace FireflyLite.Application.ProjectEditor
         /// <summary>由工程宿主拥有和释放的统一资源仓库。</summary>
         private readonly ProjectResourceStore _store;
 
+        /// <summary>会话模式下借用宿主的正式资源。</summary>
+        private readonly ProjectSession _session;
+
+        /// <summary>仅供读取新导入的临时图片；由窗口拥有。</summary>
+        private readonly ImageAssetStore _pending;
+
         /// <summary>建立非拥有型图片读取适配器。</summary>
         /// <param name="store">工程资源仓库，不能为空。</param>
         public ProjectImageAssetAdapter(ProjectResourceStore store)
         {
             // 只保存已有仓库引用，不建立第二套长期字节索引。
             _store = store ?? throw new ArgumentNullException(nameof(store));
+        }
+
+        /// <summary>建立会话图片适配器，正式资源不复制到旧临时仓库。</summary>
+        /// <param name="session">宿主拥有的工程会话。</param>
+        /// <param name="pending">窗口拥有的临时图片仓库。</param>
+        public ProjectImageAssetAdapter(ProjectSession session, ImageAssetStore pending)
+        {
+            _session = session ?? throw new ArgumentNullException(nameof(session));
+            _pending = pending ?? throw new ArgumentNullException(nameof(pending));
         }
 
         /// <summary>通过现有图片接口读取准确的资源版本。</summary>
@@ -35,8 +50,71 @@ namespace FireflyLite.Application.ProjectEditor
             if (asset == null) return ImagePreviewStatus.NoAsset;
 
             // 2、统一仓库直接提供只读流，不经过旧仓库再次登记。
-            var status = _store.TryOpen(new ProjectResourceDescriptor(asset), out stream);
+            var descriptor = new ProjectResourceDescriptor(asset);
+            var status = _session == null ? _store.TryOpen(descriptor, out stream) :
+                _session.TryOpenResource(descriptor, out stream);
+
+            // 仅准确版本缺失才查询临时仓库；元数据冲突不得被旧接口掩盖。
+            if (_pending != null && (status == ProjectResourceStoreStatus.NotFound ||
+                status == ProjectResourceStoreStatus.VersionNotFound))
+                return _pending.TryOpen(asset, out stream);
             return MapStatus(status);
+        }
+
+        /// <summary>采集本次对象快照所需图片，保留所有已有正式资源及参考资料。</summary>
+        /// <param name="baseline">原正式资源清单。</param>
+        /// <param name="objects">当前独立对象快照。</param>
+        /// <returns>用于草稿应用的完整正式清单；不直接发布工程。</returns>
+        public ProjectResourceManifest CaptureManifest(ProjectResourceManifest baseline, ProjectObjectDocument objects)
+        {
+            if (_session == null) throw new InvalidOperationException("仅会话模式可采集工程资源。");
+            if (baseline == null) throw new ArgumentNullException(nameof(baseline));
+            if (objects == null) throw new ArgumentNullException(nameof(objects));
+
+            // 1、先建立完整引用集合并核对准确元数据，不因删除对象擅自删除正式资源。
+            var images = new List<ImageAssetReference>(baseline.GetImages());
+            var known = new Dictionary<ProjectResourceKey, ProjectResourceDescriptor>();
+            foreach (var asset in images)
+            {
+                var descriptor = new ProjectResourceDescriptor(asset);
+                known.Add(descriptor.Key, descriptor);
+            }
+            foreach (var asset in objects.GetImageReferences())
+            {
+                var descriptor = new ProjectResourceDescriptor(asset);
+                if (known.TryGetValue(descriptor.Key, out var previous))
+                {
+                    if (!previous.HasSameMetadata(descriptor))
+                        throw new InvalidDataException("同一图片版本的元数据冲突。");
+                    continue;
+                }
+                known.Add(descriptor.Key, descriptor);
+                images.Add(asset);
+            }
+            var manifest = new ProjectResourceManifest(images, baseline.GetReferenceModels());
+
+            // 2、已核验会话资源直接复用；仅将实际被正式对象引用的临时图片登记。
+            foreach (var asset in objects.GetImageReferences())
+            {
+                var descriptor = new ProjectResourceDescriptor(asset);
+                var status = _session.TryOpenResource(descriptor, out var stream);
+                using (stream)
+                {
+                    if (status == ProjectResourceStoreStatus.Ready) continue;
+                    if (status != ProjectResourceStoreStatus.NotFound &&
+                        status != ProjectResourceStoreStatus.VersionNotFound)
+                        throw new InvalidDataException("工程图片资源冲突：" + status);
+                }
+
+                // 3、临时仓库本身有容量边界；复用准确原始字节读取及会话登记。
+                // 若后续应用失败，已登记版本仍为非正式资源，不修改原清单。
+                var bytes = ReadSource(_pending, asset, ImageAssetStore.MaxAssetBytes,
+                    ImageAssetStore.MaxTotalBytes);
+                status = _session.RegisterResource(descriptor, bytes);
+                if (status != ProjectResourceStoreStatus.Ready)
+                    throw new InvalidDataException("工程图片资源登记失败：" + status);
+            }
+            return manifest;
         }
 
         /// <summary>将工程仓库状态映射到已有图片接口状态。</summary>
