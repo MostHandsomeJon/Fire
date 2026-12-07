@@ -70,3 +70,37 @@ G14.4 的程序化宽度测试只检查页签集合、Multiline 设置和提示�
 沿用本文件维护约束：新增字段及方法均说明职责，参数及返回值按需说明，方法内部注释解释实际执行顺序、异常及所有权；UI 继续复用 FireflyTheme 和公共控件。验收结果必须注明实际执行版本及证据。
 
 G14.1—G14.4 已完成源码提交，G14.5 仅完成静态复查及待验收记录。本轮没有新增生产代码、没有调整既有样式、没有执行 Windows 构建或测试，不将 G12 独立普通文档的 75 项测试结果用于 G14。待实际证据齐备后更新验收状态。
+
+
+## G15.5：条码属性界面显示回归审查（2026-12-07）
+
+范围仅限普通内容输入与只读人工示例的显示、公共主题、属性说明、布局及控件资源管理，不涉及编码计算、加工、设备接口或工程文件接入。静态复查基线：aa372c3e8f526614ec89a043ed96a752d6e75516。
+
+| 阶段 | 生产代码提交 | 测试提交 | 回归方法 | 运行证据 |
+| --- | --- | --- | --- | --- |
+| G15.1 | a6d124d | 48f117b | BarcodePropertyBinderTests.Presentation_UsesSharedThemeForBarcodePanel | 未取得 |
+| G15.2 | a698565 / bdda33e | a0691b9 | BarcodePropertyBinderTests.Presentation_FixedCaptionsKeepFullDescription | 未取得 |
+| G15.3 | d25b117 / cad13b5 / fd7b619 | 671d3e0 | BarcodePropertyBinderTests.Presentation_ReadOnlySampleAndStatusFeedback | 未取得 |
+| G15.4 | 242ba64 | aa372c3 | BarcodePropertyBinderTests.Presentation_LayoutsAndFeedbackRemainIsolated | 未取得 |
+
+静态核查确认四个方法均有 TestMethod 标记及中文方法说明，FireflyLite.Tests.csproj 显式包含 BarcodePropertyBinderTests.cs，目标 .NET Framework 4.8.1、x64，引用 MSTest 2.2.10。四个测试提交的 push workflow runs 均返回空列表，不证明编译、测试发现或测试执行成功。
+
+### 显示专项待验收清单
+
+| 编号 | 检查项 | 预期 | 结果 |
+| --- | --- | --- | --- |
+| BAR01 | 公共主题 | 外壳、五个页签、内容布局、公共字体与按钮统一沿用既有主题 | 待实测 |
+| BAR02 | 人工示例表格 | 公共深色表头、网格线、选择色与交替行颜色正确显示 | 待实测 |
+| BAR03 | 固定说明 | 33 项原有固定标签及两个新增内容标题可完整查看，辅助访问名称一致 | 待实测 |
+| BAR04 | 多行内容 | 可编辑内容与只读人工示例有明确可见区分，保留前后空格及空行 | 待实测 |
+| BAR05 | 状态反馈 | 底部及字体状态完整提示，清空一项不影响另一项 | 待实测 |
+| BAR06 | 附属文字显示 | 公共背景、边框及纵向滚动配置正确 | 待实测 |
+| BAR07 | 窄面板 | 320、460 px 下五个页签可访问、内容可滚动，不预设换行排数 | 待实测 |
+| BAR08 | 资源隔离 | 两个面板各自拥有独立提示组件，释放一个不影响另一个，共享字体保留 | 待实测 |
+| BAR09 | DPI 与辅助访问 | 100%、125%、150%、200% 下检查实际绘制、悬停及页签名称 | 待实测 |
+
+现有宽度测试只验证配置、页签集合及组件身份，不证明实际可见性或 DPI 适配。资源测试只验证所声明的状态、引用清理及共享字体使用，不证明长期无泄漏。原生提示外观由 Windows 决定。
+
+沿用本文件的中文类、字段、属性、方法、参数及内部逻辑注释规范。公共显示控件复用 FireflyTheme，不新增独立配色。记录验收实际执行的提交、环境和结果，不以计划断言替代测试证据。
+
+本轮仅维护 feature/vision-framework 的显示验收记录，不新增生产代码，不修改 feature/firefly-project-file、dev 或 master，不执行分支合并或变基。G15.1—G15.4 已提交，G15.5 完成静态审查记录，实际 Windows 编译、测试和绘制验收仍未关闭。
