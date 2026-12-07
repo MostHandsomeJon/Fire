@@ -138,12 +138,16 @@ namespace FireflyLite.Tests.ObjectProperties
         }
 
 
-        /// <summary>验证文件快捷键、原生文字编辑按键及未保存确认分支的状态保护。</summary>
+        /// <summary>验证原生文件选择器配置、文件快捷键、文字编辑按键及未保存确认分支的状态保护。</summary>
         [TestMethod]
         public void WindowShortcutsUseExistingActionsAndProtectTextKeys()
         {
             InDirectory(dir=>RunSta(form=>
             {
+                // 0、检查生产代码实际创建的原生对话框配置，不弹出真实对话框。
+                //    三种读取入口必须使用不同过滤条件、单文件模式和统一的目录恢复设置。
+                VerifyFileDialogOptions();
+
                 // 1、无文档时保存快捷键应被消费，但不打开文件对话框。
                 Assert.AreEqual(true,Call(form,"TryHandleShortcut",Keys.Control|Keys.S));
                 var editor=Field<OfflineDocumentEditor>(form,"_editor");
@@ -735,6 +739,51 @@ namespace FireflyLite.Tests.ObjectProperties
             Assert.AreEqual(string.Empty,saved.Notes);
             Assert.AreEqual(1,saved.Images.Resources.Count);
             Assert.IsTrue(File.Exists(imagePath));
+        }
+
+        /// <summary>核对普通文档窗口的原生文件选择器配置，不打开系统对话框。</summary>
+        private static void VerifyFileDialogOptions()
+        {
+            // 1、通过生产窗口的实际工厂创建选择器，避免测试另外构造一套设置。
+            var type=typeof(OfflineDocumentEditorForm);
+            const BindingFlags flags=BindingFlags.Static|BindingFlags.NonPublic;
+            var openFactory=type.GetMethod("CreateOpenDialog",flags);
+            var saveFactory=type.GetMethod("CreateSaveDialog",flags);
+            Assert.IsNotNull(openFactory);
+            Assert.IsNotNull(saveFactory);
+
+            // 2、逐一读取生产过滤条件，并确认文件类型没有被统一配置覆盖。
+            var names=new[]{"DocumentFilter","LegacyImageFilter","StaticImageFilter"};
+            var expected=new[]{"普通离线文档 (*.odoc)|*.odoc","图片资源包 (*.fimg)|*.fimg",
+                "静态图片|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.tga"};
+            for(int i=0;i<names.Length;i++)
+            {
+                var field=type.GetField(names[i],flags);
+                Assert.IsNotNull(field);
+                string filter=(string)field.GetRawConstantValue();
+                Assert.AreEqual(expected[i],filter);
+                using(var dialog=(OpenFileDialog)openFactory.Invoke(null,new object[]{filter}))
+                {
+                    Assert.AreEqual(filter,dialog.Filter);
+                    Assert.IsTrue(dialog.CheckFileExists);
+                    Assert.IsTrue(dialog.CheckPathExists);
+                    Assert.IsFalse(dialog.Multiselect);
+                    Assert.IsTrue(dialog.RestoreDirectory);
+                }
+            }
+
+            // 3、另存为可创建新文件，默认扩展名保持 odoc，覆盖确认仍由业务入口处理。
+            //    这里只检查选项，真实系统对话框及进程工作目录行为仍需人工验收。
+            using(var dialog=(SaveFileDialog)saveFactory.Invoke(null,null))
+            {
+                Assert.AreEqual(expected[0],dialog.Filter);
+                Assert.AreEqual("odoc",dialog.DefaultExt);
+                Assert.IsTrue(dialog.AddExtension);
+                Assert.IsTrue(dialog.CheckPathExists);
+                Assert.IsFalse(dialog.CheckFileExists);
+                Assert.IsTrue(dialog.RestoreDirectory);
+                Assert.IsFalse(dialog.OverwritePrompt);
+            }
         }
 
         private static T Field<T>(OfflineDocumentEditorForm form,string name)=>
