@@ -403,6 +403,70 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证多行附属文字显示配置及不同属性面板之间的提示资源隔离。</summary>
+        [TestMethod]
+        public void Presentation_LayoutsAndFeedbackRemainIsolated()
+        {
+            using (var first = new BarcodePropertiesControl())
+            using (var second = new BarcodePropertiesControl())
+            {
+                // 1、两个面板应独立拥有提示组件，关闭其中一个不影响另一个。
+                //    只使用普通显示文本，不装入对象或执行属性提交。
+                var firstTip = Field<ToolTip>(first, "_captionTip");
+                var secondTip = Field<ToolTip>(second, "_captionTip");
+                Assert.IsNotNull(firstTip);
+                Assert.IsNotNull(secondTip);
+                Assert.AreNotSame(firstTip, secondTip);
+
+                // 2、核对多行附属文字的公共背景、边框及内部滚动配置。
+                var custom = Field<TextBox>(second, "_custom");
+                Assert.IsTrue(custom.Multiline);
+                Assert.AreEqual(ScrollBars.Vertical, custom.ScrollBars);
+                Assert.AreEqual(65536, custom.MaxLength);
+                Assert.AreEqual(FireflyTheme.PrimaryButton, custom.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, custom.ForeColor);
+                Assert.AreEqual(BorderStyle.FixedSingle, custom.BorderStyle);
+
+                // 3、调整宿主宽度并检查页签的辅助访问及滚动属性保持一致。
+                //    此处只验证配置，不将其作为实际 DPI 或页签绘制验收。
+                var tabs = Field<TabControl>(second, "_tabs");
+                Assert.AreEqual("条码属性页签", tabs.AccessibleName);
+                foreach (int width in new[] { 320, 460 })
+                {
+                    second.Width = width;
+                    second.PerformLayout();
+                    Assert.IsTrue(tabs.Multiline);
+                    Assert.AreEqual(5, tabs.TabPages.Count);
+                    foreach (TabPage page in tabs.TabPages)
+                    {
+                        Assert.AreEqual(page.Text, page.AccessibleName);
+                        Assert.IsTrue(page.AutoScroll);
+                        Assert.AreEqual(FireflyTheme.ContentBack, page.BackColor);
+                    }
+                }
+
+                // 4、重复释放首个面板后，另一个面板仍能同步并清除独立显示提示。
+                first.Dispose();
+                first.Dispose();
+                Assert.IsTrue(first.IsDisposed);
+                Assert.IsNull(Field<ToolTip>(first, "_captionTip"));
+                Assert.IsFalse(second.IsDisposed);
+                Assert.AreSame(secondTip, Field<ToolTip>(second, "_captionTip"));
+                var status = Field<Label>(second, "_status");
+                status.Text = "独立面板显示样本";
+                Assert.AreEqual(status.Text, secondTip.GetToolTip(status));
+                status.Text = string.Empty;
+                Assert.AreEqual(string.Empty, secondTip.GetToolTip(status));
+                Assert.IsTrue(TextRenderer.MeasureText("属性说明", FireflyTheme.UiFont).Width > 0);
+
+                // 5、最后关闭第二个面板，确认独占提示引用和容器引用均已清理。
+                second.Dispose();
+                Assert.IsTrue(second.IsDisposed);
+                Assert.IsNull(Field<ToolTip>(second, "_captionTip"));
+                Assert.IsNull(Field<System.ComponentModel.IContainer>(second, "components"));
+            }
+        }
+
         #endregion
 
         #region 私有方法
