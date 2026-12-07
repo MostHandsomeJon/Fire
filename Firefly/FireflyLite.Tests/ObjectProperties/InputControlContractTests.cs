@@ -68,6 +68,62 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>特殊精细边界必须显示真实值，并且重复接受不改变数值。</summary>
+        [TestMethod]
+        public void Numeric_BoundaryTextRoundTrips()
+        {
+            using (var input = new DarkNumericUpDown())
+            {
+                input.DecimalPlaces = 2;
+                input.Maximum = 0.006m;
+                input.Value = 1m;
+                var text = (TextBox)typeof(DarkNumericUpDown).GetField("_text", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(input);
+                Assert.AreEqual(0.006m, decimal.Parse(text.Text, System.Globalization.CultureInfo.CurrentCulture));
+                Assert.IsTrue(input.TryAccept());
+                Assert.AreEqual(0.006m, input.Value);
+            }
+        }
+
+        /// <summary>步进命中区位于客户区内，并且不覆盖文字输入区域。</summary>
+        [TestMethod]
+        public void Numeric_SpinAreasStayInsideControl()
+        {
+            using (var input = new DarkNumericUpDown())
+            {
+                input.Size = new Size(96, 32);
+                input.PerformLayout();
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var up = (Rectangle)typeof(DarkNumericUpDown).GetMethod("UpBounds", flags).Invoke(input, null);
+                var down = (Rectangle)typeof(DarkNumericUpDown).GetMethod("DownBounds", flags).Invoke(input, null);
+                var text = (TextBox)typeof(DarkNumericUpDown).GetField("_text", flags).GetValue(input);
+                Assert.IsTrue(input.ClientRectangle.Contains(up));
+                Assert.IsTrue(input.ClientRectangle.Contains(down));
+                Assert.IsFalse(up.IntersectsWith(down));
+                Assert.IsFalse(text.Bounds.IntersectsWith(up));
+                Assert.IsFalse(text.Bounds.IntersectsWith(down));
+            }
+        }
+
+        /// <summary>窄圆角输入框的长单位不得覆盖输入区。</summary>
+        [TestMethod]
+        public void RoundedText_LongSuffixKeepsSeparateTextArea()
+        {
+            using (var input = new RoundedTextBox())
+            {
+                input.Size = new Size(80, 32);
+                input.Suffix = "很长的单位名称";
+                input.Text = "123.456";
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var text = (Rectangle)typeof(RoundedTextBox).GetMethod("TextArea", flags).Invoke(input, null);
+                var suffix = (Rectangle)typeof(RoundedTextBox).GetMethod("SuffixArea", flags).Invoke(input, null);
+                Assert.IsTrue(input.ClientRectangle.Contains(text));
+                Assert.IsTrue(input.ClientRectangle.Contains(suffix));
+                Assert.IsTrue(text.Width > 0);
+                Assert.IsFalse(text.IntersectsWith(suffix));
+                Assert.AreEqual("123.456", input.Text);
+            }
+        }
+
         /// <summary>只读或禁用状态下的 Enter 不产生提交请求。</summary>
         [TestMethod]
         public void Numeric_BlockedEnterDoesNotCommit()

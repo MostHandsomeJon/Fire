@@ -8,6 +8,7 @@ namespace FireflyLite.Application.UI.ControlStyle
     /// </summary>
     public class InputTextBox : TextBox
     {
+        /// <summary>采用公共字体和深色主题，保留原生输入、校验和只读语义。</summary>
         public InputTextBox()
         {
             Font = FireflyTheme.UiFont;

@@ -59,6 +59,9 @@
     <Compile Include="..\FireflyLite.Application.UI\Controls\ObjectProperties\PrimitiveDetailData.cs"><Link>Controls\ObjectProperties\PrimitiveDetailData.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\NumericUpDown\DarkNumericUpDown.cs"><Link>ControlStyle\NumericUpDown\DarkNumericUpDown.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\NumericUpDown\DarkNumericUpDown.Designer.cs"><Link>ControlStyle\NumericUpDown\DarkNumericUpDown.Designer.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\ComboBox\DarkComboBox.cs"><Link>ControlStyle\ComboBox\DarkComboBox.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\TextBox\RoundedTextBox.cs"><Link>ControlStyle\TextBox\RoundedTextBox.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\TextBox\RoundedTextBox.Designer.cs"><Link>ControlStyle\TextBox\RoundedTextBox.Designer.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\ListView\DetailListView.cs"><Link>ControlStyle\ListView\DetailListView.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\Theming\FireflyTheme.cs"><Link>Theming\FireflyTheme.cs</Link></Compile>
     <Compile Include="IntegrationListPresentationTests.cs" />

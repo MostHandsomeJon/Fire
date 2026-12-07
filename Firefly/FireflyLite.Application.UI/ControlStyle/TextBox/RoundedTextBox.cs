@@ -93,6 +93,7 @@ namespace FireflyLite.Application.UI.ControlStyle
             set
             {
                 _box.ReadOnly = value;
+                Invalidate();
             }
         }
 
@@ -128,7 +129,7 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// <summary>
         /// 单位文字的默认颜色。
         /// </summary>
-        private static readonly Color DefaultSuffix = Color.FromArgb(160, 168, 190);
+        private static readonly Color DefaultSuffix = FireflyTheme.InputSuffix;
 
         /// <summary>
         /// 右侧单位文字颜色。
@@ -215,7 +216,7 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// <summary>
         /// 框内默认底色。
         /// </summary>
-        private static readonly Color DefaultFill = Color.FromArgb(22, 26, 46);
+        private static readonly Color DefaultFill = FireflyTheme.InputFill;
 
         /// <summary>
         /// 框内填充色。
@@ -269,7 +270,7 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// <summary>
         /// 未获焦时的默认边框色。
         /// </summary>
-        private static readonly Color DefaultBorder = Color.FromArgb(118, 128, 162);
+        private static readonly Color DefaultBorder = FireflyTheme.InputBorder;
 
         /// <summary>
         /// 常态边框色。
@@ -318,7 +319,7 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// <summary>
         /// 获焦时的默认边框色。
         /// </summary>
-        private static readonly Color DefaultFocusBorder = Color.FromArgb(120, 150, 220);
+        private static readonly Color DefaultFocusBorder = FireflyTheme.InputFocusBorder;
 
         /// <summary>
         /// 获焦边框色。
@@ -455,12 +456,34 @@ namespace FireflyLite.Application.UI.ControlStyle
             }
 
             // 1、单位占右侧，文字区从内边距开始，高度在框内垂直居中。
-            int suffixWidth = string.IsNullOrEmpty(_suffix) ? 0 : TextRenderer.MeasureText(_suffix, Font).Width + 8;
-            int boxHeight = Math.Min(_box.PreferredHeight, Math.Max(12, ClientSize.Height - 4));
-            int y = Math.Max(2, (ClientSize.Height - boxHeight) / 2);
-            int left = _textPadding;
-            int rightPad = Math.Max(8, _textPadding - 2);
-            _box.SetBounds(left, y, Math.Max(1, ClientSize.Width - left - rightPad - suffixWidth), boxHeight);
+            Rectangle text = TextArea();
+            int y = Math.Max(0, (ClientSize.Height - _box.PreferredHeight) / 2);
+            _box.SetBounds(text.Left, y, text.Width, _box.PreferredHeight);
+        }
+
+        /// <summary>单位矩形最多使用可用宽度的一半，避免长单位完全占据输入区域。</summary>
+        private Rectangle SuffixArea()
+        {
+            int right = Math.Min(4, ClientSize.Width);
+            int width = string.IsNullOrEmpty(_suffix) ? 0 :
+                Math.Min(TextRenderer.MeasureText(_suffix, Font).Width + 8, Math.Max(0, (ClientSize.Width - right) / 2));
+            return new Rectangle(ClientSize.Width - right - width, 0, width, ClientSize.Height);
+        }
+
+        /// <summary>设计时和运行时共用同一文字区域，禁止输入内容覆盖单位。</summary>
+        private Rectangle TextArea()
+        {
+            Rectangle suffix = SuffixArea();
+            int left = Math.Min(_textPadding, Math.Max(0, ClientSize.Width - 1));
+            int right = Math.Max(left, suffix.Left - Math.Min(4, suffix.Left));
+            return new Rectangle(left, 0, right - left, ClientSize.Height);
+        }
+
+        /// <summary>启用状态改变后刷新外壳，保持只读和禁用反馈。</summary>
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            Invalidate();
         }
 
         /// <summary>
@@ -468,11 +491,13 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// </summary>
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (ClientSize.Width < 2 || ClientSize.Height < 2) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle bounds = new Rectangle(0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
 
             // 1、获焦用高亮边框，否则用常态边框。
-            Color border = _box != null && _box.Focused ? _focusBorderColor : _borderColor;
+            Color border = !Enabled || (_box != null && _box.ReadOnly) ? FireflyTheme.InputDisabledBorder :
+                (_box != null && _box.Focused ? _focusBorderColor : _borderColor);
             using (GraphicsPath path = CreatePath(bounds, _cornerRadius))
             using (SolidBrush fill = new SolidBrush(_fillColor))
             using (Pen pen = new Pen(border))
@@ -484,17 +509,21 @@ namespace FireflyLite.Application.UI.ControlStyle
             // 2、单位画在右侧，不占用输入文字。
             if (!string.IsNullOrEmpty(_suffix))
             {
-                int suffixWidth = TextRenderer.MeasureText(_suffix, Font).Width + 8;
-                Rectangle suffix = new Rectangle(ClientSize.Width - suffixWidth - 4, 0, suffixWidth, ClientSize.Height);
-                TextRenderer.DrawText(e.Graphics, _suffix, Font, suffix, _suffixColor, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+                Rectangle suffix = SuffixArea();
+                if (suffix.Width > 0)
+                    TextRenderer.DrawText(e.Graphics, _suffix, Font, suffix,
+                        Enabled ? _suffixColor : FireflyTheme.MutedText,
+                        TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             }
 
             // 3、设计器没有内部文本框；运行时内部框还没铺开时也直接画字，避免只剩空圆角框。
-            bool boxReady = _box.Parent != null && _box.Width > 8 && _box.Height > 8;
+            bool boxReady = _box != null && _box.Parent != null;
             if (!boxReady)
             {
-                Rectangle text = new Rectangle(_textPadding, 0, Math.Max(1, ClientSize.Width - _textPadding * 2), ClientSize.Height);
-                TextRenderer.DrawText(e.Graphics, Text, Font, text, ForeColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                Rectangle text = TextArea();
+                if (text.Width > 0)
+                    TextRenderer.DrawText(e.Graphics, Text, Font, text, Enabled ? ForeColor : FireflyTheme.MutedText,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             }
         }
 
@@ -503,9 +532,11 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// </summary>
         internal static GraphicsPath CreatePath(Rectangle bounds, int radius)
         {
+            // 限制半径后再求直径，避免极端设计器属性值溢出。
+            radius = Math.Min(Math.Max(0, radius), Math.Min(bounds.Width, bounds.Height) / 2);
             int diameter = radius * 2;
             GraphicsPath path = new GraphicsPath();
-            if (bounds.Width < diameter || bounds.Height < diameter || radius <= 0)
+            if (radius <= 0)
             {
                 path.AddRectangle(bounds);
                 return path;

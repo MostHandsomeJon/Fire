@@ -279,14 +279,11 @@ namespace FireflyLite.Application.UI.ControlStyle
             }
 
             // 文本框随实际字体高度垂直居中；最小高度由字体变化逻辑保证。
-            int top = Math.Max(4, (ClientSize.Height - _text.PreferredHeight) / 2);
-            int width = ClientSize.Width - 8 - 18;
-            if (width < 8)
-            {
-                width = 8;
-            }
-
-            _text.SetBounds(6, top, width, _text.PreferredHeight);
+            // 文本与步进区使用同一套缩放尺寸，避免高 DPI 下发生重叠。
+            int left = Math.Min(ScaleLogical(6), Math.Max(0, ClientSize.Width - 1));
+            int top = Math.Max(0, (ClientSize.Height - _text.PreferredHeight) / 2);
+            int width = Math.Max(0, SpinDividerX() - left - ScaleLogical(2));
+            _text.SetBounds(left, top, width, _text.PreferredHeight);
         }
 
         /// <summary>
@@ -325,7 +322,8 @@ namespace FireflyLite.Application.UI.ControlStyle
             using (var pen = new Pen(border))
             {
                 e.Graphics.DrawRectangle(pen, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
-                e.Graphics.DrawLine(pen, ClientSize.Width - 18, 1, ClientSize.Width - 18, ClientSize.Height - 2);
+                int divider = SpinDividerX();
+                e.Graphics.DrawLine(pen, divider, 1, divider, ClientSize.Height - 2);
             }
 
             DrawSpinGlyph(e.Graphics, UpBounds(), true, _pressedSpin == 1);
@@ -380,6 +378,17 @@ namespace FireflyLite.Application.UI.ControlStyle
 
             _pressedSpin = 0;
             Invalidate();
+        }
+
+        /// <summary>捕获被系统取消时清除步进按下视觉状态。</summary>
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            base.OnMouseCaptureChanged(e);
+            if (!Capture && _pressedSpin != 0)
+            {
+                _pressedSpin = 0;
+                Invalidate();
+            }
         }
 
         /// <summary>
@@ -439,15 +448,34 @@ namespace FireflyLite.Application.UI.ControlStyle
             Invalidate();
         }
 
-        private Rectangle UpBounds()
+        /// <summary>将 96 DPI 逻辑像素转换为当前控件像素。</summary>
+        private int ScaleLogical(int value)
         {
-            return new Rectangle(ClientSize.Width - 17, 1, 16, Math.Max(8, ClientSize.Height / 2 - 1));
+            return Math.Max(1, (int)Math.Round(value * Math.Max(1, DeviceDpi) / 96d));
         }
 
+        /// <summary>步进区分隔线，窄尺寸下保留有效的客户区范围。</summary>
+        private int SpinDividerX()
+        {
+            return Math.Max(0, ClientSize.Width - ScaleLogical(18));
+        }
+
+        /// <summary>上步进按钮的实际命中范围，与绘制区域共用。</summary>
+        private Rectangle UpBounds()
+        {
+            int x = Math.Min(ClientSize.Width, SpinDividerX() + 1);
+            int y = Math.Min(1, ClientSize.Height);
+            return new Rectangle(x, y, Math.Max(0, ClientSize.Width - x - 1),
+                Math.Max(0, ClientSize.Height / 2 - y));
+        }
+
+        /// <summary>下步进按钮的实际命中范围，与绘制区域共用。</summary>
         private Rectangle DownBounds()
         {
-            int top = ClientSize.Height / 2;
-            return new Rectangle(ClientSize.Width - 17, top, 16, Math.Max(8, ClientSize.Height - top - 1));
+            int x = Math.Min(ClientSize.Width, SpinDividerX() + 1);
+            int y = ClientSize.Height / 2;
+            return new Rectangle(x, y, Math.Max(0, ClientSize.Width - x - 1),
+                Math.Max(0, ClientSize.Height - y - 1));
         }
 
         /// <summary>按有效输入状态绘制步进箭头，禁止状态不显示按下高亮。</summary>
@@ -457,6 +485,7 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// <param name="pressed">是否为当前按下箭头。</param>
         private void DrawSpinGlyph(Graphics graphics, Rectangle bounds, bool up, bool pressed)
         {
+            if (bounds.Width < 3 || bounds.Height < 3) return;
             // 保留深色主题原有配色；空值、只读、禁用使用相同的弱化反馈。
             if (pressed && !IsInputBlocked)
             {
@@ -468,9 +497,11 @@ namespace FireflyLite.Application.UI.ControlStyle
 
             int cx = bounds.Left + bounds.Width / 2;
             int cy = bounds.Top + bounds.Height / 2;
+            int dx = Math.Min(ScaleLogical(4), (bounds.Width - 1) / 2);
+            int dy = Math.Min(ScaleLogical(3), (bounds.Height - 1) / 2);
             Point[] triangle = up
-                ? new[] { new Point(cx - 4, cy + 2), new Point(cx + 4, cy + 2), new Point(cx, cy - 3) }
-                : new[] { new Point(cx - 4, cy - 2), new Point(cx + 4, cy - 2), new Point(cx, cy + 3) };
+                ? new[] { new Point(cx - dx, cy + dy), new Point(cx + dx, cy + dy), new Point(cx, cy - dy) }
+                : new[] { new Point(cx - dx, cy - dy), new Point(cx + dx, cy - dy), new Point(cx, cy + dy) };
             Color color = IsInputBlocked ? Color.FromArgb(120, 126, 146) : Color.FromArgb(210, 216, 230);
             using (var brush = new SolidBrush(color))
             {
@@ -734,9 +765,14 @@ namespace FireflyLite.Application.UI.ControlStyle
             return Math.Round(value, _decimalPlaces, MidpointRounding.AwayFromZero);
         }
 
+        /// <summary>正常按设定精度显示；非整步边界使用足够的额外小数位确保往返一致。</summary>
         private string Format(decimal value)
         {
-            return value.ToString("F" + _decimalPlaces.ToString(CultureInfo.InvariantCulture), CultureInfo.CurrentCulture);
+            // 若范围边界本身比显示精度更精细，不显示一个超出范围或不同于真实值的数字。
+            int digits = _decimalPlaces;
+            while (digits < 28 && Math.Round(value, digits, MidpointRounding.AwayFromZero) != value)
+                digits++;
+            return value.ToString("F" + digits.ToString(CultureInfo.InvariantCulture), CultureInfo.CurrentCulture);
         }
 
         private static bool TryParse(string text, out decimal value)

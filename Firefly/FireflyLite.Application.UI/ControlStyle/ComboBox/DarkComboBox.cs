@@ -598,9 +598,12 @@ namespace FireflyLite.Application.UI.ControlStyle
 
             // 原生 DropDownList 按首选高度显示。行高不足时，限制子窗口的可见区域，保留外壳底边。
             int visibleHeight = Math.Max(0, ClientSize.Height - y - 1);
+            // Region 由控件持有；替换时释放旧裁切区域，不在每次布局中泄漏 GDI 资源。
+            var previous = _combo.Region;
             _combo.Region = visibleHeight < _combo.Height
                 ? new Region(new Rectangle(0, 0, _combo.Width, visibleHeight))
                 : null;
+            if (previous != null && !ReferenceEquals(previous, _combo.Region)) previous.Dispose();
         }
 
         /// <summary>

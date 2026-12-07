@@ -18,6 +18,9 @@ namespace FireflyLite.Application.UI.ControlStyle
                 components.Dispose();
             }
 
+            // 设计时内部输入框未挂载到控件树，必须显式释放；运行时由父控件释放。
+            if (disposing && _box != null && _box.Parent == null && !_box.IsDisposed)
+                _box.Dispose();
             base.Dispose(disposing);
         }
 

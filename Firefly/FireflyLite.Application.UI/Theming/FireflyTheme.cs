@@ -335,6 +335,25 @@ namespace FireflyLite.Application.UI.Theming
 
         #endregion
 
+        #region 输入控件
+
+        /// <summary>圆角输入区域的默认深色底。</summary>
+        public static Color InputFill { get { return Color.FromArgb(22, 26, 46); } }
+
+        /// <summary>输入单位及次要内容的默认颜色。</summary>
+        public static Color InputSuffix { get { return Color.FromArgb(160, 168, 190); } }
+
+        /// <summary>输入框常态边框。</summary>
+        public static Color InputBorder { get { return Color.FromArgb(118, 128, 162); } }
+
+        /// <summary>输入框焦点边框。</summary>
+        public static Color InputFocusBorder { get { return Color.FromArgb(120, 150, 220); } }
+
+        /// <summary>输入框禁止编辑时的边框。</summary>
+        public static Color InputDisabledBorder { get { return Color.FromArgb(75, 78, 99); } }
+
+        #endregion
+
         #region 字体与套用
 
         /// <summary>
