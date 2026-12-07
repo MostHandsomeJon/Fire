@@ -121,7 +121,7 @@
             // 
             // _layout
             // 
-            this._layout.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
+            this._layout.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
             this._layout.ColumnCount = 1;
             this._layout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this._layout.Controls.Add(this._split, 0, 0);
@@ -139,7 +139,7 @@
             // 
             // _split
             // 
-            this._split.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(70)))), ((int)(((byte)(74)))), ((int)(((byte)(100)))));
+            this._split.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.Divider;
             this._split.Dock = System.Windows.Forms.DockStyle.Fill;
             this._split.FixedPanel = System.Windows.Forms.FixedPanel.Panel2;
             this._split.Location = new System.Drawing.Point(0, 0);
@@ -840,7 +840,7 @@
             // 
             // _sideLayout
             // 
-            this._sideLayout.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
+            this._sideLayout.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
             this._sideLayout.ColumnCount = 1;
             this._sideLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this._sideLayout.Controls.Add(this._statusLine, 0, 0);
@@ -1364,8 +1364,8 @@
             // 
             this._projectPanel.AutoSize = true;
             this._projectPanel.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this._projectPanel.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.GridLine;
-            this._projectPanel.BorderColor = FireflyLite.Application.UI.Theming.FireflyTheme.GridLine;
+            this._projectPanel.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.Border;
+            this._projectPanel.BorderColor = FireflyLite.Application.UI.Theming.FireflyTheme.Border;
             this._projectPanel.ContentBackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
             this._projectPanel.ContentPadding = new System.Windows.Forms.Padding(12, 10, 12, 12);
             // 
@@ -1383,7 +1383,7 @@
             this._projectPanel.Dock = System.Windows.Forms.DockStyle.Fill;
             this._projectPanel.HeaderBackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
             this._projectPanel.HeaderHeight = 40;
-            this._projectPanel.IconColor = System.Drawing.Color.FromArgb(((int)(((byte)(160)))), ((int)(((byte)(165)))), ((int)(((byte)(180)))));
+            this._projectPanel.IconColor = FireflyLite.Application.UI.Theming.FireflyTheme.MutedText;
             this._projectPanel.IconSize = 18;
             this._projectPanel.Location = new System.Drawing.Point(3, 43);
             this._projectPanel.Margin = new System.Windows.Forms.Padding(3, 4, 3, 4);
@@ -1392,10 +1392,13 @@
             this._projectPanel.Size = new System.Drawing.Size(430, 224);
             this._projectPanel.TabIndex = 6;
             this._projectPanel.Title = "当前工程";
-            this._projectPanel.TitleFont = new System.Drawing.Font("Microsoft YaHei UI", 11F, System.Drawing.FontStyle.Bold);
+            // 标题字体由公共主题持有，仅用于标题，不触发整块内容字体缩放。
+            this._projectPanel.TitleFont = FireflyLite.Application.UI.Theming.FireflyTheme.SectionTitleFont;
             // 
             // tableLayoutPanel1
             // 
+            // 普通工程摘要表与分区内容使用同一背景，不改变其他区域及控件层级。
+            this.tableLayoutPanel1.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
             this.tableLayoutPanel1.AutoSize = true;
             this.tableLayoutPanel1.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             this.tableLayoutPanel1.ColumnCount = 3;
@@ -1935,7 +1938,7 @@
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(9F, 20F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
+            this.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
             this.Controls.Add(this._layout);
             this.Margin = new System.Windows.Forms.Padding(0);
             this.Name = "MainView";

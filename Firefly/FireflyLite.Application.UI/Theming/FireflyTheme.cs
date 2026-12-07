@@ -13,6 +13,8 @@ namespace FireflyLite.Application.UI.Theming
 
         // 启动时创建一次。微软雅黑不可用时回退到系统无衬线字体。
         private static readonly Font SharedFont = CreateFont();
+        // 与正文使用同一字体族，分区标题单独共享；任何页面均不负责释放。
+        private static readonly Font SharedSectionTitleFont = new Font(SharedFont.FontFamily, 11F, FontStyle.Bold, GraphicsUnit.Point);
 
         #endregion
 
@@ -415,6 +417,9 @@ namespace FireflyLite.Application.UI.Theming
                 return SharedFont;
             }
         }
+
+        /// <summary>公共分区标题字体（11 磅粗体），仅供标题使用；调用方不得释放。</summary>
+        public static Font SectionTitleFont { get { return SharedSectionTitleFont; } }
 
         /// <summary>
         /// 给控件套上共用字体和正文颜色。控件为 null 时直接返回。

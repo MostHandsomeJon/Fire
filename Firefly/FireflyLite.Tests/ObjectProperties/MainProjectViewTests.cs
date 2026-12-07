@@ -9,6 +9,8 @@ using FireflyLite.Model.Project;
 using System.Windows.Forms;
 using FireflyLite.Application.Main.Views;
 using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Application.UI.Theming;
+using FireflyLite.Application.UI.ControlStyle.Panel;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace FireflyLite.Tests.ObjectProperties
@@ -125,6 +127,39 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.IsNull(view.SelectedProjectPath);
                 Assert.AreEqual("尚未选择工程", choices.AccessibleDescription);
                 Assert.AreEqual(0, events);
+            }
+        }
+
+        /// <summary>普通工程区域使用公共页面背景与独立分区标题字体，不改变控件父级。</summary>
+        [TestMethod]
+        public void MainProject_SharedPageThemeAndSectionTitle()
+        {
+            using (var first = new MainView())
+            using (var second = new MainView())
+            {
+                var section = Field<SectionPanel>(first, "_projectPanel");
+                var otherSection = Field<SectionPanel>(second, "_projectPanel");
+                var summary = Field<TableLayoutPanel>(first, "tableLayoutPanel1");
+                Assert.AreEqual(FireflyTheme.ContentBack, first.BackColor);
+                Assert.AreEqual(FireflyTheme.ContentBack, Field<TableLayoutPanel>(first, "_layout").BackColor);
+                Assert.AreEqual(FireflyTheme.Divider, Field<SplitContainer>(first, "_split").BackColor);
+                Assert.AreEqual(FireflyTheme.ContentBack, Field<Control>(first, "_sideLayout").BackColor);
+                Assert.AreEqual(FireflyTheme.Border, section.BorderColor);
+                Assert.AreEqual(FireflyTheme.ContentBack, section.HeaderBackColor);
+                Assert.AreEqual(FireflyTheme.ContentBack, section.ContentPanel.BackColor);
+                Assert.AreEqual(FireflyTheme.ContentBack, summary.BackColor);
+                Assert.AreEqual(FireflyTheme.MutedText, section.IconColor);
+                Assert.AreSame(FireflyTheme.SectionTitleFont, section.TitleFont);
+                Assert.AreSame(section.TitleFont, otherSection.TitleFont);
+                Assert.AreSame(section.ContentPanel, summary.Parent);
+                Assert.AreEqual(11F, section.TitleFont.SizeInPoints);
+                Assert.IsTrue(section.TitleFont.Bold);
+
+                // 页面释放不得释放应用级共享字体；另一个页面仍可读取及绘制标题。
+                first.Dispose();
+                Assert.AreEqual(11F, otherSection.TitleFont.SizeInPoints);
+                Assert.IsTrue(otherSection.TitleFont.Bold);
+                Assert.AreEqual("—", Field<Label>(second, "currentProjectValue").Text);
             }
         }
 
