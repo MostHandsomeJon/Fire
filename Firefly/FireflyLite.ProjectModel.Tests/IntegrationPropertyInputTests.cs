@@ -125,6 +125,52 @@ namespace FireflyLite.Tests.Integration
             }
         }
 
+        /// <summary>动态页签及替换输入不能绕过原有草稿保护；纯提示不影响状态。</summary>
+        [TestMethod]
+        public void SnapshotDetectsDynamicInputMembershipChanges()
+        {
+            using (var root = new TabControl())
+            using (var initial = new TabPage("初始页"))
+            using (var dynamicPage = new TabPage("动态页"))
+            using (var original = new TextBox { Text = "原内容" })
+            using (var replacement = new TextBox { Text = "原内容" })
+            {
+                initial.Controls.Add(original);
+                root.TabPages.Add(initial);
+                var snapshot = new PropertyInputSnapshot(root);
+                Assert.IsFalse(snapshot.IsChanged());
+
+                // 1、添加只读提示页不会引入可编辑数据。
+                dynamicPage.Controls.Add(new TextBox { ReadOnly = true, Text = "说明" });
+                root.TabPages.Add(dynamicPage);
+                Assert.IsFalse(snapshot.IsChanged());
+
+                // 2、新挂载的实际输入必须阻止把旧基线视为完整。
+                var extra = new TextBox { Text = "新输入" };
+                dynamicPage.Controls.Add(extra);
+                Assert.IsTrue(snapshot.IsChanged());
+                root.TabPages.Remove(dynamicPage);
+                Assert.IsFalse(snapshot.IsChanged());
+
+                // 3、相同数量及文字的替换控件也具有不同身份。
+                initial.Controls.Remove(original);
+                initial.Controls.Add(replacement);
+                Assert.IsTrue(snapshot.IsChanged());
+                initial.Controls.Remove(replacement);
+                initial.Controls.Add(original);
+                Assert.IsFalse(snapshot.IsChanged());
+
+                // 4、明确建立新基线后，新增页的输入正常参与值比较。
+                root.TabPages.Add(dynamicPage);
+                var accepted = new PropertyInputSnapshot(root);
+                Assert.IsFalse(accepted.IsChanged());
+                extra.Text = "修改";
+                Assert.IsTrue(accepted.IsChanged());
+                extra.Text = "新输入";
+                Assert.IsFalse(accepted.IsChanged());
+            }
+        }
+
         /// <summary>普通文本视图契约测试替身，使用真实输入快照，不替代生产工程窗口。</summary>
         private sealed class NameInputView : IProjectEditorView, IDisposable
         {
