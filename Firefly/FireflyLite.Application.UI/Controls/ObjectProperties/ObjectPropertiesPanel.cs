@@ -34,6 +34,7 @@ namespace FireflyLite.Application.UI.Controls
         /// </summary>
         private bool _updating;
 
+        /// <summary>初始化属性分组及显示事件；运行时默认没有选中对象。</summary>
         public ObjectPropertiesPanel()
         {
             InitializeComponent();
@@ -52,6 +53,14 @@ namespace FireflyLite.Application.UI.Controls
             _basicCancelButton.Click += (sender, args) => BasicCancelRequested?.Invoke(this, EventArgs.Empty);
             _specificCancel.Click += (sender, args) => SpecificCancelRequested?.Invoke(this, EventArgs.Empty);
             ConfigureOfflineBasicEditing(false);
+
+            // 设计器保留示例页签供排版；实际运行时立即清理默认示例状态，
+            // 不依赖宿主先绑定对象或等待控件 Load 事件。
+            if (LicenseManager.UsageMode != LicenseUsageMode.Designtime && !DesignMode)
+            {
+                _nameBox.Text = string.Empty;
+                ApplyProfile();
+            }
         }
 
         /// <summary>
@@ -102,7 +111,7 @@ namespace FireflyLite.Application.UI.Controls
                 try
                 {
                     _nameBox.Text = value ?? string.Empty;
-                    _title.Text = _nameBox.Text;
+                    UpdateHeaderTitle();
                 }
                 finally
                 {
@@ -362,7 +371,7 @@ namespace FireflyLite.Application.UI.Controls
         /// </summary>
         private void ApplyProfile()
         {
-            // 设计页面里五个页签都留着，只在运行时按能力取舍。
+            // 设计页面保留全部页签，只在运行时按能力取舍。
             if (DesignMode)
             {
                 return;
@@ -406,6 +415,7 @@ namespace FireflyLite.Application.UI.Controls
             string caption = profile == null ? string.Empty : profile.TypeCaption;
             _typeBadge.Text = caption;
             _typeBadge.Visible = caption.Length > 0;
+            UpdateHeaderTitle();
 
             // 4、位置与尺寸面板知道对象有没有尺寸。
             if (profile != null)
@@ -414,6 +424,18 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        /// <summary>同步属性栏显示标题；空选择提示不写回真实对象名称。</summary>
+        private void UpdateHeaderTitle()
+        {
+            // 未选择对象时只展示提示，不使用设计器示例名称。
+            // 选中对象后保留完整名称文字，标题自身负责省略显示；实际输入值不截断。
+            _title.Text = _profile == null ? "未选择对象" : _nameBox.Text;
+            _title.AccessibleName = _title.Text;
+        }
+
+        /// <summary>响应基本信息输入变化，程序化加载不通知外部编辑事件。</summary>
+        /// <param name="sender">触发变化的控件。</param>
+        /// <param name="e">事件参数。</param>
         private void OnBasicInfoEdited(object sender, EventArgs e)
         {
             if (_updating)
@@ -421,8 +443,8 @@ namespace FireflyLite.Application.UI.Controls
                 return;
             }
 
-            // 名称改了，顶部的名称跟着变。
-            _title.Text = _nameBox.Text;
+            // 名称改了，只更新显示标题，不修改属性输入内容。
+            UpdateHeaderTitle();
 
             if (BasicInfoChanged != null)
             {
