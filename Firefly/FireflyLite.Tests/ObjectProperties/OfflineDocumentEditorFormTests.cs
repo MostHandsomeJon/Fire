@@ -1146,6 +1146,57 @@ namespace FireflyLite.Tests.ObjectProperties
             });
         }
 
+        /// <summary>核对普通文档结果分类文字与当前会话保留说明的一致性。</summary>
+        [TestMethod]
+        public void Presentation_DocumentFailureMessagesStayConsistent()
+        {
+            RunSta(form=>
+            {
+                // 1、使用人工结果枚举检查显示映射，不执行实际文件操作或制造文件故障。
+                var cases=new[]{
+                    Tuple.Create(OfflineImageDocumentResult.NoDocument,"当前没有普通文档"),
+                    Tuple.Create(OfflineImageDocumentResult.SavePathRequired,"尚未指定保存路径"),
+                    Tuple.Create(OfflineImageDocumentResult.UnsavedChanges,"当前文档存在未保存内容"),
+                    Tuple.Create(OfflineImageDocumentResult.DestinationExists,"目标文件已存在"),
+                    Tuple.Create(OfflineImageDocumentResult.InvalidPath,"文件路径无效"),
+                    Tuple.Create(OfflineImageDocumentResult.FileNotFound,"文件不存在"),
+                    Tuple.Create(OfflineImageDocumentResult.DirectoryNotFound,"目录不存在"),
+                    Tuple.Create(OfflineImageDocumentResult.InvalidContent,"文档内容无效或损坏"),
+                    Tuple.Create(OfflineImageDocumentResult.AccessDenied,"文件访问被拒绝"),
+                    Tuple.Create(OfflineImageDocumentResult.UnsupportedOperation,"当前普通文档不支持此操作"),
+                    Tuple.Create(OfflineImageDocumentResult.IoFailure,"文件读写失败"),
+                    Tuple.Create(OfflineImageDocumentResult.ExternalChange,"磁盘文件已修改、移除或损坏"),
+                    Tuple.Create((OfflineImageDocumentResult)(-1),"未知文件操作结果")
+                };
+                var messages=new string[cases.Length];
+                for(int i=0;i<cases.Length;i++)
+                {
+                    messages[i]=(string)Call(form,"DescribeFailure",cases[i].Item1);
+                    StringAssert.Contains(messages[i],cases[i].Item2);
+                    Assert.IsFalse(messages[i].Contains("当前内容已保留"));
+                }
+                Assert.AreEqual("文件操作成功。",Call(form,"DescribeFailure",OfflineImageDocumentResult.Success));
+
+                // 2、新建普通内存文档后，仅检查同一分类的保留说明，不执行磁盘读写。
+                var editor=Field<OfflineDocumentEditor>(form,"_editor");
+                editor.TryNew("普通文档");Call(form,"RefreshView","new");
+                var current=editor.Current;
+                for(int i=0;i<cases.Length;i++)
+                    Assert.AreEqual(messages[i]+" 当前内容已保留。",Call(form,"DescribeFailure",cases[i].Item1));
+                Assert.AreEqual("文件操作成功。",Call(form,"DescribeFailure",OfflineImageDocumentResult.Success));
+                Assert.AreSame(current,editor.Current);
+                Assert.IsNull(editor.FilePath);
+
+                // 3、人工显示反馈必须与完整提示和辅助访问保持一致；不把样本当作真实错误。
+                var status=Field<Label>(form,"_status");
+                var tip=Field<ToolTip>(form,"_feedbackTip");
+                status.Text=(string)Call(form,"DescribeFailure",OfflineImageDocumentResult.AccessDenied);
+                Assert.AreEqual(status.Text,tip.GetToolTip(status));
+                Assert.AreEqual(status.Text,status.AccessibleDescription);
+                Assert.AreSame(current,editor.Current);
+            });
+        }
+
         /// <summary>核对普通文档窗口的原生文件选择器配置，不打开系统对话框。</summary>
         private static void VerifyFileDialogOptions()
         {
