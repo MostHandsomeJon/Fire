@@ -1,14 +1,18 @@
 using System.Drawing;
 using System.Windows.Forms;
+using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Application.UI.Theming;
 
 namespace FireflyLite.Application.UI.Controls
 {
     partial class BarcodePropertiesControl
     {
         private System.ComponentModel.IContainer components = null;
+        /// <summary>公共深色页签容器，仅负责属性分区显示。</summary>
         private TabControl _tabs;
         private TableLayoutPanel _root;
         private Label _status;
+        /// <summary>公共主操作按钮，原有事件及数据处理逻辑保持不变。</summary>
         private Button _apply;
         private DataGridViewComboBoxColumn _sourceKind;
         private DataGridViewTextBoxColumn _sourceKey;
@@ -17,6 +21,7 @@ namespace FireflyLite.Application.UI.Controls
         private TableLayoutPanel _contentLayout;
         private TextBox _content;
         private TextBox _sample;
+        /// <summary>人工示例的公共次要显示按钮。</summary>
         private Button _previewButton;
         private TabPage _encodingTab;
         private TableLayoutPanel _encodingLayout;
@@ -66,6 +71,7 @@ namespace FireflyLite.Application.UI.Controls
         private ComboBox _fontKind;
         private Label _label_fontKind;
         private TextBox _family;
+        /// <summary>字体检查的公共次要操作按钮。</summary>
         private Button _fontCheck;
         private Label _fontStatus;
         private Label _label_family;
@@ -113,12 +119,15 @@ namespace FireflyLite.Application.UI.Controls
 
         #region 组件设计器生成的代码
 
+        /// <summary>初始化条码属性显示布局，复用应用公共主题和控件。</summary>
         private void InitializeComponent()
         {
-            this._tabs = new TabControl();
+            // 1、统一页签外观；保留原有属性分类和输入控件类型。
+            this._tabs = new PageTabControl();
             this._root = new TableLayoutPanel();
             this._status = new Label();
-            this._apply = new Button();
+            // 2、复用公共主、次按钮，不修改原有点击事件或处理逻辑。
+            this._apply = new PrimaryButton();
             this._sourceKind = new DataGridViewComboBoxColumn();
             this._sourceKey = new DataGridViewTextBoxColumn();
             this._sourceSample = new DataGridViewTextBoxColumn();
@@ -126,7 +135,7 @@ namespace FireflyLite.Application.UI.Controls
             this._contentLayout = new TableLayoutPanel();
             this._content = new TextBox();
             this._sample = new TextBox();
-            this._previewButton = new Button();
+            this._previewButton = new SecondaryButton();
             this._encodingTab = new TabPage();
             this._encodingLayout = new TableLayoutPanel();
             this._symbology = new ComboBox();
@@ -175,7 +184,7 @@ namespace FireflyLite.Application.UI.Controls
             this._fontKind = new ComboBox();
             this._label_fontKind = new Label();
             this._family = new TextBox();
-            this._fontCheck = new Button();
+            this._fontCheck = new SecondaryButton();
             this._fontStatus = new Label();
             this._label_family = new Label();
             this._bold = new CheckBox();
@@ -216,7 +225,9 @@ namespace FireflyLite.Application.UI.Controls
             ((System.ComponentModel.ISupportInitialize)this._variables).BeginInit();
             this.SuspendLayout();
             this._root.SuspendLayout();
+            // 3、外壳及各页签内容沿用共享背景，保留原来的行列及滚动配置。
             this._root.Dock = DockStyle.Fill;
+            this._root.BackColor = FireflyTheme.ContentBack;
             this._root.ColumnCount = 1;
             this._root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             this._root.RowCount = 3;
@@ -227,12 +238,16 @@ namespace FireflyLite.Application.UI.Controls
             this._root.Controls.Add(this._status, 0, 1);
             this._root.Controls.Add(this._apply, 0, 2);
             this._tabs.Dock = DockStyle.Fill;
+            // 五个属性分类使用紧凑标题，窄面板允许自动换行。
+            this._tabs.ItemSize = new Size(84, 28);
+            this._tabs.Multiline = true;
             this._contentTab.Text = "内容";
             this._contentTab.Name = "_contentTab";
-            this._contentTab.BackColor = Color.FromArgb(42, 44, 70);
+            this._contentTab.BackColor = FireflyTheme.ContentBack;
             this._contentTab.AutoScroll = true;
             this._contentTab.Controls.Add(this._contentLayout);
             this._tabs.TabPages.Add(this._contentTab);
+            this._contentLayout.BackColor = FireflyTheme.ContentBack;
             this._contentLayout.Dock = DockStyle.Top;
             this._contentLayout.AutoSize = true;
             this._contentLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -264,12 +279,14 @@ namespace FireflyLite.Application.UI.Controls
             this._contentLayout.Controls.Add(this._previewButton, 0, 2);
             this._contentLayout.SetColumnSpan(this._previewButton, 2);
             this._previewButton.Text = "显示人工示例";
+            this._previewButton.AccessibleName = this._previewButton.Text;
             this._encodingTab.Text = "码制";
             this._encodingTab.Name = "_encodingTab";
-            this._encodingTab.BackColor = Color.FromArgb(42, 44, 70);
+            this._encodingTab.BackColor = FireflyTheme.ContentBack;
             this._encodingTab.AutoScroll = true;
             this._encodingTab.Controls.Add(this._encodingLayout);
             this._tabs.TabPages.Add(this._encodingTab);
+            this._encodingLayout.BackColor = FireflyTheme.ContentBack;
             this._encodingLayout.Dock = DockStyle.Top;
             this._encodingLayout.AutoSize = true;
             this._encodingLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -405,10 +422,11 @@ namespace FireflyLite.Application.UI.Controls
             this._compact.Text = "PDF417 缩短形式";
             this._appearanceTab.Text = "尺寸与留白";
             this._appearanceTab.Name = "_appearanceTab";
-            this._appearanceTab.BackColor = Color.FromArgb(42, 44, 70);
+            this._appearanceTab.BackColor = FireflyTheme.ContentBack;
             this._appearanceTab.AutoScroll = true;
             this._appearanceTab.Controls.Add(this._appearanceLayout);
             this._tabs.TabPages.Add(this._appearanceTab);
+            this._appearanceLayout.BackColor = FireflyTheme.ContentBack;
             this._appearanceLayout.Dock = DockStyle.Top;
             this._appearanceLayout.AutoSize = true;
             this._appearanceLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -529,10 +547,11 @@ namespace FireflyLite.Application.UI.Controls
             this._invert.Text = "反转预览颜色";
             this._humanTab.Text = "可读文字";
             this._humanTab.Name = "_humanTab";
-            this._humanTab.BackColor = Color.FromArgb(42, 44, 70);
+            this._humanTab.BackColor = FireflyTheme.ContentBack;
             this._humanTab.AutoScroll = true;
             this._humanTab.Controls.Add(this._humanLayout);
             this._tabs.TabPages.Add(this._humanTab);
+            this._humanLayout.BackColor = FireflyTheme.ContentBack;
             this._humanLayout.Dock = DockStyle.Top;
             this._humanLayout.AutoSize = true;
             this._humanLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -591,10 +610,7 @@ namespace FireflyLite.Application.UI.Controls
             this._fontCheck.Name = "_fontCheck";
             this._fontCheck.Text = "检查字体";
             this._fontCheck.Dock = DockStyle.Fill;
-            this._fontCheck.FlatStyle = FlatStyle.Flat;
-            this._fontCheck.BackColor = Color.FromArgb(50, 53, 82);
-            this._fontCheck.ForeColor = Color.White;
-            this._fontCheck.UseVisualStyleBackColor = false;
+            this._fontCheck.AccessibleName = this._fontCheck.Text;
             this._fontStatus.Name = "_fontStatus";
             this._fontStatus.Text = "待检查";
             this._fontStatus.Dock = DockStyle.Fill;
@@ -782,10 +798,11 @@ namespace FireflyLite.Application.UI.Controls
             this._custom.ForeColor = Color.White;
             this._variableTab.Text = "变量示例";
             this._variableTab.Name = "_variableTab";
-            this._variableTab.BackColor = Color.FromArgb(42, 44, 70);
+            this._variableTab.BackColor = FireflyTheme.ContentBack;
             this._variableTab.AutoScroll = true;
             this._variableTab.Controls.Add(this._variableLayout);
             this._tabs.TabPages.Add(this._variableTab);
+            this._variableLayout.BackColor = FireflyTheme.ContentBack;
             this._variableLayout.Dock = DockStyle.Top;
             this._variableLayout.AutoSize = true;
             this._variableLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -816,9 +833,20 @@ namespace FireflyLite.Application.UI.Controls
             this._sample.Multiline = true;
             this._sample.ReadOnly = true;
             this._sample.ScrollBars = ScrollBars.Vertical;
-            this._variables.BackgroundColor = Color.FromArgb(32, 43, 62);
-            this._variables.DefaultCellStyle.BackColor = Color.FromArgb(42, 44, 70);
-            this._variables.DefaultCellStyle.ForeColor = Color.White;
+            // 4、仅统一普通人工示例表格的显示样式，不调整列、行操作或数据来源。
+            //    关闭系统表头主题，使公共深色表头和选择色能够生效。
+            this._variables.BackgroundColor = FireflyTheme.ContentBack;
+            this._variables.EnableHeadersVisualStyles = false;
+            this._variables.GridColor = FireflyTheme.GridLine;
+            this._variables.DefaultCellStyle.BackColor = FireflyTheme.ContentBack;
+            this._variables.DefaultCellStyle.ForeColor = FireflyTheme.Text;
+            this._variables.DefaultCellStyle.SelectionBackColor = FireflyTheme.SelectionBack;
+            this._variables.DefaultCellStyle.SelectionForeColor = FireflyTheme.SelectionText;
+            this._variables.AlternatingRowsDefaultCellStyle.BackColor = FireflyTheme.GridRowAlt;
+            this._variables.ColumnHeadersDefaultCellStyle.BackColor = FireflyTheme.GridHeaderBack;
+            this._variables.ColumnHeadersDefaultCellStyle.ForeColor = FireflyTheme.GridHeaderText;
+            this._variables.RowHeadersDefaultCellStyle.BackColor = FireflyTheme.GridHeaderBack;
+            this._variables.RowHeadersDefaultCellStyle.ForeColor = FireflyTheme.GridHeaderText;
             this._variables.AllowUserToAddRows = true;
             this._variables.AllowUserToDeleteRows = true;
             this._variables.AllowUserToOrderColumns = false;
@@ -834,12 +862,11 @@ namespace FireflyLite.Application.UI.Controls
             this._status.ForeColor = Color.FromArgb(225, 182, 118);
             this._apply.Dock = DockStyle.Fill;
             this._apply.Text = "应用全部条码属性";
-            this._apply.BackColor = Color.FromArgb(57, 101, 143);
-            this._apply.ForeColor = Color.White;
-            this._apply.FlatStyle = FlatStyle.Flat;
-            this._apply.UseVisualStyleBackColor = false;
-            this.BackColor = Color.FromArgb(42, 44, 70);
-            this.ForeColor = Color.FromArgb(220, 225, 235);
+            this._apply.AccessibleName = this._apply.Text;
+            // 5、复用共享字体和正文颜色，不创建局部字体或第二套主题。
+            this.BackColor = FireflyTheme.ContentBack;
+            this.ForeColor = FireflyTheme.Text;
+            this.Font = FireflyTheme.UiFont;
             this.AutoScaleMode = AutoScaleMode.Font;
             this.Controls.Add(this._root);
             this.Name = "BarcodePropertiesControl";
