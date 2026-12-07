@@ -183,6 +183,11 @@ namespace FireflyLite.Application.UI.Controls
             //    不接管绘制事件，不改变列定义、选择逻辑或图标所有权。
             this._list.Dock = DockStyle.Fill;
             this._list.AccessibleName = "对象列表";
+            // 原生列表保留整行选中及失焦后可见的选择样式。
+            // 明确启用每行完整名称提示，不接管选择事件或系统绘制。
+            this._list.FullRowSelect = true;
+            this._list.HideSelection = false;
+            this._list.ShowItemToolTips = true;
             this._list.MultiSelect = false;
             this._list.LabelEdit = false;
             this._list.Sorting = SortOrder.None;
@@ -191,6 +196,7 @@ namespace FireflyLite.Application.UI.Controls
             this._number.Text = "序号";
             this._number.Width = 58;
             this._name.Text = "对象名称";
+            // 保持已有列宽；较长名称可通过原生行提示查看完整文字。
             this._name.Width = 125;
             this._kind.Text = "类型";
             this._kind.Width = 66;
