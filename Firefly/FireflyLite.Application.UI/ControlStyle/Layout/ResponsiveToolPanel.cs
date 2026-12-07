@@ -15,6 +15,7 @@ namespace FireflyLite.Application.UI.ControlStyle
     public class ResponsiveToolPanel : FlowLayoutPanel
     {
         private readonly ToolTip _hints = new ToolTip();
+        private bool _compactIcons;
 
         /// <summary>初始化可换行工具栏；外层自动高度行负责分配完整可见空间。</summary>
         public ResponsiveToolPanel()
@@ -29,6 +30,27 @@ namespace FireflyLite.Application.UI.ControlStyle
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
             Padding = new Padding(2);
             Margin = Padding.Empty;
+        }
+
+        /// <summary>紧凑模式只隐藏有图标按钮的绘制文字，普通按钮仍显示完整说明。</summary>
+        [Category("Firefly 外观")]
+        [DefaultValue(false)]
+        public bool CompactIcons
+        {
+            get { return _compactIcons; }
+            set
+            {
+                if (_compactIcons == value) return;
+                _compactIcons = value;
+                SuspendLayout();
+                try
+                {
+                    foreach (Control child in Controls)
+                        if (child is FireflyTextButton button) button.ShowIconText = !value;
+                }
+                finally { ResumeLayout(true); }
+                if (Parent != null) Parent.PerformLayout(this, "PreferredSize");
+            }
         }
 
         /// <summary>在当前单列父容器宽度内计算换行后的真实推荐高度。</summary>
@@ -56,6 +78,7 @@ namespace FireflyLite.Application.UI.ControlStyle
         protected override void OnControlAdded(ControlEventArgs e)
         {
             base.OnControlAdded(e);
+            if (e.Control is FireflyTextButton button) button.ShowIconText = !_compactIcons;
             if (_hints == null || !(e.Control is ButtonBase)) return;
             e.Control.TextChanged += OnHintTextChanged;
             RefreshHint(e.Control);

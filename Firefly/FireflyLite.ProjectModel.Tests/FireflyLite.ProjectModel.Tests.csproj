@@ -63,6 +63,11 @@
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\TextBox\RoundedTextBox.cs"><Link>ControlStyle\TextBox\RoundedTextBox.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\TextBox\RoundedTextBox.Designer.cs"><Link>ControlStyle\TextBox\RoundedTextBox.Designer.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Layout\ResponsiveToolPanel.cs"><Link>ControlStyle\Layout\ResponsiveToolPanel.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Button\Icon\IconButton.Icon.cs"><Link>ControlStyle\Button\Icon\IconButton.Icon.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Icon\FileIconPainter.cs"><Link>ControlStyle\Icon\FileIconPainter.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Icon\SettingsIconPainter.cs"><Link>ControlStyle\Icon\SettingsIconPainter.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Icon\PatternIconPainter.cs"><Link>ControlStyle\Icon\PatternIconPainter.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Icon\SectionIconKind.cs"><Link>ControlStyle\Icon\SectionIconKind.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Button\FireflyTextButton.cs"><Link>ControlStyle\Button\FireflyTextButton.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Button\SecondaryButton.cs"><Link>ControlStyle\Button\SecondaryButton.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\ListView\DetailListView.cs"><Link>ControlStyle\ListView\DetailListView.cs</Link></Compile>

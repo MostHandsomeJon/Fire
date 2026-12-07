@@ -25,15 +25,15 @@ namespace FireflyLite.Application.UI.Controls
         private Label _status;
         /// <summary>当前列表独占的完整状态提示，由组件容器统一释放。</summary>
         private ToolTip _statusTip;
-        private Button _add;
-        private Button _duplicate;
-        private Button _remove;
-        private Button _up;
-        private Button _down;
-        private Button _top;
-        private Button _bottom;
-        private Button _visibility;
-        private Button _clear;
+        private SecondaryButton _add;
+        private SecondaryButton _duplicate;
+        private SecondaryButton _remove;
+        private SecondaryButton _up;
+        private SecondaryButton _down;
+        private SecondaryButton _top;
+        private SecondaryButton _bottom;
+        private SecondaryButton _visibility;
+        private SecondaryButton _clear;
 
         protected override void Dispose(bool disposing)
         {
@@ -105,6 +105,7 @@ namespace FireflyLite.Application.UI.Controls
             this._tools.AutoScroll = false;
             this._tools.AutoSize = true;
             this._tools.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            this._tools.CompactIcons = true;
             this._tools.Controls.Add(this._type);
             // 紧凑公共选择框保留原有枚举选项及中文格式化。
             this._type.Size = new Size(116, 32);
@@ -116,6 +117,7 @@ namespace FireflyLite.Application.UI.Controls
             this._type.AccessibleName = "对象类型";
             this._add.Name = "_add";
             this._add.Text = "添加";
+            this._add.ToolbarIcon = ButtonIconKind.Add;
             this._add.AutoSize = true;
             this._add.Margin = new Padding(2);
             this._add.FlatStyle = FlatStyle.Flat;
@@ -126,6 +128,7 @@ namespace FireflyLite.Application.UI.Controls
             this._tools.Controls.Add(this._add);
             this._duplicate.Name = "_duplicate";
             this._duplicate.Text = "复制";
+            this._duplicate.ToolbarIcon = ButtonIconKind.Copy;
             this._duplicate.AutoSize = true;
             this._duplicate.Margin = new Padding(2);
             this._duplicate.FlatStyle = FlatStyle.Flat;
@@ -136,6 +139,7 @@ namespace FireflyLite.Application.UI.Controls
             this._tools.Controls.Add(this._duplicate);
             this._remove.Name = "_remove";
             this._remove.Text = "删除";
+            this._remove.ToolbarIcon = ButtonIconKind.Remove;
             this._remove.AutoSize = true;
             this._remove.Margin = new Padding(2);
             this._remove.FlatStyle = FlatStyle.Flat;
@@ -146,8 +150,9 @@ namespace FireflyLite.Application.UI.Controls
             this._tools.Controls.Add(this._remove);
             this._up.Name = "_up";
             this._up.Text = "上移";
+            this._up.ToolbarIcon = ButtonIconKind.MoveUp;
             this._up.AutoSize = true;
-            this._up.Margin = new Padding(2);
+            this._up.Margin = new Padding(10, 2, 2, 2);
             this._up.FlatStyle = FlatStyle.Flat;
             this._up.BackColor = FireflyTheme.GridHeaderBack;
             this._up.ForeColor = FireflyTheme.Text;
@@ -156,6 +161,7 @@ namespace FireflyLite.Application.UI.Controls
             this._tools.Controls.Add(this._up);
             this._down.Name = "_down";
             this._down.Text = "下移";
+            this._down.ToolbarIcon = ButtonIconKind.MoveDown;
             this._down.AutoSize = true;
             this._down.Margin = new Padding(2);
             this._down.FlatStyle = FlatStyle.Flat;
@@ -166,6 +172,7 @@ namespace FireflyLite.Application.UI.Controls
             this._tools.Controls.Add(this._down);
             this._top.Name = "_top";
             this._top.Text = "置顶";
+            this._top.ToolbarIcon = ButtonIconKind.MoveTop;
             this._top.AutoSize = true;
             this._top.Margin = new Padding(2);
             this._top.FlatStyle = FlatStyle.Flat;
@@ -176,6 +183,7 @@ namespace FireflyLite.Application.UI.Controls
             this._tools.Controls.Add(this._top);
             this._bottom.Name = "_bottom";
             this._bottom.Text = "置底";
+            this._bottom.ToolbarIcon = ButtonIconKind.MoveBottom;
             this._bottom.AutoSize = true;
             this._bottom.Margin = new Padding(2);
             this._bottom.FlatStyle = FlatStyle.Flat;
@@ -186,8 +194,9 @@ namespace FireflyLite.Application.UI.Controls
             this._tools.Controls.Add(this._bottom);
             this._visibility.Name = "_visibility";
             this._visibility.Text = "显示/隐藏";
+            this._visibility.ToolbarIcon = ButtonIconKind.Visibility;
             this._visibility.AutoSize = true;
-            this._visibility.Margin = new Padding(2);
+            this._visibility.Margin = new Padding(10, 2, 2, 2);
             this._visibility.FlatStyle = FlatStyle.Flat;
             this._visibility.BackColor = FireflyTheme.GridHeaderBack;
             this._visibility.ForeColor = FireflyTheme.Text;
@@ -196,6 +205,7 @@ namespace FireflyLite.Application.UI.Controls
             this._tools.Controls.Add(this._visibility);
             this._clear.Name = "_clear";
             this._clear.Text = "取消选择";
+            this._clear.ToolbarIcon = ButtonIconKind.ClearSelection;
             this._clear.AutoSize = true;
             this._clear.Margin = new Padding(2);
             this._clear.FlatStyle = FlatStyle.Flat;

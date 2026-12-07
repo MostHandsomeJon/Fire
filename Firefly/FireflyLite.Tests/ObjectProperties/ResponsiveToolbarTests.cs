@@ -98,6 +98,79 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>模式切换不修改按钮身份、文字、提示及原生点击事件。</summary>
+        [TestMethod]
+        public void Toolbar_CompactModePreservesButtonContract()
+        {
+            using (var panel = new ResponsiveToolPanel())
+            using (var button = new SecondaryButton { Text = "复制对象", ToolbarIcon = ButtonIconKind.Copy, AccessibleName = "复制对象", AutoSize = true })
+            {
+                panel.Controls.Add(button);
+                int wide = button.GetPreferredSize(Size.Empty).Width;
+                int clicks = 0;
+                button.Click += (sender, args) => clicks++;
+                panel.CompactIcons = true;
+                Assert.IsFalse(button.ShowIconText);
+                Assert.IsTrue(button.GetPreferredSize(Size.Empty).Width < wide);
+                Assert.AreEqual("复制对象", button.Text);
+                Assert.AreEqual("复制对象", panel.GetToolHint(button));
+                Assert.AreEqual("复制对象", button.AccessibleName);
+                button.PerformClick();
+                Assert.AreEqual(1, clicks);
+                panel.CompactIcons = false;
+                Assert.IsTrue(button.ShowIconText);
+                Assert.AreEqual(wide, button.GetPreferredSize(Size.Empty).Width);
+            }
+        }
+
+        /// <summary>新增图标通过既有入口共享，并可真实绘制到位图。</summary>
+        [TestMethod]
+        public void Toolbar_EditingGlyphsShareExistingIconContract()
+        {
+            foreach (ButtonIconKind kind in Enum.GetValues(typeof(ButtonIconKind)))
+            {
+                if ((int)kind < 7) continue;
+                var icon = ButtonIcons.FromKind(kind);
+                Assert.IsNotNull(icon, kind.ToString());
+                Assert.AreSame(icon, ButtonIcons.FromKind(kind));
+                using (var bitmap = new Bitmap(32, 32))
+                using (var graphics = Graphics.FromImage(bitmap))
+                {
+                    graphics.Clear(Color.Black);
+                    icon.Draw(graphics, new Rectangle(4, 4, 24, 24), new ButtonIconRenderContext(Color.White, true, 1, 1.5f));
+                    bool painted = false;
+                    for (int y = 4; y < 28; y++)
+                        for (int x = 4; x < 28; x++) painted |= bitmap.GetPixel(x, y).R > 100;
+                    Assert.IsTrue(painted, kind.ToString());
+                    Assert.AreEqual(Color.Black.ToArgb(), bitmap.GetPixel(0, 0).ToArgb());
+                }
+            }
+        }
+
+        /// <summary>正式工具栏默认紧凑并保留全部操作提示。</summary>
+        [TestMethod]
+        public void EditorPanels_CompactIconsKeepAllCommands()
+        {
+            using (var list = new ObjectListControl())
+            using (var canvas = new DrawingCanvasControl())
+            {
+                foreach (Control owner in new Control[] { list, canvas })
+                {
+                    var panel = Field<ResponsiveToolPanel>(owner, "_tools");
+                    Assert.IsTrue(panel.CompactIcons);
+                    foreach (Control child in panel.Controls)
+                    {
+                        if (!(child is FireflyTextButton button) || button.ToolbarIcon == ButtonIconKind.None) continue;
+                        Assert.IsFalse(button.ShowIconText);
+                        Assert.IsFalse(string.IsNullOrEmpty(button.Text));
+                        Assert.AreEqual(button.Text, panel.GetToolHint(button));
+                    }
+                }
+                Assert.AreEqual(ButtonIconKind.Copy, Field<SecondaryButton>(list, "_duplicate").ToolbarIcon);
+                Assert.AreEqual(ButtonIconKind.Undo, Field<SecondaryButton>(canvas, "_undoButton").ToolbarIcon);
+            }
+        }
+
         /// <summary>读取实际 Designer 控件实例，不重建业务组件。</summary>
         private static T Field<T>(object owner, string name)
         {

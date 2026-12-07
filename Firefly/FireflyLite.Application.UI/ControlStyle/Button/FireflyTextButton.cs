@@ -18,6 +18,8 @@ namespace FireflyLite.Application.UI.ControlStyle
         private bool _mousePressed;
         private bool _spacePressed;
         private int _cornerRadius = 4;
+        private ButtonIconKind _toolbarIcon;
+        private bool _showIconText = true;
 
         /// <summary>供设计器实例化基类；默认使用次按钮配色。</summary>
         public FireflyTextButton() : this(false) { }
@@ -48,6 +50,50 @@ namespace FireflyLite.Application.UI.ControlStyle
                 _cornerRadius = Math.Max(0, value);
                 Invalidate();
             }
+        }
+
+        /// <summary>共享矢量图标；None 保留普通文字按钮外观。</summary>
+        [Category("Firefly 外观")]
+        [DefaultValue(ButtonIconKind.None)]
+        public ButtonIconKind ToolbarIcon
+        {
+            get { return _toolbarIcon; }
+            set { if (_toolbarIcon == value) return; _toolbarIcon = value; RefreshContentLayout(); }
+        }
+
+        /// <summary>是否绘制图标旁文字，不修改原始 Text 或辅助访问名称。</summary>
+        [Category("Firefly 外观")]
+        [DefaultValue(true)]
+        public bool ShowIconText
+        {
+            get { return _showIconText; }
+            set { if (_showIconText == value) return; _showIconText = value; RefreshContentLayout(); }
+        }
+
+        /// <summary>视觉属性变化时刷新父布局。</summary>
+        private void RefreshContentLayout()
+        {
+            Invalidate();
+            if (Parent != null) Parent.PerformLayout(this, "PreferredSize");
+        }
+
+        /// <summary>96 DPI 逻辑尺寸换算为实际像素。</summary>
+        private int ScaleLogical(int pixels)
+        {
+            return Math.Max(1, (int)Math.Round(pixels * DeviceDpi / 96d));
+        }
+
+        /// <summary>图标按钮使用紧凑推荐尺寸，其余按钮沿用原生测量。</summary>
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            if (ButtonIcons.FromKind(_toolbarIcon) == null) return base.GetPreferredSize(proposedSize);
+            int icon = ScaleLogical(18);
+            int pad = ScaleLogical(6);
+            int width = icon + 2 * pad;
+            if (_showIconText && !string.IsNullOrEmpty(Text))
+                width += ScaleLogical(4) + TextRenderer.MeasureText(Text, Font,
+                    Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
+            return new Size(width, Math.Max(ScaleLogical(28), Font.Height + 2 * pad));
         }
 
         /// <summary>按禁用、有效按下、悬停、常态的优先级解析背景色。</summary>
@@ -112,7 +158,27 @@ namespace FireflyLite.Application.UI.ControlStyle
                 flags |= TextFormatFlags.NoPrefix;
             else if (!ShowKeyboardCues)
                 flags |= TextFormatFlags.HidePrefix;
-            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, text, flags);
+            // 5、图标与文字共用状态色；紧凑模式仅隐藏文字绘制。
+            var icon = ButtonIcons.FromKind(_toolbarIcon);
+            if (icon == null)
+            {
+                TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, text, flags);
+                return;
+            }
+            int pad = Math.Min(ScaleLogical(4), Math.Max(0, (ClientSize.Width - 1) / 2));
+            int side = Math.Min(ScaleLogical(18), Math.Min(ClientSize.Width - 2 * pad, ClientSize.Height - 2));
+            if (side <= 0) return;
+            bool show = _showIconText && !string.IsNullOrEmpty(Text);
+            int gap = show ? ScaleLogical(4) : 0;
+            int textWidth = show ? Math.Min(Math.Max(0, ClientSize.Width - 2 * pad - side - gap),
+                TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width) : 0;
+            if (textWidth == 0) gap = 0;
+            int x = (ClientSize.Width - side - gap - textWidth) / 2;
+            icon.Draw(e.Graphics, new Rectangle(x, (ClientSize.Height - side) / 2, side, side),
+                new ButtonIconRenderContext(text, Enabled, e.Graphics.DpiX / 96f, 1.5f));
+            if (textWidth > 0)
+                TextRenderer.DrawText(e.Graphics, Text, Font,
+                    new Rectangle(x + side + gap, 0, textWidth, ClientSize.Height), text, flags | TextFormatFlags.NoPadding);
         }
 
         /// <summary>创建已限制半径的圆角路径，调用方负责释放。</summary>
