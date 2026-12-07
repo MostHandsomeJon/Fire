@@ -394,3 +394,39 @@ TRX 归档仅含 18b7af0ba66947609c885a6569f694f1/offline.trx（112488 字节）
 | 签名、真实 DPI、屏幕阅读器及长期内存 | 尚无本轮独立实测证据 |
 
 G21 五个计划子阶段的资料已提交；不将文档提交完成等同全部交付验收通过。G22 优先关闭独立普通文档剩余证据缺口：核对最终 CI 及对应归档、复查测试执行范围和历史证据、保留人工验收未执行状态并整理交付清单。仅更新 feature/vision-framework 的独立文档 README 与验收记录，不修改生产代码、文件格式、公共主题或其他分支，不执行合并或变基。
+
+
+## G22.1：独立普通文档最终 CI 与交付产物核查（2026-12-07）
+
+本节仅核查独立普通文字及静态图片文档的构建、自动化回归和交付资料，不涉及主应用或其他工程。实际构建提交 dd2172986205c4049505aac5328ba7fe0c5dddd1（G21.5 README 更新），Run 47744389539，job 146382739877，完成状态 success。两次独立项目构建均 0 Warning(s)、0 Error(s)，Total tests: 84，Passed: 84，Verified image method baseline: 84，EXE 启动冒烟 ExitCode=0。40 项核心白名单不另计为本次实际执行。CI 另有 Node.js 20 弃用提示，非 C# 编译警告。
+
+### 最新归档实际字节复核
+
+通过 GitHub 下载两个实际 ZIP，在检查环境使用 Python pathlib、hashlib、zipfile、struct 和 ElementTree 读取原始字节、计算 SHA-256、检查 ZIP 条目 CRC、读取 PE 文件头及解析 TRX；未执行下载的 EXE。
+
+| 归档 | Artifact ID | 实测字节数 | 实测 SHA-256（与 GitHub 元数据及上传日志一致） |
+| --- | --- | --- | --- |
+| offline-document-standalone-x64 | 16027721132 | 53600 | 0010a1baa901146096f37d7c4046445c9b0ad2a9ea35240ea9d12671e486f583 |
+| offline-image-core-trx | 16027132839 | 18099 | f7aeb474426c785be0224dc78eb2df77741cac31cbd46bc866b83f13cc2591e0 |
+
+两个 ZIP 的 testzip 均返回 None。独立程序归档实际包含且仅包含 BuildInfo.txt（183 字节）、FireflyLite.OfflineDocument.Standalone.exe（95744 字节）、README.md（19026 字节）。包内 README 包含 84 项独立基线、19 项未执行人工验收及此前 Run 47744162294 的记录；由于它是构建时的文档快照，实际归档身份以本包 BuildInfo 为准。
+
+| BuildInfo 字段 | 实际读取值 |
+| --- | --- |
+| Commit | dd2172986205c4049505aac5328ba7fe0c5dddd1 |
+| SHA256 | 889d01ee287bcd2df3d51e79bf8008a602f5e972dc7366d8f69a4b9224bddb46 |
+| Configuration | Release |
+| Platform | x64 |
+| StartupSmoke | Passed |
+
+直接对包内 EXE 字节计算 SHA-256，得到 889d01ee287bcd2df3d51e79bf8008a602f5e972dc7366d8f69a4b9224bddb46，与 BuildInfo 一致。PE 文件头签名为 PE\0\0，Machine=0x8664（AMD64），Optional Header Magic=0x20b（PE32+）。此为静态文件头核查，不是本地 Windows 启动、数字签名或完整依赖验证。
+
+测试归档仅含 9c19a858065d4c65b7ac983ea845bce9/offline.trx（112489 字节）。XML 解析结果：ResultSummary outcome=Completed；Counters total=84、executed=84、passed=84、failed=0、error=0、timeout=0、aborted=0、notExecuted=0；UnitTestResult 节点共 84 个。与实际 CI 日志一致。
+
+同时重新读取 G21.2 两个历史 ZIP（16027185152、16025903945），实测归档摘要、条目大小、CRC、BuildInfo、EXE 摘要及 TRX 计数与 G21.2 文档一致，EXE 同为 AMD64/PE32+。历史与最新 EXE 摘要相同，但两次构建的 README、归档摘要及 Commit 不同，不混用构建身份或产物链接。
+
+最新归档元数据到期时间：2027-03-07T03:43:56Z。运行链接：https://github.com/MostHandsomeJon/Fire/actions/runs/47744389539 。
+
+### 当前证据边界
+
+独立程序 84 项回归、CI 启动冒烟、最新归档及 EXE 字节完整性与 PE 文件头均有实际证据。19 项 Windows 桌面人工验收仍未执行；数字签名、长期内存、真实 DPI、屏幕阅读器、全解决方案构建及未执行公共属性面板回归不得据此判为通过。当前只提交验收资料，不修改生产代码、文件格式、公共主题或其他分支，不执行合并或变基。G22.2 继续复查实际执行范围及遗漏。
