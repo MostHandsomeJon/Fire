@@ -603,10 +603,45 @@ namespace FireflyLite.Application.UI.Controls
                 RefreshViewCore("图片已加入草稿。",imported);
             else
             {
-                _status.Text=OfflineImageRaster.Describe(result);
+                _status.Text=DescribeImageImportFailure(result);
                 UpdateState();
             }
             return result;
+        }
+
+        /// <summary>生成普通静态图片导入失败的反馈，区别文件读取与预览操作。</summary>
+        /// <param name="result">资源导入服务返回的图片处理状态。</param>
+        /// <returns>中文错误反馈及适用的恢复建议。</returns>
+        private string DescribeImageImportFailure(ImagePreviewStatus result)
+        {
+            // 1、仅使用服务实际返回的状态。Failed 可能表示文件不存在、被占用或无权读取，
+            //    不将其误报为已确认的图片解码错误或具体的权限错误。
+            string message;
+            switch(result)
+            {
+                case ImagePreviewStatus.Failed:
+                    message="图片文件读取失败；请检查文件是否存在、是否被占用及访问权限后重试。";
+                    break;
+                case ImagePreviewStatus.FormatMismatch:
+                    message="图片资源格式不一致；请选择扩展名与实际编码格式一致的图片。";
+                    break;
+                case ImagePreviewStatus.InvalidContent:
+                    message="图片内容无效；请选择完整且有效的静态图片。";
+                    break;
+                case ImagePreviewStatus.ResourceLimitExceeded:
+                    message="图片资源超过限制；请检查文件大小、像素尺寸及文档资源容量。";
+                    break;
+                case ImagePreviewStatus.AdapterUnavailable:
+                    message="当前图片格式不受支持；请选择 PNG、JPEG、BMP、GIF、TIFF 或 TGA 图片。";
+                    break;
+                default:
+                    message=OfflineImageRaster.Describe(result)+"。";
+                    break;
+            }
+
+            // 2、导入失败不会发布新的资源快照；存在当前会话时明确说明内容保留。
+            //    不主动重试、不替换旧预览，也不改变文字草稿或资源选择。
+            return _editor.HasDocument?message+" 当前内容已保留。":message;
         }
 
         /// <summary>选择一个受支持的普通静态图片文件。</summary>
