@@ -120,6 +120,7 @@
     <Compile Include="Project\ProjectTextData.cs" />
     <Compile Include="Project\ProjectBarcodeData.cs" />
     <Compile Include="Project\ProjectImageData.cs" />
+    <Compile Include="Project\ProjectObjectAudit.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>

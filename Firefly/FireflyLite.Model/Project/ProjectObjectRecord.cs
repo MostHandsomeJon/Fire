@@ -143,7 +143,12 @@ namespace FireflyLite.Model.Project
         {
             if (item == null) throw new ArgumentNullException(nameof(item));
 
-            // 1、显式按已完整映射的类型读取字段；未知类型直接拒绝，不降级为其他图形。
+            // 1、与专项审查使用同一适配范围，未完整支持的对象明确拒绝。
+            // 不允许将点对象的部分坐标伪装成完整原稿。
+            if (!ProjectObjectAudit.SupportsRecord(item))
+                throw new NotSupportedException("尚未完整支持此离线图形的原稿记录：" + item.ObjectType);
+
+            // 显式按已映射类型读取字段，不降级为其他图形。
             var fields = CaptureFields(item);
 
             // 2、身份和公共属性独立保存；构造记录时再次验证字段完整性。

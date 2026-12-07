@@ -784,5 +784,101 @@ namespace FireflyLite.Tests.Project
             CollectionAssert.AreEqual(new[] { "old" }, original.Vector.SelectedLayers.ToArray());
         }
 
+        /// <summary>对象工厂与离线记录审查的类型覆盖保持一致。</summary>
+        [TestMethod]
+        public void Audit_MatchesRecordSupportForRegisteredObjects()
+        {
+            // 遍历当前工厂登记类型，点对象必须明确报告尚未完整适配。
+            foreach (var type in ObjectFactory.SupportedTypes)
+            {
+                var item = ObjectFactory.Create(type);
+                var supported = ProjectObjectAudit.SupportsRecord(item);
+                Assert.AreEqual(type != GeometryObjectType.Point, supported);
+                if (supported)
+                {
+                    Assert.AreEqual(type, ProjectObjectRecord.Capture(item).Restore().ObjectType);
+                }
+                else
+                {
+                    Assert.ThrowsException<NotSupportedException>(() => ProjectObjectRecord.Capture(item));
+                }
+            }
+        }
+
+        /// <summary>参考曲线在文字之后出现时，不应错误报告缺失。</summary>
+        [TestMethod]
+        public void Audit_ResolvesForwardReferenceByIdentity()
+        {
+            // 先建立引用，再按文字、曲线顺序构造文档。
+            var curve = new CurveObject();
+            var text = new TextObject();
+            text.SetTextProperties("原稿", text.Font, text.Layout,
+                TextShapeSettings.AlongCurve(new CurveTextSettings(curve.Id)), text.Variables);
+            var doc = new ProjectObjectDocument(new IGeometryObject[] { text, curve });
+            Assert.AreEqual(0, ProjectObjectAudit.Inspect(doc).Count);
+        }
+
+        /// <summary>同名对象不能替代缺失身份，审查不会改写原引用。</summary>
+        [TestMethod]
+        public void Audit_ReportsMissingIdentityWithoutRebinding()
+        {
+            // 1、使用同名但不同身份的曲线模拟引用目标被替换。
+            var original = new CurveObject();
+            var replacement = new CurveObject();
+            var text = new TextObject();
+            text.SetTextProperties("原稿", text.Font, text.Layout,
+                TextShapeSettings.AlongCurve(new CurveTextSettings(original.Id)), text.Variables);
+            var doc = new ProjectObjectDocument(new IGeometryObject[] { text, replacement });
+            var issues = ProjectObjectAudit.Inspect(doc);
+
+            // 2、报告准确源及目标 ID，保留草稿与原来的引用。
+            Assert.AreEqual(1, issues.Count);
+            Assert.AreEqual(ProjectObjectIssueKind.MissingReference, issues[0].Kind);
+            Assert.AreEqual(text.Id, issues[0].ObjectId);
+            Assert.AreEqual(original.Id, issues[0].ReferenceId.Value);
+            Assert.AreEqual(original.Id, ((TextObject)doc.GetSnapshot()[0]).Shape.Curve.ReferenceObjectId);
+        }
+
+        /// <summary>未确认参考类型只报告事项，不强制删除现有草稿。</summary>
+        [TestMethod]
+        public void Audit_ReportsUnconfirmedTypeAndPreservesDraft()
+        {
+            // 当前参考曲线选择仍为预留配置，不自行制定全部允许类型。
+            var rectangle = new RectangleObject();
+            var text = new TextObject();
+            text.SetTextProperties("原稿", text.Font, text.Layout,
+                TextShapeSettings.AlongCurve(new CurveTextSettings(rectangle.Id)), text.Variables);
+            var doc = new ProjectObjectDocument(new IGeometryObject[] { text, rectangle });
+            var issues = ProjectObjectAudit.Inspect(doc);
+            Assert.AreEqual(1, issues.Count);
+            Assert.AreEqual(ProjectObjectIssueKind.UnconfirmedReferenceType, issues[0].Kind);
+            Assert.AreEqual(rectangle.Id, issues[0].ReferenceId.Value);
+            Assert.AreEqual(2, doc.Count);
+        }
+
+        /// <summary>混合文档完整报告事项且保持原对象顺序。</summary>
+        [TestMethod]
+        public void Audit_ReportsAllIssuesInDocumentOrder()
+        {
+            // 1、混合尚未适配对象、缺失引用及普通图片草稿。
+            var point = new PointObject();
+            var text = new TextObject();
+            var missingId = Guid.NewGuid();
+            text.SetTextProperties("原稿", text.Font, text.Layout,
+                TextShapeSettings.AlongCurve(new CurveTextSettings(missingId)), text.Variables);
+            var image = new ImageObject();
+            var doc = new ProjectObjectDocument(new IGeometryObject[] { point, text, image });
+            var issues = ProjectObjectAudit.Inspect(doc);
+
+            // 2、检查事项排序和定位信息，无资源图片草稿不属于本审查错误。
+            Assert.AreEqual(2, issues.Count);
+            Assert.AreEqual(ProjectObjectIssueKind.RecordNotSupported, issues[0].Kind);
+            Assert.AreEqual(point.Id, issues[0].ObjectId);
+            Assert.IsNull(issues[0].ReferenceId);
+            Assert.AreEqual(ProjectObjectIssueKind.MissingReference, issues[1].Kind);
+            Assert.AreEqual(text.Id, issues[1].ObjectId);
+            Assert.AreEqual(3, doc.Count);
+        }
+
     }
 }
