@@ -310,6 +310,38 @@ namespace FireflyLite.Model.Project
             return ProjectResourceStoreStatus.Ready;
         }
 
+        /// <summary>一次性核对正式清单及仓库额外版本，显式重新计算已定位内容的摘要。</summary>
+        /// <param name="manifest">不可变正式资源清单。</param>
+        /// <returns>独立完整性报告；不读取外部文件、不删除资料。</returns>
+        public ProjectResourceIntegrityReport InspectManifest(ProjectResourceManifest manifest)
+        {
+            lock (_gate)
+            {
+                ThrowIfDisposed();
+                if (manifest == null) throw new ArgumentNullException(nameof(manifest));
+
+                // 1、先获取正式清单的稳定顺序和准确版本集合。
+                // 同一仓库锁贯穿检查，避免并发登记改变本次检查范围。
+                var listed = manifest.GetResources();
+                var keys = new HashSet<ProjectResourceKey>(listed.Select(item => item.Key));
+                var results = new List<ProjectResourceIntegrityEntry>();
+
+                // 2、每个正式版本都独立检查；缺失或元数据错误不会中断其他检查。
+                // VerifyContent 复用同一可重入锁及既有定位、长度和摘要校验规则。
+                foreach (var resource in listed)
+                    results.Add(new ProjectResourceIntegrityEntry(resource, true, VerifyContent(resource)));
+
+                // 3、检查未列入正式清单的仓库版本；它们可能仍属于草稿或历史。
+                // 只报告内容状态，不据此判断资源可删除。
+                foreach (var resource in GetResources())
+                    if (!keys.Contains(resource.Key))
+                        results.Add(new ProjectResourceIntegrityEntry(resource, false, VerifyContent(resource)));
+
+                // 4、冻结结果，之后发生登记或释放也不改变本次报告。
+                return new ProjectResourceIntegrityReport(results);
+            }
+        }
+
         /// <summary>获取同一锁内的只读资源元数据快照，不复制原始字节。</summary>
         /// <returns>按资源身份及内容版本稳定排序的独立列表。</returns>
         public IReadOnlyList<ProjectResourceDescriptor> GetResources()
