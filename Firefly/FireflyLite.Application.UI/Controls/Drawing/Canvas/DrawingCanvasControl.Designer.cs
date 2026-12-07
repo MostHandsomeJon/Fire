@@ -17,6 +17,7 @@ namespace FireflyLite.Application.UI.Controls
         private Button _fit;
         private Button _reset;
         private CheckBox _grid;
+        private CheckBox _axes;
         private Label _position;
         private Label _scale;
         private Label _hint;
@@ -41,6 +42,7 @@ namespace FireflyLite.Application.UI.Controls
             this._fit = new SecondaryButton();
             this._reset = new SecondaryButton();
             this._grid = new CheckBox();
+            this._axes = new CheckBox();
             this._position = new Label();
             this._scale = new Label();
             this._hint = new Label();
@@ -84,10 +86,19 @@ namespace FireflyLite.Application.UI.Controls
             this._reset.AutoSize = true;
             this._reset.AccessibleName = this._reset.Text;
             this._tools.Controls.Add(this._reset);
+            // 网格及坐标轴独立显示，沿用公共工具栏主题和原生复选框。
+            this._grid.Name = "_grid";
             this._grid.Text = "网格";
+            this._grid.AccessibleName = "显示网格";
             this._grid.Checked = true;
             this._grid.AutoSize = true;
             this._tools.Controls.Add(this._grid);
+            this._axes.Name = "_axes";
+            this._axes.Text = "坐标轴";
+            this._axes.AccessibleName = "显示坐标轴";
+            this._axes.Checked = true;
+            this._axes.AutoSize = true;
+            this._tools.Controls.Add(this._axes);
             this._hint.Text = "离线图形预览（含螺旋示意）｜参考范围选择，中键平移，滚轮缩放";
             this._hint.Dock = DockStyle.Fill;
             this._hint.ForeColor = Color.FromArgb(215,190,144);
