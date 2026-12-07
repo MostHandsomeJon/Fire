@@ -51,6 +51,45 @@ namespace FireflyLite.Model.Project
         }
 
         /// <summary>
+        /// 更新普通文档的名称及说明；固定原始文档身份，
+        /// 规范化后的值与原始配置一致时复用基线快照。
+        /// </summary>
+        /// <param name="name">非空文档显示名称，不作为文件路径。</param>
+        /// <param name="description">可选说明，保留原文；空引用表示空说明。</param>
+        public void SetProjectInfo(string name, string description)
+        {
+            // 1、结束的草稿不再接受此入口的修改；不发布正式数据或写盘。
+            if (IsClosed) throw new InvalidOperationException("工程草稿已结束。");
+
+            // 2、复用既有名称校验和规范化规则；校验失败保持当前草稿原样。
+            // 工程身份来自草稿基线，调用方无需提供或重新生成标识。
+            var baseline = BaseSnapshot.Info;
+            var candidate = new ProjectInfo(baseline.Id, name, description);
+
+            // 3、恢复原始值时复用基线引用，保留其他模块独立的变更状态。
+            if (SameProjectInfo(baseline, candidate))
+            {
+                Info = baseline;
+                return;
+            }
+
+            // 4、重复提交相同的规范化值时保留当前引用；其他情况才替换快照。
+            if (!SameProjectInfo(Info, candidate))
+                Info = candidate;
+        }
+
+        /// <summary>比较普通文档基础信息的准确值，不依赖当前语言或大小写规则。</summary>
+        /// <param name="first">当前或基线信息，允许为空。</param>
+        /// <param name="second">已经校验的候选信息。</param>
+        /// <returns>身份、规范化名称及原文说明均一致时为 true。</returns>
+        private static bool SameProjectInfo(ProjectInfo first, ProjectInfo second)
+        {
+            return first != null && first.Id == second.Id &&
+                string.Equals(first.Name, second.Name, StringComparison.Ordinal) &&
+                string.Equals(first.Description, second.Description, StringComparison.Ordinal);
+        }
+
+        /// <summary>
         /// 更新普通工作区的显示选项；与原始值一致时复用原快照，
         /// 避免仅显示选项往返修改造成虚假的未保存状态。
         /// </summary>

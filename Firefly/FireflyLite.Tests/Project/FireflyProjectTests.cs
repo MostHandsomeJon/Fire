@@ -4724,6 +4724,114 @@ namespace FireflyLite.Tests.Project
             });
         }
 
+        /// <summary>名称和说明的规范化、恢复及失败保护不改变其他草稿模块。</summary>
+        [TestMethod]
+        public void ProjectInfo_UpdateRestoresBaselineAndPreservesOtherDraftChanges()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "info.firefly");
+                using (var session = ProjectSession.CreateNew("原名称"))
+                {
+                    session.SaveAs(path);
+                    var baseline = session.Current;
+                    var bytes = System.IO.File.ReadAllBytes(path);
+                    var draft = session.BeginDraft();
+
+                    // 1、规范化后的名称与空说明相同，不产生新的模块快照。
+                    draft.SetProjectInfo("  原名称  ", null);
+                    Assert.AreSame(baseline.Info, draft.Info);
+                    Assert.IsFalse(draft.HasChanges);
+
+                    // 2、真实修改保留身份及说明原文；重复输入复用当前信息。
+                    var description = "  第一行\r\n第二行  ";
+                    draft.SetProjectInfo(" 新名称 ", description);
+                    var changed = draft.Info;
+                    Assert.AreEqual(baseline.Info.Id, changed.Id);
+                    Assert.AreEqual("新名称", changed.Name);
+                    Assert.AreEqual(description, changed.Description);
+                    draft.SetProjectInfo("新名称", description);
+                    Assert.AreSame(changed, draft.Info);
+                    Assert.IsTrue(draft.HasChanges);
+                    Assert.AreSame(baseline, session.Current);
+                    Assert.IsFalse(session.IsDirty);
+
+                    // 3、无效输入不能覆盖已接受的草稿信息。
+                    Assert.ThrowsException<ArgumentException>(() => draft.SetProjectInfo("   ", "其他说明"));
+                    Assert.AreSame(changed, draft.Info);
+
+                    // 4、恢复名称及说明只消除基础信息修改，保留工作区修改。
+                    draft.SetWorkspaceDisplayOptions(false, true);
+                    draft.SetProjectInfo("原名称", string.Empty);
+                    Assert.AreSame(baseline.Info, draft.Info);
+                    Assert.IsTrue(draft.HasChanges);
+                    draft.SetWorkspaceDisplayOptions(true, true);
+                    Assert.IsFalse(draft.HasChanges);
+                    Assert.IsTrue(session.TryApplyDraft(draft, out var report));
+                    Assert.IsFalse(report.HasErrors);
+                    Assert.AreSame(baseline, session.Current);
+                    Assert.IsFalse(session.IsDirty);
+                    CollectionAssert.AreEqual(bytes, System.IO.File.ReadAllBytes(path));
+
+                    // 5、已经结束的草稿拒绝通过此入口再次编辑。
+                    Assert.ThrowsException<InvalidOperationException>(() => draft.SetProjectInfo("其他名称", null));
+                }
+            });
+        }
+
+        /// <summary>普通文档名称与多行说明应用、保存、重新打开及放弃互不混淆。</summary>
+        [TestMethod]
+        public void ProjectInfo_UpdateRoundTripAndDiscardPreservesIdentity()
+        {
+            WithSaveTestDirectory(directory =>
+            {
+                var path = System.IO.Path.Combine(directory, "metadata.firefly");
+                using (var session = ProjectSession.CreateNew("初始名称"))
+                {
+                    session.SaveAs(path);
+                    var baseline = session.Current;
+                    var original = System.IO.File.ReadAllBytes(path);
+                    var description = "  备注：第一行\n第二行  ";
+                    var draft = session.BeginDraft();
+                    draft.SetProjectInfo(" 新名称 ", description);
+
+                    // 1、应用仅发布内存中的新基础信息，磁盘和其他模块保持原状。
+                    Assert.IsTrue(session.TryApplyDraft(draft, out var report));
+                    Assert.IsFalse(report.HasErrors);
+                    Assert.IsTrue(session.IsDirty);
+                    Assert.AreSame(baseline, session.SavedBaseline);
+                    Assert.AreSame(baseline.Objects, session.Current.Objects);
+                    Assert.AreSame(baseline.Resources, session.Current.Resources);
+                    Assert.AreSame(baseline.Workspace, session.Current.Workspace);
+                    Assert.AreSame(baseline.Workpiece, session.Current.Workpiece);
+                    Assert.AreEqual(path, session.FilePath);
+                    CollectionAssert.AreEqual(original, System.IO.File.ReadAllBytes(path));
+
+                    // 2、明确保存后读取同一文件，名称与路径独立、身份不变、说明原样恢复。
+                    session.Save();
+                    Assert.IsFalse(session.IsDirty);
+                    using (var restored = ProjectSession.OpenSaved(path))
+                    {
+                        Assert.AreEqual(baseline.Info.Id, restored.Current.Info.Id);
+                        Assert.AreEqual("新名称", restored.Current.Info.Name);
+                        Assert.AreEqual(description, restored.Current.Info.Description);
+                        Assert.AreEqual(path, restored.FilePath);
+                    }
+
+                    // 3、放弃后续基础信息草稿不会修改正式快照或文件。
+                    var saved = session.Current;
+                    var savedBytes = System.IO.File.ReadAllBytes(path);
+                    var abandoned = session.BeginDraft();
+                    abandoned.SetProjectInfo("放弃名称", null);
+                    Assert.IsTrue(session.DiscardDraft(abandoned));
+                    Assert.AreSame(saved, session.Current);
+                    Assert.IsFalse(session.IsDirty);
+                    CollectionAssert.AreEqual(savedBytes, System.IO.File.ReadAllBytes(path));
+                    Assert.AreEqual(1, System.IO.Directory.GetFiles(directory).Length);
+                }
+            });
+        }
+
         /// <summary>显示选项重复设置或恢复基线时不产生虚假的正式修改。</summary>
         [TestMethod]
         public void ProjectWorkspace_DisplayOptionsRestoreDraftBaseline()
