@@ -1008,6 +1008,79 @@ namespace FireflyLite.Tests.ObjectProperties
             }));
         }
 
+        /// <summary>核对普通文档反馈字体度量、工具栏布局及长文字显示边界。</summary>
+        [TestMethod]
+        public void Presentation_FontMetricsAndResponsiveLayout()
+        {
+            RunSta(form=>
+            {
+                // 1、检查实际窗口的公共字体、DPI 模式和操作区自动收缩配置。
+                //    不修改系统 DPI，也不执行任何文件操作。
+                Assert.AreEqual(AutoScaleMode.Dpi,form.AutoScaleMode);
+                Assert.AreEqual(FireflyTheme.UiFont.Name,form.Font.Name);
+                var root=(TableLayoutPanel)form.Controls[0];
+                var content=(TableLayoutPanel)root.GetControlFromPosition(0,3);
+                var left=(TableLayoutPanel)content.GetControlFromPosition(0,0);
+                var right=(TableLayoutPanel)content.GetControlFromPosition(1,0);
+                var rows=new[]{(FlowLayoutPanel)root.GetControlFromPosition(0,0),
+                    (FlowLayoutPanel)left.GetControlFromPosition(0,5),
+                    (FlowLayoutPanel)right.GetControlFromPosition(0,0)};
+                foreach(var row in rows)
+                {
+                    Assert.IsTrue(row.AutoSize);
+                    Assert.IsTrue(row.WrapContents);
+                    Assert.AreEqual(AutoSizeMode.GrowAndShrink,row.AutoSizeMode);
+                }
+
+                // 2、两种窗口尺寸下检查原有控件数量及文字容纳空间。
+                var status=Field<Label>(form,"_status");
+                var notes=Field<TextBox>(form,"_notes");
+                var preview=Field<PictureBox>(form,"_preview");
+                var tip=Field<ToolTip>(form,"_feedbackTip");
+                foreach(var size in new[]{new Size(1080,680),new Size(780,500)})
+                {
+                    form.ClientSize=size;
+                    form.PerformLayout();
+                    int actionRows=0,actionButtons=0;
+                    VerifyThemeLayout(form,ref actionRows,ref actionButtons);
+                    Assert.AreEqual(3,actionRows);
+                    Assert.AreEqual(13,actionButtons);
+                    var notesBounds=notes.Bounds;
+                    var previewBounds=preview.Bounds;
+                    string sample="人工反馈"+Environment.NewLine+new string('字',120);
+                    status.Text=sample;
+                    form.PerformLayout();
+                    Assert.AreEqual(notesBounds,notes.Bounds);
+                    Assert.AreEqual(previewBounds,preview.Bounds);
+                    Assert.AreEqual(sample,tip.GetToolTip(status));
+                    Assert.AreEqual(sample,status.AccessibleDescription);
+                    Assert.IsTrue(notes.Width>0&&notes.Height>0);
+                    Assert.IsTrue(preview.Width>0&&preview.Height>0);
+                    status.Text=string.Empty;
+                }
+
+                // 3、通过实际布局方法检查较大字体的初始行高，而不是模拟系统 DPI。
+                //    临时字体与标签仅由测试拥有，绝不释放应用共享字体。
+                var method=typeof(OfflineDocumentEditorForm).GetMethod("ConfigureFeedbackLabelLayout",
+                    BindingFlags.Static|BindingFlags.NonPublic);
+                Assert.IsNotNull(method);
+                using(var font=new Font(FireflyTheme.UiFont.FontFamily,18F))
+                using(var label=new Label{Font=font,Text="人工说明"})
+                {
+                    method.Invoke(null,new object[]{label});
+                    int expected=Math.Max(24,TextRenderer.MeasureText("国Ag",font).Height+6);
+                    Assert.AreEqual(expected,label.Height);
+                    Assert.IsFalse(label.AutoSize);
+                    Assert.IsTrue(label.AutoEllipsis);
+                    Assert.AreEqual(ContentAlignment.MiddleLeft,label.TextAlign);
+                    label.Text=new string('字',120);
+                    method.Invoke(null,new object[]{label});
+                    Assert.AreEqual(expected,label.Height);
+                }
+                // 真实桌面缩放与跨显示器绘制仍需独立人工验收。
+            });
+        }
+
         /// <summary>核对普通文档窗口的原生文件选择器配置，不打开系统对话框。</summary>
         private static void VerifyFileDialogOptions()
         {
