@@ -254,6 +254,86 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证固定属性说明的公共文字色、完整提示及组件释放；仅检查界面显示。</summary>
+        [TestMethod]
+        public void Presentation_FixedCaptionsKeepFullDescription()
+        {
+            // 1、重复创建属性面板，验证每个面板独立拥有提示组件。
+            //    不构造对象、不更改属性值，也不执行编码或提交。
+            for (int i = 0; i < 3; i++)
+            {
+                using (var control = new BarcodePropertiesControl())
+                {
+                    var tip = Field<ToolTip>(control, "_captionTip");
+                    Assert.IsNotNull(tip);
+                    var names = new[]
+                    {
+                        "_label_symbology",
+                        "_label_code39Gap",
+                        "_label_qrCorrection",
+                        "_label_qrMode",
+                        "_label_qrVersion",
+                        "_label_qrMask",
+                        "_label_rows",
+                        "_label_columns",
+                        "_label_pdfCorrection",
+                        "_label_module",
+                        "_label_barHeight",
+                        "_label_fixedWidth",
+                        "_label_fixedHeight",
+                        "_label_left",
+                        "_label_right",
+                        "_label_top",
+                        "_label_bottom",
+                        "_label_fontKind",
+                        "_label_family",
+                        "_label_height",
+                        "_label_width",
+                        "_label_space",
+                        "_label_slant",
+                        "_label_spacingMode",
+                        "_label_spacing",
+                        "_label_lineSpacing",
+                        "_label_alignment",
+                        "_label_arrangement",
+                        "_label_offsetX",
+                        "_label_offsetY",
+                        "_label_humanWidth",
+                        "_label_humanHeight",
+                        "_label_custom"
+                    };
+
+                    // 2、检查完整原文、辅助访问名称及公共说明文字颜色。
+                    foreach (string name in names)
+                    {
+                        var caption = Field<Label>(control, name);
+                        Assert.IsFalse(string.IsNullOrWhiteSpace(caption.Text), name);
+                        Assert.IsTrue(caption.AutoEllipsis, name);
+                        Assert.AreEqual(FireflyTheme.MutedText, caption.ForeColor, name);
+                        Assert.AreEqual(caption.Text, caption.AccessibleName, name);
+                        Assert.AreEqual(caption.Text, tip.GetToolTip(caption), name);
+                    }
+
+                    // 3、宽度变化只检查提示配置及组件身份，不将其当作实际绘制验收。
+                    foreach (int width in new[] { 320, 460 })
+                    {
+                        control.Width = width;
+                        control.PerformLayout();
+                        Assert.AreSame(tip, Field<ToolTip>(control, "_captionTip"));
+                    }
+
+                    // 4、重复释放后清除独占提示及容器引用，应用共享字体仍可使用。
+                    control.Dispose();
+                    control.Dispose();
+                    Assert.IsTrue(control.IsDisposed);
+                    Assert.IsNull(Field<ToolTip>(control, "_captionTip"));
+                    Assert.IsNull(Field<System.ComponentModel.IContainer>(control, "components"));
+                }
+
+                Assert.IsTrue(TextRenderer.MeasureText("属性说明", FireflyTheme.UiFont).Width > 0);
+            }
+        }
+
         #endregion
 
         #region 私有方法
