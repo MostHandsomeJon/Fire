@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace FireflyLite.Model.Project
 {
@@ -307,6 +308,22 @@ namespace FireflyLite.Model.Project
             // 3、全部通过才发布内部记录，失败路径不泄露其他版本的内容。
             entry = candidate;
             return ProjectResourceStoreStatus.Ready;
+        }
+
+        /// <summary>获取同一锁内的只读资源元数据快照，不复制原始字节。</summary>
+        /// <returns>按资源身份及内容版本稳定排序的独立列表。</returns>
+        public IReadOnlyList<ProjectResourceDescriptor> GetResources()
+        {
+            lock (_gate)
+            {
+                ThrowIfDisposed();
+
+                // 在锁内完成枚举及复制，避免与并发登记产生不一致的遍历结果。
+                // 返回项自身不可变；不公开内部 Entry、字节或可变索引。
+                return _entries.Values.Select(item => item.Descriptor)
+                    .OrderBy(item => item.Key.ResourceId)
+                    .ThenBy(item => item.Key.ContentVersion).ToList().AsReadOnly();
+            }
         }
 
         /// <summary>释放仓库持有的索引和字节引用；允许重复释放。</summary>
