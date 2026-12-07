@@ -362,6 +362,58 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证普通列表状态原文、辅助访问说明及提示资源在两个窗口之间相互独立。</summary>
+        [TestMethod]
+        public void Presentation_ListStatusKeepsFullTextAndIndependentHints()
+        {
+            using (var first = new ObjectListControl())
+            using (var second = new ObjectListControl())
+            {
+                // 1、仅访问空白显示面板，不绑定协调器、不执行对象或设备操作。
+                var firstStatus = PresentationField<Label>(first, "_status");
+                var secondStatus = PresentationField<Label>(second, "_status");
+                var firstTip = PresentationField<ToolTip>(first, "_statusTip");
+                var secondTip = PresentationField<ToolTip>(second, "_statusTip");
+                Assert.AreNotSame(firstTip, secondTip);
+                Assert.IsTrue(firstStatus.AutoEllipsis);
+                Assert.IsFalse(firstStatus.AutoSize);
+                Assert.IsFalse(firstStatus.TabStop);
+                Assert.AreEqual(ContentAlignment.MiddleLeft, firstStatus.TextAlign);
+                Assert.AreEqual(AccessibleRole.StaticText, firstStatus.AccessibleRole);
+                Assert.AreEqual(FireflyTheme.ContentBack, firstStatus.BackColor);
+                Assert.AreEqual(firstStatus.Text, firstTip.GetToolTip(firstStatus));
+                Assert.AreEqual(firstStatus.Text, firstStatus.AccessibleDescription);
+
+                // 2、直接赋予纯显示样本，检查长文字、空白及换行原文完整同步。
+                //    另一个窗口的提示不得受到本窗口变化影响。
+                string secondMessage = secondStatus.Text;
+                string message = "普通列表状态：" + new string('字', 160) + "\r\n第二行说明";
+                firstStatus.Text = message;
+                foreach (int width in new[] { 320, 460 })
+                {
+                    first.Width = width;
+                    first.PerformLayout();
+                    Assert.AreEqual(message, firstStatus.Text);
+                    Assert.AreEqual(message, firstTip.GetToolTip(firstStatus));
+                    Assert.AreEqual(message, firstStatus.AccessibleDescription);
+                    Assert.AreEqual(secondMessage, secondTip.GetToolTip(secondStatus));
+                }
+                firstStatus.Text = string.Empty;
+                Assert.AreEqual(string.Empty, firstTip.GetToolTip(firstStatus));
+                Assert.AreEqual(string.Empty, firstStatus.AccessibleDescription);
+
+                // 3、重复释放第一个面板，验证独占提示引用已清理。
+                //    第二个面板继续显示自身反馈，共享字体仍可使用。
+                first.Dispose();
+                first.Dispose();
+                Assert.IsNull(PresentationField<ToolTip>(first, "_statusTip"));
+                secondStatus.Text = "独立显示反馈";
+                Assert.AreEqual(secondStatus.Text, secondTip.GetToolTip(secondStatus));
+                Assert.AreEqual(secondStatus.Text, secondStatus.AccessibleDescription);
+                Assert.IsTrue(TextRenderer.MeasureText("普通文字", FireflyTheme.UiFont).Width > 0);
+            }
+        }
+
         #region 私有方法
 
         /// <summary>读取指定显示控件字段，仅用于界面属性回归核查。</summary>
