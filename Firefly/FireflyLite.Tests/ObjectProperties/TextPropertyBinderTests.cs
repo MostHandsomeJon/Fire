@@ -2,6 +2,8 @@ using System;
 using System.Reflection;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Controls;
+using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Application.UI.Theming;
 using FireflyLite.Model.Objects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -209,6 +211,57 @@ namespace FireflyLite.Tests.ObjectProperties
                     .Invoke(button, new object[] { EventArgs.Empty });
                 Assert.IsFalse(binder.HasPendingEdits);
                 Assert.AreEqual(1L, items.Revision);
+            }
+        }
+
+        /// <summary>验证文字属性区域的公共界面主题与人工示例只读显示配置。</summary>
+        [TestMethod]
+        public void Presentation_UsesSharedThemeForTextPanel()
+        {
+            using (var control = new TextPropertiesControl())
+            {
+                // 1、检查真实控件及页签的背景、字体和顺序，不创建业务对象或触发提交操作。
+                Assert.AreEqual(FireflyTheme.ContentBack, control.BackColor);
+                Assert.AreEqual(FireflyTheme.Text, control.ForeColor);
+                Assert.AreEqual(FireflyTheme.UiFont.Name, control.Font.Name);
+                Assert.AreEqual(FireflyTheme.ContentBack, Field<TableLayoutPanel>(control, "_root").BackColor);
+                var tabs = Field<TabControl>(control, "_tabs");
+                Assert.IsInstanceOfType(tabs, typeof(PageTabControl));
+                Assert.AreEqual(4, tabs.TabPages.Count);
+                // 页签顺序采用设计器字段核对，不将翻译文字作为业务键。
+                var names = new[] { "_contentTab", "_layoutTab", "_shapeTab", "_variableTab" };
+                for (int i = 0; i < names.Length; i++)
+                {
+                    Assert.AreSame(Field<TabPage>(control, names[i]), tabs.TabPages[i]);
+                    Assert.AreEqual(FireflyTheme.ContentBack, tabs.TabPages[i].BackColor);
+                }
+
+                // 2、主、次操作控件统一使用共享样式，检查辅助访问文字及字体。
+                var apply = Field<Button>(control, "_apply");
+                var preview = Field<Button>(control, "_previewButton");
+                var check = Field<Button>(control, "_fontCheck");
+                Assert.IsInstanceOfType(apply, typeof(PrimaryButton));
+                Assert.IsInstanceOfType(preview, typeof(SecondaryButton));
+                Assert.IsInstanceOfType(check, typeof(SecondaryButton));
+                foreach (var button in new[] { apply, preview, check })
+                {
+                    Assert.AreEqual(button.Text, button.AccessibleName);
+                    Assert.AreEqual(FireflyTheme.UiFont.Name, button.Font.Name);
+                }
+
+                // 3、表格仅修改显示色，人工示例保持只读文本和原有列数。
+                var grid = Field<DataGridView>(control, "_variables");
+                Assert.IsFalse(grid.EnableHeadersVisualStyles);
+                Assert.AreEqual(FireflyTheme.ContentBack, grid.BackgroundColor);
+                Assert.AreEqual(FireflyTheme.GridLine, grid.GridColor);
+                Assert.AreEqual(FireflyTheme.GridHeaderBack, grid.ColumnHeadersDefaultCellStyle.BackColor);
+                Assert.AreEqual(FireflyTheme.GridHeaderText, grid.ColumnHeadersDefaultCellStyle.ForeColor);
+                Assert.AreEqual(FireflyTheme.GridRowAlt, grid.AlternatingRowsDefaultCellStyle.BackColor);
+                Assert.AreEqual(FireflyTheme.SelectionBack, grid.DefaultCellStyle.SelectionBackColor);
+                Assert.AreEqual(FireflyTheme.SelectionText, grid.DefaultCellStyle.SelectionForeColor);
+                Assert.AreEqual(3, grid.Columns.Count);
+                Assert.IsTrue(Field<TextBox>(control, "_sample").ReadOnly);
+                // 本测试只核对控件属性，实际绘制及 DPI 效果需要 Windows 桌面验收。
             }
         }
 
