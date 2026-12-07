@@ -381,14 +381,16 @@ namespace FireflyLite.Tests.ObjectProperties
                 var list=Field<ListBox>(form,"_images");
                 var preview=Field<PictureBox>(form,"_preview");
                 Assert.AreEqual(2,list.Items.Count);
-                Assert.AreEqual(1,list.SelectedIndex);
+                // 资源快照可能按稳定身份排序，不能假定新图片一定处于第二个位置。
+                Assert.IsTrue(list.SelectedIndex>=0,"导入成功后应选中本次资源。");
+                Assert.AreEqual("second.png",editor.DraftImages[list.SelectedIndex].Reference.FileName);
                 Assert.AreEqual(5,preview.Image.Width);
                 Assert.AreEqual(7,preview.Image.Height);
                 Assert.AreEqual(2,notes.SelectionStart);
                 Assert.AreEqual(3,notes.SelectionLength);
                 var selected=list.SelectedItem;
                 var displayed=preview.Image;
-                var reference=editor.DraftImages[1].Reference;
+                var reference=editor.DraftImages[list.SelectedIndex].Reference;
                 var current=editor.Current;
                 Assert.AreEqual(1,current.Images.Resources.Count);
                 Assert.AreEqual(OfflineImageDocumentResult.Success,Call(form,"CheckSavedFile"));
@@ -437,14 +439,15 @@ namespace FireflyLite.Tests.ObjectProperties
 
                 // 5、重新读取同一文档后，按稳定资源身份恢复图片选择而非旧对象引用。
                 Assert.AreEqual(true,Call(form,"ShowResult",editor.TryReload(true)));
-                Assert.AreEqual(1,list.SelectedIndex);
-                Assert.AreEqual(reference.ResourceId,editor.DraftImages[1].Reference.ResourceId);
-                Assert.AreEqual(reference.ContentVersion,editor.DraftImages[1].Reference.ContentVersion);
+                Assert.IsTrue(list.SelectedIndex>=0,"重载后必须恢复原图片身份。");
+                var restored=editor.DraftImages[list.SelectedIndex];
+                Assert.AreEqual(reference.ResourceId,restored.Reference.ResourceId);
+                Assert.AreEqual(reference.ContentVersion,restored.Reference.ContentVersion);
                 Assert.AreEqual(5,preview.Image.Width);
                 Assert.AreEqual(7,preview.Image.Height);
 
                 // 6、移除仅修改草稿；放弃后恢复保存基线，最后关闭清除全部显示状态。
-                Assert.AreEqual(true,Call(form,"RemoveConfirmedResource",editor.DraftImages[1]));
+                Assert.AreEqual(true,Call(form,"RemoveConfirmedResource",restored));
                 Assert.AreEqual(0,list.SelectedIndex);
                 Assert.AreEqual(2,preview.Image.Width);
                 Assert.AreEqual(1,editor.DraftImages.Count);
