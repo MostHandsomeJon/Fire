@@ -819,6 +819,142 @@ namespace FireflyLite.Tests.Integration
             }
         }
 
+        /// <summary>正式编辑窗口打开期间主视图释放，随后打开失败时补齐无借用者会话的清理。</summary>
+        [TestMethod]
+        public void ViewDisposalDuringFailedFormalEditorOpenReleasesSession()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                ProjectSession attempted = null;
+                Action lateClosed = null;
+                Action lateSaved = null;
+                int summaries = f.View.SummaryCount;
+
+                // 1、模拟窗口尚未成功建立，主视图先收到释放通知。
+                f.Windows.BeforeNewEditor = (session, closed, saved) =>
+                {
+                    attempted = session;
+                    lateClosed = closed;
+                    lateSaved = saved;
+                    f.View.DisposeView();
+                    // 临时窗口身份尚有效时，不得提前释放正在构造窗口所借用的会话。
+                    Assert.AreEqual("old", session.Current.Info.Name);
+                    throw new InvalidOperationException("模拟正式编辑窗口创建失败");
+                };
+
+                // 2、打开失败撤销临时借用身份；不再等待不存在的窗口关闭通知。
+                f.View.Edit();
+                Assert.IsNotNull(attempted);
+                Assert.IsNull(f.Windows.EditorSession);
+                Assert.ThrowsException<ObjectDisposedException>(() => { var unused = attempted.Current; });
+
+                // 3、失效通知与重复释放不再访问会话或刷新主视图。
+                lateClosed();
+                lateSaved();
+                f.View.DisposeView();
+                Assert.AreEqual(summaries, f.View.SummaryCount);
+                using (var saved = ProjectSession.OpenSaved(f.Old))
+                    Assert.AreEqual("old", saved.Current.Info.Name);
+            }
+        }
+
+        /// <summary>未首次保存候选打开期间主视图释放，打开失败时同时清理无借用者会话。</summary>
+        [TestMethod]
+        public void ViewDisposalDuringFailedCandidateOpenReleasesBothSessions()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.Edit();
+                var formal = f.Windows.EditorSession;
+                ProjectSession candidate = null;
+                Action lateClosed = null;
+                Action lateSaved = null;
+
+                // 1、正常关闭旧编辑窗口后，新候选构造过程模拟主视图释放。
+                f.Windows.BeforeNewEditor = (session, closed, saved) =>
+                {
+                    candidate = session;
+                    lateClosed = closed;
+                    lateSaved = saved;
+                    f.View.DisposeView();
+                    Assert.ThrowsException<ObjectDisposedException>(() => { var unused = formal.Current; });
+                    Assert.IsNull(candidate.FilePath);
+                    throw new InvalidOperationException("模拟候选编辑窗口创建失败");
+                };
+
+                // 2、候选打开失败后不产生工程文件；正式会话和新候选都已释放。
+                f.View.New();
+                Assert.IsNotNull(candidate);
+                Assert.IsNull(f.Windows.EditorSession);
+                Assert.ThrowsException<ObjectDisposedException>(() => { var unused = candidate.Current; });
+                Assert.ThrowsException<ObjectDisposedException>(() => { var unused = formal.Current; });
+                lateClosed();
+                lateSaved();
+                f.View.DisposeView();
+                Assert.AreEqual(2, Directory.GetFiles(f.DirectoryPath, "*.firefly").Length);
+            }
+        }
+
+        /// <summary>没有活动窗口借用时，视图最终释放负责结束会话及遗留草稿。</summary>
+        [TestMethod]
+        public void ViewDisposalWithoutBorrowerClosesOrphanedDraft()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                f.View.Edit();
+                var formal = f.Windows.EditorSession;
+                var draft = formal.BeginDraft();
+                draft.SetProjectInfo("未提交内容", "");
+
+                // 1、模拟已失去窗口借用身份但仍存在遗留草稿的异常状态。
+                // 该状态不代表正常关闭可以绕过用户确认，仅用于最终释放回归。
+                f.Windows.CloseEditorForTest();
+                Assert.IsTrue(formal.HasActiveDraft);
+                Assert.IsFalse(draft.IsClosed);
+
+                // 2、宿主已无借用者，不等待第二次窗口通知；会话负责关闭遗留草稿。
+                f.View.DisposeView();
+                Assert.IsTrue(draft.IsClosed);
+                Assert.ThrowsException<ObjectDisposedException>(() => { var unused = formal.Current; });
+                using (var saved = ProjectSession.OpenSaved(f.Old))
+                    Assert.AreEqual("old", saved.Current.Info.Name);
+            }
+        }
+
+        /// <summary>窗口创建失败但主视图仍有效时保留正式会话，允许再次打开。</summary>
+        [TestMethod]
+        public void FailedEditorOpenWithLiveViewKeepsSessionForRetry()
+        {
+            using (var f = new Fixture())
+            {
+                f.OpenInitial();
+                ProjectSession attempted = null;
+                f.Windows.BeforeNewEditor = (session, closed, saved) =>
+                {
+                    attempted = session;
+                    throw new InvalidOperationException("模拟窗口创建失败");
+                };
+
+                // 1、普通打开失败不能释放仍由有效主视图拥有的正式工程。
+                f.View.Edit();
+                Assert.IsNotNull(attempted);
+                Assert.IsNull(f.Windows.EditorSession);
+                Assert.AreEqual("old", attempted.Current.Info.Name);
+                StringAssert.Contains(f.View.Log, "工程编辑窗口打开失败");
+
+                // 2、解除故障后重新打开同一正式会话，并沿用既有释放契约。
+                f.Windows.BeforeNewEditor = null;
+                f.View.Edit();
+                Assert.AreSame(attempted, f.Windows.EditorSession);
+                f.Windows.CloseEditorForTest();
+                f.View.DisposeView();
+                Assert.ThrowsException<ObjectDisposedException>(() => { var unused = attempted.Current; });
+            }
+        }
+
         /// <summary>独立临时目录及被动视图，隔离每个测试的磁盘文件。</summary>
         private sealed class Fixture : IDisposable
         {
@@ -867,6 +1003,9 @@ namespace FireflyLite.Tests.Integration
             public string LastEditorName;
             public Action OnClose;
 
+            /// <summary>在新窗口取得借用前模拟构造异常及同步释放通知。</summary>
+            public Action<ProjectSession, Action, Action> BeforeNewEditor;
+
             public ProjectSession EditorSession;
             private Action _closed;
             private Action _saved;
@@ -881,6 +1020,8 @@ namespace FireflyLite.Tests.Integration
                 LastEditorName = session.Current.Info.Name;
                 // 与真实窗口服务一致，同一窗口重复激活不替换已订阅的回调。
                 if (ReferenceEquals(EditorSession, session)) return;
+                // 构造失败不登记活动窗口，符合 IWindowService 的新窗口失败契约。
+                BeforeNewEditor?.Invoke(session, closed, saved);
                 EditorSession = session;
                 _closed = closed;
                 _saved = saved;

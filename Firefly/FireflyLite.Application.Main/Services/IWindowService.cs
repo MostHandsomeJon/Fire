@@ -8,6 +8,8 @@ namespace FireflyLite.Application.Main.Services
     {
         /// <summary>
         /// 打开工程编辑窗。已打开时只切到前台。
+        /// 新窗口构造或显示失败并抛出异常时，窗口服务须先解除本次窗口的会话借用；
+        /// 已存在窗口的激活失败不改变该窗口的所有权。
         /// </summary>
         /// <param name="session">宿主拥有的真实离线工程会话。</param>
         /// <param name="closed">窗口完成释放后的通知；重复激活不重复订阅。</param>

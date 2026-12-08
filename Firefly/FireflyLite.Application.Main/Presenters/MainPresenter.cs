@@ -405,7 +405,13 @@ namespace FireflyLite.Application.Main.Presenters
                 // 3、新建窗口失败只清理本次登记；重复激活失败不撤销仍存在的窗口身份。
                 // 如果释放回调已经清理该身份，不重复处理候选或正式会话。
                 if (isNew && ReferenceEquals(_editorBinding, binding))
+                {
                     _editorBinding = null;
+
+                    // 4、构造窗口期间可能同步释放主视图。当新窗口打开失败且没有
+                    // 活动借用者时，不会再收到窗口关闭通知，必须补齐最终会话释放。
+                    if (_viewDisposed) ReleaseUnborrowedSessions();
+                }
                 throw;
             }
         }
@@ -667,10 +673,30 @@ namespace FireflyLite.Application.Main.Presenters
             View.SaveProjectRequested -= OnSaveProject;
             View.EditProjectRequested -= OnEditProject;
             View.SettingsRequested -= OnSettings;
-            // 即使当前窗口没有活动草稿（例如归档成功但连续编辑恢复失败），它仍借用会话。
-            // 必须等该窗口完成释放；没有窗口借用时才沿用原来的草稿保护检查。
-            bool editorOwnsSession = _editorBinding != null && ReferenceEquals(_editorBinding.Session, _session);
-            if (!editorOwnsSession && (_session == null || !_session.HasActiveDraft)) ReleaseSession();
+            // 以窗口借用身份判断延迟释放，而不是仅凭活动草稿状态推断窗口所有权。
+            ReleaseUnborrowedSessions();
+        }
+
+        /// <summary>仅在主视图已释放时，结束不存在活动窗口借用的宿主会话。</summary>
+        private void ReleaseUnborrowedSessions()
+        {
+            if (!_viewDisposed) return;
+
+            // 1、窗口身份比草稿状态更准确：没有草稿的活动窗口仍可能访问会话。
+            // 反之，无窗口借用的遗留草稿由 ProjectSession.Dispose 结束，
+            // 不等待一个永远不会到达的关闭通知。
+            var borrowed = _editorBinding?.Session;
+            if (_session != null && !ReferenceEquals(_session, borrowed))
+                ReleaseSession();
+
+            // 2、未首次保存的新建候选具有独立所有权；先清空字段再释放，
+            // 避免失败回滚或迟到回调重复处置。仍被窗口借用时等待正常释放通知。
+            if (_newSession != null && !ReferenceEquals(_newSession, borrowed))
+            {
+                var candidate = _newSession;
+                _newSession = null;
+                candidate.Dispose();
+            }
         }
 
         /// <summary>释放当前独占会话并先解除字段引用，避免重复释放。</summary>
