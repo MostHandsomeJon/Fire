@@ -1,0 +1,124 @@
+﻿# HW-06e：只构建正式 Settings 及其项目依赖，使用人工元数据验证独立页面。
+# 不启动 Shell、Presenter、设备实例、真实资源读写或加工流程。
+[CmdletBinding()]
+param([string]$ResultsDirectory = 'settings-page-results')
+
+$ErrorActionPreference = 'Stop'
+$firefly = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..')).FullName
+$results = (New-Item -ItemType Directory -Force -Path $ResultsDirectory).FullName
+$project = Join-Path $firefly 'FireflyLite.Application.Settings\FireflyLite.Application.Settings.csproj'
+
+# 1、按实际依赖声明恢复既有 NuGet 包，不升级依赖版本。
+foreach ($name in @('Model', 'Core', 'Communication', 'Hardware.Galvo.Base', 'Logger', 'Application.UI')) {
+    $packages = Join-Path $firefly "FireflyLite.$name\packages.config"
+    & nuget restore $packages -PackagesDirectory (Join-Path $firefly 'packages') -NonInteractive
+    if ($LASTEXITCODE -ne 0) { throw "NuGet restore failed: $name" }
+}
+
+# 2、构建正式项目，不使用复制或删减后的项目清单，分别记录二进制与日志。
+foreach ($configuration in @('Debug', 'Release')) {
+    $log = Join-Path $results "$configuration-build.log"
+    & msbuild $project /t:Rebuild "/p:Configuration=$configuration" /p:Platform=x64 /nologo "/flp:logfile=$log;verbosity=normal"
+    if ($LASTEXITCODE -ne 0) { throw "Formal Settings $configuration build failed." }
+    $dll = Join-Path $firefly "FireflyLite.Application.Settings\bin\x64\$configuration\FireflyLite.Application.Settings.dll"
+    if (-not (Test-Path -LiteralPath $dll -PathType Leaf)) { throw "Formal Settings $configuration DLL missing." }
+    Get-FileHash -LiteralPath $dll -Algorithm SHA256 | Format-List | Out-File (Join-Path $results "$configuration-sha256.txt")
+}
+
+# 3、只在 STA x64 进程加载正式页面依赖，不实例化业务协调器。
+if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA' -or -not [Environment]::Is64BitProcess) {
+    throw 'Offline Settings checks require an x64 STA PowerShell process.'
+}
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$bin = Join-Path $firefly 'FireflyLite.Application.Settings\bin\x64\Release'
+foreach ($name in @('FireflyLite.Model', 'FireflyLite.Application.UI', 'FireflyLite.Application.Settings')) {
+    [void][Reflection.Assembly]::LoadFrom((Join-Path $bin "$name.dll"))
+}
+
+# 4、使用真实页面的公共 API 绑定人工数据；只读取控件树以验证渲染状态。
+function Assert-Check([bool]$Condition, [string]$Message) {
+    if (-not $Condition) { throw $Message }
+}
+function Get-Field($Object, [string]$Name) {
+    $field = $Object.GetType().GetField($Name, [Reflection.BindingFlags]'Instance,NonPublic')
+    if ($null -eq $field) { throw "Expected page field missing: $Name" }
+    return $field.GetValue($Object)
+}
+function Save-Page($Page, [string]$Name) {
+    $Page.PerformLayout()
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check ($Page.Width -gt 0 -and $Page.Height -gt 0) 'Page has no drawable area.'
+    $bitmap = New-Object System.Drawing.Bitmap($Page.Width, $Page.Height)
+    try {
+        $Page.DrawToBitmap($bitmap, $Page.ClientRectangle)
+        $bitmap.Save((Join-Path $results "$Name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+    }
+    finally { $bitmap.Dispose() }
+}
+
+$form = New-Object System.Windows.Forms.Form
+$page = $null
+try {
+    $form.ClientSize = New-Object System.Drawing.Size(1280, 800)
+    $page = New-Object FireflyLite.Application.Settings.DeviceSettings.Views.DeviceSettingsPage
+    $form.Controls.Add($page)
+    $form.Show()
+    [System.Windows.Forms.Application]::DoEvents()
+
+    # 5、验证实际设备树文本及选中身份；不提供任何真实设备地址或配置参数。
+    $item = New-Object FireflyLite.Application.Settings.DeviceSettings.ViewModels.DeviceListItem
+    $item.Id = 'C0'
+    $item.Key = 'fixture'
+    $item.Name = 'Offline fixture'
+    $item.Kind = [FireflyLite.Application.Settings.DeviceSettings.ViewModels.DeviceKind]::Camera
+    $item.HasDeviceFile = $true
+    $item.ConfiguredEnabled = $false
+    $items = New-Object 'System.Collections.Generic.List[FireflyLite.Application.Settings.DeviceSettings.ViewModels.DeviceListItem]'
+    $items.Add($item)
+    $page.ShowDevices($items, 'C0')
+    $tree = Get-Field $page '_tree'
+    Assert-Check ($page.SelectedDeviceId -ceq 'C0') 'Tree selection differs.'
+    Assert-Check ($tree.SelectedNode.Text.Contains('配置禁用')) 'Offline configuration caption missing.'
+
+    # 6、验证未知布局的完整只读摘要、滚动设置以及正式主题颜色。
+    $detail = New-Object FireflyLite.Application.Settings.DeviceSettings.ViewModels.DeviceDetail
+    $detail.Key = 'fixture'
+    $detail.Title = 'Offline fixture'
+    $detail.StatusText = '人工离线资源'
+    $row = New-Object FireflyLite.Application.Settings.DeviceSettings.ViewModels.ResourceRow
+    $row.Id = 'Intrinsic'
+    $row.TypeText = '内参'
+    $detail.Resources.Add($row)
+    $page.ShowDevice($detail, 'Intrinsic')
+
+    $content = New-Object FireflyLite.Application.Settings.DeviceSettings.ViewModels.ResourceContent
+    $content.OfflineSummary = "人工离线摘要" + [Environment]::NewLine + '未知成像类型'
+    $page.ShowResourceContent($content)
+    $summary = Get-Field $page '_offlineSummary'
+    Assert-Check ($summary.Visible -and $summary.ReadOnly -and $summary.Multiline) 'Summary is not visible and read-only.'
+    Assert-Check ($summary.Dock -eq [System.Windows.Forms.DockStyle]::Fill) 'Summary-only layout differs.'
+    Assert-Check ($summary.ScrollBars -eq [System.Windows.Forms.ScrollBars]::Vertical) 'Summary scroll setting differs.'
+    $theme = [FireflyLite.Application.UI.Theming.FireflyTheme]
+    Assert-Check ($summary.BackColor.ToArgb() -eq $theme::ContentBack.ToArgb()) 'Summary background differs from shared theme.'
+    Assert-Check ($summary.ForeColor.ToArgb() -eq $theme::Text.ToArgb()) 'Summary foreground differs from shared theme.'
+    Save-Page $page 'offline-summary'
+
+    # 7、只改变窗口尺寸并记录布局证据，不修改实际标定数据。
+    $form.ClientSize = New-Object System.Drawing.Size(1000, 700)
+    Save-Page $page 'offline-summary-compact'
+    Assert-Check ($summary.Width -gt 0 -and $summary.Height -gt 0 -and $summary.Visible) 'Compact summary is not reachable.'
+
+    # 8、验证切换为空资源时旧摘要隐藏，避免残留上一资源的信息。
+    $empty = New-Object FireflyLite.Application.Settings.DeviceSettings.ViewModels.ResourceContent
+    $empty.Message = '未配置资源'
+    $page.ShowResourceContent($empty)
+    Assert-Check (-not $summary.Visible) 'Previous summary still visible after resource switch.'
+    Save-Page $page 'offline-empty-resource'
+    'PASS SettingsPageOfflineDisplay' | Set-Content -LiteralPath (Join-Path $results 'page-checks.log') -Encoding UTF8
+}
+finally {
+    # 9、只释放测试窗体及其控件；不触发业务保存、连接或关闭设备。
+    if ($null -ne $page) { $page.Dispose() }
+    $form.Dispose()
+}
