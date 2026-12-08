@@ -7,6 +7,8 @@ using FireflyLite.Hardware.Services;
 using FireflyLite.Model.Devices;
 using FireflyLite.Business.Devices;
 using FireflyLite.Application.Settings.DeviceSettings.ViewModels;
+using FireflyLite.Application.Settings.DeviceSettings.Services;
+using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
 
 namespace FireflyLite.Hardware.OfflineChecks
@@ -333,6 +335,8 @@ namespace FireflyLite.Hardware.OfflineChecks
             SettingsCameraOfflineSummary();
             SettingsIntrinsicOfflineSummary();
             SettingsIntrinsicEditorStructureRestriction();
+            JsonDraftOverlayPreservesObjects();
+            JsonDraftOverlayExplicitValues();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -1089,6 +1093,84 @@ namespace FireflyLite.Hardware.OfflineChecks
             config.Cameras.RemoveRange(1, 2);
             Require(DeviceSettingsViewModelBuilder.GetIntrinsicEditorRestriction(config) == null
                 && config.Cameras[0].Name == "First", "Representable mono shape changed");
+        }
+
+        /// <summary>
+        /// HW-06d2：使用与设备无关的人工文档验证递归对象覆盖、原始快照及未知字段保留。
+        /// </summary>
+        private static void JsonDraftOverlayPreservesObjects()
+        {
+            var original = JObject.Parse(@"{
+                'Title':'old','title':'lowercase','Extension':'keep',
+                'Display':{'Name':'old','Extension':{'Tag':'keep','Count':2}},
+                'MissingPatch':null
+            }");
+            var patch = JObject.Parse(@"{
+                'Title':'new','Display':{'Name':'new','Extension':{'Count':3}}
+            }");
+            var originalCopy = (JObject)original.DeepClone();
+            var patchCopy = (JObject)patch.DeepClone();
+
+            // 1、逐层保留未提交属性；大小写不同的原始字段不合并。
+            var result = JsonDraftOverlay.Apply(original, patch);
+            Require((string)result["Title"] == "new" && (string)result["title"] == "lowercase"
+                && (string)result["Extension"] == "keep", "Root fields changed");
+            Require((string)result["Display"]["Name"] == "new"
+                && (string)result["Display"]["Extension"]["Tag"] == "keep"
+                && (int)result["Display"]["Extension"]["Count"] == 3, "Nested extension lost");
+            Require(result.Property("MissingPatch") != null
+                && result["MissingPatch"].Type == JTokenType.Null, "Original null lost");
+
+            // 2、空对象补丁及重复覆盖不产生额外变化，原始快照保持不变。
+            Require(JToken.DeepEquals(original, JsonDraftOverlay.Apply(original, new JObject()))
+                && JToken.DeepEquals(result, JsonDraftOverlay.Apply(result, patch)), "Overlay not idempotent");
+            Require(JToken.DeepEquals(original, originalCopy)
+                && JToken.DeepEquals(patch, patchCopy), "Input object modified");
+
+            // 3、返回值与两个输入独立，模拟取消修改时原始快照仍可使用。
+            result["Display"]["Extension"]["Tag"] = "edited";
+            result["Display"]["Name"] = "changed";
+            Require(JToken.DeepEquals(original, originalCopy) && JToken.DeepEquals(patch, patchCopy),
+                "Result shares mutable input");
+            Throws<ArgumentNullException>(() => JsonDraftOverlay.Apply(null, patch));
+            Throws<ArgumentNullException>(() => JsonDraftOverlay.Apply(original, null));
+        }
+
+        /// <summary>验证显式空值、默认值、类型变化及数组整体替换语义。</summary>
+        private static void JsonDraftOverlayExplicitValues()
+        {
+            var original = JObject.Parse(@"{
+                'Clear':{'Tag':'old'},'Omitted':null,'Number':9,'Flag':true,
+                'List':[{'Name':'A','Extension':'old'},{'Name':'B'}],
+                'EmptyList':[1,2], 'ReplaceObject':'old', 'ReplaceScalar':{'Tag':1}
+            }");
+            var patch = JObject.Parse(@"{
+                'Clear':null,'Number':0,'Flag':false,'NewNull':null,
+                'List':[{'Name':'B'},{'Name':'A'}],'EmptyList':[],
+                'ReplaceObject':{'Name':'new'},'ReplaceScalar':'new'
+            }");
+            var result = JsonDraftOverlay.Apply(original, patch);
+
+            // 1、缺失属性与显式 null 不同；数值 0、false 不是缺失。
+            Require(result["Clear"].Type == JTokenType.Null
+                && result["Omitted"].Type == JTokenType.Null
+                && result.Property("NewNull") != null && result["NewNull"].Type == JTokenType.Null
+                && result.Property("NeverDeclared") == null
+                && (int)result["Number"] == 0 && !(bool)result["Flag"], "Explicit value semantics changed");
+
+            // 2、数组按补丁顺序整体替换，不将旧条目扩展字段错误移到另一项。
+            var list = (JArray)result["List"];
+            Require(list.Count == 2 && (string)list[0]["Name"] == "B"
+                && (string)list[1]["Name"] == "A" && list[0]["Extension"] == null
+                && list[1]["Extension"] == null && ((JArray)result["EmptyList"]).Count == 0,
+                "Array replacement semantics changed");
+
+            // 3、对象与标量互换仍遵循显式覆盖规则，数组未出现在补丁中则保留。
+            Require((string)result["ReplaceObject"]["Name"] == "new"
+                && (string)result["ReplaceScalar"] == "new", "Type replacement changed");
+            var untouched = JsonDraftOverlay.Apply(original, JObject.Parse("{'Number':1}"));
+            Require(JToken.DeepEquals(untouched["List"], original["List"]),
+                "Omitted array changed");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
