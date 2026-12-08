@@ -184,6 +184,7 @@ jobs:
           $unreviewed = @($findings | Where-Object { $_.Status -eq 'Unreviewed' })
           $summary = [ordered]@{
             Scope = 'Explicit solution project and packages.config declarations only'
+            Commit = $env:GITHUB_SHA
             Projects = $inventory.Count
             ProjectReferenceDeclarations = $projectEdges.Count
             PackagesConfigFiles = @($inventory | Where-Object { $_.HasPackagesConfig }).Count
@@ -196,6 +197,73 @@ jobs:
           ConvertTo-Json -InputObject $summary -Depth 5 | Set-Content -LiteralPath hardware-offline-results/legacy-dependency-review.json -Encoding UTF8
           Write-Host "Legacy declarations: $($findings.Count); remaining exceptions: $($remaining.Count)"
           if ($unreviewed.Count -ne 0) { throw 'Unreviewed legacy presentation declarations; inspect uploaded evidence.' }
+      - name: Verify architecture evidence consistency
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # HW-09b：重新读取实际生成的报告，而不是复用生成过程中的内存变量。
+          $root = 'hardware-offline-results'
+          $inventory = @(Import-Csv -LiteralPath (Join-Path $root 'solution-dependency-inventory.csv'))
+          $edges = @(Import-Csv -LiteralPath (Join-Path $root 'solution-project-reference-edges.csv'))
+          $summary = Get-Content -LiteralPath (Join-Path $root 'legacy-dependency-review.json') -Raw | ConvertFrom-Json
+          $findings = @($summary.Findings | Where-Object { $null -ne $_ })
+
+          # 1、以本次解决方案声明核对清单身份及提交来源，不能只比较总数。
+          $solution = Get-Content -LiteralPath 'Firefly/FireflyLite.sln' -Raw
+          $entries = [regex]::Matches($solution, '(?m)^Project\("[^"]+"\) = "[^"]+", "([^"]+\.csproj)"')
+          $expected = @($entries | ForEach-Object { $_.Groups[1].Value.Replace('/', '\') })
+          $actual = @($inventory | ForEach-Object { $_.Project })
+          if ($expected.Count -eq 0 -or $actual.Count -ne $expected.Count -or
+              @($actual | Sort-Object -Unique).Count -ne $actual.Count -or
+              @(Compare-Object -ReferenceObject $expected -DifferenceObject $actual -CaseSensitive).Count -ne 0) {
+            throw 'Architecture inventory project identities differ from solution.'
+          }
+          if ($summary.Commit -cne $env:GITHUB_SHA -or $summary.Projects -ne $inventory.Count) {
+            throw 'Architecture evidence commit or project count differs.'
+          }
+
+          # 2、检查每条记录的来源项目，逐项目核对引用数和遗留声明数。
+          foreach ($edge in $edges) {
+            if ($actual -cnotcontains $edge.SourceProject -or [string]::IsNullOrWhiteSpace($edge.DeclaredTarget)) {
+              throw 'Invalid project reference evidence row.'
+            }
+          }
+          foreach ($finding in $findings) {
+            if ($actual -cnotcontains $finding.Project -or [string]::IsNullOrWhiteSpace($finding.Declaration) -or
+                $finding.Origin -cnotin @('Reference', 'PackageReference', 'packages.config') -or
+                $finding.Status -cnotin @('RemainingException', 'Unreviewed')) {
+              throw 'Invalid legacy declaration evidence row.'
+            }
+          }
+          foreach ($row in $inventory) {
+            $projectEdges = @($edges | Where-Object { $_.SourceProject -ceq $row.Project })
+            $projectFindings = @($findings | Where-Object { $_.Project -ceq $row.Project })
+            if ([int]$row.ProjectReferences -ne $projectEdges.Count -or
+                [int]$row.LegacyDeclarations -ne $projectFindings.Count) {
+              throw "Architecture evidence row count differs: $($row.Project)"
+            }
+            if ($row.HasPackagesConfig -cnotin @('True', 'False') -or
+                [int]$row.ExplicitReferences -lt 0 -or [int]$row.PackageDeclarations -lt 0 -or
+                ($row.HasPackagesConfig -ceq 'False' -and [int]$row.PackageDeclarations -ne 0)) {
+              throw "Invalid dependency inventory row: $($row.Project)"
+            }
+          }
+
+          # 3、核对 JSON 汇总与实际 CSV、明细的计数及零遗留声明含义。
+          $remaining = @($findings | Where-Object { $_.Status -ceq 'RemainingException' })
+          $unreviewed = @($findings | Where-Object { $_.Status -ceq 'Unreviewed' })
+          if ($summary.ProjectReferenceDeclarations -ne $edges.Count -or
+              $summary.PackagesConfigFiles -ne @($inventory | Where-Object { $_.HasPackagesConfig -ceq 'True' }).Count -or
+              $summary.LegacyDeclarations -ne $findings.Count -or
+              $summary.RemainingExceptions -ne $remaining.Count -or
+              $summary.UnreviewedDeclarations -ne $unreviewed.Count -or
+              $summary.ZeroLegacyDeclarations -isnot [bool] -or
+              $summary.ZeroLegacyDeclarations -ne ($findings.Count -eq 0) -or
+              $unreviewed.Count -ne 0) {
+            throw 'Architecture evidence summary is inconsistent.'
+          }
+          # 通过仅表示静态报告一致，不代表零遗留依赖或实际设备验收。
+          'PASS ArchitectureEvidenceConsistency' | Set-Content -LiteralPath (Join-Path $root 'architecture-evidence-check.log') -Encoding UTF8
       # 两种模式都使用既有 Newtonsoft.Json，仅做离线 JSON 检查。
       - uses: NuGet/setup-nuget@v2
       - name: Restore shared offline JSON dependency
