@@ -69,12 +69,15 @@ namespace FireflyLite.Application.Settings.DeviceSettings
             {
                 foreach (string[] camera in data.CameraRows)
                 {
-                    _cameras.Rows.Add(Pad(camera, 4));
+                    int rowIndex = _cameras.Rows.Add(Pad(camera, 4));
+                    // 首列与设备树使用同一完整身份文案；截断时保留悬浮提示。
+                    _cameras.Rows[rowIndex].Cells[0].ToolTipText = Convert.ToString(_cameras.Rows[rowIndex].Cells[0].Value);
                 }
 
                 foreach (string[] galvo in data.GalvoRows)
                 {
-                    _galvos.Rows.Add(Pad(galvo, 3));
+                    int rowIndex = _galvos.Rows.Add(Pad(galvo, 3));
+                    _galvos.Rows[rowIndex].Cells[0].ToolTipText = Convert.ToString(_galvos.Rows[rowIndex].Cells[0].Value);
                 }
             }
 
