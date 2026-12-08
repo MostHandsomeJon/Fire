@@ -389,6 +389,47 @@ namespace FireflyLite.Tests.Devices
             }
         }
 
+        /// <summary>
+        /// 设备 Key 按 Ordinal 比较，资源文件的 Key 仅大小写不一致也应报告。
+        /// 测试仅修改临时 JSON，不接触设备。
+        /// </summary>
+        [TestMethod]
+        public void Load_CameraDeviceKeyCaseMismatch_IsReported()
+        {
+            using (DeviceConfigFixture fixture = new DeviceConfigFixture())
+            {
+                // 保留装配项原 Key，只改变目标文件的大小写，隔离测试变量。
+                fixture.Replace("Devices/Cameras/Kwm.json", "'Key': 'KWM_CAMERA_001'", "'Key': 'kwm_camera_001'");
+                DeviceAssembly assembly = fixture.Load();
+
+                Assert.IsNotNull(Find(assembly, Kwm, AssemblyResourceType.Device, "Key"), Describe(assembly));
+                Assert.AreEqual(Kwm, assembly.Cameras[0].Key);
+                Assert.AreEqual("kwm_camera_001", assembly.Cameras[0].Device.Key);
+                Assert.IsFalse(assembly.IsValid);
+            }
+        }
+
+        /// <summary>
+        /// 禁用相机仅表示配置意愿；离线装配仍保留该条目供设置界面展示。
+        /// </summary>
+        [TestMethod]
+        public void Load_DisabledCamera_RemainsInOfflineInventory()
+        {
+            using (DeviceConfigFixture fixture = new DeviceConfigFixture())
+            {
+                // 仅改变配置标记，不改变设备身份与其他资源引用。
+                fixture.Replace("Devices/Cameras/Kwm.json", "'Enabled': true", "'Enabled': false");
+                DeviceAssembly assembly = fixture.Load();
+
+                AssertNoIssues(assembly);
+                Assert.AreEqual(2, assembly.Cameras.Count);
+                Assert.AreEqual(Kwm, assembly.Cameras[0].Key);
+                Assert.IsFalse(assembly.Cameras[0].Device.Enabled);
+                Assert.IsNotNull(assembly.Cameras[0].Capture);
+                Assert.IsNotNull(assembly.Cameras[0].Intrinsic);
+            }
+        }
+
         [TestMethod]
         public void Load_OutputPathAbsolute_IsReportedWithoutDevice()
         {

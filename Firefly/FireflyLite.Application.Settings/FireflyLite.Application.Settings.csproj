@@ -149,6 +149,8 @@
       <DependentUpon>DeviceAssemblyControl.cs</DependentUpon>
     </Compile>
     <Compile Include="DeviceSettings\Services\DeviceEditSession.cs" />
+    <Compile Include="DeviceSettings\Services\JsonDraftOverlay.cs" />
+    <Compile Include="DeviceSettings\Services\OfflineDocumentEditBaseline.cs" />
     <Compile Include="DeviceSettings\Views\DeviceEditDialog.cs">
       <SubType>Form</SubType>
     </Compile>

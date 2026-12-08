@@ -98,7 +98,12 @@ namespace FireflyLite.Vision.Workflow
                 if (source == null || target == null) { errors.Add("数据端口不存在或方向错误。"); continue; }
                 if (!targets.Add(Tuple.Create(binding.Target.NodeId, binding.Target.PortKey)))
                     errors.Add("同一输入端口只能绑定一个来源。");
-                if (source.DataType != target.DataType) errors.Add("端口数据类型不兼容：" + source.DataType + " -> " + target.DataType);
+                // 保留原有精确类型判断；诊断同时携带节点与稳定端口键，便于离线编辑定位。
+                // 不使用显示名称推断身份，不转换数据类型，也不改变端口接受规则。
+                if (source.DataType != target.DataType)
+                    errors.Add("端口数据类型不兼容：" + source.DataType + " -> " + target.DataType
+                        + "；来源：" + binding.Source.NodeId + "." + binding.Source.PortKey
+                        + "；目标：" + binding.Target.NodeId + "." + binding.Target.PortKey);
                 // 数据来源必须在执行图上严格位于目标上游，禁止依靠画布位置或节点列表顺序猜测。
                 if (binding.Source.NodeId == binding.Target.NodeId || !Reachable(edges, binding.Source.NodeId, binding.Target.NodeId))
                     errors.Add("数据来源不在执行上游。");

@@ -231,7 +231,10 @@ namespace FireflyLite.Business.Devices
                     Add("CaptureParameters.ScanCount", "扫描次数至少为 1。");
                 }
 
-                if (p.BandwidthPercent <= 0 || p.BandwidthPercent > 100)
+                // 带宽字段是普通配置百分比；NaN 不满足任何大小比较，必须显式拒绝。
+                // 只核对配置值是否为有限数，不推断实际设备的能力或参数有效性。
+                if (double.IsNaN(p.BandwidthPercent) || double.IsInfinity(p.BandwidthPercent)
+                    || p.BandwidthPercent <= 0 || p.BandwidthPercent > 100)
                 {
                     Add("CaptureParameters.BandwidthPercent", "带宽应在 0 到 100 之间。");
                 }

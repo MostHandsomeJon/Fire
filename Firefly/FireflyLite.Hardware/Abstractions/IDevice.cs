@@ -8,7 +8,8 @@ namespace FireflyLite.Hardware.Abstractions
     /// <summary>
     /// 统一设备接口
     /// <para>
-    /// 定义所有硬件设备的通用能力，使设备管理器能够统一管理不同类型的设备。
+    /// 定义不同设备共用的接口签名；接口本身不实现状态机、线程安全或资源所有权管理。
+    /// 具体实现之间可能存在行为差异，不能仅凭接口名称或布尔返回值推断物理状态。
     /// </para>
     /// <para>
     /// 特点：
@@ -30,7 +31,7 @@ namespace FireflyLite.Hardware.Abstractions
     {
         /// <summary>
         /// 设备ID
-        /// <para>设备的唯一标识符，通常是序列号或MAC地址</para>
+        /// <para>实现方提供的设备标识；不能假定等同于资源文件 Key、登记键或厂商序列号。</para>
         /// </summary>
         string DeviceId { get; }
 
@@ -48,13 +49,13 @@ namespace FireflyLite.Hardware.Abstractions
 
         /// <summary>
         /// 设备状态
-        /// <para>当前设备的运行状态</para>
+        /// <para>实现方报告的状态；读取结果不保证实时性，也不是安全许可。</para>
         /// </summary>
         DeviceState State { get; }
 
         /// <summary>
         /// 设备状态变化事件
-        /// <para>当设备状态发生变化时触发</para>
+        /// <para>由实现方发布状态通知；本接口不约定通知线程、交付顺序或可靠性。</para>
         /// </summary>
         event EventHandler<DeviceStateChangedEventArgs> StateChanged;
 
@@ -62,7 +63,7 @@ namespace FireflyLite.Hardware.Abstractions
         /// 初始化设备
         /// <para>异步版本，初始化设备的通信连接和基本配置</para>
         /// </summary>
-        /// <param name="config">设备配置</param>
+        /// <param name="config">实现方定义的配置对象；当前公共签名允许 null，不表示所有实现均接受 null。</param>
         /// <param name="cancellationToken">取消令牌</param>
         /// <returns>初始化是否成功</returns>
         Task<bool> InitializeAsync(object config = null, CancellationToken cancellationToken = default);
@@ -96,7 +97,7 @@ namespace FireflyLite.Hardware.Abstractions
         /// <para>获取设备的详细信息</para>
         /// </summary>
         /// <param name="cancellationToken">取消令牌</param>
-        /// <returns>设备信息</returns>
+        /// <returns>实现方报告的设备信息；公共接口不保证返回对象的可变性、字段完整性或实时性。</returns>
         Task<DeviceInfo> GetDeviceInfoAsync(CancellationToken cancellationToken = default);
     }
 }

@@ -51,6 +51,9 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
         /// </summary>
         private ResourceRow _activeResource;
 
+        /// <summary>资源页签切换中；防止同步事件回调重复进入导航流程。</summary>
+        private bool _resourceSwitching;
+
         /// <summary>
         /// 来源完整路径。编辑会话用它打开 DeviceConfig.json。
         /// </summary>
@@ -112,6 +115,9 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
         /// 外参详情。
         /// </summary>
         private CameraExtrinsicControl _extrinsicControl;
+
+        /// <summary>按需创建的只读资源摘要；不参与编辑控件数据收集。</summary>
+        private TextBox _offlineSummary;
 
         #endregion
 
@@ -250,6 +256,9 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
         /// </summary>
         public event EventHandler<ItemEventArgs> ResourceSelected;
 
+        /// <summary>资源切换前的可取消通知，旧页签及内容仍保持原状。</summary>
+        public event EventHandler<ResourceChangingEventArgs> ResourceChanging;
+
         /// <summary>
         /// 用户双击了一条问题。
         /// </summary>
@@ -304,19 +313,12 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
                 // 3、逐台设备建节点；有问题标红并在标题后带问题数。
                 foreach (DeviceListItem item in items)
                 {
-                    string caption = item.Name;
-                    if (!string.IsNullOrEmpty(item.Subtitle))
-                    {
-                        caption = item.Name;
-                    }
-
-                    if (item.IssueCount > 0)
-                    {
-                        caption = caption + "（" + item.IssueCount + "）";
-                    }
+                    // 统一使用视图模型的离线文案，不在控件中推断设备连接状态。
+                    string caption = DeviceSettingsViewModelBuilder.BuildDeviceCaption(item);
 
                     TreeNode node = new TreeNode(caption) { Tag = item };
-                    if (item.IssueCount > 0)
+                    // 沿用现有错误色，仅强调配置诊断或明确的重复身份。
+                    if (item.IssueCount > 0 || item.HasDuplicateKey || !item.HasDeviceFile)
                     {
                         node.ForeColor = ErrorColor;
                     }
@@ -435,7 +437,16 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
         {
             // 1、按数据类型选对应详情控件（按需创建）。
             Control target;
-            if (content?.Data is CameraExtrinsicConfig extrinsicFile)
+            var intrinsic = content?.Data as CameraIntrinsicConfig;
+            // 编辑态先检查固定长度控件能否表达原始结构；不能表达时只展示元数据，
+            // 不绑定可回读的控件，防止无意中截断或补齐原始列表。
+            string restriction = _editing && intrinsic != null
+                ? DeviceSettingsViewModelBuilder.GetIntrinsicEditorRestriction(intrinsic) : null;
+            if (restriction != null)
+            {
+                target = null;
+            }
+            else if (content?.Data is CameraExtrinsicConfig extrinsicFile)
             {
                 EnsureContentView(ref _extrinsicControl).SetData(extrinsicFile, content.Message);
                 target = _extrinsicControl;
@@ -473,7 +484,8 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
                         EnsureContentView(ref _StereoIntrinsic).SetData(data5);
                         target = _StereoIntrinsic;
                         break;
-                    case CameraIntrinsicConfig data6:
+                    // 未知布局在浏览及编辑态均不使用单目控件。
+                    case CameraIntrinsicConfig data6 when data6.CameraType == "Mono":
                         EnsureContentView(ref _MonoIntrinsic).SetData(data6);
                         target = _MonoIntrinsic;
                         break;
@@ -494,13 +506,27 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
                 }
             }
 
-            // 2、只显示目标控件，其余藏起。
-            foreach (Control control in _contentSection.ContentPanel.Controls)
+            // 2、浏览态展示原摘要；受限编辑态展示原因和完整清单，不生成替代数据。
+            string summary = content?.OfflineSummary;
+            if (restriction != null)
             {
-                control.Visible = target != null && control == target;
+                summary = restriction + Environment.NewLine
+                    + DeviceSettingsViewModelBuilder.BuildIntrinsicOfflineSummary(intrinsic);
+            }
+            bool hasSummary = (!_editing || restriction != null) && !string.IsNullOrWhiteSpace(summary);
+            if (hasSummary)
+            {
+                ShowOfflineSummary(summary, target == null);
             }
 
-            // 3、装配总览用固定标题；其余无专用控件或资源有问题时把说明写进内容区标题。
+            // 3、只显示目标控件与当前摘要；切换资源时隐藏旧内容。
+            foreach (Control control in _contentSection.ContentPanel.Controls)
+            {
+                control.Visible = (target != null && control == target)
+                    || (hasSummary && control == _offlineSummary);
+            }
+
+            // 4、装配总览用固定标题；其余无专用控件或资源有问题时把说明写进内容区标题。
             if (content?.Data is AssemblyViewData)
             {
                 _contentSection.Title = "全局设备装配";
@@ -511,7 +537,8 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
                 string title = string.Empty;
                 if (target == null)
                 {
-                    title = content?.Message ?? "没有可显示的资源。";
+                    title = restriction != null ? "内参结构不适合当前编辑器 · 仅查看"
+                        : content?.Message ?? (hasSummary ? "离线资源摘要" : "没有可显示的资源。");
                 }
                 else if (content?.Data != null && !string.IsNullOrEmpty(content.Message)
                     && _activeResource != null && !_activeResource.IsOk)
@@ -523,11 +550,48 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
                 _contentSection.HeaderHeight = string.IsNullOrEmpty(title) ? 0 : 36;
             }
 
-            // 4、有目标就提到最前。
+            // 5、专用控件填充剩余空间；摘要在 Dock 布局中优先占用顶部。
             if (target != null)
             {
                 target.BringToFront();
             }
+            if (hasSummary)
+            {
+                _offlineSummary.SendToBack();
+            }
+        }
+
+        /// <summary>显示离线元数据摘要，复用现有内容区主题并允许滚动查看所有条目。</summary>
+        /// <param name="summary">当前资源的只读描述文本。</param>
+        /// <param name="fill">无专用详情控件时占满内容区，否则位于顶部。</param>
+        private void ShowOfflineSummary(string summary, bool fill)
+        {
+            // 1、首次使用时按需创建；不修改 Designer 或建立新窗口。
+            if (_offlineSummary == null)
+            {
+                _offlineSummary = new TextBox
+                {
+                    Multiline = true,
+                    ReadOnly = true,
+                    TabStop = false,
+                    WordWrap = true,
+                    ScrollBars = ScrollBars.Vertical,
+                    BorderStyle = BorderStyle.None,
+                    BackColor = FireflyTheme.ContentBack,
+                    ForeColor = FireflyTheme.Text,
+                    Font = _contentSection.Font,
+                    Margin = new Padding(0),
+                    Visible = false
+                };
+                _contentSection.ContentPanel.Controls.Add(_offlineSummary);
+            }
+
+            // 2、已知类型保留专用控件；未知类型只显示描述，不推断为单目。
+            _offlineSummary.Dock = fill ? DockStyle.Fill : DockStyle.Top;
+            if (!fill) _offlineSummary.Height = 96;
+            _offlineSummary.Text = summary;
+            _offlineSummary.Select(0, 0);
+            _offlineSummary.ScrollToCaret();
         }
 
         /// <summary>
@@ -690,14 +754,40 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
         /// </summary>
         private void OnResourceSelectionChanged(object sender, EventArgs e)
         {
-            // 1、绑定中忽略；同一行再点也不重复抛事件。
-            if (_binding) return;
+            // 1、绑定或同步切换中忽略；同一行不重复抛事件。
+            if (_binding || _resourceSwitching) return;
             var row = ((Button)sender).Tag as ResourceRow;
             if (row == null || row == _activeResource) return;
 
-            // 2、高亮页签并通知 Presenter。
-            SelectResource(row);
-            ResourceSelected?.Invoke(this, new ItemEventArgs(row.Id));
+            _resourceSwitching = true;
+            try
+            {
+                // 2、切换前保留旧选中身份和内容，让订阅者完成检查或拒绝导航。
+                ResourceRow previous = _activeResource;
+                var changing = new ResourceChangingEventArgs(previous?.Id, row.Id);
+                ResourceChanging?.Invoke(this, changing);
+                if (changing.Cancel || !ReferenceEquals(previous, _activeResource)
+                    || !ReferenceEquals(((Button)sender).Tag, row)) return;
+
+                // 3、更新选中及资源头期间抑制绑定引发的草稿通知。
+                bool wasBinding = _binding;
+                _binding = true;
+                try
+                {
+                    SelectResource(row);
+                }
+                finally
+                {
+                    _binding = wasBinding;
+                }
+
+                // 4、只在选中成功后通知目标内容展示；此处不执行设备操作。
+                ResourceSelected?.Invoke(this, new ItemEventArgs(row.Id));
+            }
+            finally
+            {
+                _resourceSwitching = false;
+            }
         }
 
         /// <summary>
