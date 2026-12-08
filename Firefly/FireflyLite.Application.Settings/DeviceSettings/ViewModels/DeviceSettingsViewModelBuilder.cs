@@ -101,17 +101,36 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         /// <returns>问题行。</returns>
         public static List<IssueRow> BuildIssues(DeviceAssembly assembly)
         {
-            // 1、逐条问题映射为界面行，并补上可跳转的设备/资源标识。
-            return assembly.Issues.Select(issue => new IssueRow
+            // 1、使用统一离线清单保留全部诊断，并按原始 Key 建立候选索引。
+            // 空 Key、重复 Key 都不能唯一对应某个列表行，不自动选择第一台设备。
+            OfflineDeviceInventory inventory = OfflineDeviceInventory.FromAssembly(assembly);
+            var candidates = inventory.Items
+                .Where(item => !string.IsNullOrWhiteSpace(item.Key))
+                .ToLookup(item => item.Key, StringComparer.Ordinal);
+
+            // 2、保持诊断原始顺序及字段；仅在候选唯一时提供跳转标识。
+            return inventory.Issues.Select(issue =>
             {
-                DeviceId = FindDeviceId(assembly, issue.DeviceKey),
-                ResourceId = issue.ResourceType.ToString(),
-                DeviceKey = issue.DeviceKey,
-                DeviceText = issue.DeviceKey ?? "整份配置",
-                ResourceText = ResourceTypeText(issue.ResourceType),
-                Field = issue.FieldName,
-                Message = issue.Message,
-                FilePath = issue.FilePath
+                var matches = string.IsNullOrWhiteSpace(issue.DeviceKey)
+                    ? new OfflineDeviceInventoryItem[0]
+                    : candidates[issue.DeviceKey].Take(2).ToArray();
+                string deviceText = issue.DeviceKey ?? "整份配置";
+                if (matches.Length > 1)
+                {
+                    deviceText += "（重复 Key，无法唯一定位）";
+                }
+
+                return new IssueRow
+                {
+                    DeviceId = matches.Length == 1 ? NavigationId(matches[0]) : null,
+                    ResourceId = issue.ResourceType.ToString(),
+                    DeviceKey = issue.DeviceKey,
+                    DeviceText = deviceText,
+                    ResourceText = ResourceTypeText(issue.ResourceType),
+                    Field = issue.FieldName,
+                    Message = issue.Message,
+                    FilePath = issue.FilePath
+                };
             }).ToList();
         }
 
@@ -363,38 +382,14 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
             return int.TryParse(deviceId.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out index);
         }
 
-        /// <summary>
-        /// 按 Key 找到第一台对应设备的行标识。Key 为空或找不到时返回 null。
-        /// </summary>
-        /// <param name="assembly">装配结果。</param>
-        /// <param name="deviceKey">设备 Key。</param>
-        /// <returns>行标识；找不到时为 null。</returns>
-        private static string FindDeviceId(DeviceAssembly assembly, string deviceKey)
+        /// <summary>根据离线清单内的类别和装配索引生成现有界面行标识。</summary>
+        /// <param name="item">唯一匹配的离线资源清单条目。</param>
+        /// <returns>当前装配中的 C/G 行标识；不是持久化设备身份。</returns>
+        private static string NavigationId(OfflineDeviceInventoryItem item)
         {
-            // 1、Key 为空无法定位。
-            if (string.IsNullOrEmpty(deviceKey))
-            {
-                return null;
-            }
-
-            // 2、先搜相机，再搜振镜；取第一台匹配。
-            for (int i = 0; i < assembly.Cameras.Count; i++)
-            {
-                if (assembly.Cameras[i].Key == deviceKey)
-                {
-                    return "C" + i;
-                }
-            }
-
-            for (int i = 0; i < assembly.Galvos.Count; i++)
-            {
-                if (assembly.Galvos[i].Key == deviceKey)
-                {
-                    return "G" + i;
-                }
-            }
-
-            return null;
+            // 按现有列表协议保留 C/G 前缀，索引格式不受系统区域设置影响。
+            return (item.Kind == OfflineDeviceKind.Camera ? "C" : "G")
+                + item.AssemblyIndex.ToString(CultureInfo.InvariantCulture);
         }
 
         /// <summary>
