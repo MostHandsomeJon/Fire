@@ -34,6 +34,8 @@ namespace FireflyLite.Application.UI.Controls
         public CanvasEditPhase Phase { get; private set; }
         public CanvasEditRequest Pending { get; private set; }
         private CanvasEditTool _tool;
+        /// <summary>当前内部手势类型，与用户工具栏选中状态分离。</summary>
+        public CanvasEditTool ActiveTool => _tool;
         private long _revision;
         private ObjectVersionStamp _version;
         public PlanarPoint Start { get; private set; }

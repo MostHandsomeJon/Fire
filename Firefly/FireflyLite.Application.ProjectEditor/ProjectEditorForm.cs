@@ -548,6 +548,9 @@ namespace FireflyLite.Application.ProjectEditor
             visionButton.Click += OnOpenVision;
             discardButton.Click += OnDiscardDraft;
             editorCloseButton.Click += OnCloseRequested;
+            // 全宽历史工具沿用同一协调器；未接入的编辑事务保持禁用，不以视觉按钮冒充功能。
+            _cmdundo.Click += OnCommandHistory;
+            _cmdredo.Click += OnCommandHistory;
             UpdateStatus(null);
         }
 
@@ -1179,11 +1182,24 @@ namespace FireflyLite.Application.ProjectEditor
             RefreshStatus(message, false);
         }
 
+        /// <summary>全宽工具栏历史请求沿用对象协调器及当前草稿保护。</summary>
+        private void OnCommandHistory(object sender, EventArgs e)
+        {
+            if (!CanReadEditorState || _applied || _objects == null || HasPendingEdits) return;
+            if (ReferenceEquals(sender, _cmdundo)) _objects.TryUndo();
+            else if (ReferenceEquals(sender, _cmdredo)) _objects.TryRedo();
+            UpdateStatus(null);
+        }
+
         /// <summary>独立展示选中状态、编辑状态与操作反馈，不更改会话或草稿。</summary>
         private void RefreshStatus(string message, bool error)
         {
             if (_released || IsDisposed || Disposing) return;
 
+            // 历史按钮与原有草稿状态同步，不在存在待应用内容时绕过保护。
+            bool historyAllowed = CanReadEditorState && !_applied && _objects != null && !HasPendingEdits;
+            _cmdundo.Enabled = historyAllowed && _objects.CanUndo;
+            _cmdredo.Enabled = historyAllowed && _objects.CanRedo;
             // 1、选择由协调器确认；不从输入中的暂存名称推断正式选择。
             string selection = _objects != null && _objects.SelectedId.HasValue ? "已选中对象" : "未选择对象";
             string pending = HasPendingEdits ? "  |  存在未应用编辑" : string.Empty;

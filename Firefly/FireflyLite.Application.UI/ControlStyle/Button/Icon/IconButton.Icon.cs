@@ -125,7 +125,45 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// <summary>普通编辑图标：适配视图。</summary>
         FitView = 20,
         /// <summary>普通编辑图标：复位视图。</summary>
-        ResetView = 21
+        ResetView = 21,
+        /// <summary>普通二维编辑工具：选择。</summary>
+        SelectPointer = 22,
+        /// <summary>普通二维编辑工具：点。</summary>
+        DrawPoint = 23,
+        /// <summary>普通二维编辑工具：直线。</summary>
+        DrawLine = 24,
+        /// <summary>普通二维编辑工具：曲线。</summary>
+        DrawCurve = 25,
+        /// <summary>普通二维编辑工具：矩形。</summary>
+        DrawRectangle = 26,
+        /// <summary>普通二维编辑工具：圆。</summary>
+        DrawCircle = 27,
+        /// <summary>普通二维编辑工具：椭圆。</summary>
+        DrawEllipse = 28,
+        /// <summary>普通二维编辑工具：多边形。</summary>
+        DrawPolygon = 29,
+        /// <summary>普通二维编辑工具：文字。</summary>
+        DrawText = 30,
+        /// <summary>普通二维编辑工具：条码。</summary>
+        DrawBarcode = 31,
+        /// <summary>普通二维编辑工具：图片。</summary>
+        DrawImage = 32,
+        /// <summary>普通二维编辑工具：粘贴。</summary>
+        Paste = 33,
+        /// <summary>普通二维编辑工具：移动。</summary>
+        Translate = 34,
+        /// <summary>普通二维编辑工具：旋转。</summary>
+        Rotate = 35,
+        /// <summary>普通二维编辑工具：缩放。</summary>
+        Scale = 36,
+        /// <summary>普通二维编辑工具：镜像。</summary>
+        Mirror = 37,
+        /// <summary>普通二维编辑工具：倾斜。</summary>
+        Skew = 38,
+        /// <summary>普通二维编辑工具：对齐。</summary>
+        Align = 39,
+        /// <summary>普通二维编辑工具：阵列。</summary>
+        Array = 40
     }
 
     /// <summary>
@@ -332,7 +370,7 @@ namespace FireflyLite.Application.UI.ControlStyle
         /// <summary>建立共享无状态矢量绘制器，不重复创建图标实例。</summary>
         private static IButtonIcon[] CreateIcons()
         {
-            var result = new IButtonIcon[15];
+            var result = new IButtonIcon[34];
             for (int i = 0; i < result.Length; i++)
             {
                 var kind = (ButtonIconKind)(i + 7);
@@ -402,6 +440,47 @@ namespace FireflyLite.Application.UI.ControlStyle
                             g.DrawRectangle(pen,8,8,8,8); break;
                         case ButtonIconKind.ResetView:
                             g.DrawArc(pen,4,4,16,16,-80,290); Lines(g,pen,14,3,20,4,19,10); break;
+                        case ButtonIconKind.SelectPointer:
+                            Lines(g,pen,5,3,19,14,12,14,9,21,5,3); break;
+                        case ButtonIconKind.DrawPoint:
+                            g.DrawEllipse(pen,10,10,4,4); break;
+                        case ButtonIconKind.DrawLine:
+                            g.DrawLine(pen,5,12,19,12); break;
+                        case ButtonIconKind.DrawCurve:
+                            g.DrawBezier(pen,3,17,9,1,15,23,21,7); g.DrawEllipse(pen,2,16,3,3); g.DrawEllipse(pen,19,5,3,3); break;
+                        case ButtonIconKind.DrawRectangle:
+                            g.DrawRectangle(pen,4,5,16,14); break;
+                        case ButtonIconKind.DrawCircle:
+                            g.DrawEllipse(pen,4,4,16,16); break;
+                        case ButtonIconKind.DrawEllipse:
+                            g.DrawEllipse(pen,3,7,18,10); break;
+                        case ButtonIconKind.DrawPolygon:
+                            Lines(g,pen,12,3,21,9,17,20,7,20,3,9,12,3); break;
+                        case ButtonIconKind.DrawText:
+                            g.DrawLine(pen,5,5,19,5); g.DrawLine(pen,12,5,12,19); g.DrawLine(pen,8,19,16,19); break;
+                        case ButtonIconKind.DrawBarcode:
+                            for (int x = 4; x <= 20; x += 4) g.DrawLine(pen,x,5,x,19); break;
+                        case ButtonIconKind.DrawImage:
+                            g.DrawRectangle(pen,4,4,16,16); g.DrawEllipse(pen,14,6,3,3); Lines(g,pen,5,18,10,11,14,15,19,10); break;
+                        case ButtonIconKind.Paste:
+                            g.DrawRectangle(pen,5,5,14,16); g.DrawRectangle(pen,9,3,6,4); g.DrawLine(pen,8,13,16,13); break;
+                        case ButtonIconKind.Translate:
+                            g.DrawLine(pen,3,12,21,12); g.DrawLine(pen,12,3,12,21);
+                            Lines(g,pen,7,8,3,12,7,16); Lines(g,pen,17,8,21,12,17,16);
+                            Lines(g,pen,8,7,12,3,16,7); Lines(g,pen,8,17,12,21,16,17); break;
+                        case ButtonIconKind.Rotate:
+                            g.DrawArc(pen,4,4,16,16,-80,290); Lines(g,pen,14,3,20,4,19,10); break;
+                        case ButtonIconKind.Scale:
+                            g.DrawLine(pen,5,19,19,5); Lines(g,pen,5,12,5,19,12,19); Lines(g,pen,12,5,19,5,19,12); break;
+                        case ButtonIconKind.Mirror:
+                            g.DrawLine(pen,12,3,12,21); Lines(g,pen,4,5,9,12,4,19,4,5); Lines(g,pen,20,5,15,12,20,19,20,5); break;
+                        case ButtonIconKind.Skew:
+                            Lines(g,pen,3,19,8,5,21,5,16,19,3,19); break;
+                        case ButtonIconKind.Align:
+                            g.DrawLine(pen,4,3,4,21); g.DrawRectangle(pen,7,6,12,4); g.DrawRectangle(pen,7,14,8,4); break;
+                        case ButtonIconKind.Array:
+                            for (int y = 4; y < 20; y += 9)
+                                for (int x = 4; x < 20; x += 9) g.DrawRectangle(pen,x,y,6,6); break;
                     }
                 }
             }

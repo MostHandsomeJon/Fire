@@ -28,7 +28,26 @@ namespace FireflyLite.Application.UI.Controls
         private CanvasReference _editReference;
         private double _handleOffsetX,_handleOffsetY;
         private CanvasEditTool _acceptedTool;
-        private bool _restoringTool;
+        /// <summary>由真实宿主处理默认对象创建，避免画布自行建立第二份集合。</summary>
+        public event Action<GeometryObjectType> CreateObjectRequested;
+
+        /// <summary>当前用户选择的绘制工具；直接拖动属于内部手势，不占用工具按钮。</summary>
+        [Browsable(false)]
+        public CanvasEditTool ActiveDrawingTool => _acceptedTool;
+
+        /// <summary>工程窗口提供全宽历史工具栏时隐藏画布内的重复入口。</summary>
+        [DefaultValue(true)]
+        public bool ShowHistoryTools
+        {
+            get => _showHistoryTools;
+            set
+            {
+                _showHistoryTools = value;
+                _undoButton.Visible = _redoButton.Visible = value;
+                _tools.PerformLayout();
+            }
+        }
+        private bool _showHistoryTools = true;
         /// <summary>批量恢复显示配置期间抑制复选框的中间状态通知。</summary>
         private bool _updatingDisplaySettings;
         public event EventHandler<CanvasEditRequest> EditRequested;
@@ -110,6 +129,9 @@ namespace FireflyLite.Application.UI.Controls
             _hint.TextChanged += OnStatusTextChanged;
             OnStatusTextChanged(_hint, EventArgs.Empty);
             BuildEditTools();
+            // 短窗口通过公共扁平纵向滚动条访问完整绘制栏，不出现原生白色滚动条。
+            if (LicenseManager.UsageMode != LicenseUsageMode.Designtime && !DesignMode)
+                FireflyLite.Application.UI.ControlStyle.FlatScrollHost.AdoptFixed(_drawingRailViewport, _drawingRail, false);
             _surface.Paint += PaintScene;
             _surface.MouseDown += OnMouseDown;
             _surface.MouseMove += OnMouseMove;
@@ -249,11 +271,24 @@ namespace FireflyLite.Application.UI.Controls
             else if (e.Button == MouseButtons.Left)
             {
                 if(_scene==null)return;
-                if(CurrentTool!=CanvasEditTool.Select){BeginGesture(e.Location);return;}
+                if(CurrentTool!=CanvasEditTool.Select){BeginGesture(e.Location, CurrentTool);return;}
+                // 已选中对象的原有尺寸/端点控制点优先于普通命中；不暴露内部模式。
+                var selected = _scene.Items.FirstOrDefault(x => x.Id == _selected && x.Visible);
+                if (selected != null)
+                {
+                    foreach (var tool in new[] { CanvasEditTool.LineStart, CanvasEditTool.LineEnd, CanvasEditTool.Resize })
+                        if (TryEditHandle(selected, tool, out var handle) && Near(e.Location, handle))
+                        { BeginGesture(e.Location, tool); return; }
+                }
                 if(_lastDisplay==null||!_lastDisplay.Matches(_scene,_view,_surface.ClientSize,_selected))
                     _surface.Refresh();
                 if(_lastDisplay!=null&&_lastDisplay.Matches(_scene,_view,_surface.ClientSize,_selected))
-                    RequestSelection(_lastDisplay.HitTestDisplay(e.Location));
+                {
+                    var hit = _lastDisplay.HitTestDisplay(e.Location);
+                    // 第二次按下已选对象可直接拖动；零位移释放由现有手势取消。
+                    if (hit.HasValue && hit == _selected) BeginGesture(e.Location, CanvasEditTool.Move);
+                    else RequestSelection(hit);
+                }
             }
         }
 
@@ -275,33 +310,59 @@ namespace FireflyLite.Application.UI.Controls
             _position.Text = string.Format("X: {0:F3}   Y: {1:F3} mm", x, y);
         }
 
-        private CanvasEditTool CurrentTool => (CanvasEditTool)_editTool.SelectedIndex;
+        private CanvasEditTool CurrentTool => _acceptedTool;
 
-        /// <summary>连接设计器已声明的编辑工具，不再在运行时重新创建控件。</summary>
+        /// <summary>绑定 Designer 中的固定绘制按钮；保持历史和草稿提交原有入口。</summary>
         private void BuildEditTools()
         {
-            // 1、保留原有历史请求及工具枚举顺序；按钮仅替换视觉实现。
-            _undoButton.Click+=(s,e)=>RequestHistory(false);
-            _redoButton.Click+=(s,e)=>RequestHistory(true);
-            // 2、保存已接受工具并绑定原有草稿保护逻辑。
-            _acceptedTool=CurrentTool;
-            _editTool.SelectedIndexChanged+=(s,e)=>
+            _undoButton.Click += (s,e) => RequestHistory(false);
+            _redoButton.Click += (s,e) => RequestHistory(true);
+            _drawselect.Click += (s,e) => SelectDrawingTool(CanvasEditTool.Select);
+            _drawpoint.Click += (s,e) => SelectDrawingTool(CanvasEditTool.Point);
+            _drawline.Click += (s,e) => SelectDrawingTool(CanvasEditTool.Line);
+            _drawrectangle.Click += (s,e) => SelectDrawingTool(CanvasEditTool.Rectangle);
+            _drawcircle.Click += (s,e) => SelectDrawingTool(CanvasEditTool.Circle);
+            _drawellipse.Click += (s,e) => SelectDrawingTool(CanvasEditTool.Ellipse);
+            _drawcurve.Click += (s,e) => RequestDefaultObject(GeometryObjectType.Curve);
+            _drawpolygon.Click += (s,e) => RequestDefaultObject(GeometryObjectType.Polygon);
+            _drawtext.Click += (s,e) => RequestDefaultObject(GeometryObjectType.Text);
+            _drawbarcode.Click += (s,e) => RequestDefaultObject(GeometryObjectType.Barcode);
+            _drawimage.Click += (s,e) => RequestDefaultObject(GeometryObjectType.Image);
+            _applyGesture.Click += (s,e) => ApplyGesture();
+            _cancelGesture.Click += (s,e) => CancelGesture();
+            SelectDrawingTool(CanvasEditTool.Select);
+        }
+
+        /// <summary>切换绘制工具时保留待确认草稿；仅已接受的工具显示高亮。</summary>
+        private void SelectDrawingTool(CanvasEditTool tool)
+        {
+            if (HasPendingCanvasEdit)
             {
-                if(_restoringTool)return;
-                if(HasPendingCanvasEdit)
-                {
-                    _restoringTool=true;
-                    try{_editTool.SelectedIndex=(int)_acceptedTool;}
-                    finally{_restoringTool=false;}
-                    _hint.Text="请先应用或取消画布草稿，再切换工具。";
-                    return;
-                }
-                _acceptedTool=CurrentTool;
-                _surface.Invalidate();
-            };
-            _applyGesture.Click+=(s,e)=>ApplyGesture();
-            _cancelGesture.Click+=(s,e)=>CancelGesture();
-            _hint.Text="选择｜绘制或移动：拖动后应用 / Enter，Esc 取消；中键平移";
+                _hint.Text = "请先应用或取消画布草稿，再切换工具。";
+                return;
+            }
+            _acceptedTool = tool;
+            _drawselect.SelectedAppearance = tool == CanvasEditTool.Select;
+            _drawpoint.SelectedAppearance = tool == CanvasEditTool.Point;
+            _drawline.SelectedAppearance = tool == CanvasEditTool.Line;
+            _drawrectangle.SelectedAppearance = tool == CanvasEditTool.Rectangle;
+            _drawcircle.SelectedAppearance = tool == CanvasEditTool.Circle;
+            _drawellipse.SelectedAppearance = tool == CanvasEditTool.Ellipse;
+            _hint.Text = tool == CanvasEditTool.Select
+                ? "选择｜拖动选中对象或控制点；中键平移"
+                : "绘制｜拖动或单击后应用 / Enter，Esc 取消";
+            _surface.Invalidate();
+        }
+
+        /// <summary>尚未接入鼠标绘制的普通对象沿用现有默认对象创建事务。</summary>
+        private void RequestDefaultObject(GeometryObjectType type)
+        {
+            if (HasPendingCanvasEdit)
+            {
+                _hint.Text = "请先应用或取消画布草稿。";
+                return;
+            }
+            CreateObjectRequested?.Invoke(type);
         }
 
         private bool TryWorld(PointF screen,out PlanarPoint point)
@@ -315,10 +376,9 @@ namespace FireflyLite.Application.UI.Controls
             catch(ArgumentException){return false;}
         }
 
-        private void BeginGesture(PointF screen)
+        private void BeginGesture(PointF screen, CanvasEditTool tool)
         {
             if(!TryWorld(screen,out var world))return;
-            var tool=CurrentTool;
             _editReference=null;
             _handleOffsetX=_handleOffsetY=0;
             if(tool==CanvasEditTool.Move||tool==CanvasEditTool.Resize||
@@ -405,9 +465,11 @@ namespace FireflyLite.Application.UI.Controls
             if(_gesture.Phase==CanvasEditPhase.Idle)
             {
                 var selected=_scene.Items.FirstOrDefault(i=>i.Id==_selected&&i.Visible);
-                if(selected!=null&&TryEditHandle(selected,CurrentTool,out var handle))
-                    using(var brush=new SolidBrush(Color.Gold))
-                        g.FillRectangle(brush,handle.X-4,handle.Y-4,8,8);
+                if (selected != null && CurrentTool == CanvasEditTool.Select)
+                    using (var brush = new SolidBrush(Color.Gold))
+                        foreach (var tool in new[] { CanvasEditTool.LineStart, CanvasEditTool.LineEnd, CanvasEditTool.Resize })
+                            if (TryEditHandle(selected, tool, out var handle))
+                                g.FillRectangle(brush, handle.X-4, handle.Y-4, 8, 8);
                 return;
             }
             var start=_gesture.Start;var end=_gesture.End;
@@ -418,7 +480,7 @@ namespace FireflyLite.Application.UI.Controls
                 Math.Max(a.X,b.X),Math.Max(a.Y,b.Y));
             using(var pen=new Pen(Color.Gold,1){DashStyle=DashStyle.Dash})
             {
-                switch(CurrentTool)
+                switch(_gesture.ActiveTool)
                 {
                     case CanvasEditTool.Point:g.DrawEllipse(pen,b.X-3,b.Y-3,6,6);break;
                     case CanvasEditTool.Line:g.DrawLine(pen,a,b);break;
@@ -441,7 +503,7 @@ namespace FireflyLite.Application.UI.Controls
                         if(_editReference?.BasicPreview!=null&&
                             _editReference.BasicPreview.TryGetLineEndpoints(out var ls,out var le))
                         {
-                            var other=CurrentTool==CanvasEditTool.LineStart?le:ls;
+                            var other=_gesture.ActiveTool==CanvasEditTool.LineStart?le:ls;
                             g.DrawLine(pen,b,_view.ToScreen(other.X,other.Y,size));
                         }
                         break;

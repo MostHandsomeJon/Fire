@@ -19,6 +19,7 @@ namespace FireflyLite.Application.UI.Controls
             catch { _canvas.Release(this); throw; }
             _canvas.SelectionRequested += OnRequested;
             _canvas.EditRequested += OnEditRequested;
+            _canvas.CreateObjectRequested += OnCreateObject;
             _canvas.UndoRequested += OnUndo;
             _canvas.RedoRequested += OnRedo;
             _canvas.Disposed += OnDisposed;
@@ -34,6 +35,7 @@ namespace FireflyLite.Application.UI.Controls
             _disposed = true;
             _canvas.SelectionRequested -= OnRequested;
             _canvas.EditRequested -= OnEditRequested;
+            _canvas.CreateObjectRequested -= OnCreateObject;
             _canvas.UndoRequested -= OnUndo;
             _canvas.RedoRequested -= OnRedo;
             if(!_canvas.IsDisposed)_canvas.SetHistoryAvailability(false,false);
@@ -52,6 +54,12 @@ namespace FireflyLite.Application.UI.Controls
 
         private void OnEditRequested(object sender,CanvasEditRequest request) =>
             request.Accepted=_objects.TryApplyCanvasEdit(request);
+
+        /// <summary>通过原对象协调器创建默认普通对象，保留草稿保护及撤销。</summary>
+        private void OnCreateObject(FireflyLite.Model.Objects.GeometryObjectType type)
+        {
+            if (!_canvas.HasPendingCanvasEdit) _objects.TryAdd(type);
+        }
 
         private void OnUndo(object sender,EventArgs e)
         { if(!_canvas.HasPendingCanvasEdit)_objects.TryUndo(); }

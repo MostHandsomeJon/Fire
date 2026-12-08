@@ -20,6 +20,26 @@ namespace FireflyLite.Application.UI.ControlStyle
         private int _cornerRadius = 4;
         private ButtonIconKind _toolbarIcon;
         private bool _showIconText = true;
+        private bool _iconAboveText;
+        private bool _selectedAppearance;
+
+        /// <summary>工具栏图标在文字上方绘制；普通按钮默认保持横向布局。</summary>
+        [Category("Firefly 外观")]
+        [DefaultValue(false)]
+        public bool IconAboveText
+        {
+            get => _iconAboveText;
+            set { if (_iconAboveText == value) return; _iconAboveText = value; RefreshContentLayout(); }
+        }
+
+        /// <summary>显示当前工具的选中外观，不影响原生点击及命令状态。</summary>
+        [Category("Firefly 外观")]
+        [DefaultValue(false)]
+        public bool SelectedAppearance
+        {
+            get => _selectedAppearance;
+            set { if (_selectedAppearance == value) return; _selectedAppearance = value; Invalidate(); }
+        }
 
         /// <summary>供设计器实例化基类；默认使用次按钮配色。</summary>
         public FireflyTextButton() : this(false) { }
@@ -89,6 +109,9 @@ namespace FireflyLite.Application.UI.ControlStyle
             if (ButtonIcons.FromKind(_toolbarIcon) == null) return base.GetPreferredSize(proposedSize);
             int icon = ScaleLogical(18);
             int pad = ScaleLogical(6);
+            if (_iconAboveText && _showIconText && !string.IsNullOrEmpty(Text))
+                return new Size(Math.Max(icon + 2 * pad, TextRenderer.MeasureText(Text, Font).Width + pad),
+                    icon + Font.Height + 2 * pad + ScaleLogical(2));
             int width = icon + 2 * pad;
             if (_showIconText && !string.IsNullOrEmpty(Text))
                 width += ScaleLogical(4) + TextRenderer.MeasureText(Text, Font,
@@ -104,6 +127,7 @@ namespace FireflyLite.Application.UI.ControlStyle
             // 拖出按钮时不显示鼠标按下色；空格按下不依赖鼠标位置。
             if (_spacePressed || (_mousePressed && _hover))
                 return _primary ? FireflyTheme.PrimaryButtonPressed : FireflyTheme.SecondaryButtonPressed;
+            if (_selectedAppearance) return FireflyTheme.PrimaryButton;
             if (_hover)
                 return _primary ? FireflyTheme.PrimaryButtonHover : FireflyTheme.SecondaryButtonHover;
             return _primary ? FireflyTheme.PrimaryButton : FireflyTheme.SecondaryButtonBack;
@@ -169,6 +193,19 @@ namespace FireflyLite.Application.UI.ControlStyle
             int side = Math.Min(ScaleLogical(18), Math.Min(ClientSize.Width - 2 * pad, ClientSize.Height - 2));
             if (side <= 0) return;
             bool show = _showIconText && !string.IsNullOrEmpty(Text);
+            // 垂直图标文字布局只影响外观，不改变按钮原有 Text、快捷键或辅助访问。
+            if (_iconAboveText && show)
+            {
+                int line = Math.Min(Font.Height + 2, ClientSize.Height);
+                int iconSpace = Math.Max(0, ClientSize.Height - line - 2);
+                int glyph = Math.Min(side, iconSpace);
+                if (glyph > 0) icon.Draw(e.Graphics, new Rectangle((ClientSize.Width - glyph) / 2,
+                    (iconSpace - glyph) / 2, glyph, glyph),
+                    new ButtonIconRenderContext(text, Enabled, e.Graphics.DpiX / 96f, 1.5f));
+                TextRenderer.DrawText(e.Graphics, Text, Font,
+                    new Rectangle(0, ClientSize.Height - line - 1, ClientSize.Width, line), text, flags);
+                return;
+            }
             int gap = show ? ScaleLogical(4) : 0;
             int textWidth = show ? Math.Min(Math.Max(0, ClientSize.Width - 2 * pad - side - gap),
                 TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width) : 0;

@@ -502,8 +502,9 @@ namespace FireflyLite.Tests.ObjectProperties
                     tabs.PerformLayout();
                     Assert.AreEqual(5, root.RowCount);
                     Assert.AreEqual(2, root.GetRow(infoSection));
-                    Assert.AreEqual(3, root.GetRow(editor));
-                    Assert.AreEqual(4, root.GetRow(status));
+                    Assert.AreEqual(3, root.GetRow(Field<ResponsiveToolPanel>(form, "_commandBar")));
+                    Assert.AreEqual(4, root.GetRow(editor));
+                    Assert.AreEqual(5, root.GetRow(status));
                     Assert.IsTrue(infoSection.Bottom <= editor.Top, "信息区遮挡编辑区");
                     Assert.IsTrue(editor.Bottom <= status.Top, "编辑区遮挡状态栏");
                     Assert.IsTrue(listSection.Right <= canvasSection.Left, "对象列表遮挡画布");
@@ -1083,24 +1084,29 @@ namespace FireflyLite.Tests.ObjectProperties
             {
                 var canvas=Field<DrawingCanvasControl>(form,"drawingCanvas");
                 var gesture=Field<CanvasEditGesture>(canvas,"_gesture");
-                // 读取正式公共选择框，保留原有草稿保护及工具切换断言。
-                var tools=Field<DarkComboBox>(canvas,"_editTool");
+                // 改用实际固定绘制按钮，保持原草稿保护及切换断言。
+                var line=Field<SecondaryButton>(canvas,"_drawline");
+                var rectangle=Field<SecondaryButton>(canvas,"_drawrectangle");
                 var view=Field<CanvasViewport>(canvas,"_view");
-                tools.SelectedIndex=(int)CanvasEditTool.Line;
+                Invoke(canvas,"SelectDrawingTool",CanvasEditTool.Line);
+                Assert.IsTrue(line.SelectedAppearance);
                 view.Set(4,5,8);
                 gesture.Begin(CanvasEditTool.Line,canvas.SceneRevision.Value,null,new PlanarPoint(0,0));
                 Assert.IsTrue(gesture.Finish(new PlanarPoint(1,1)));
                 var pending=gesture.Pending;
                 Assert.IsFalse(canvas.FitAll());
                 Invoke(canvas,"ResetView");
-                tools.SelectedIndex=(int)CanvasEditTool.Rectangle;
-                Assert.AreEqual((int)CanvasEditTool.Line,tools.SelectedIndex);
+                Invoke(canvas,"SelectDrawingTool",CanvasEditTool.Rectangle);
+                Assert.AreEqual(CanvasEditTool.Line,canvas.ActiveDrawingTool);
+                Assert.IsTrue(line.SelectedAppearance);
+                Assert.IsFalse(rectangle.SelectedAppearance);
                 Assert.AreEqual(8d,view.Scale);
                 Assert.AreEqual(4d,view.CenterX);
                 Assert.AreSame(pending,gesture.Pending);
                 canvas.DiscardCanvasEdit();
-                tools.SelectedIndex=(int)CanvasEditTool.Rectangle;
-                Assert.AreEqual((int)CanvasEditTool.Rectangle,tools.SelectedIndex);
+                Invoke(canvas,"SelectDrawingTool",CanvasEditTool.Rectangle);
+                Assert.AreEqual(CanvasEditTool.Rectangle,canvas.ActiveDrawingTool);
+                Assert.IsTrue(rectangle.SelectedAppearance);
                 Invoke(canvas,"ResetView");
                 Assert.AreEqual(5d,view.Scale);
                 Assert.AreEqual(0L,canvas.SceneRevision.Value);

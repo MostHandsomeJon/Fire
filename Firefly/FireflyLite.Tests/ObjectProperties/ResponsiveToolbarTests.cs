@@ -66,7 +66,7 @@ namespace FireflyLite.Tests.ObjectProperties
                     Assert.AreEqual(SizeType.AutoSize, table.RowStyles[0].SizeType);
                     Assert.IsTrue(panel.WrapContents);
                     Assert.IsFalse(panel.AutoScroll);
-                    Assert.AreEqual(10, panel.Controls.Count);
+                    Assert.AreEqual(owner == canvas ? 9 : 10, panel.Controls.Count);
                     if (owner == canvas)
                     {
                         var display = Field<ResponsiveToolPanel>(canvas, "_displayTools");
@@ -74,6 +74,16 @@ namespace FireflyLite.Tests.ObjectProperties
                         Assert.AreSame(display, Field<CheckBox>(canvas, "_grid").Parent);
                         Assert.AreSame(display, Field<CheckBox>(canvas, "_axes").Parent);
                         Assert.AreEqual(2, display.Controls.Count);
+                        var rail = Field<ResponsiveToolPanel>(canvas, "_drawingRail");
+                        Assert.AreEqual(11, rail.Controls.Count);
+                        Assert.AreEqual(FlowDirection.TopDown, rail.FlowDirection);
+                        Assert.IsFalse(rail.WrapContents);
+                        Assert.IsTrue(rail.CompactIcons);
+                        foreach (Control child in rail.Controls)
+                        {
+                            Assert.IsInstanceOfType(child, typeof(SecondaryButton));
+                            Assert.IsFalse(string.IsNullOrEmpty(child.AccessibleName));
+                        }
                     }
                 }
             }
