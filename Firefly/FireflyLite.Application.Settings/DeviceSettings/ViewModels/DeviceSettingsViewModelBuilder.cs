@@ -59,6 +59,9 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
                     : "振镜",
                 ConfiguredEnabled = item.ConfiguredEnabled,
                 HasDeviceFile = item.HasDeviceFile,
+                FileKey = item.FileKey,
+                HasFileKeyMismatch = item.HasDeviceFile
+                    && !string.Equals(item.Key, item.FileKey, StringComparison.Ordinal),
                 HasDuplicateKey = item.HasDuplicateKey,
                 // 问题按原始 Key 关联，不为无身份的条目猜测问题归属。
                 IssueCount = item.KeyIssues.Count
@@ -103,6 +106,14 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
                 if (!string.IsNullOrWhiteSpace(item.Id))
                     caption += " [" + item.Id + "]";
             }
+            // 4、缺失身份及文件声明不一致直接显示在只读清单，不自动纠正原始 Key。
+            if (item.HasMissingKey)
+            {
+                caption += " · Key 缺失";
+                if (!string.IsNullOrWhiteSpace(item.Id)) caption += " [" + item.Id + "]";
+            }
+            if (item.HasFileKeyMismatch)
+                caption += " · 文件 Key 不一致（" + OrDash(item.FileKey) + "）";
             return caption;
         }
 
