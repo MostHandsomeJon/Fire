@@ -113,6 +113,9 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
         /// </summary>
         private CameraExtrinsicControl _extrinsicControl;
 
+        /// <summary>按需创建的只读资源摘要；不参与编辑控件数据收集。</summary>
+        private TextBox _offlineSummary;
+
         #endregion
 
         #region 构造
@@ -466,7 +469,8 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
                         EnsureContentView(ref _StereoIntrinsic).SetData(data5);
                         target = _StereoIntrinsic;
                         break;
-                    case CameraIntrinsicConfig data6:
+                    // 浏览态未知类型不强行套用单目控件；草稿编辑行为留待兼容性专项。
+                    case CameraIntrinsicConfig data6 when data6.CameraType == "Mono" || _editing:
                         EnsureContentView(ref _MonoIntrinsic).SetData(data6);
                         target = _MonoIntrinsic;
                         break;
@@ -487,13 +491,21 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
                 }
             }
 
-            // 2、只显示目标控件，其余藏起。
-            foreach (Control control in _contentSection.ContentPanel.Controls)
+            // 2、仅浏览态使用离线摘要。草稿页继续走原有专用控件及收集逻辑。
+            bool hasSummary = !_editing && !string.IsNullOrWhiteSpace(content?.OfflineSummary);
+            if (hasSummary)
             {
-                control.Visible = target != null && control == target;
+                ShowOfflineSummary(content.OfflineSummary, target == null);
             }
 
-            // 3、装配总览用固定标题；其余无专用控件或资源有问题时把说明写进内容区标题。
+            // 3、只显示目标控件与当前摘要；切换资源时隐藏旧内容。
+            foreach (Control control in _contentSection.ContentPanel.Controls)
+            {
+                control.Visible = (target != null && control == target)
+                    || (hasSummary && control == _offlineSummary);
+            }
+
+            // 4、装配总览用固定标题；其余无专用控件或资源有问题时把说明写进内容区标题。
             if (content?.Data is AssemblyViewData)
             {
                 _contentSection.Title = "全局设备装配";
@@ -504,7 +516,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
                 string title = string.Empty;
                 if (target == null)
                 {
-                    title = content?.Message ?? "没有可显示的资源。";
+                    title = content?.Message ?? (hasSummary ? "离线资源摘要" : "没有可显示的资源。");
                 }
                 else if (content?.Data != null && !string.IsNullOrEmpty(content.Message)
                     && _activeResource != null && !_activeResource.IsOk)
@@ -516,11 +528,48 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
                 _contentSection.HeaderHeight = string.IsNullOrEmpty(title) ? 0 : 36;
             }
 
-            // 4、有目标就提到最前。
+            // 5、专用控件填充剩余空间；摘要在 Dock 布局中优先占用顶部。
             if (target != null)
             {
                 target.BringToFront();
             }
+            if (hasSummary)
+            {
+                _offlineSummary.SendToBack();
+            }
+        }
+
+        /// <summary>显示离线元数据摘要，复用现有内容区主题并允许滚动查看所有条目。</summary>
+        /// <param name="summary">当前资源的只读描述文本。</param>
+        /// <param name="fill">无专用详情控件时占满内容区，否则位于顶部。</param>
+        private void ShowOfflineSummary(string summary, bool fill)
+        {
+            // 1、首次使用时按需创建；不修改 Designer 或建立新窗口。
+            if (_offlineSummary == null)
+            {
+                _offlineSummary = new TextBox
+                {
+                    Multiline = true,
+                    ReadOnly = true,
+                    TabStop = false,
+                    WordWrap = true,
+                    ScrollBars = ScrollBars.Vertical,
+                    BorderStyle = BorderStyle.None,
+                    BackColor = FireflyTheme.ContentBack,
+                    ForeColor = FireflyTheme.Text,
+                    Font = _contentSection.Font,
+                    Margin = new Padding(0),
+                    Visible = false
+                };
+                _contentSection.ContentPanel.Controls.Add(_offlineSummary);
+            }
+
+            // 2、已知类型保留专用控件；未知类型只显示描述，不推断为单目。
+            _offlineSummary.Dock = fill ? DockStyle.Fill : DockStyle.Top;
+            if (!fill) _offlineSummary.Height = 96;
+            _offlineSummary.Text = summary;
+            _offlineSummary.Select(0, 0);
+            _offlineSummary.ScrollToCaret();
         }
 
         /// <summary>
