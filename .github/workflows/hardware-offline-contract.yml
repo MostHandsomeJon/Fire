@@ -99,23 +99,41 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          # 全解决方案显式引用审查：只允许两个已知旧项目例外，不向新框架传播。
+          # HW-08c2：统一核对项目和包声明，仅保留已知 Core 例外，不允许旧表现层框架重新扩散。
           $solution = Get-Content -LiteralPath 'Firefly/FireflyLite.sln' -Raw
           $entries = [regex]::Matches($solution, '(?m)^Project\("[^"]+"\) = "[^"]+", "([^"]+\.csproj)"')
           if ($entries.Count -eq 0) { throw 'Solution project inventory empty.' }
           $legacy = @('Prism', 'Prism.Core', 'Prism.Wpf', 'Microsoft.Xaml.Behaviors', 'Microsoft.Xaml.Behaviors.Wpf',
             'PresentationCore', 'PresentationFramework', 'WindowsBase', 'System.Xaml')
+          $exceptions = @('FireflyLite.Hardware.Galvo.Base', 'FireflyLite.Hardware.Galvo.Ezcad3')
+          function Assert-LegacyReference([string]$projectName, [string]$referenceName, [string]$origin) {
+            if ($legacy -notcontains $referenceName) { return }
+            if ($exceptions -ccontains $projectName -and $referenceName -in @('Prism', 'Prism.Core')) {
+              Write-Host "REMAINING LEGACY: $projectName / $referenceName ($origin)"
+              return
+            }
+            throw "Legacy presentation reference requires review: $projectName / $referenceName ($origin)"
+          }
+
           foreach ($entry in $entries) {
             $relative = $entry.Groups[1].Value
-            [xml]$project = Get-Content -LiteralPath (Join-Path 'Firefly' $relative) -Raw
+            $projectPath = Join-Path 'Firefly' $relative
+            [xml]$project = Get-Content -LiteralPath $projectPath -Raw
             $name = [IO.Path]::GetFileNameWithoutExtension($relative)
+
+            # 1、检查旧式程序集引用以及现代包引用的显式声明。
             foreach ($reference in $project.SelectNodes("//*[local-name()='Reference' or local-name()='PackageReference']")) {
               $referenceName = ($reference.GetAttribute('Include') -split ',')[0]
-              if ($legacy -cnotcontains $referenceName) { continue }
-              # 公共层只允许当前源码仍依赖的 Core；厂家项目仍是待审查例外。
-              if ($name -ceq 'FireflyLite.Hardware.Galvo.Base' -and $referenceName -cin @('Prism', 'Prism.Core')) { continue }
-              if ($name -ceq 'FireflyLite.Hardware.Galvo.Ezcad3') { continue }
-              throw "Legacy presentation reference requires review: $name / $referenceName"
+              Assert-LegacyReference $name $referenceName 'project'
+            }
+
+            # 2、同时检查同目录 packages.config，避免项目引用删除后仍保留旧包。
+            $packagePath = Join-Path (Split-Path -Parent $projectPath) 'packages.config'
+            if (Test-Path -LiteralPath $packagePath -PathType Leaf) {
+              [xml]$packages = Get-Content -LiteralPath $packagePath -Raw
+              foreach ($package in $packages.SelectNodes("//*[local-name()='package']")) {
+                Assert-LegacyReference $name ($package.GetAttribute('id')) 'packages.config'
+              }
             }
           }
       # 两种模式都使用既有 Newtonsoft.Json，仅做离线 JSON 检查。
