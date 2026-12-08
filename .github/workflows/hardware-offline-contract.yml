@@ -38,7 +38,7 @@ jobs:
             if ($allowed -cnotcontains $name) { throw "Unreviewed Model assembly reference: $name" }
           }
           $sources = @($model.SelectNodes("//*[local-name()='Compile']") | ForEach-Object { $_.GetAttribute('Include') })
-          foreach ($source in @('Devices\CameraConfigurationProfile.cs', 'Devices\OfflineCameraSample.cs', 'Devices\OfflineDeviceInventory.cs')) {
+          foreach ($source in @('Devices\CameraConfigurationProfile.cs', 'Devices\OfflineCameraSample.cs', 'Devices\OfflineDeviceInventory.cs', 'Devices\OfflineIntrinsicInventory.cs')) {
             if (@($sources | Where-Object { $_ -ceq $source }).Count -ne 1) {
               throw "Missing or duplicated public model source: $source"
             }
