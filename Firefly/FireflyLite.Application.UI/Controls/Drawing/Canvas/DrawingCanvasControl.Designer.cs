@@ -10,6 +10,8 @@ namespace FireflyLite.Application.UI.Controls
         private System.ComponentModel.IContainer components = null;
         private TableLayoutPanel _layout;
         private ResponsiveToolPanel _tools;
+        /// <summary>网格及坐标轴共用紧凑显示组，不分散至不同工具栏行。</summary>
+        private ResponsiveToolPanel _displayTools;
         private TableLayoutPanel _footer;
         /// <summary>完整状态文字提示，随画布组件容器释放。</summary>
         private ToolTip _statusTips;
@@ -51,6 +53,7 @@ namespace FireflyLite.Application.UI.Controls
             this._statusTips = new ToolTip(this.components);
             this._layout = new TableLayoutPanel();
             this._tools = new ResponsiveToolPanel();
+            this._displayTools = new ResponsiveToolPanel();
             this._footer = new TableLayoutPanel();
             this._surface = new DrawingCanvasSurface();
             // 视图操作统一复用公共次要按钮，仅调整外观，不改变原有事件及显示行为。
@@ -166,15 +169,21 @@ namespace FireflyLite.Application.UI.Controls
             this._grid.AccessibleName = "显示网格";
             this._grid.Checked = true;
             this._grid.AutoSize = true;
-            this._grid.Margin = new Padding(10, 2, 2, 2);
-            this._tools.Controls.Add(this._grid);
+            this._grid.Margin = new Padding(2);
+            // 复用公共工具栏组成不可拆散的小组，宽裕时仍与其他画布工具同排。
+            this._displayTools.Name = "_displayTools";
+            this._displayTools.WrapContents = false;
+            this._displayTools.Padding = Padding.Empty;
+            this._displayTools.Margin = new Padding(6, 2, 2, 2);
+            this._displayTools.Controls.Add(this._grid);
             this._axes.Name = "_axes";
             this._axes.Text = "坐标轴";
             this._axes.AccessibleName = "显示坐标轴";
             this._axes.Checked = true;
             this._axes.AutoSize = true;
             this._axes.Margin = new Padding(2);
-            this._tools.Controls.Add(this._axes);
+            this._displayTools.Controls.Add(this._axes);
+            this._tools.Controls.Add(this._displayTools);
             this._hint.Text = "离线图形预览（含螺旋示意）｜参考范围选择，中键平移，滚轮缩放";
             this._hint.Dock = DockStyle.Fill;
             this._hint.Name = "_hint";

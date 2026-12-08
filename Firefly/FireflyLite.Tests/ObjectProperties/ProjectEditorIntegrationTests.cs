@@ -727,8 +727,21 @@ namespace FireflyLite.Tests.ObjectProperties
 
                 // 4、标题按钮实际边界完整位于公共标题栏中，避免 72 高按钮被 40 高标题裁切。
                 var chrome = (Control)typeof(FireflyForm).GetField("titleButtonHost", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(form);
+                Assert.IsTrue(form.FitTitleButtonsToHeader);
                 foreach (Control button in chrome.Controls)
-                    if (button.Visible) Assert.IsTrue(chrome.ClientRectangle.Contains(button.Bounds), button.Name);
+                    if (button.Visible)
+                    {
+                        Assert.IsTrue(chrome.ClientRectangle.Contains(button.Bounds),
+                            button.Name + " " + button.Bounds + " / " + chrome.ClientRectangle);
+                        Assert.AreEqual(chrome.ClientSize.Height, button.Height);
+                    }
+                // 5、标题高度变化后仍完整显示，验证实际宿主而不是名义设计高度。
+                form.TitleBarHeight += 8;
+                form.PerformLayout();
+                foreach (Control button in chrome.Controls)
+                    if (button.Visible)
+                        Assert.IsTrue(chrome.ClientRectangle.Contains(button.Bounds),
+                            button.Name + " " + button.Bounds + " / " + chrome.ClientRectangle);
             }
         }
 

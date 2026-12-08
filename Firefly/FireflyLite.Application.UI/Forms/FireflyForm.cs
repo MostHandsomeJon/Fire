@@ -136,6 +136,9 @@ namespace FireflyLite.Application.UI.Forms
         /// </summary>
         private bool _arrangingTitleButtons;
 
+        /// <summary>紧凑子窗可选择由标题栏实际客户区决定按钮高度。</summary>
+        private bool _fitTitleButtonsToHeader;
+
         /// <summary>
         /// 是否已套上「相对父窗」的层级外框（避免重复 Padding / 订阅）。
         /// </summary>
@@ -201,6 +204,7 @@ namespace FireflyLite.Application.UI.Forms
             minButton.SizeChanged += OnTitleButtonSizeChanged;
             maxButton.SizeChanged += OnTitleButtonSizeChanged;
             closeButton.SizeChanged += OnTitleButtonSizeChanged;
+            titleButtonHost.SizeChanged += OnTitleHostSizeChanged;
             LayoutTitleButtons();
 
             // 3、设计器里不绑拖动和系统按钮，减少宿主干扰。
@@ -268,6 +272,21 @@ namespace FireflyLite.Application.UI.Forms
                     LayoutTitleButtons();
                     titleBar.Invalidate();
                 }
+            }
+        }
+
+        /// <summary>启用后标题按钮高度跟随实际停靠宿主，保留设计器设置的按钮宽度及样式。</summary>
+        [Category("Firefly")]
+        [Description("紧凑标题栏按钮适应客户区高度，避免被底部分隔线裁切。")]
+        [DefaultValue(false)]
+        public bool FitTitleButtonsToHeader
+        {
+            get { return _fitTitleButtonsToHeader; }
+            set
+            {
+                if (_fitTitleButtonsToHeader == value) return;
+                _fitTitleButtonsToHeader = value;
+                LayoutTitleButtons();
             }
         }
 
@@ -970,12 +989,20 @@ namespace FireflyLite.Application.UI.Forms
             LayoutTitleButtons();
         }
 
+        /// <summary>实际停靠客户区变化后同步紧凑标题按钮，普通固定尺寸窗口保持原契约。</summary>
+        /// <param name="sender">公共标题按钮宿主。</param>
+        /// <param name="e">尺寸变化通知。</param>
+        private void OnTitleHostSizeChanged(object sender, EventArgs e)
+        {
+            if (_fitTitleButtonsToHeader) LayoutTitleButtons();
+        }
+
         /// <summary>
-        /// 只按各按钮当前宽高从左向右排满，宿主宽度等于按钮宽度之和并靠右停靠。不改 Size、颜色和字体。
+        /// 按各按钮宽度从左向右排列；紧凑标题模式按实际客户区适配高度。
         /// </summary>
         private void LayoutTitleButtons()
         {
-            if (titleButtonHost == null || _arrangingTitleButtons)
+            if (titleButtonHost == null || _arrangingTitleButtons || IsDisposed || Disposing)
             {
                 return;
             }
@@ -1017,9 +1044,19 @@ namespace FireflyLite.Application.UI.Forms
                 height = titleBar != null && titleBar.Height > 0 ? titleBar.Height : 72;
             }
 
-            titleButtonHost.Size = new Size(Math.Max(width, 1), height);
+            // 1、普通窗口保留既有固定按钮尺寸；紧凑窗口不强写 Dock.Right 的高度。
+            //    底部分隔线及 DPI 布局都会改变实际宿主高度，必须读取布局后的客户区。
+            if (_fitTitleButtonsToHeader)
+            {
+                titleButtonHost.Width = Math.Max(width, 1);
+                titleBar.PerformLayout();
+                height = titleButtonHost.ClientSize.Height;
+                if (height <= 0) return;
+            }
+            else
+                titleButtonHost.Size = new Size(Math.Max(width, 1), height);
 
-            // 加入顺序就是从左到右：语言、最小化、最大化、关闭。关闭贴在最右边。
+            // 2、加入顺序就是从左到右：语言、最小化、最大化、关闭。关闭贴在最右边。
             var x = 0;
             for (var i = 0; i < titleButtonHost.Controls.Count; i++)
             {
@@ -1029,6 +1066,9 @@ namespace FireflyLite.Application.UI.Forms
                     continue;
                 }
 
+                // 3、仅紧凑模式同步按钮高度，SizeChanged 重入由外层统一保护。
+                if (_fitTitleButtonsToHeader && child.Height != height)
+                    child.Height = height;
                 var y = Math.Max(0, (height - child.Height) / 2);
                 child.Location = new Point(x, y);
                 x += child.Width;

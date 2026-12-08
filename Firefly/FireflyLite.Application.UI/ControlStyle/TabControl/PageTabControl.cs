@@ -87,52 +87,60 @@ namespace FireflyLite.Application.UI.ControlStyle
             return FireflyTheme.ContentBack;
         }
 
-        /// <summary>OwnerDraw 的唯一页签绘制入口。</summary>
+        /// <summary>原生 OwnerDraw 入口，复用完整页签绘制方法。</summary>
         private void DrawTabHeader(object sender, DrawItemEventArgs e)
         {
-            if (e.Index < 0 || e.Index >= TabCount || e.Bounds.Width <= 0 || e.Bounds.Height <= 0)
-                return;
+            PaintTabHeader(e.Graphics, e.Index, e.Bounds);
+        }
+
+        /// <summary>绘制指定真实页签矩形的公共主题背景、文字及选中强调线。</summary>
+        /// <param name="graphics">当前控件绘图上下文。</param>
+        /// <param name="index">原生页签索引。</param>
+        /// <param name="bounds">实际页签矩形。</param>
+        private void PaintTabHeader(Graphics graphics, int index, Rectangle bounds)
+        {
+            if (index < 0 || index >= TabCount || bounds.Width <= 0 || bounds.Height <= 0) return;
 
             // 1、先画完整状态背景，原生控件继续负责页签位置及命中范围。
-            bool selected = e.Index == SelectedIndex;
-            using (var brush = new SolidBrush(ResolveTabBackground(e.Index)))
-                e.Graphics.FillRectangle(brush, e.Bounds);
+            bool selected = index == SelectedIndex;
+            using (var brush = new SolidBrush(ResolveTabBackground(index)))
+                graphics.FillRectangle(brush, bounds);
 
             // 2、选中强调线按当前 DPI 缩放，并放在靠页面的一侧。
             if (selected && Enabled)
             {
-                int thickness = Math.Max(1, (int)Math.Round(2d * e.Graphics.DpiX / 96d));
-                Rectangle accent = e.Bounds;
+                int thickness = Math.Max(1, (int)Math.Round(2d * graphics.DpiX / 96d));
+                Rectangle accent = bounds;
                 switch (Alignment)
                 {
                     case TabAlignment.Bottom:
                         accent.Height = Math.Min(thickness, accent.Height); break;
                     case TabAlignment.Left:
                         accent.Width = Math.Min(thickness, accent.Width);
-                        accent.X = e.Bounds.Right - accent.Width; break;
+                        accent.X = bounds.Right - accent.Width; break;
                     case TabAlignment.Right:
                         accent.Width = Math.Min(thickness, accent.Width); break;
                     default:
                         accent.Height = Math.Min(thickness, accent.Height);
-                        accent.Y = e.Bounds.Bottom - accent.Height; break;
+                        accent.Y = bounds.Bottom - accent.Height; break;
                 }
                 using (var brush = new SolidBrush(FireflyTheme.TabAccent))
-                    e.Graphics.FillRectangle(brush, accent);
+                    graphics.FillRectangle(brush, accent);
             }
 
             // 3、文字不越过页签边界；焦点仅在原生键盘焦点提示有效时绘制。
-            int inset = Math.Min(Math.Max(0, (e.Bounds.Width - 1) / 2),
-                Math.Max(1, (int)Math.Round(6d * e.Graphics.DpiX / 96d)));
-            Rectangle textBounds = Rectangle.Inflate(e.Bounds, -inset, 0);
+            int inset = Math.Min(Math.Max(0, (bounds.Width - 1) / 2),
+                Math.Max(1, (int)Math.Round(6d * graphics.DpiX / 96d)));
+            Rectangle textBounds = Rectangle.Inflate(bounds, -inset, 0);
             Color text = !Enabled ? FireflyTheme.MutedText : selected ? FireflyTheme.TabAccent : ForeColor;
-            TextRenderer.DrawText(e.Graphics, TabPages[e.Index].Text ?? string.Empty, Font, textBounds, text,
+            TextRenderer.DrawText(graphics, TabPages[index].Text ?? string.Empty, Font, textBounds, text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
                 TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-            if (selected && Enabled && Focused && ShowFocusCues && e.Bounds.Width > 6 && e.Bounds.Height > 6)
+            if (selected && Enabled && Focused && ShowFocusCues && bounds.Width > 6 && bounds.Height > 6)
             {
-                Rectangle focus = Rectangle.Inflate(e.Bounds, -3, -3);
+                Rectangle focus = Rectangle.Inflate(bounds, -3, -3);
                 using (var pen = new Pen(FireflyTheme.TabAccent) { DashStyle = DashStyle.Dot })
-                    e.Graphics.DrawRectangle(pen, focus);
+                    graphics.DrawRectangle(pen, focus);
             }
         }
 
@@ -224,6 +232,23 @@ namespace FireflyLite.Application.UI.ControlStyle
                     graphics.FillRegion(brush, chrome);
                 }
             }
+
+            // 2、原生 OwnerDraw 的 e.Bounds 可能不包含完整系统边缘。
+            //    所有页签完整可见时，以真实 GetTabRect 覆盖残留亮边。
+            //    溢出时保留原生滚动按钮及 OwnerDraw，不在其上补绘。
+            for (int i = 0; i < TabCount; i++)
+                if (!ClientRectangle.Contains(GetTabRect(i))) return;
+
+            var state = graphics.Save();
+            try
+            {
+                // 3、仅限页签头，不覆盖页面内容；最后绘制选中项保证其强调线完整。
+                graphics.SetClip(DisplayRectangle, CombineMode.Exclude);
+                for (int i = 0; i < TabCount; i++)
+                    if (i != SelectedIndex) PaintTabHeader(graphics, i, GetTabRect(i));
+                if (SelectedIndex >= 0) PaintTabHeader(graphics, SelectedIndex, GetTabRect(SelectedIndex));
+            }
+            finally { graphics.Restore(state); }
         }
     }
 }

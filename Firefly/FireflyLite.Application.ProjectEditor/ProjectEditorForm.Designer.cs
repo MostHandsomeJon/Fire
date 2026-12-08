@@ -541,6 +541,7 @@ namespace FireflyLite.Application.ProjectEditor
             this.minButton.Size = new Size(44, 40);
             this.maxButton.Size = new Size(44, 40);
             this.closeButton.Size = new Size(44, 40);
+            this.FitTitleButtonsToHeader = true;
             this.TitleBar.Font = FireflyTheme.SectionTitleFont;
             this.ShowLanguageButton = false;
             this.LogLifecycle = false;

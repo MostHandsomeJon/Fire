@@ -66,7 +66,15 @@ namespace FireflyLite.Tests.ObjectProperties
                     Assert.AreEqual(SizeType.AutoSize, table.RowStyles[0].SizeType);
                     Assert.IsTrue(panel.WrapContents);
                     Assert.IsFalse(panel.AutoScroll);
-                    Assert.AreEqual(owner == canvas ? 11 : 10, panel.Controls.Count);
+                    Assert.AreEqual(10, panel.Controls.Count);
+                    if (owner == canvas)
+                    {
+                        var display = Field<ResponsiveToolPanel>(canvas, "_displayTools");
+                        Assert.AreSame(panel, display.Parent);
+                        Assert.AreSame(display, Field<CheckBox>(canvas, "_grid").Parent);
+                        Assert.AreSame(display, Field<CheckBox>(canvas, "_axes").Parent);
+                        Assert.AreEqual(2, display.Controls.Count);
+                    }
                 }
             }
         }
@@ -168,6 +176,38 @@ namespace FireflyLite.Tests.ObjectProperties
                 }
                 Assert.AreEqual(ButtonIconKind.Copy, Field<SecondaryButton>(list, "_duplicate").ToolbarIcon);
                 Assert.AreEqual(ButtonIconKind.Undo, Field<SecondaryButton>(canvas, "_undoButton").ToolbarIcon);
+            }
+        }
+
+        /// <summary>普通对象工具分组与画布显示小组复用公共容器，保持原始命令和切换控件。</summary>
+        [TestMethod]
+        public void EditorPanels_GroupObjectAndDisplayTools()
+        {
+            using (var form = new Form { ClientSize = new Size(320, 500), ShowInTaskbar = false })
+            using (var list = new ObjectListControl { Dock = DockStyle.Fill })
+            using (var canvas = new DrawingCanvasControl())
+            {
+                // 1、检查真实 Designer 的对象顺序组边界及原按钮身份。
+                form.Controls.Add(list);
+                form.Show();
+                var tools = Field<ResponsiveToolPanel>(list, "_tools");
+                var remove = Field<SecondaryButton>(list, "_remove");
+                var up = Field<SecondaryButton>(list, "_up");
+                Assert.IsTrue(tools.GetFlowBreak(remove));
+                Assert.AreSame(tools, up.Parent);
+                tools.PerformLayout();
+                Assert.IsTrue(up.Top >= remove.Bottom, "顺序组应在新增/删除组之后");
+                Assert.AreEqual(remove.Text, tools.GetToolHint(remove));
+
+                // 2、网格和坐标轴为一个公共子组，仍保留各自原生勾选及状态。
+                var display = Field<ResponsiveToolPanel>(canvas, "_displayTools");
+                var grid = Field<CheckBox>(canvas, "_grid");
+                var axes = Field<CheckBox>(canvas, "_axes");
+                Assert.IsFalse(display.WrapContents);
+                Assert.AreSame(display, grid.Parent);
+                Assert.AreSame(display, axes.Parent);
+                Assert.AreEqual(2, display.Controls.Count);
+                Assert.IsTrue(grid.Checked && axes.Checked);
             }
         }
 

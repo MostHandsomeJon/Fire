@@ -177,11 +177,14 @@ namespace FireflyLite.Application.UI.Controls
             this._remove.AccessibleName = this._remove.Text;
             this._remove.UseVisualStyleBackColor = false;
             this._tools.Controls.Add(this._remove);
+            // 第一组为类型、添加、复制、删除；顺序与可见性操作从下一行开始。
+            // 保留公共工具栏的窄窗自动换行及原有按钮命令。
+            this._tools.SetFlowBreak(this._remove, true);
             this._up.Name = "_up";
             this._up.Text = "上移";
             this._up.ToolbarIcon = ButtonIconKind.MoveUp;
             this._up.AutoSize = true;
-            this._up.Margin = new Padding(10, 2, 2, 2);
+            this._up.Margin = new Padding(2);
             this._up.FlatStyle = FlatStyle.Flat;
             this._up.BackColor = FireflyTheme.GridHeaderBack;
             this._up.ForeColor = FireflyTheme.Text;
@@ -225,7 +228,7 @@ namespace FireflyLite.Application.UI.Controls
             this._visibility.Text = "显示/隐藏";
             this._visibility.ToolbarIcon = ButtonIconKind.Visibility;
             this._visibility.AutoSize = true;
-            this._visibility.Margin = new Padding(10, 2, 2, 2);
+            this._visibility.Margin = new Padding(2);
             this._visibility.FlatStyle = FlatStyle.Flat;
             this._visibility.BackColor = FireflyTheme.GridHeaderBack;
             this._visibility.ForeColor = FireflyTheme.Text;
