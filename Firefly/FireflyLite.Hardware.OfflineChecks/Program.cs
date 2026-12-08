@@ -320,6 +320,7 @@ namespace FireflyLite.Hardware.OfflineChecks
             OfflineSampleSetIsolation();
             VerifyModelAssemblyBoundary();
             OfflineRasterElementCount();
+            OfflineSampleDisplaySelection();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -623,6 +624,56 @@ namespace FireflyLite.Hardware.OfflineChecks
                 OfflineCameraSampleKind.PointCloud, OfflineCameraView.Unknown, pointCount: 12);
             Require(cloud.RasterPixelCount == null && !cloud.MatchesSingleChannelElementCount(12),
                 "Point count mistaken for raster count");
+        }
+
+        /// <summary>
+        /// HW-04b：使用人工样本检查离线展示选择、类别筛选与缺失项行为。
+        /// 不创建真实图像、不读取文件、不访问设备。
+        /// </summary>
+        private static void OfflineSampleDisplaySelection()
+        {
+            // 1、构造不同类别与来源的只读描述，刻意使用大小写不同的样本 ID。
+            var left = new OfflineCameraSample("image", null, OfflineCameraSampleOrigin.Synthetic,
+                OfflineCameraSampleKind.Image, OfflineCameraView.Left, 4, 3);
+            var right = new OfflineCameraSample("Image", null, OfflineCameraSampleOrigin.Synthetic,
+                OfflineCameraSampleKind.Image, OfflineCameraView.Right, 4, 3);
+            var unknown = new OfflineCameraSample(" unknown ", null, OfflineCameraSampleOrigin.Synthetic,
+                OfflineCameraSampleKind.Image, OfflineCameraView.Unknown, 4, 3);
+            var depth = new OfflineCameraSample("depth", null, OfflineCameraSampleOrigin.Synthetic,
+                OfflineCameraSampleKind.Depth, OfflineCameraView.Combined, 4, 3);
+            var group = new OfflineCameraSampleSet("display-fixture", new[] { left, depth, right, unknown });
+
+            // 2、选中项依据原始样本 ID 查询，不按设备 Key 或大小写模糊匹配。
+            Require(ReferenceEquals(group.FindById("image"), left)
+                && ReferenceEquals(group.FindById("Image"), right)
+                && ReferenceEquals(group.FindById(" unknown "), unknown), "Selection identity changed");
+            Require(group.FindById("IMAGE") == null && group.FindById("unknown") == null,
+                "Unexpected ID normalization");
+            Throws<ArgumentException>(() => group.FindById(null));
+            Throws<ArgumentException>(() => group.FindById(" "));
+
+            // 3、分类筛选不改变原列表顺序；缺失类型不以其他类别样本替代。
+            var images = group.FilterForDisplay(OfflineCameraSampleKind.Image);
+            Require(images.Count == 3 && ReferenceEquals(images[0], left)
+                && ReferenceEquals(images[1], right) && ReferenceEquals(images[2], unknown), "Image order changed");
+            var rights = group.FilterForDisplay(OfflineCameraSampleKind.Image, OfflineCameraView.Right);
+            Require(rights.Count == 1 && ReferenceEquals(rights[0], right), "Right view filtering failed");
+            var unknowns = group.FilterForDisplay(OfflineCameraSampleKind.Image, OfflineCameraView.Unknown);
+            Require(unknowns.Count == 1 && ReferenceEquals(unknowns[0], unknown), "Unknown view treated as wildcard");
+            var depths = group.FilterForDisplay(OfflineCameraSampleKind.Depth);
+            Require(depths.Count == 1 && ReferenceEquals(depths[0], depth), "Depth filtering failed");
+            Require(group.FilterForDisplay(OfflineCameraSampleKind.Height).Count == 0
+                && group.FilterForDisplay(OfflineCameraSampleKind.Image, OfflineCameraView.Combined).Count == 0,
+                "Missing sample inferred");
+            Require(group.Samples.Count == 4 && ReferenceEquals(group.Samples[1], depth), "Original list changed");
+
+            // 4、筛选结果本身为只读集合；非法枚举与合法空结果严格区分。
+            Throws<NotSupportedException>(() => ((IList<OfflineCameraSample>)images).Clear());
+            Throws<ArgumentOutOfRangeException>(() => group.FilterForDisplay((OfflineCameraSampleKind)99));
+            Throws<ArgumentOutOfRangeException>(() => group.FilterForDisplay(OfflineCameraSampleKind.Image, (OfflineCameraView)99));
+            var empty = new OfflineCameraSampleSet("empty", new OfflineCameraSample[0]);
+            Require(empty.FindById("image") == null
+                && empty.FilterForDisplay(OfflineCameraSampleKind.Image).Count == 0, "Empty group mismatch");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
