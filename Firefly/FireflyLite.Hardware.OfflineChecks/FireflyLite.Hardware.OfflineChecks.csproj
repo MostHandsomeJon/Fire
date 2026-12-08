@@ -1,0 +1,35 @@
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- HW-01d：独立离线检查程序，只链接经审查的公共源码，不引用整个硬件项目。 -->
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <Platform Condition="'$(Platform)' == ''">x64</Platform>
+    <ProjectGuid>{6C2A2150-2C1D-4D04-BD83-1D0CE9A640E1}</ProjectGuid>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>FireflyLite.Hardware.OfflineChecks</AssemblyName>
+    <RootNamespace>FireflyLite.Hardware.OfflineChecks</RootNamespace>
+    <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>7.3</LangVersion>
+    <OutputPath>bin\$(Platform)\$(Configuration)\</OutputPath>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <!-- 显式白名单：仅登记字典、进程内事件、普通 DTO；不使用通配符。 -->
+    <Compile Include="..\FireflyLite.Hardware\Management\IDeviceRegistry.cs" />
+    <Compile Include="..\FireflyLite.Hardware\Management\DeviceRegistry.cs" />
+    <Compile Include="..\FireflyLite.Hardware\Services\IDeviceManagerService.cs" />
+    <Compile Include="..\FireflyLite.Hardware\Services\DeviceManagerService.cs" />
+    <Compile Include="..\FireflyLite.Hardware\Services\IHardwareEventService.cs" />
+    <Compile Include="..\FireflyLite.Hardware\Services\HardwareEventService.cs" />
+    <Compile Include="..\FireflyLite.Hardware\Models\DeviceInfo.cs" />
+    <Compile Include="..\FireflyLite.Hardware\Models\DeviceState.cs" />
+    <Compile Include="..\FireflyLite.Hardware\Models\DeviceStateChangedEventArgs.cs" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>
