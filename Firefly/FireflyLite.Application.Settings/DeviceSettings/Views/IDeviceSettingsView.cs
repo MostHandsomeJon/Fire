@@ -18,6 +18,10 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
         event EventHandler AddGalvoRequested;
         event EventHandler DeleteRequested;
         event EventHandler<ItemEventArgs> DeviceSelected;
+        /// <summary>用户请求切换资源；此时旧页签和内容仍保持原状，可以取消切换。</summary>
+        event EventHandler<ResourceChangingEventArgs> ResourceChanging;
+
+        /// <summary>资源页签身份已切换，通知界面协调者显示目标内容。</summary>
         event EventHandler<ItemEventArgs> ResourceSelected;
         event EventHandler<IssueEventArgs> IssueActivated;
 
@@ -103,6 +107,25 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
         /// 让用户选择资源文件；取消返回 null。
         /// </summary>
         string BrowseResourceFile(string slot);
+    }
+
+    /// <summary>资源导航切换前的可取消事件；标识只用于当前页面，不表示设备状态。</summary>
+    public sealed class ResourceChangingEventArgs : System.ComponentModel.CancelEventArgs
+    {
+        /// <summary>切换前的页签标识，未选中时为空。</summary>
+        public string PreviousId { get; }
+
+        /// <summary>用户请求的目标页签标识。</summary>
+        public string NextId { get; }
+
+        /// <summary>保存导航请求的原始身份，不改变当前选中状态。</summary>
+        /// <param name="previousId">切换前的标识。</param>
+        /// <param name="nextId">目标标识。</param>
+        public ResourceChangingEventArgs(string previousId, string nextId)
+        {
+            PreviousId = previousId;
+            NextId = nextId;
+        }
     }
 
     public sealed class ItemEventArgs : EventArgs
