@@ -5,6 +5,7 @@ using FireflyLite.Hardware.Management;
 using FireflyLite.Hardware.Models;
 using FireflyLite.Hardware.Services;
 using FireflyLite.Model.Devices;
+using FireflyLite.Model.Project;
 using FireflyLite.Business.Devices;
 using FireflyLite.Application.Settings.DeviceSettings.ViewModels;
 using FireflyLite.Application.Settings.DeviceSettings.Services;
@@ -343,6 +344,7 @@ namespace FireflyLite.Hardware.OfflineChecks
             OfflineDocumentBindingIdentity();
             OfflineDocumentCandidateIsolation();
             OfflineSampleResourceIdentity();
+            OfflineResourceFileDeclarations();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -1391,6 +1393,46 @@ namespace FireflyLite.Hardware.OfflineChecks
             // 3、查询不改变清单及未知资源状态。
             Require(set.Samples.Count == 4 && ReferenceEquals(set.Samples[2], absent)
                 && absent.ResourceId == null, "Resource query changed source inventory");
+        }
+
+        /// <summary>HW-07b：验证通用离线文件声明的独立性、未知状态及基本结构边界。</summary>
+        private static void OfflineResourceFileDeclarations()
+        {
+            // 1、保留原始类别、标识、名称和来源，不依据文件名后缀推断数据类型。
+            var mesh = new OfflineResourceFileDescription(" fixture ", OfflineResourceFileKind.Mesh,
+                "example.png", "declared-format", "人工样本", 12, OfflineResourceFileStatus.ReportedMissing);
+            Require(mesh.ResourceId == " fixture " && mesh.Kind == OfflineResourceFileKind.Mesh
+                && mesh.DisplayName == "example.png" && mesh.DeclaredFormat == "declared-format"
+                && mesh.SourceLabel == "人工样本" && mesh.DeclaredByteLength == 12
+                && mesh.Status == OfflineResourceFileStatus.ReportedMissing,
+                "Declared file metadata changed");
+
+            // 2、缺失信息与明确零值不同；存在声明不能自动补齐文件类别、格式或大小。
+            var unknown = new OfflineResourceFileDescription("unknown", OfflineResourceFileKind.Unknown);
+            Require(unknown.DisplayName == null && unknown.DeclaredFormat == null
+                && unknown.SourceLabel == null && unknown.DeclaredByteLength == null
+                && unknown.Status == OfflineResourceFileStatus.Unknown, "Unknown metadata inferred");
+            var zero = new OfflineResourceFileDescription("zero", OfflineResourceFileKind.Image,
+                declaredByteLength: 0, status: OfflineResourceFileStatus.ReportedPresent);
+            Require(zero.DeclaredByteLength == 0 && zero.DeclaredFormat == null
+                && zero.Status == OfflineResourceFileStatus.ReportedPresent, "Explicit zero length lost");
+
+            // 3、每种声明类别分别保留；不将高度图合并为深度图，也不推断点云组织方式。
+            foreach (OfflineResourceFileKind kind in Enum.GetValues(typeof(OfflineResourceFileKind)))
+            {
+                var file = new OfflineResourceFileDescription("fixture", kind);
+                Require(file.Kind == kind && file.DeclaredFormat == null,
+                    "File browsing category normalized");
+            }
+
+            // 4、非法身份、枚举和负长度必须拒绝；不产生替代描述。
+            Throws<ArgumentException>(() => new OfflineResourceFileDescription(null, OfflineResourceFileKind.Image));
+            Throws<ArgumentException>(() => new OfflineResourceFileDescription(" ", OfflineResourceFileKind.Image));
+            Throws<ArgumentOutOfRangeException>(() => new OfflineResourceFileDescription("fixture", (OfflineResourceFileKind)999));
+            Throws<ArgumentOutOfRangeException>(() => new OfflineResourceFileDescription("fixture", OfflineResourceFileKind.Image,
+                status: (OfflineResourceFileStatus)999));
+            Throws<ArgumentOutOfRangeException>(() => new OfflineResourceFileDescription("fixture", OfflineResourceFileKind.Image,
+                declaredByteLength: -1));
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
