@@ -7,7 +7,7 @@ using Kitware.VTK;
 namespace FireflyLite.OfflineVtkViewer
 {
     /// <summary>
-    /// 独立的通用离线 STL 浏览控件。所有原生对象仅在 UI 线程访问；
+    /// 独立的通用离线 STL / PLY 浏览控件。所有原生对象仅在 UI 线程访问；
     /// 不引用工程、业务、设备或加工模块。
     /// </summary>
     internal sealed class OfflineVtkViewerControl : UserControl
@@ -15,7 +15,8 @@ namespace FireflyLite.OfflineVtkViewer
         private readonly RenderWindowControl _view;
         private readonly Timer _refreshTimer, _diagnosticsTimer;
         private readonly Label _status, _diagnostics, _modelInfo;
-        private readonly Button _open, _fit, _surface, _wire, _clear;
+        private readonly Button _open, _fit, _surface, _wire, _points, _projection, _clear;
+        private OfflineCameraController _camera;
         private vtkRenderer _renderer;
         private bool _ownsRenderer;
         private OfflineMeshScene _scene;
@@ -42,12 +43,15 @@ namespace FireflyLite.OfflineVtkViewer
                 ForeColor = Color.FromArgb(163, 178, 201), TextAlign = ContentAlignment.MiddleLeft };
             var commands = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, Padding = new Padding(5),
                 WrapContents = false, AutoScroll = true };
-            _open = MakeButton("打开 STL", OpenFile);
+            _open = MakeButton("打开模型", OpenFile);
             _fit = MakeButton("适应视图", FitView);
             _surface = MakeButton("实体", ShowSurface);
             _wire = MakeButton("线框", ShowWireframe);
+            _points = MakeButton("点显示", (s, e) => SetDisplayMode(OfflineDisplayMode.Points));
+            _projection = MakeButton("正交视图", ToggleProjection);
             _clear = MakeButton("清空", ClearModel);
-            commands.Controls.AddRange(new Control[] { _open, _fit, _surface, _wire, _clear });
+            var image = MakeButton("图片查看", OpenImage);
+            commands.Controls.AddRange(new Control[] { _open, _fit, _surface, _wire, _points, _projection, _clear, image });
             Controls.Add(_view);
             Controls.Add(_diagnostics);
             Controls.Add(_modelInfo);
@@ -91,9 +95,10 @@ namespace FireflyLite.OfflineVtkViewer
                 }
                 _renderer.SetBackground(31.0 / 255, 43.0 / 255, 61.0 / 255);
                 _scene = new OfflineMeshScene(_renderer);
+                _camera = new OfflineCameraController(_renderer);
                 _rendererReady = true;
                 _diagnosticsTimer.Start();
-                _status.Text = "请选择本地离线 STL 模型。";
+                _status.Text = "请选择本地离线 STL 或 PLY 模型。";
                 RequestRender();
             }
             catch (Exception ex)
@@ -109,7 +114,7 @@ namespace FireflyLite.OfflineVtkViewer
         private void OpenFile(object sender, EventArgs e)
         {
             if (_released || !_rendererReady) return;
-            using (var dialog = new OpenFileDialog { Filter = "STL 模型 (*.stl)|*.stl",
+            using (var dialog = new OpenFileDialog { Filter = "模型 (*.stl;*.ply)|*.stl;*.ply|STL (*.stl)|*.stl|PLY (*.ply)|*.ply",
                 CheckFileExists = true, Multiselect = false })
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
@@ -128,11 +133,11 @@ namespace FireflyLite.OfflineVtkViewer
             try
             {
                 // 先由场景完成候选资源验证与接管。普通读取失败不清除当前摘要。
-                var info = _scene.LoadStl(path);
-                SetModelInfo(string.Format("当前模型：{0} | {1:N0} 单元 | 读取及建立管线 {2:F1} ms",
-                    info.FileName, info.CellCount, info.LoadMilliseconds));
+                var info = _scene.LoadModel(path);
+                SetModelInfo(string.Format("当前模型：{0} | {1:N0} 点 | {2:N0} 原始单元 | 加载 {3:F1} ms",
+                    info.FileName, info.PointCount, info.CellCount, info.LoadMilliseconds));
                 _status.Text = "模型已加载。";
-                TryViewAction(() => _renderer.ResetCamera(), "适应视图");
+                TryViewAction(() => _camera.Fit(), "适应视图");
                 RequestRender();
             }
             finally
@@ -147,30 +152,52 @@ namespace FireflyLite.OfflineVtkViewer
         /// <summary>只调整相机，不修改模型数据。</summary>
         private void FitView(object sender, EventArgs e)
         {
-            TryViewAction(() => _renderer.ResetCamera(), "适应视图");
+            TryViewAction(() => _camera.Fit(), "适应视图");
         }
 
         /// <summary>只更新持久 Actor 的表示方式。</summary>
         private void ShowSurface(object sender, EventArgs e)
         {
-            SetDisplayMode(false);
+            SetDisplayMode(OfflineDisplayMode.Surface);
         }
 
         /// <summary>线框显示复用当前 Mapper 及 Reader。</summary>
         private void ShowWireframe(object sender, EventArgs e)
         {
-            SetDisplayMode(true);
+            SetDisplayMode(OfflineDisplayMode.Wireframe);
         }
 
         /// <summary>显示方式变更仅操作当前 Actor；已选择的方式不会重复触发刷新。</summary>
-        private void SetDisplayMode(bool wireframe)
+        private void SetDisplayMode(OfflineDisplayMode mode)
         {
-            if (_released || !_rendererReady || _scene == null || !_scene.HasModel || _scene.Wireframe == wireframe) return;
+            if (_released || !_rendererReady || _scene == null || !_scene.HasModel || _scene.Mode == mode) return;
             TryViewAction(() =>
             {
-                _scene.SetWireframe(wireframe);
+                _scene.SetDisplayMode(mode);
                 UpdateCommands();
-            }, wireframe ? "线框显示" : "实体显示");
+            }, "显示方式");
+        }
+
+        /// <summary>切换普通透视/正交视图，不更改模型。</summary>
+        private void ToggleProjection(object sender, EventArgs e)
+        {
+            TryViewAction(() =>
+            {
+                _camera.ToggleProjection();
+                UpdateCommands();
+            }, "视图投影");
+        }
+
+        /// <summary>单独查看普通二维图片，不进行模型纹理映射。</summary>
+        private void OpenImage(object sender, EventArgs e)
+        {
+            if (_released) return;
+            try { OfflineImageViewer.ShowImage(this); }
+            catch (Exception ex)
+            {
+                Trace.TraceError(ex.ToString());
+                _status.Text = "图片查看失败：" + ex.Message;
+            }
         }
 
         /// <summary>统一普通浏览命令的可用性检查及操作反馈，保留当前模型摘要。</summary>
@@ -261,8 +288,11 @@ namespace FireflyLite.OfflineVtkViewer
             _open.Enabled = available;
             bool hasModel = available && _scene != null && _scene.HasModel;
             _fit.Enabled = _clear.Enabled = hasModel;
-            _surface.Enabled = hasModel && _scene.Wireframe;
-            _wire.Enabled = hasModel && !_scene.Wireframe;
+            _surface.Enabled = hasModel && _scene.Mode != OfflineDisplayMode.Surface;
+            _wire.Enabled = hasModel && _scene.Mode != OfflineDisplayMode.Wireframe;
+            _points.Enabled = hasModel && _scene.Mode != OfflineDisplayMode.Points;
+            _projection.Enabled = hasModel;
+            _projection.Text = _camera != null && _camera.Parallel ? "透视视图" : "正交视图";
         }
 
         /// <summary>普通资源清理异常后停止浏览命令，避免复用状态不明的场景。</summary>
@@ -296,6 +326,7 @@ namespace FireflyLite.OfflineVtkViewer
                 _diagnosticsTimer.Dispose();
                 try
                 {
+                    _camera = null;
                     var scene = _scene;
                     _scene = null;
                     if (scene != null)

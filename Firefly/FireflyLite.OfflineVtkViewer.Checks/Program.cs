@@ -5,7 +5,7 @@ using FireflyLite.OfflineVtkViewer;
 
 internal static class Program
 {
-    /// <summary>默认运行十二组固定检查；另提供只读的程序集身份审查入口。</summary>
+    /// <summary>默认运行十四组固定检查；另提供只读的程序集身份审查入口。</summary>
     private static int Main(string[] args)
     {
         if (args.Length != 0)
@@ -17,7 +17,7 @@ internal static class Program
             }
             return AuditSdk(args[1], args[2]);
         }
-        var cases = new Action[] { Coalescing, ReentrantRequest, Failures, Percentiles, BoundedSamples, Stop, DiagnosticsDirty, CleanupOrder, CleanupExceptions, SdkDeclarations, SdkIdentityComparison, SdkFileInspection };
+        var cases = new Action[] { Coalescing, ReentrantRequest, Failures, Percentiles, BoundedSamples, Stop, DiagnosticsDirty, CleanupOrder, CleanupExceptions, SdkDeclarations, SdkIdentityComparison, SdkFileInspection, ModelFilePolicyAccepted, ModelFilePolicyRejected };
         int passed = 0;
         foreach (var test in cases)
         {
@@ -203,6 +203,45 @@ internal static class Program
             var actual = AssemblyName.GetAssemblyName(ownAssembly);
             File.Copy(ownAssembly, Path.Combine(directory, actual.Name + ".dll"));
             Require(SdkMetadataAudit.Inspect(directory, actual).Matches, "matching metadata");
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    /// <summary>验证普通文件基本约束；人工内容不是有效几何。</summary>
+    private static void ModelFilePolicyAccepted()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "viewer-policy-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            foreach (string name in new[] { "sample.STL", "sample.ply" })
+            {
+                string path = Path.Combine(directory, name);
+                File.WriteAllText(path, "ordinary test content");
+                Require(OfflineFilePolicy.ValidateModel(path).Name == name, "accepted extension");
+            }
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    /// <summary>拒绝缺失、空文件、错误后缀和超限文件；不调用原生解析器。</summary>
+    private static void ModelFilePolicyRejected()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "viewer-policy-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string empty = Path.Combine(directory, "empty.stl");
+            File.WriteAllBytes(empty, new byte[0]);
+            string other = Path.Combine(directory, "other.txt");
+            File.WriteAllText(other, "sample");
+            string large = Path.Combine(directory, "large.ply");
+            using (var stream = File.Create(large)) stream.SetLength(OfflineFilePolicy.MaxModelBytes + 1);
+            foreach (string path in new[] { empty, other, large, Path.Combine(directory, "missing.stl") })
+            {
+                try { OfflineFilePolicy.ValidateModel(path); throw new InvalidOperationException("invalid file accepted"); }
+                catch (InvalidDataException) { }
+            }
         }
         finally { Directory.Delete(directory, true); }
     }

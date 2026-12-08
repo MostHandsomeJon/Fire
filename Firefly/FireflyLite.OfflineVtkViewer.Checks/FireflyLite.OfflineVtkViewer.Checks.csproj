@@ -17,6 +17,7 @@
     <Reference Include="System.Xml"/>
     <Compile Include="Program.cs"/>
     <Compile Include="SdkMetadataAudit.cs"/>
+    <Compile Include="..\FireflyLite.OfflineVtkViewer.Standalone\OfflineFilePolicy.cs"><Link>OfflineFilePolicy.cs</Link></Compile>
     <Compile Include="..\FireflyLite.OfflineVtkViewer.Standalone\RenderRefreshTracker.cs">
       <Link>RenderRefreshTracker.cs</Link>
     </Compile>

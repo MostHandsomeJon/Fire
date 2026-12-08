@@ -5,19 +5,20 @@ using Kitware.VTK;
 
 namespace FireflyLite.OfflineVtkViewer
 {
-    /// <summary>独立离线浏览场景，管理一个本地 STL 的显示资源；不持有窗口、不执行 Render。</summary>
+    /// <summary>独立离线浏览场景，管理一个本地 STL 或 PLY 的显示资源；不持有窗口、不执行 Render。</summary>
     internal sealed class OfflineMeshScene : IDisposable
     {
         private readonly vtkRenderer _renderer;
-        private vtkSTLReader _reader;
+        private vtkAlgorithm _reader;
+        private vtkVertexGlyphFilter _glyph;
         private vtkPolyDataMapper _mapper;
         private vtkActor _actor;
         private bool _disposed;
 
         /// <summary>当前是否拥有一套可显示的模型资源。</summary>
         public bool HasModel => !_disposed && CleanupError == null && _actor != null;
-        /// <summary>当前模型是否采用线框表示。</summary>
-        public bool Wireframe { get; private set; }
+        /// <summary>当前模型的普通显示表示方式。</summary>
+        public OfflineDisplayMode Mode { get; private set; }
         /// <summary>保留首个或后续清理异常；存在异常时不再接受新模型。</summary>
         public AggregateException CleanupError { get; private set; }
 
@@ -26,13 +27,15 @@ namespace FireflyLite.OfflineVtkViewer
         {
             public string FileName { get; }
             public long CellCount { get; }
+            public long PointCount { get; }
             public double LoadMilliseconds { get; }
 
             /// <summary>创建不可变的模型摘要。</summary>
-            public ModelInfo(string fileName, long cellCount, double loadMilliseconds)
+            public ModelInfo(string fileName, long cellCount, long pointCount, double loadMilliseconds)
             {
                 FileName = fileName;
                 CellCount = cellCount;
+                PointCount = pointCount;
                 LoadMilliseconds = loadMilliseconds;
             }
         }
@@ -43,39 +46,62 @@ namespace FireflyLite.OfflineVtkViewer
             _renderer = renderer ?? throw new ArgumentNullException(nameof(renderer));
         }
 
-        /// <summary>验证并读取本地 STL，候选管线完整后才替换已有模型。</summary>
-        public ModelInfo LoadStl(string path)
+        /// <summary>验证并读取普通本地模型，候选管线完整后才替换已有模型。</summary>
+        public ModelInfo LoadModel(string path)
         {
             EnsureAvailable();
-            var file = new FileInfo(path);
-            if (!file.Exists || !string.Equals(file.Extension, ".stl", StringComparison.OrdinalIgnoreCase) ||
-                file.Length == 0 || file.Length > 128L * 1024 * 1024)
-                throw new InvalidDataException("请选择非空且不超过 128 MiB 的 STL 文件。");
-
-            vtkSTLReader reader = null;
+            var file = OfflineFilePolicy.ValidateModel(path);
+            vtkAlgorithm reader = null;
+            vtkVertexGlyphFilter glyph = null;
             vtkPolyDataMapper mapper = null;
             vtkActor actor = null;
             bool attachAttempted = false;
             var elapsed = Stopwatch.StartNew();
             try
             {
-                // 1、仅检查普通浏览所需的基本非空条件，不宣称完整拓扑验证。
-                reader = vtkSTLReader.New();
-                reader.SetFileName(file.FullName);
-                reader.Update();
-                var data = reader.GetOutput();
-                if (data == null || data.GetNumberOfPoints() == 0 || data.GetNumberOfCells() == 0)
-                    throw new InvalidDataException("模型不包含可显示的网格。");
+                // 1、按格式读取普通模型；创建后立即登记所有权，异常时统一清理。
+                vtkPolyData data;
+                bool isPly = string.Equals(file.Extension, ".ply", StringComparison.OrdinalIgnoreCase);
+                if (isPly)
+                {
+                    var ply = vtkPLYReader.New();
+                    reader = ply;
+                    ply.SetFileName(file.FullName);
+                    ply.Update();
+                    data = ply.GetOutput();
+                }
+                else
+                {
+                    var stl = vtkSTLReader.New();
+                    reader = stl;
+                    stl.SetFileName(file.FullName);
+                    stl.Update();
+                    data = stl.GetOutput();
+                }
+                if (data == null || data.GetNumberOfPoints() == 0)
+                    throw new InvalidDataException("模型不包含可显示的点。");
+                long points = data.GetNumberOfPoints();
                 long cells = data.GetNumberOfCells();
+                bool pointsOnly = isPly && data.GetNumberOfPolys() == 0;
+                if (!isPly && cells == 0)
+                    throw new InvalidDataException("STL 不包含可显示的网格。");
 
-                // 2、建立候选显示管线。视图属性变化不重新读取文件。
+                // 2、缺少面的普通点集使用顶点显示管线，不修改原始 Reader。
                 mapper = vtkPolyDataMapper.New();
-                mapper.SetInputConnection(reader.GetOutputPort());
+                if (pointsOnly)
+                {
+                    glyph = vtkVertexGlyphFilter.New();
+                    glyph.SetInputConnection(reader.GetOutputPort());
+                    mapper.SetInputConnection(glyph.GetOutputPort());
+                }
+                else mapper.SetInputConnection(reader.GetOutputPort());
                 mapper.SetScalarVisibility(0);
                 actor = vtkActor.New();
                 actor.SetMapper(mapper);
                 actor.GetProperty().SetColor(0.72, 0.78, 0.85);
-                actor.GetProperty().SetRepresentationToSurface();
+                actor.GetProperty().SetPointSize(2f);
+                if (pointsOnly) actor.GetProperty().SetRepresentationToPoints();
+                else actor.GetProperty().SetRepresentationToSurface();
 
                 // 3、候选加入场景后清理旧模型；清理失败不能继续复用状态不明的场景。
                 attachAttempted = true;
@@ -84,27 +110,34 @@ namespace FireflyLite.OfflineVtkViewer
                 if (CleanupError != null)
                     throw new InvalidOperationException("旧模型清理失败。", CleanupError);
                 _reader = reader; reader = null;
+                _glyph = glyph; glyph = null;
                 _mapper = mapper; mapper = null;
                 _actor = actor; actor = null;
-                Wireframe = false;
+                Mode = pointsOnly ? OfflineDisplayMode.Points : OfflineDisplayMode.Surface;
                 elapsed.Stop();
-                return new ModelInfo(file.Name, cells, elapsed.Elapsed.TotalMilliseconds);
+                return new ModelInfo(file.Name, cells, points, elapsed.Elapsed.TotalMilliseconds);
             }
             finally
             {
                 // 未转交的候选资源仍属于本次调用。即使清理出错，也保留异常证据。
-                RememberCleanupError(ReleasePipeline(actor, mapper, reader, attachAttempted));
+                RememberCleanupError(ReleasePipeline(actor, mapper, glyph, reader, attachAttempted));
             }
         }
 
-        /// <summary>在持久 Actor 上切换普通实体/线框属性，不重建模型。</summary>
-        public void SetWireframe(bool enabled)
+        /// <summary>切换普通显示属性，不重建源模型。</summary>
+        public void SetDisplayMode(OfflineDisplayMode mode)
         {
             EnsureAvailable();
-            if (!HasModel || Wireframe == enabled) return;
-            if (enabled) _actor.GetProperty().SetRepresentationToWireframe();
-            else _actor.GetProperty().SetRepresentationToSurface();
-            Wireframe = enabled;
+            if (!HasModel || Mode == mode) return;
+            // 原生调用成功后才记录新状态。
+            switch (mode)
+            {
+                case OfflineDisplayMode.Surface: _actor.GetProperty().SetRepresentationToSurface(); break;
+                case OfflineDisplayMode.Wireframe: _actor.GetProperty().SetRepresentationToWireframe(); break;
+                case OfflineDisplayMode.Points: _actor.GetProperty().SetRepresentationToPoints(); break;
+                default: throw new ArgumentOutOfRangeException(nameof(mode));
+            }
+            Mode = mode;
         }
 
         /// <summary>清除当前显示模型，不销毁宿主 Renderer。</summary>
@@ -126,19 +159,21 @@ namespace FireflyLite.OfflineVtkViewer
         {
             var actor = _actor; _actor = null;
             var mapper = _mapper; _mapper = null;
+            var glyph = _glyph; _glyph = null;
             var reader = _reader; _reader = null;
-            Wireframe = false;
-            RememberCleanupError(ReleasePipeline(actor, mapper, reader, true));
+            Mode = OfflineDisplayMode.Surface;
+            RememberCleanupError(ReleasePipeline(actor, mapper, glyph, reader, true));
         }
 
         /// <summary>按依赖逆序清理模型；仅移除尝试加入场景的 Actor。</summary>
         private AggregateException ReleasePipeline(vtkActor actor, vtkPolyDataMapper mapper,
-            vtkSTLReader reader, bool attached)
+            vtkVertexGlyphFilter glyph, vtkAlgorithm reader, bool attached)
         {
             return ResourceCleanup.Run(
                 () => { if (attached && actor != null) _renderer.RemoveActor(actor); },
                 () => actor?.Dispose(),
                 () => mapper?.Dispose(),
+                () => glyph?.Dispose(),
                 () => reader?.Dispose());
         }
 

@@ -35,3 +35,6 @@
 
 ## 第六轮：独立窗口、浏览控件和显示场景分层
 基线 c4f2f38：Offline VTK managed #4 与 Integration #138 均通过。参考上传源码 VtkRenderHost.cs 3191–3226 的宿主初始化、6357–6371 的缓存页面生命周期说明，以及 VtkSceneRenderer.cs 1149–1169 的 STL 清理职责，拆出 OfflineVtkViewerControl（界面、Renderer 宿主及刷新调度）与 OfflineMeshScene（普通本地 STL 管线、实体/线框属性、候选资源替换、模型摘要和释放）。OfflineVtkViewerForm 仅承载控件并在 Shown 后请求初始化。场景不执行 Render、不拥有 Renderer、不向上层返回原生对象。现有十二项托管检查不覆盖两个新类的真实原生行为。此次只在独立项目内复用控件，未加入正式解决方案或设备相关业务，未验证 Windows 原生编译、句柄重建或 SDK 运行。上传的托管 DLL 元数据已在此前审查，PCL ZIP 中未确认完整 ActiViz 桥接环境；未将任何二进制提交到仓库。
+
+## 第七轮：独立浏览功能扩展
+前置基线 4e9fcdd 的托管 CI #5 已通过。独立控件增加 STL/PLY 文件类型、原始点/单元数量摘要、点表示、透视/正交切换及独立二维图片窗口。点集显示采用顶点字形管线；Reader、可选 glyph、Mapper、Actor 由场景按逆序清理。相机只负责普通浏览，图片查看不涉及 VTK 纹理映射、物理坐标或加工。新增两组文件约束托管测试，不是 STL/PLY 解析测试。图片像素约束在解码后检查，不是针对恶意输入的完整内存防护。未取得完整 Windows SDK；包括 vtkPLYReader、vtkVertexGlyphFilter 的旧版 C# 签名、原生运行、图像窗口和长期性能仍未验收。本轮未完成坐标轴显示、VTK 纹理预览和 Windows 原生验收，未修改正式解决方案或连接任何设备。
