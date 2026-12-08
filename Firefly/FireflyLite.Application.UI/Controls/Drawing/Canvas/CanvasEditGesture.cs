@@ -1,10 +1,11 @@
 using System;
+using System.Linq;
 using FireflyLite.Model.Objects;
 
 namespace FireflyLite.Application.UI.Controls
 {
     public enum CanvasEditTool { Select, Point, Line, Rectangle, Circle, Ellipse, Move, Resize, LineStart, LineEnd,
-        ResizeTopLeft, ResizeTop, ResizeLeft, ResizeRight, ResizeBottomLeft, ResizeBottom, ResizeBottomRight }
+        ResizeTopLeft, ResizeTop, ResizeLeft, ResizeRight, ResizeBottomLeft, ResizeBottom, ResizeBottomRight, Rotate }
     public enum CanvasEditPhase { Idle, Dragging, AwaitingConfirmation }
 
     /// <summary>离线编辑意图，仅记录二维用户输入及正式快照身份。</summary>
@@ -22,7 +23,7 @@ namespace FireflyLite.Application.UI.Controls
         {
             if(!Enum.IsDefined(typeof(CanvasEditTool),tool)||tool==CanvasEditTool.Select)
                 throw new ArgumentException("无效编辑工具。",nameof(tool));
-            bool editing=tool==CanvasEditTool.Move||CanvasEditCandidate.TryResizeAnchor(tool,out _)||
+            bool editing=tool==CanvasEditTool.Move||tool==CanvasEditTool.Rotate||CanvasEditCandidate.TryResizeAnchor(tool,out _)||
                 tool==CanvasEditTool.LineStart||tool==CanvasEditTool.LineEnd;
             if(editing!=(version!=null))throw new ArgumentException("编辑版本凭据不匹配。",nameof(version));
             Tool=tool;Revision=revision;Version=version;Start=start;End=end;
@@ -103,6 +104,8 @@ namespace FireflyLite.Application.UI.Controls
                 return copy;
             }
             var p=ObjectPlacementAdapter.Read(original);
+            if(r.Tool==CanvasEditTool.Rotate)
+                return Rotate(original,p.GetAnchor(4),RotationDegrees(p.GetAnchor(4),r.Start,r.End));
             if(r.Tool==CanvasEditTool.Move)
                 return ObjectPlacementAdapter.MoveTo(original,6,
                     new PlanarPoint(p.MinX+r.End.X-r.Start.X,p.MinY+r.End.Y-r.Start.Y),p.Z);
@@ -112,6 +115,58 @@ namespace FireflyLite.Application.UI.Controls
             // 对侧九宫格定位点固定，提交与预览共享尺寸规则。
             ResizeDimensions(p,r.End,locked,dragged,out double w,out double h);
             return ObjectPlacementAdapter.Resize(original,8-dragged,w,h);
+        }
+
+        /// <summary>仅开放具备无损旋转原稿表达的对象类型，不改变其他对象的数据格式。</summary>
+        internal static bool CanRotate(GeometryObjectType type) =>
+            type==GeometryObjectType.Line||type==GeometryObjectType.Ellipse||type==GeometryObjectType.Polygon;
+
+        /// <summary>计算起止径向的有符号最短夹角，世界坐标逆时针为正。</summary>
+        /// <param name="pivot">固定旋转中心。</param>
+        /// <param name="start">初始手柄位置。</param>
+        /// <param name="end">当前手柄位置。</param>
+        /// <returns>相对旋转角，度。</returns>
+        internal static double RotationDegrees(PlanarPoint pivot,PlanarPoint start,PlanarPoint end)
+        {
+            // 1、以同一中心计算两条径向，拒绝中心附近无法定义方向的输入。
+            double ax=start.X-pivot.X,ay=start.Y-pivot.Y;
+            double bx=end.X-pivot.X,by=end.Y-pivot.Y;
+            if(ax*ax+ay*ay<1e-12||bx*bx+by*by<1e-12)
+                throw new ArgumentException("旋转手柄不能与旋转中心重合。");
+            // 2、叉积和点积共同确定方向，跨越零度时不出现整圈跳变。
+            return Math.Atan2(ax*by-ay*bx,ax*bx+ay*by)*180/Math.PI;
+        }
+
+        /// <summary>创建同身份的独立旋转候选，保留对象类型及未参与变换的属性。</summary>
+        private static IGeometryObject Rotate(IGeometryObject original,PlanarPoint pivot,double degrees)
+        {
+            if(!CanRotate(original.ObjectType))
+                throw new NotSupportedException("当前对象尚不支持持久化旋转。");
+            if(Math.Abs(degrees)<1e-9)throw new ArgumentException("旋转角度没有变化。");
+            // 1、复用已有二维旋转坐标映射，只将结果写入独立编辑候选。
+            var transform=PreviewTransform2D.Rotate(degrees,pivot);
+            var copy=original.CloneForEdit();
+            switch(copy)
+            {
+                case LineObject line:
+                    line.SetEndpoints(transform.Map(line.Start),transform.Map(line.End),line.Z);
+                    break;
+                case EllipseObject ellipse:
+                    // 2、局部轴旋转不改变半轴、局部起始角及扫掠角。
+                    ellipse.SetArc(ellipse.RotationAngle+degrees,ellipse.StartAngle,ellipse.SweepAngle);
+                    break;
+                case PolygonObject polygon:
+                    if(polygon.IsRegular)
+                    {
+                        var old=polygon.RegularSettings;
+                        polygon.SetRegular(new RegularPolygonSettings(old.Center,old.SideCount,old.Radius,
+                            old.ReferenceCircle,old.RotationAngle+degrees),polygon.Z);
+                    }
+                    else polygon.SetVertices(polygon.Vertices.Select(transform.Map),polygon.Z);
+                    break;
+                default:throw new NotSupportedException("当前对象尚不支持持久化旋转。");
+            }
+            return copy;
         }
 
         /// <summary>将八类内部尺寸手势映射到原九宫格索引；中心不是尺寸手柄。</summary>

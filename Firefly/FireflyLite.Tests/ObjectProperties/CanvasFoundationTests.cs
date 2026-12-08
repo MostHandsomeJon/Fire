@@ -62,6 +62,40 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>旋转手柄只在支持类型及当前有效显示帧中出现，不产生编辑草稿。</summary>
+        [TestMethod]
+        public void CanvasRotationHandle_RequiresSupportedObjectAndCurrentFrame()
+        {
+            using(var canvas=new DrawingCanvasControl())
+            {
+                const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+                var type=typeof(DrawingCanvasControl);
+                var surface=(Control)type.GetField("_surface",flags).GetValue(canvas);
+                surface.ClientSize=ViewSize;
+                var items=new ObjectCollection();
+                var line=new LineObject(new PlanarPoint(0,0),new PlanarPoint(10,0),0);
+                items.Add(line);
+                var scene=CanvasScene.Capture(items);
+                canvas.LoadScene(scene,line.Id);
+                var method=type.GetMethod("TryEditHandle",flags);
+                object[] args={scene.Items[0],CanvasEditTool.Rotate,PointF.Empty};
+                Assert.IsFalse((bool)method.Invoke(canvas,args));
+                using(var bitmap=new Bitmap(surface.ClientSize.Width,surface.ClientSize.Height))
+                using(var graphics=Graphics.FromImage(bitmap))
+                    type.GetMethod("PaintScene",flags).Invoke(canvas,new object[]
+                    {surface,new PaintEventArgs(graphics,surface.ClientRectangle)});
+                Assert.IsTrue((bool)method.Invoke(canvas,args));
+                var handle=(PointF)args[2];
+                var cursor=(Cursor)type.GetMethod("ResolveIdleCursor",flags).Invoke(canvas,new object[]{handle});
+                Assert.AreEqual(Cursors.Hand,cursor);
+                Assert.IsFalse(canvas.HasPendingCanvasEdit);
+                Assert.AreEqual(1L,items.Revision);
+                var view=(CanvasViewport)type.GetField("_view",flags).GetValue(canvas);
+                view.Pan(20,0);
+                Assert.IsFalse((bool)method.Invoke(canvas,args));
+            }
+        }
+
         /// <summary>世界 Y 向上，屏幕 Y 向下，正反转换一致。</summary>
         [TestMethod]
         public void Viewport_CoordinatesRoundTrip()

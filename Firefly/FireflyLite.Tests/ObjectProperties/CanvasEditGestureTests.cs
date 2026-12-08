@@ -97,6 +97,63 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>直线绕中心旋转后端点实际改变，保留原身份，并拒绝旧版本与无方向请求。</summary>
+        [TestMethod]
+        public void Coordinator_RotateLinePreservesCenterAndVersionBoundary()
+        {
+            var items=new ObjectCollection();
+            using(var list=new ObjectListControl())
+            using(var panel=new ObjectPropertiesPanel())
+            using(var c=new ObjectListCoordinator(items,list,panel))
+            {
+                Assert.IsTrue(c.TryApplyCanvasEdit(new CanvasEditRequest(CanvasEditTool.Line,0,null,
+                    new PlanarPoint(0,0),new PlanarPoint(10,0))));
+                var id=c.SelectedId.Value;
+                Assert.IsTrue(items.TryGetVersion(id,out var version));
+                var pivot=new PlanarPoint(5,0);
+                var request=new CanvasEditRequest(CanvasEditTool.Rotate,items.Revision,version,
+                    new PlanarPoint(10,0),new PlanarPoint(5,5));
+                Assert.IsTrue(c.TryApplyCanvasEdit(request));
+                var line=(LineObject)items.GetSnapshot()[0];
+                Assert.AreEqual(5d,line.Start.X,1e-8);
+                Assert.AreEqual(-5d,line.Start.Y,1e-8);
+                Assert.AreEqual(5d,line.End.X,1e-8);
+                Assert.AreEqual(5d,line.End.Y,1e-8);
+                Assert.AreEqual(id,line.Id);
+                Assert.IsFalse(c.TryApplyCanvasEdit(request));
+                Assert.IsTrue(items.TryGetVersion(id,out version));
+                Assert.IsFalse(c.TryApplyCanvasEdit(new CanvasEditRequest(CanvasEditTool.Rotate,
+                    items.Revision,version,new PlanarPoint(5,5),pivot)));
+                Assert.AreEqual(2L,items.Revision);
+            }
+        }
+
+        /// <summary>椭圆旋转只修改局部轴角，保留原始中心、半轴与弧段参数。</summary>
+        [TestMethod]
+        public void Coordinator_RotateEllipsePreservesGeometryParameters()
+        {
+            var items=new ObjectCollection();
+            using(var list=new ObjectListControl())
+            using(var panel=new ObjectPropertiesPanel())
+            using(var c=new ObjectListCoordinator(items,list,panel))
+            {
+                Assert.IsTrue(c.TryApplyCanvasEdit(new CanvasEditRequest(CanvasEditTool.Ellipse,0,null,
+                    new PlanarPoint(0,0),new PlanarPoint(10,6))));
+                var id=c.SelectedId.Value;
+                Assert.IsTrue(items.TryGetVersion(id,out var version));
+                Assert.IsTrue(c.TryApplyCanvasEdit(new CanvasEditRequest(CanvasEditTool.Rotate,
+                    items.Revision,version,new PlanarPoint(10,3),new PlanarPoint(5,8))));
+                var ellipse=(EllipseObject)items.GetSnapshot()[0];
+                Assert.AreEqual(new PlanarPoint(5,3),ellipse.Center);
+                Assert.AreEqual(5d,ellipse.RadiusX);
+                Assert.AreEqual(3d,ellipse.RadiusY);
+                Assert.AreEqual(90d,ellipse.RotationAngle,1e-8);
+                Assert.AreEqual(0d,ellipse.StartAngle);
+                Assert.AreEqual(360d,ellipse.SweepAngle);
+                Assert.AreEqual(id,ellipse.Id);
+            }
+        }
+
         [TestMethod]
         public void Coordinator_LineEndpointEditPreservesOtherEndpointAndIdentity()
         {

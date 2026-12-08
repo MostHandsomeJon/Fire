@@ -34,7 +34,7 @@ namespace FireflyLite.Application.UI.Controls
             CanvasEditTool.LineStart, CanvasEditTool.LineEnd, CanvasEditTool.ResizeTopLeft,
             CanvasEditTool.ResizeTop, CanvasEditTool.Resize, CanvasEditTool.ResizeLeft,
             CanvasEditTool.ResizeRight, CanvasEditTool.ResizeBottomLeft,
-            CanvasEditTool.ResizeBottom, CanvasEditTool.ResizeBottomRight
+            CanvasEditTool.ResizeBottom, CanvasEditTool.ResizeBottomRight, CanvasEditTool.Rotate
         };
         /// <summary>由真实宿主处理默认对象创建，避免画布自行建立第二份集合。</summary>
         public event Action<GeometryObjectType> CreateObjectRequested;
@@ -289,7 +289,10 @@ namespace FireflyLite.Application.UI.Controls
             {
                 if(_scene==null)return;
                 if(CurrentTool!=CanvasEditTool.Select){BeginGesture(e.Location, CurrentTool);return;}
-                // 已选中对象的原有尺寸/端点控制点优先于普通命中；不暴露内部模式。
+                // 旋转手柄依赖当前显示边界，按下前先确认绘制帧有效。
+                if(_lastDisplay==null||!_lastDisplay.Matches(_scene,_view,_surface.ClientSize,_selected))
+                    _surface.Refresh();
+                // 已选对象的控制点优先于普通命中。
                 if (TryHitEditHandle(e.Location, out var handleTool))
                 {
                     BeginGesture(e.Location, handleTool);
@@ -378,6 +381,7 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>按手柄方向返回屏幕光标；直线端点保持十字光标。</summary>
         private static Cursor EditHandleCursor(CanvasEditTool tool)
         {
+            if(tool==CanvasEditTool.Rotate)return Cursors.Hand;
             if(!CanvasEditCandidate.TryResizeAnchor(tool,out int index))return Cursors.Cross;
             switch(index)
             {
@@ -460,7 +464,8 @@ namespace FireflyLite.Application.UI.Controls
             _editReference=null;
             _handleOffsetX=_handleOffsetY=0;
             bool resizing=CanvasEditCandidate.TryResizeAnchor(tool,out _);
-            if(tool==CanvasEditTool.Move||resizing||
+            bool rotating=tool==CanvasEditTool.Rotate;
+            if(tool==CanvasEditTool.Move||resizing||rotating||
                 tool==CanvasEditTool.LineStart||tool==CanvasEditTool.LineEnd)
             {
                 _editReference=_scene.Items.FirstOrDefault(i=>i.Id==_selected&&i.Visible);
@@ -486,7 +491,7 @@ namespace FireflyLite.Application.UI.Controls
                 }
             }
             _gesture.Begin(tool,_scene.Revision,_editReference?.Version,world);
-            _surface.Capture=true;_surface.Cursor=resizing?EditHandleCursor(tool):Cursors.Cross;
+            _surface.Capture=true;_surface.Cursor=resizing||rotating?EditHandleCursor(tool):Cursors.Cross;
             _cancelGesture.Enabled=true;_surface.Invalidate();
             UpdateHistoryButtons();
             EditDraftChanged?.Invoke(this,EventArgs.Empty);
@@ -548,7 +553,11 @@ namespace FireflyLite.Application.UI.Controls
                     using (var brush = new SolidBrush(Color.Gold))
                         foreach (var tool in EditHandles)
                             if (TryEditHandle(selected, tool, out var handle))
-                                g.FillRectangle(brush, handle.X-4, handle.Y-4, 8, 8);
+                            {
+                                if(tool==CanvasEditTool.Rotate)
+                                    DrawRotationHandle(g,selected,handle);
+                                else g.FillRectangle(brush,handle.X-4,handle.Y-4,8,8);
+                            }
                 return;
             }
             var start=_gesture.Start;var end=_gesture.End;
@@ -586,6 +595,9 @@ namespace FireflyLite.Application.UI.Controls
                             g.DrawLine(pen,b,_view.ToScreen(other.X,other.Y,size));
                         }
                         break;
+                    case CanvasEditTool.Rotate:
+                        DrawRotationGuide(g,pen,start,end);
+                        break;
                     case CanvasEditTool.Resize:
                     case CanvasEditTool.ResizeTopLeft:
                     case CanvasEditTool.ResizeTop:
@@ -620,6 +632,19 @@ namespace FireflyLite.Application.UI.Controls
         {
             handle=PointF.Empty;
             var p=item.Placement;
+            if(tool==CanvasEditTool.Rotate)
+            {
+                // 只依据有效屏幕边界布置手柄；旋转中心仍由原稿九宫格中心定义。
+                if(!CanvasEditCandidate.CanRotate(item.Type)||_lastDisplay==null||
+                    !_lastDisplay.Matches(_scene,_view,_surface.ClientSize,_selected)||
+                    !_lastDisplay.TryGetDisplayBounds(item.Id,out var bounds))return false;
+                var pivot=p.GetAnchor(4);
+                var center=_view.ToScreen(pivot.X,pivot.Y,_surface.ClientSize);
+                float y=Math.Min(bounds.Top,center.Y)-26;
+                if(y<10)y=Math.Max(bounds.Bottom,center.Y)+26;
+                handle=new PointF(center.X,y);
+                return new RectangleF(PointF.Empty,_surface.ClientSize).Contains(handle);
+            }
             if(CanvasEditCandidate.TryResizeAnchor(tool,out int index)&&p.CanResize)
             {
                 // 八个手柄均由原稿已知尺寸或名义显示框提供，不使用未知轮廓。
@@ -634,6 +659,50 @@ namespace FireflyLite.Application.UI.Controls
             }
             else return false;
             return true;
+        }
+
+        /// <summary>绘制区别于尺寸方块的圆形旋转手柄及固定中心标记。</summary>
+        private void DrawRotationHandle(Graphics g,CanvasReference item,PointF handle)
+        {
+            var pivot=item.Placement.GetAnchor(4);
+            var center=_view.ToScreen(pivot.X,pivot.Y,_surface.ClientSize);
+            using(var pen=new Pen(Color.Gold,1))
+            {
+                g.DrawLine(pen,center,handle);
+                g.DrawEllipse(pen,center.X-3,center.Y-3,6,6);
+                g.DrawEllipse(pen,handle.X-6,handle.Y-6,12,12);
+            }
+        }
+
+        /// <summary>仅显示旋转径向和角度；直线额外预览实际端点，不伪造其他对象轮廓。</summary>
+        private void DrawRotationGuide(Graphics g,Pen pen,PlanarPoint start,PlanarPoint end)
+        {
+            if(_editReference==null)return;
+            try
+            {
+                // 1、每次由同一原稿中心和初始径向计算角度，与正式提交共用规则。
+                var pivot=_editReference.Placement.GetAnchor(4);
+                double angle=CanvasEditCandidate.RotationDegrees(pivot,start,end);
+                var size=_surface.ClientSize;
+                var center=_view.ToScreen(pivot.X,pivot.Y,size);
+                var a=_view.ToScreen(start.X,start.Y,size);
+                var b=_view.ToScreen(end.X,end.Y,size);
+                g.DrawLine(pen,center,a);
+                g.DrawLine(pen,center,b);
+                g.DrawEllipse(pen,center.X-3,center.Y-3,6,6);
+                using(var brush=new SolidBrush(Color.Gold))
+                    g.DrawString(angle.ToString("F2")+"°",Font,brush,b.X+8,b.Y+8);
+                // 2、直线端点有明确原稿几何，可以显示真实旋转候选。
+                if(_editReference.BasicPreview!=null&&
+                    _editReference.BasicPreview.TryGetLineEndpoints(out var ls,out var le))
+                {
+                    var transform=PreviewTransform2D.Rotate(angle,pivot);
+                    var left=transform.Map(ls);
+                    var right=transform.Map(le);
+                    g.DrawLine(pen,_view.ToScreen(left.X,left.Y,size),_view.ToScreen(right.X,right.Y,size));
+                }
+            }
+            catch(ArgumentException){/* 中心附近或超界时不显示非法旋转候选。 */}
         }
 
         private static bool Near(PointF a,PointF b)=>Math.Abs(a.X-b.X)<=9&&Math.Abs(a.Y-b.Y)<=9;
