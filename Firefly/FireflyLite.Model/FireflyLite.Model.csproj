@@ -53,6 +53,7 @@
     <Compile Include="Devices\CameraCalibrationConfig.cs" />
     <Compile Include="Devices\CameraCaptureConfig.cs" />
     <Compile Include="Devices\CameraDeviceFile.cs" />
+    <Compile Include="Devices\CameraConfigurationProfile.cs" />
     <Compile Include="Devices\DeviceAssembly.cs" />
     <Compile Include="Devices\OfflineDeviceInventory.cs" />
     <Compile Include="Devices\DeviceConfig.cs" />
