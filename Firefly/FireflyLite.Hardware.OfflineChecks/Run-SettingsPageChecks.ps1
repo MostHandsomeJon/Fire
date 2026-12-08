@@ -313,14 +313,22 @@ try {
     $galvoFixture = New-Object FireflyLite.Model.Devices.GalvoAssembly
     $galvoFixture.Key = 'fixture-g'
     $assembly.Galvos.Add($galvoFixture)
-    $overview = New-Object FireflyLite.Application.Settings.DeviceSettings.ViewModels.AssemblyViewData
-    $overview.Summary = $builder::BuildAssemblyOverview($assembly)
+    $overview = $builder::BuildAssemblyView($assembly, 'fixture.json')
     $page.ShowDevices($builder::BuildDeviceList($assembly), 'Assembly')
     $overviewContent = New-Object FireflyLite.Application.Settings.DeviceSettings.ViewModels.ResourceContent
     $overviewContent.Data = $overview
     $page.ShowResourceContent($overviewContent)
     $assemblyControl = Get-Field $page '_DeviceAssembly'
     $overviewSummary = Get-Field $assemblyControl '_summary'
+    # HW-M04c：检查实际全局表行与同一次设备树投影的完整身份一致。
+    $cameraGrid = Get-Field $assemblyControl '_cameras'
+    $galvoGrid = Get-Field $assemblyControl '_galvos'
+    Assert-Check ($cameraGrid.Rows.Count -eq 5 -and $galvoGrid.Rows.Count -eq 1) 'Assembly tables lost configuration rows.'
+    for ($i = 0; $i -lt 5; $i++) {
+        $cell = $cameraGrid.Rows[$i].Cells[0]
+        Assert-Check ($cell.Value -ceq $tree.Nodes[1].Nodes[$i].Text -and $cell.ToolTipText -ceq $cell.Value) "Assembly camera row identity differs: $i"
+    }
+    Assert-Check ($galvoGrid.Rows[0].Cells[0].Value -ceq $tree.Nodes[2].Nodes[0].Text) 'Assembly galvo row identity differs.'
     Assert-Check ($page.SelectedDeviceId -ceq 'Assembly' -and $assemblyControl.Visible -and $overviewSummary.Visible) 'Assembly overview is not selected.'
     Assert-Check ($overviewSummary.ReadOnly -and $overviewSummary.Multiline -and $overviewSummary.WordWrap -and $overviewSummary.ScrollBars -eq [System.Windows.Forms.ScrollBars]::Vertical) 'Assembly summary cannot display multiline read-only text.'
     Assert-Check ($overviewSummary.Text -ceq $overview.Summary -and $overviewSummary.Lines.Count -eq 3 -and $overviewSummary.Text.Contains('5 条相机配置') -and $overviewSummary.Text.Contains('1 条振镜配置') -and $overviewSummary.Text.Contains('文件缺失 2') -and $overviewSummary.Text.Contains('重复 Key 条目 2')) 'Assembly summary lost inventory statistics.'
