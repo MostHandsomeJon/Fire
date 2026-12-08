@@ -1,0 +1,22 @@
+# 独立离线 VTK 浏览验证
+
+## 范围
+独立 WinForms / .NET Framework 4.8.1 / x64 示例，仅供普通本地 STL 浏览。未加入正式解决方案，不接入 MainView、工程会话、设备、工件定位、加工或投影包裹计算；不修改正式项目的依赖。不包含或分发 SDK DLL。
+
+## 源码依据
+用户上传 MartianTool ZIP 的 IntelliCarve.DebugTools.csproj 第 91–96 行声明 ActiViz 5.8.0.607、mummy 1.0.2.599、AMD64。VtkRenderHost.cs 第 2382–2395 行读取 STL，第 2490–2502 行检查宿主，第 3201–3226 行建立控件，第 6357–6371 行记录缓存导航及原生资源重复释放问题。ZIP 未包含 Kitware/VTK DLL。
+官方资料：
+- https://examples.vtk.org/site/CSharp/IO/ReadSTL/
+- https://vtk.org/doc/nightly/html/classvtkRenderer.html
+- https://vtk.org/doc/nightly/html/classvtkRenderWindow.html
+- https://www.kitware.com/activiz-9-5-release/
+现代 C++ API 文档仅作语义参考，不保证旧 C# 包装器签名兼容。新版 ActiViz 目标框架不同，不能直接替换旧 DLL。
+
+## 改进与边界
+- 持久视口、Renderer、Reader、Mapper、Actor；普通显示模式切换不重新读盘或构建网格。
+- 主动刷新请求由 UI Timer 合并；不限制原生交互器的内部帧率，不承诺 60 FPS。
+- 记录读取及管线建立时间与主动 Render 调用时间，后者在辅助描述中。不是 GPU 帧时间，也不是完整交互 P95。
+- 非空、扩展名、文件大小检查是基本浏览输入约束，不是完整 STL 安全或拓扑校验。旧版包装器的 Unicode 路径、异常行为及内存上限需要在隔离环境验证。
+- 独立项目要求 VtkSdkDir 指向已有且获授权的相同版本 SDK；原生运行依赖须由维护人员依据其合法 SDK 部署清单配置。没有实际 DLL，故本次没有进行 Windows 编译、渲染、原生资源释放或性能验收。
+- 需要在隔离环境验证空模型、取消选择、连续替换、实体/线框切换、反复关闭、DPI 以及长时间渲染；在通过之前不得将本示例描述为正式主界面集成或完整三维功能。
+- 基线集成 CI #133 已失败，已知为上一轮工程窗口剪贴板断言。此次不修改该测试，不宣称已有回归恢复。
