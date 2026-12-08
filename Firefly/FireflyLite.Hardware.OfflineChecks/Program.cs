@@ -10,7 +10,7 @@ using System.Collections.Generic;
 namespace FireflyLite.Hardware.OfflineChecks
 {
     /// <summary>
-    /// HW-01d / HW-02b / HW-02c：使用普通内存对象验证公共登记、通知及数据模型。
+    /// HW-01d / HW-02b / HW-02c / HW-03a：使用普通内存对象验证公共登记、通知及数据模型。
     /// 不创建任何设备实例，不引用厂家程序集，不访问网络或外设。
     /// </summary>
     internal static class Program
@@ -312,6 +312,9 @@ namespace FireflyLite.Hardware.OfflineChecks
             InventoryEmptyAndInvalid();
             InventoryIdentityAndDiagnostics();
             InventorySnapshotIsolation();
+            CameraProfileKnownSchemas();
+            CameraProfileUnknownDeclarations();
+            CameraProfileCaptureMatching();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -399,6 +402,74 @@ namespace FireflyLite.Hardware.OfflineChecks
             Throws<NotSupportedException>(() => ((IList<AssemblyIssue>)snapshot.Issues).Clear());
             Throws<NotSupportedException>(() => ((IList<AssemblyIssue>)snapshot.Items[0].KeyIssues).Clear());
             Throws<NotSupportedException>(() => ((IList<AssemblyIssue>)snapshot.UnassignedIssues).Clear());
+        }
+
+        /// <summary>核对现有配置格式的曝光单位、成像组织与字段描述。</summary>
+        private static void CameraProfileKnownSchemas()
+        {
+            // 1、Kwm 单目与如本单目、双目使用现有配置声明，均不代表真实型号支持情况。
+            var device = new CameraDeviceFile { Brand = "KWM", CameraType = "Mono" };
+            var kwm = CameraConfigurationProfile.FromDevice(device);
+            var rvbMono = CameraConfigurationProfile.FromDeclaration("RVBUST", "Mono");
+            var rvbStereo = CameraConfigurationProfile.FromDeclaration("RVBUST", "Stereo");
+            Require(kwm.CaptureSchema == CameraCaptureSchema.Kwm
+                && kwm.ImagingLayout == CameraImagingLayout.Mono
+                && kwm.ExpectedIntrinsicUnitCount == 1
+                && kwm.ExposureUnit == CameraExposureUnit.Microseconds
+                && kwm.HasHdrFields == true && kwm.HasSeparate2d3dFields == false, "KWM schema mismatch");
+            Require(rvbMono.CaptureSchema == CameraCaptureSchema.Rvb
+                && rvbMono.ImagingLayout == CameraImagingLayout.Mono
+                && rvbMono.ExpectedIntrinsicUnitCount == 1
+                && rvbMono.ExposureUnit == CameraExposureUnit.Milliseconds
+                && rvbMono.HasHdrFields == true && rvbMono.HasSeparate2d3dFields == true, "RVB mono schema mismatch");
+            Require(rvbStereo.CaptureSchema == CameraCaptureSchema.Rvb
+                && rvbStereo.ImagingLayout == CameraImagingLayout.Stereo
+                && rvbStereo.ExpectedIntrinsicUnitCount == 2
+                && rvbStereo.ExposureUnit == CameraExposureUnit.Milliseconds, "RVB stereo schema mismatch");
+
+            // 2、描述对象是独立快照，后续编辑设备配置不会改写旧描述。
+            device.Brand = "RVBUST";
+            device.CameraType = "Stereo";
+            Require(kwm.Brand == "KWM" && kwm.CameraType == "Mono", "Profile follows mutable device");
+        }
+
+        /// <summary>未知品牌或类型不得被自动归一化，也不能错误报告字段存在与否。</summary>
+        private static void CameraProfileUnknownDeclarations()
+        {
+            var profile = CameraConfigurationProfile.FromDeclaration("other", "LineScan");
+            Require(profile.Brand == "other" && profile.CameraType == "LineScan"
+                && profile.CaptureSchema == CameraCaptureSchema.Unknown
+                && profile.ImagingLayout == CameraImagingLayout.Unknown
+                && profile.ExposureUnit == CameraExposureUnit.Unknown
+                && profile.ExpectedIntrinsicUnitCount == null
+                && profile.HasHdrFields == null && profile.HasSeparate2d3dFields == null,
+                "Unknown declaration inferred");
+            // 品牌和成像组织是独立维度：已知类型不能用来推断未知品牌。
+            var mixed = CameraConfigurationProfile.FromDeclaration("other", "Mono");
+            Require(mixed.ExpectedIntrinsicUnitCount == 1
+                && mixed.CaptureSchema == CameraCaptureSchema.Unknown, "Independent dimensions lost");
+            var caseMismatch = CameraConfigurationProfile.FromDeclaration("kwm", "mono");
+            Require(caseMismatch.CaptureSchema == CameraCaptureSchema.Unknown
+                && caseMismatch.ImagingLayout == CameraImagingLayout.Unknown, "Unexpected case normalization");
+            var absent = CameraConfigurationProfile.FromDeclaration(null, null);
+            Require(absent.Brand == null && absent.CameraType == null
+                && absent.ExpectedIntrinsicUnitCount == null, "Missing values changed");
+            Throws<ArgumentNullException>(() => CameraConfigurationProfile.FromDevice(null));
+        }
+
+        /// <summary>匹配既有 DTO 类型和原始品牌，拒绝错误类型、错误品牌及未知格式。</summary>
+        private static void CameraProfileCaptureMatching()
+        {
+            var kwm = CameraConfigurationProfile.FromDeclaration("KWM", "Mono");
+            var rvb = CameraConfigurationProfile.FromDeclaration("RVBUST", "Stereo");
+            var unknown = CameraConfigurationProfile.FromDeclaration("other", "Mono");
+            // 仅验证格式匹配：测试 DTO 不填充数值，不表示资源通过完整校验。
+            Require(kwm.MatchesCaptureSchema(new KwmCaptureConfig { Brand = "KWM" }), "KWM schema not matched");
+            Require(rvb.MatchesCaptureSchema(new RvbCaptureConfig { Brand = "RVBUST" }), "RVB schema not matched");
+            Require(!kwm.MatchesCaptureSchema(new RvbCaptureConfig { Brand = "KWM" }), "Wrong DTO accepted");
+            Require(!rvb.MatchesCaptureSchema(new RvbCaptureConfig { Brand = "rvbust" }), "Wrong brand accepted");
+            Require(!unknown.MatchesCaptureSchema(new KwmCaptureConfig { Brand = "other" }), "Unknown schema accepted");
+            Require(!kwm.MatchesCaptureSchema(null), "Missing capture accepted");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
