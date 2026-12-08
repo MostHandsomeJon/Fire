@@ -2,6 +2,9 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using FireflyLite.Hardware.Management;
+using FireflyLite.Hardware.Camera.Base;
+using FireflyLite.Hardware.Camera.Kwm;
+using FireflyLite.Hardware.Camera.Rvb;
 using FireflyLite.Hardware.Models;
 using FireflyLite.Hardware.Services;
 using FireflyLite.Model.Devices;
@@ -19,7 +22,7 @@ namespace FireflyLite.Hardware.OfflineChecks
 {
     /// <summary>
     /// HW-01d / HW-02b / HW-02c / HW-03a / HW-03b / HW-03c：使用普通内存对象验证公共登记、通知及数据模型。
-    /// 不创建任何设备实例，不引用厂家程序集，不访问网络或外设。
+    /// 不创建任何设备实例，不引用实际厂家 SDK，不访问网络或外设。
     /// </summary>
     internal static class Program
     {
@@ -353,6 +356,7 @@ namespace FireflyLite.Hardware.OfflineChecks
             OfflineResourceBrowseAssociation();
             VerifyVisionAssemblyBoundary();
             OfflineResourceDeclarationIsolation();
+            OfflineCameraModuleDescriptions();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -1645,6 +1649,49 @@ namespace FireflyLite.Hardware.OfflineChecks
             Require(port.Key == row.Sample.SampleId && port.DataType == VisionDataType.Text
                 && document.Nodes.Count == 0 && document.DataBindings.Count == 0
                 && document.Outputs.Count == 0, "Independent metadata altered port or document");
+        }
+
+        /// <summary>核对三种离线模块资料的独立程序集身份、配置示例与不可变集合。</summary>
+        private static void OfflineCameraModuleDescriptions()
+        {
+            // 1、只读取人工配置示例，不创建设备，不读取实际文件或厂家 SDK。
+            var kwm = KwmOfflineModule.Describe();
+            var rvb = RvbOfflineModule.Describe();
+            Require(kwm.ConfigurationExamples.Count == 1
+                && kwm.ConfigurationExamples[0].CaptureSchema == CameraCaptureSchema.Kwm
+                && kwm.ConfigurationExamples[0].ImagingLayout == CameraImagingLayout.Mono,
+                "Kwm offline example changed");
+            Require(rvb.ConfigurationExamples.Count == 2
+                && rvb.ConfigurationExamples[0].CaptureSchema == CameraCaptureSchema.Rvb
+                && rvb.ConfigurationExamples[0].ImagingLayout == CameraImagingLayout.Mono
+                && rvb.ConfigurationExamples[1].CaptureSchema == CameraCaptureSchema.Rvb
+                && rvb.ConfigurationExamples[1].ImagingLayout == CameraImagingLayout.Stereo,
+                "Rvb offline examples changed");
+
+            // 2、资料快照不共享调用方集合；无效输入不能产生替代资料。
+            var examples = new List<CameraConfigurationProfile> { kwm.ConfigurationExamples[0] };
+            var snapshot = new OfflineCameraModuleDescription("Fixture", examples);
+            examples.Clear();
+            Require(snapshot.ConfigurationExamples.Count == 1, "Module description shares mutable list");
+            Throws<NotSupportedException>(() => ((IList<CameraConfigurationProfile>)snapshot.ConfigurationExamples).Clear());
+            Throws<ArgumentException>(() => new OfflineCameraModuleDescription(" ", examples));
+            Throws<ArgumentNullException>(() => new OfflineCameraModuleDescription("Fixture", null));
+            Throws<ArgumentException>(() => new OfflineCameraModuleDescription("Fixture", new CameraConfigurationProfile[] { null }));
+
+            // 3、正式模式检查三个独立类库的真实程序集来源；源码模式保持链接检查。
+            var types = new[] { typeof(OfflineCameraModuleDescription), typeof(KwmOfflineModule), typeof(RvbOfflineModule) };
+            var names = new[] { "FireflyLite.Hardware.Camera.Base", "FireflyLite.Hardware.Camera.Kwm", "FireflyLite.Hardware.Camera.Rvb" };
+            for (int i = 0; i < types.Length; i++)
+            {
+#if FORMAL_MODEL
+                Require(types[i].Assembly.GetName().Name == names[i] && types[i].Assembly != typeof(Program).Assembly,
+                    "Formal camera description assembly mismatch: " + names[i]);
+#else
+                Require(types[i].Assembly == typeof(Program).Assembly,
+                    "Linked camera description assembly mismatch: " + names[i]);
+#endif
+            }
+            Console.WriteLine("CAMERA_OFFLINE_MODULES: 3");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
