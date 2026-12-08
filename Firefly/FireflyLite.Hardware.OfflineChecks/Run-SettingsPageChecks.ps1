@@ -32,7 +32,7 @@ if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA' -or -not [En
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $bin = Join-Path $firefly 'FireflyLite.Application.Settings\bin\x64\Release'
-foreach ($name in @('FireflyLite.Model', 'FireflyLite.Application.UI', 'FireflyLite.Application.Settings')) {
+foreach ($name in @('FireflyLite.Model', 'FireflyLite.Hardware.Camera.Base', 'FireflyLite.Application.UI', 'FireflyLite.Application.Settings')) {
     [void][Reflection.Assembly]::LoadFrom((Join-Path $bin "$name.dll"))
 }
 
@@ -283,6 +283,8 @@ try {
         $readOnlyContent.OfflineSummary = $deviceRow.Content.OfflineSummary
         $page.ShowResourceContent($readOnlyContent)
         Assert-Check ($page.SelectedDeviceId -ceq $id -and $page.ActiveResourceSlot -ceq 'Device' -and $summary.Visible -and $summary.ReadOnly -and $summary.Text -ceq $deviceRow.Content.OfflineSummary) "Camera summary or selection differs: $id"
+        # HW-M03：真实页面摘要来自公共资料描述，并明确未经实机验证。
+        Assert-Check ($summary.Text.Contains('原始声明：') -and $summary.Text.Contains('实际设备支持未验证')) 'Shared camera description is incomplete.'
         switch ($index) {
             3 { Assert-Check ($summary.Text.Contains('未知配置格式') -and $summary.Text.Contains('未知成像类型')) 'Unknown camera description replaced.'; Save-Page $page 'offline-multi-camera-unknown' }
             2 { Assert-Check ($summary.Text.Contains('Rvb') -and $summary.Text.Contains('双目')) 'Stereo description missing.'; Save-Page $page 'offline-multi-camera-stereo' }
