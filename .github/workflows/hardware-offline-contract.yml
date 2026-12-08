@@ -63,6 +63,39 @@ jobs:
               throw "Missing or duplicated Vision source: $source"
             }
           }
+      - name: Inspect Galvo Base declared dependency boundary
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # HW-08a：仅核对已审查的项目与包声明，不加载或执行设备相关程序集。
+          $root = 'Firefly/FireflyLite.Hardware.Galvo.Base'
+          [xml]$project = Get-Content -LiteralPath (Join-Path $root 'FireflyLite.Hardware.Galvo.Base.csproj') -Raw
+          $projects = @($project.SelectNodes("//*[local-name()='ProjectReference']") | ForEach-Object { $_.GetAttribute('Include') })
+          if ($projects.Count -ne 1 -or $projects[0] -cne '..\FireflyLite.Hardware\FireflyLite.Hardware.csproj') {
+            throw 'Galvo Base declared project reference boundary changed; review required.'
+          }
+
+          # 保留现有界面框架依赖作为已知技术债；新增显式引用须重新审查。
+          # 允许后续删除不再需要的引用，不将现有依赖数量固化为架构目标。
+          $reviewed = @('Microsoft.Xaml.Behaviors', 'PresentationCore', 'PresentationFramework', 'Prism', 'Prism.Wpf',
+            'System', 'System.Configuration', 'System.Core', 'System.Xaml', 'System.Xml.Linq',
+            'System.Data.DataSetExtensions', 'Microsoft.CSharp', 'System.Data', 'System.Net.Http', 'System.Xml', 'WindowsBase')
+          foreach ($reference in $project.SelectNodes("//*[local-name()='Reference']")) {
+            $name = ($reference.GetAttribute('Include') -split ',')[0]
+            if ($reviewed -cnotcontains $name) {
+              throw "Unreviewed Galvo Base declared assembly reference: $name"
+            }
+          }
+
+          # 仅核对现存包的身份，不执行包还原或对包内部实现作出判断。
+          [xml]$packages = Get-Content -LiteralPath (Join-Path $root 'packages.config') -Raw
+          $reviewedPackages = @('Microsoft.Xaml.Behaviors.Wpf', 'Prism.Core', 'Prism.Wpf')
+          foreach ($package in $packages.SelectNodes("//*[local-name()='package']")) {
+            $name = $package.GetAttribute('id')
+            if ($reviewedPackages -cnotcontains $name) {
+              throw "Unreviewed Galvo Base declared package: $name"
+            }
+          }
       # 两种模式都使用既有 Newtonsoft.Json，仅做离线 JSON 检查。
       - uses: NuGet/setup-nuget@v2
       - name: Restore shared offline JSON dependency
