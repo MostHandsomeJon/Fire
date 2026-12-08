@@ -340,6 +340,8 @@ namespace FireflyLite.Hardware.OfflineChecks
             JsonDraftBaselineUnchangedFields();
             JsonDraftBaselineExplicitChanges();
             JsonDraftBaselineDeletionBoundary();
+            OfflineDocumentBindingIdentity();
+            OfflineDocumentCandidateIsolation();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -1268,6 +1270,84 @@ namespace FireflyLite.Hardware.OfflineChecks
                 JObject.Parse("{'Name':1}"), JObject.Parse("{'name':1}")));
             Throws<ArgumentNullException>(() => JsonDraftOverlay.BuildValuePatch(null, cleared));
             Throws<ArgumentNullException>(() => JsonDraftOverlay.BuildValuePatch(baseline, null));
+        }
+
+        /// <summary>HW-06e4：验证普通文档的绑定身份、同名重开、跨实例及清理边界。</summary>
+        private static void OfflineDocumentBindingIdentity()
+        {
+            var editor = new OfflineDocumentEditBaseline();
+            var original = JObject.Parse("{'Title':'A'}");
+            var baseline = JObject.Parse("{'Title':'A','Flag':false}");
+            Require(!editor.IsBound, "New baseline unexpectedly bound");
+            Throws<InvalidOperationException>(() => editor.BuildCandidate(null, "A", baseline));
+
+            // 1、标识精确匹配；不同资源或其他编辑器的身份不能混用。
+            var first = editor.Begin("A", original, baseline);
+            var other = new OfflineDocumentEditBaseline();
+            var foreign = other.Begin("A", original, baseline);
+            Require(editor.IsBound && first.ResourceId == "A", "Binding identity missing");
+            Throws<InvalidOperationException>(() => editor.BuildCandidate(first, "a", baseline));
+            Throws<InvalidOperationException>(() => editor.BuildCandidate(first, " A", baseline));
+            Throws<InvalidOperationException>(() => editor.BuildCandidate(foreign, "A", baseline));
+
+            // 2、同名资源重新打开必须颁发新身份；切换其他文档也使旧身份失效。
+            var reopened = editor.Begin("A", original, baseline);
+            Require(!ReferenceEquals(first, reopened), "Reopen reused previous identity");
+            Throws<InvalidOperationException>(() => editor.BuildCandidate(first, "A", baseline));
+            var second = editor.Begin("B", original, baseline);
+            Throws<InvalidOperationException>(() => editor.BuildCandidate(reopened, "A", baseline));
+            Require(JToken.DeepEquals(editor.BuildCandidate(second, "B", baseline), original),
+                "New identity did not preserve original");
+
+            // 3、清理可重复执行；清理后的身份不能恢复。
+            editor.Reset();
+            editor.Reset();
+            Require(!editor.IsBound, "Reset retained binding");
+            Throws<InvalidOperationException>(() => editor.BuildCandidate(second, "B", baseline));
+            var third = editor.Begin("B", original, baseline);
+            Throws<InvalidOperationException>(() => editor.BuildCandidate(second, "B", baseline));
+            Require(JToken.DeepEquals(editor.BuildCandidate(third, "B", baseline), original),
+                "Fresh binding after reset failed");
+        }
+
+        /// <summary>验证候选快照独立、恢复初始值及异常不污染普通文档基线。</summary>
+        private static void OfflineDocumentCandidateIsolation()
+        {
+            var original = JObject.Parse("{'Title':'A','Extra':'keep','Items':[{'Name':'X','Extra':'keep'}]}");
+            var baseline = JObject.Parse("{'Title':'A','Flag':false,'Items':[{'Name':'X'}]}");
+            var originalCopy = (JObject)original.DeepClone();
+            var baselineCopy = (JObject)baseline.DeepClone();
+            var editor = new OfflineDocumentEditBaseline();
+            var binding = editor.Begin("fixture", original, baseline);
+
+            // 1、输入深拷贝；外部修改不能改变已建立的基线。
+            original["Title"] = "outside";
+            baseline["Flag"] = true;
+            var current = (JObject)baselineCopy.DeepClone();
+            current["Title"] = "B";
+            current["Flag"] = true;
+            var candidate = editor.BuildCandidate(binding, "fixture", current);
+            Require((string)candidate["Title"] == "B" && (bool)candidate["Flag"]
+                && (string)candidate["Extra"] == "keep"
+                && JToken.DeepEquals(candidate["Items"], originalCopy["Items"]), "Candidate lost source metadata");
+            candidate["Extra"] = "outside";
+            current["Title"] = "C";
+
+            // 2、候选不是累积写回。恢复回读初值后，原本缺失的默认字段仍然缺失。
+            var restored = editor.BuildCandidate(binding, "fixture", baselineCopy);
+            Require(JToken.DeepEquals(restored, originalCopy) && restored.Property("Flag") == null,
+                "Restoring baseline retained unwanted changes");
+
+            // 3、无效绑定、缺失回读及不支持的属性删除均不污染已有快照。
+            Throws<ArgumentException>(() => editor.Begin(" ", original, baseline));
+            Throws<ArgumentNullException>(() => editor.Begin("new", null, baseline));
+            Throws<ArgumentNullException>(() => editor.Begin("new", original, null));
+            Throws<ArgumentNullException>(() => editor.BuildCandidate(binding, "fixture", null));
+            var incomplete = (JObject)baselineCopy.DeepClone();
+            incomplete.Remove("Title");
+            Throws<InvalidOperationException>(() => editor.BuildCandidate(binding, "fixture", incomplete));
+            Require(editor.IsBound && JToken.DeepEquals(editor.BuildCandidate(binding, "fixture", baselineCopy), originalCopy),
+                "Failed operation corrupted active snapshot");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
