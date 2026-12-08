@@ -38,9 +38,29 @@ jobs:
             if ($allowed -cnotcontains $name) { throw "Unreviewed Model assembly reference: $name" }
           }
           $sources = @($model.SelectNodes("//*[local-name()='Compile']") | ForEach-Object { $_.GetAttribute('Include') })
-          foreach ($source in @('Devices\CameraConfigurationProfile.cs', 'Devices\OfflineCameraSample.cs', 'Devices\OfflineDeviceInventory.cs', 'Devices\OfflineIntrinsicInventory.cs', 'Project\OfflineResourceFileDescription.cs')) {
+          foreach ($source in @('Devices\CameraConfigurationProfile.cs', 'Devices\OfflineCameraSample.cs', 'Devices\OfflineDeviceInventory.cs', 'Devices\OfflineIntrinsicInventory.cs', 'Project\OfflineResourceFileDescription.cs', 'Vision\VisionWorkflow.cs')) {
             if (@($sources | Where-Object { $_ -ceq $source }).Count -ne 1) {
               throw "Missing or duplicated public model source: $source"
+            }
+          }
+      - name: Inspect Vision project reference boundary
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 核对正式项目声明，不实例化执行器或加载任何设备组件。
+          [xml]$vision = Get-Content -LiteralPath 'Firefly/FireflyLite.Vision/FireflyLite.Vision.csproj' -Raw
+          $projects = @($vision.SelectNodes("//*[local-name()='ProjectReference']") | ForEach-Object { $_.GetAttribute('Include') })
+          if ($projects.Count -ne 1 -or $projects[0] -cne '..\FireflyLite.Model\FireflyLite.Model.csproj') {
+            throw 'Vision project reference boundary changed.'
+          }
+          $references = @($vision.SelectNodes("//*[local-name()='Reference']") | ForEach-Object { ($_.GetAttribute('Include') -split ',')[0] })
+          if ($references.Count -ne 2 -or @(Compare-Object -ReferenceObject @('System', 'System.Core') -DifferenceObject $references -CaseSensitive).Count -ne 0) {
+            throw 'Vision assembly reference boundary changed.'
+          }
+          $sources = @($vision.SelectNodes("//*[local-name()='Compile']") | ForEach-Object { $_.GetAttribute('Include') })
+          foreach ($source in @('Operators\OperatorDefinition.cs', 'Operators\OperatorRegistry.cs', 'Workflow\WorkflowValidator.cs')) {
+            if (@($sources | Where-Object { $_ -ceq $source }).Count -ne 1) {
+              throw "Missing or duplicated Vision source: $source"
             }
           }
       # 两种模式都使用既有 Newtonsoft.Json，仅做离线 JSON 检查。
@@ -55,7 +75,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          # 两种模式各自构建，正式模式仅追加 Model 项目引用；不启动 Shell 或访问真实设备。
+          # 两种模式各自构建，正式模式使用 Model 和 Vision 项目引用；不启动 Shell 或访问真实设备。
           msbuild Firefly/FireflyLite.Hardware.OfflineChecks/FireflyLite.Hardware.OfflineChecks.csproj /t:Rebuild /p:Configuration=Release /p:Platform=x64 /p:UseFormalModel=$env:USE_FORMAL_MODEL /nologo
           if ($LASTEXITCODE -ne 0) { throw 'Offline contract build failed.' }
       - name: Run fixed contract checks and verify count
@@ -64,11 +84,16 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $directory = 'Firefly/FireflyLite.Hardware.OfflineChecks/bin/x64/Release'
           $expectedAssembly = 'FireflyLite.Hardware.OfflineChecks'
+          $expectedVisionAssembly = 'FireflyLite.Hardware.OfflineChecks'
           if ($env:USE_FORMAL_MODEL -eq 'true') {
             $directory = Join-Path $directory 'FormalModel'
             $expectedAssembly = 'FireflyLite.Model'
+            $expectedVisionAssembly = 'FireflyLite.Vision'
             if (-not (Test-Path -LiteralPath (Join-Path $directory 'FireflyLite.Model.dll') -PathType Leaf)) {
               throw 'Formal Model DLL missing from test output.'
+            }
+            if (-not (Test-Path -LiteralPath (Join-Path $directory 'FireflyLite.Vision.dll') -PathType Leaf)) {
+              throw 'Formal Vision DLL missing from test output.'
             }
           }
           $exe = Join-Path $directory 'FireflyLite.Hardware.OfflineChecks.exe'
@@ -92,6 +117,11 @@ jobs:
           $assemblyLines = @($log | Where-Object { $_ -match '^MODEL_ASSEMBLY: ' })
           if ($assemblyLines.Count -ne 1 -or $assemblyLines[0] -cne "MODEL_ASSEMBLY: $expectedAssembly") {
             throw 'Unexpected model assembly origin.'
+          }
+          # 分别核对 Vision 静态文档检查器的实际程序集身份。
+          $visionLines = @($log | Where-Object { $_ -match '^VISION_ASSEMBLY: ' })
+          if ($visionLines.Count -ne 1 -or $visionLines[0] -cne "VISION_ASSEMBLY: $expectedVisionAssembly") {
+            throw 'Unexpected Vision assembly origin.'
           }
           if ($exit -ne 0 -or $actual.Count -ne $expected.Count -or $log -notcontains 'HW-01d: 15/15') {
             throw 'Offline contract checks failed or count differs.'
