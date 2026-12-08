@@ -309,6 +309,27 @@ try {
     Save-Page $page 'offline-multi-camera-missing'
     'PASS SettingsPageMultiCameraOfflineDisplay' | Set-Content -LiteralPath (Join-Path $results 'multi-camera-checks.log') -Encoding UTF8
 
+    # HW-M04b：复用真实全局装配控件，检查完整统计文案及窄窗口只读布局。
+    $galvoFixture = New-Object FireflyLite.Model.Devices.GalvoAssembly
+    $galvoFixture.Key = 'fixture-g'
+    $assembly.Galvos.Add($galvoFixture)
+    $overview = New-Object FireflyLite.Application.Settings.DeviceSettings.ViewModels.AssemblyViewData
+    $overview.Summary = $builder::BuildAssemblyOverview($assembly)
+    $page.ShowDevices($builder::BuildDeviceList($assembly), 'Assembly')
+    $overviewContent = New-Object FireflyLite.Application.Settings.DeviceSettings.ViewModels.ResourceContent
+    $overviewContent.Data = $overview
+    $page.ShowResourceContent($overviewContent)
+    $assemblyControl = Get-Field $page '_DeviceAssembly'
+    $overviewSummary = Get-Field $assemblyControl '_summary'
+    Assert-Check ($page.SelectedDeviceId -ceq 'Assembly' -and $assemblyControl.Visible -and $overviewSummary.Visible) 'Assembly overview is not selected.'
+    Assert-Check ($overviewSummary.ReadOnly -and $overviewSummary.Multiline -and $overviewSummary.WordWrap -and $overviewSummary.ScrollBars -eq [System.Windows.Forms.ScrollBars]::Vertical) 'Assembly summary cannot display multiline read-only text.'
+    Assert-Check ($overviewSummary.Text -ceq $overview.Summary -and $overviewSummary.Lines.Count -eq 3 -and $overviewSummary.Text.Contains('5 条相机配置') -and $overviewSummary.Text.Contains('1 条振镜配置') -and $overviewSummary.Text.Contains('文件缺失 2') -and $overviewSummary.Text.Contains('重复 Key 条目 2')) 'Assembly summary lost inventory statistics.'
+    Save-Page $page 'offline-assembly-overview'
+    $form.ClientSize = New-Object System.Drawing.Size(1000, 700)
+    Save-Page $page 'offline-assembly-overview-compact'
+    Assert-Check ($overviewSummary.Width -gt 0 -and $overviewSummary.Height -gt 24 -and $overviewSummary.Text -ceq $overview.Summary) 'Compact assembly summary layout differs.'
+    'PASS SettingsPageAssemblyOverview' | Set-Content -LiteralPath (Join-Path $results 'assembly-overview-checks.log') -Encoding UTF8
+
 }
 finally {
     # 15、只释放测试窗体及其控件；不触发业务保存、连接或关闭设备。
