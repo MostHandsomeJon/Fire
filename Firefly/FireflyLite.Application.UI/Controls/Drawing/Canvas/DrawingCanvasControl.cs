@@ -28,6 +28,14 @@ namespace FireflyLite.Application.UI.Controls
         private CanvasReference _editReference;
         private double _handleOffsetX,_handleOffsetY;
         private CanvasEditTool _acceptedTool;
+        /// <summary>直线端点及八方向尺寸手柄共享绘制、悬停与点击命中。</summary>
+        private static readonly CanvasEditTool[] EditHandles =
+        {
+            CanvasEditTool.LineStart, CanvasEditTool.LineEnd, CanvasEditTool.ResizeTopLeft,
+            CanvasEditTool.ResizeTop, CanvasEditTool.Resize, CanvasEditTool.ResizeLeft,
+            CanvasEditTool.ResizeRight, CanvasEditTool.ResizeBottomLeft,
+            CanvasEditTool.ResizeBottom, CanvasEditTool.ResizeBottomRight
+        };
         /// <summary>由真实宿主处理默认对象创建，避免画布自行建立第二份集合。</summary>
         public event Action<GeometryObjectType> CreateObjectRequested;
 
@@ -333,7 +341,7 @@ namespace FireflyLite.Application.UI.Controls
 
             // 2、与按下事件共享控制点优先级和命中容差，不展示尚未接入的控制点。
             if (TryHitEditHandle(screen, out var tool))
-                return tool == CanvasEditTool.Resize ? Cursors.SizeNESW : Cursors.Cross;
+                return EditHandleCursor(tool);
 
             // 3、仅使用当前场景、视图、尺寸和选择一致的已完成显示帧。
             //    鼠标悬停不强制同步重绘，过期帧不能产生错误的移动提示。
@@ -353,14 +361,31 @@ namespace FireflyLite.Application.UI.Controls
             tool = CanvasEditTool.Select;
             var selected = _scene?.Items.FirstOrDefault(item => item.Id == _selected && item.Visible);
             if (selected == null) return false;
-            // 端点优先，随后才检查当前单个尺寸控制点，与原按下逻辑一致。
-            foreach (var candidate in new[] { CanvasEditTool.LineStart, CanvasEditTool.LineEnd, CanvasEditTool.Resize })
+            // 小对象低缩放时手柄可能重叠，取容差内最近中心。
+            double nearest=double.PositiveInfinity;
+            foreach (var candidate in EditHandles)
             {
                 if (!TryEditHandle(selected, candidate, out var handle) || !Near(screen, handle)) continue;
-                tool = candidate;
-                return true;
+                double dx=screen.X-handle.X,dy=screen.Y-handle.Y;
+                double distance=dx*dx+dy*dy;
+                if(distance>=nearest)continue;
+                nearest=distance;
+                tool=candidate;
             }
-            return false;
+            return tool!=CanvasEditTool.Select;
+        }
+
+        /// <summary>按手柄方向返回屏幕光标；直线端点保持十字光标。</summary>
+        private static Cursor EditHandleCursor(CanvasEditTool tool)
+        {
+            if(!CanvasEditCandidate.TryResizeAnchor(tool,out int index))return Cursors.Cross;
+            switch(index)
+            {
+                case 0:case 8:return Cursors.SizeNWSE;
+                case 2:case 6:return Cursors.SizeNESW;
+                case 1:case 7:return Cursors.SizeNS;
+                default:return Cursors.SizeWE;
+            }
         }
 
         private CanvasEditTool CurrentTool => _acceptedTool;
@@ -434,11 +459,12 @@ namespace FireflyLite.Application.UI.Controls
             if(!TryWorld(screen,out var world))return;
             _editReference=null;
             _handleOffsetX=_handleOffsetY=0;
-            if(tool==CanvasEditTool.Move||tool==CanvasEditTool.Resize||
+            bool resizing=CanvasEditCandidate.TryResizeAnchor(tool,out _);
+            if(tool==CanvasEditTool.Move||resizing||
                 tool==CanvasEditTool.LineStart||tool==CanvasEditTool.LineEnd)
             {
                 _editReference=_scene.Items.FirstOrDefault(i=>i.Id==_selected&&i.Visible);
-                if(_editReference==null||(tool==CanvasEditTool.Resize&&!_editReference.Placement.CanResize)||
+                if(_editReference==null||(resizing&&!_editReference.Placement.CanResize)||
                     ((tool==CanvasEditTool.LineStart||tool==CanvasEditTool.LineEnd)&&_editReference.Type!=GeometryObjectType.Line))
                 {_hint.Text="请先选择支持该操作的可见对象。";return;}
                 if(tool==CanvasEditTool.Move)
@@ -460,7 +486,7 @@ namespace FireflyLite.Application.UI.Controls
                 }
             }
             _gesture.Begin(tool,_scene.Revision,_editReference?.Version,world);
-            _surface.Capture=true;_surface.Cursor=Cursors.Cross;
+            _surface.Capture=true;_surface.Cursor=resizing?EditHandleCursor(tool):Cursors.Cross;
             _cancelGesture.Enabled=true;_surface.Invalidate();
             UpdateHistoryButtons();
             EditDraftChanged?.Invoke(this,EventArgs.Empty);
@@ -520,7 +546,7 @@ namespace FireflyLite.Application.UI.Controls
                 var selected=_scene.Items.FirstOrDefault(i=>i.Id==_selected&&i.Visible);
                 if (selected != null && CurrentTool == CanvasEditTool.Select)
                     using (var brush = new SolidBrush(Color.Gold))
-                        foreach (var tool in new[] { CanvasEditTool.LineStart, CanvasEditTool.LineEnd, CanvasEditTool.Resize })
+                        foreach (var tool in EditHandles)
                             if (TryEditHandle(selected, tool, out var handle))
                                 g.FillRectangle(brush, handle.X-4, handle.Y-4, 8, 8);
                 return;
@@ -561,14 +587,27 @@ namespace FireflyLite.Application.UI.Controls
                         }
                         break;
                     case CanvasEditTool.Resize:
+                    case CanvasEditTool.ResizeTopLeft:
+                    case CanvasEditTool.ResizeTop:
+                    case CanvasEditTool.ResizeLeft:
+                    case CanvasEditTool.ResizeRight:
+                    case CanvasEditTool.ResizeBottomLeft:
+                    case CanvasEditTool.ResizeBottom:
+                    case CanvasEditTool.ResizeBottomRight:
                         if(_editReference==null)break;
                         try
                         {
                             var p=_editReference.Placement;
+                            // 与正式事务共享固定锚点和尺寸计算；此处只画名义尺寸框。
+                            CanvasEditCandidate.TryResizeAnchor(_gesture.ActiveTool,out int dragged);
                             CanvasEditCandidate.ResizeDimensions(p,end,
-                                _editReference.ImagePreview?.Display.LockAspectRatio==true,out double w,out double h);
-                            var left=_view.ToScreen(p.MinX,p.MinY,size);
-                            var right=_view.ToScreen(p.MinX+w,p.MinY+h,size);
+                                _editReference.ImagePreview?.Display.LockAspectRatio==true,dragged,out double w,out double h);
+                            int anchor=8-dragged;
+                            var fixedPoint=p.GetAnchor(anchor);
+                            double x=fixedPoint.X-w*(anchor%3)/2;
+                            double y=fixedPoint.Y-h*(2-anchor/3)/2;
+                            var left=_view.ToScreen(x,y,size);
+                            var right=_view.ToScreen(x+w,y+h,size);
                             g.DrawRectangle(pen,left.X,right.Y,right.X-left.X,left.Y-right.Y);
                         }
                         catch(ArgumentException){/* 无效草稿不显示尺寸框。 */}
@@ -581,8 +620,12 @@ namespace FireflyLite.Application.UI.Controls
         {
             handle=PointF.Empty;
             var p=item.Placement;
-            if(tool==CanvasEditTool.Resize&&p.CanResize)
-                handle=_view.ToScreen(p.MinX+p.Width.Value,p.MinY+p.Height.Value,_surface.ClientSize);
+            if(CanvasEditCandidate.TryResizeAnchor(tool,out int index)&&p.CanResize)
+            {
+                // 八个手柄均由原稿已知尺寸或名义显示框提供，不使用未知轮廓。
+                var point=p.GetAnchor(index);
+                handle=_view.ToScreen(point.X,point.Y,_surface.ClientSize);
+            }
             else if((tool==CanvasEditTool.LineStart||tool==CanvasEditTool.LineEnd)&&item.BasicPreview!=null&&
                 item.BasicPreview.TryGetLineEndpoints(out var a,out var b))
             {

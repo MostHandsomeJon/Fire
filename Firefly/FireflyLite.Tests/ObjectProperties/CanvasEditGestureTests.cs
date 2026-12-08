@@ -61,6 +61,42 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>逐个验证八方向控制点：对侧锚点固定、单轴不变、原对象身份保留。</summary>
+        [TestMethod]
+        public void Coordinator_EightResizeHandlesPreserveOppositeAnchor()
+        {
+            var tools=new[]{CanvasEditTool.ResizeTopLeft,CanvasEditTool.ResizeTop,CanvasEditTool.Resize,
+                CanvasEditTool.ResizeLeft,CanvasEditTool.ResizeRight,CanvasEditTool.ResizeBottomLeft,
+                CanvasEditTool.ResizeBottom,CanvasEditTool.ResizeBottomRight};
+            var indices=new[]{0,1,2,3,5,6,7,8};
+            for(int i=0;i<tools.Length;i++)
+            {
+                var items=new ObjectCollection();
+                using(var list=new ObjectListControl())
+                using(var panel=new ObjectPropertiesPanel())
+                using(var c=new ObjectListCoordinator(items,list,panel))
+                {
+                    Assert.IsTrue(c.TryApplyCanvasEdit(new CanvasEditRequest(CanvasEditTool.Rectangle,0,null,
+                        new PlanarPoint(2,3),new PlanarPoint(12,23))));
+                    var id=c.SelectedId.Value;
+                    Assert.IsTrue(items.TryGetVersion(id,out var version));
+                    var before=ObjectPlacementAdapter.Read(items.GetSnapshot()[0]);
+                    int n=indices[i],col=n%3,row=n/3;
+                    var start=before.GetAnchor(n);
+                    var opposite=before.GetAnchor(8-n);
+                    // 向外拖动 5 mm；边点的非活动轴刻意偏移，验证被忽略。
+                    var end=new PlanarPoint(start.X+(col==0?-5:5),start.Y+(row==2?-5:5));
+                    Assert.IsTrue(c.TryApplyCanvasEdit(new CanvasEditRequest(tools[i],items.Revision,version,start,end)));
+                    var after=ObjectPlacementAdapter.Read(items.GetSnapshot()[0]);
+                    Assert.AreEqual(opposite,after.GetAnchor(8-n),tools[i].ToString());
+                    Assert.AreEqual(col==1?10d:15d,after.Width.Value);
+                    Assert.AreEqual(row==1?20d:25d,after.Height.Value);
+                    Assert.AreEqual(id,c.SelectedId.Value);
+                    Assert.AreEqual(2L,items.Revision);
+                }
+            }
+        }
+
         [TestMethod]
         public void Coordinator_LineEndpointEditPreservesOtherEndpointAndIdentity()
         {

@@ -3,7 +3,8 @@ using FireflyLite.Model.Objects;
 
 namespace FireflyLite.Application.UI.Controls
 {
-    public enum CanvasEditTool { Select, Point, Line, Rectangle, Circle, Ellipse, Move, Resize, LineStart, LineEnd }
+    public enum CanvasEditTool { Select, Point, Line, Rectangle, Circle, Ellipse, Move, Resize, LineStart, LineEnd,
+        ResizeTopLeft, ResizeTop, ResizeLeft, ResizeRight, ResizeBottomLeft, ResizeBottom, ResizeBottomRight }
     public enum CanvasEditPhase { Idle, Dragging, AwaitingConfirmation }
 
     /// <summary>离线编辑意图，仅记录二维用户输入及正式快照身份。</summary>
@@ -21,7 +22,7 @@ namespace FireflyLite.Application.UI.Controls
         {
             if(!Enum.IsDefined(typeof(CanvasEditTool),tool)||tool==CanvasEditTool.Select)
                 throw new ArgumentException("无效编辑工具。",nameof(tool));
-            bool editing=tool==CanvasEditTool.Move||tool==CanvasEditTool.Resize||
+            bool editing=tool==CanvasEditTool.Move||CanvasEditCandidate.TryResizeAnchor(tool,out _)||
                 tool==CanvasEditTool.LineStart||tool==CanvasEditTool.LineEnd;
             if(editing!=(version!=null))throw new ArgumentException("编辑版本凭据不匹配。",nameof(version));
             Tool=tool;Revision=revision;Version=version;Start=start;End=end;
@@ -105,18 +106,59 @@ namespace FireflyLite.Application.UI.Controls
             if(r.Tool==CanvasEditTool.Move)
                 return ObjectPlacementAdapter.MoveTo(original,6,
                     new PlanarPoint(p.MinX+r.End.X-r.Start.X,p.MinY+r.End.Y-r.Start.Y),p.Z);
-            if(r.Tool!=CanvasEditTool.Resize||!p.CanResize)throw new NotSupportedException("当前对象不支持公共尺寸编辑。");
+            if(!TryResizeAnchor(r.Tool,out int dragged)||!p.CanResize)
+                throw new NotSupportedException("当前对象不支持公共尺寸编辑。");
             bool locked=original is ImageObject image&&image.Display.LockAspectRatio;
-            ResizeDimensions(p,r.End,locked,out double w,out double h);
-            return ObjectPlacementAdapter.Resize(original,6,w,h);
+            // 对侧九宫格定位点固定，提交与预览共享尺寸规则。
+            ResizeDimensions(p,r.End,locked,dragged,out double w,out double h);
+            return ObjectPlacementAdapter.Resize(original,8-dragged,w,h);
         }
 
-        internal static void ResizeDimensions(PlacementSnapshot p,PlanarPoint end,bool locked,out double w,out double h)
+        /// <summary>将八类内部尺寸手势映射到原九宫格索引；中心不是尺寸手柄。</summary>
+        internal static bool TryResizeAnchor(CanvasEditTool tool,out int index)
         {
-            w=end.X-p.MinX;h=end.Y-p.MinY;
-            if(w<=0||h<=0)throw new ArgumentException("尺寸必须为正，不能跨过固定左下角。");
-            if(p.AspectForced)w=h=Math.Max(w,h);
-            else if(locked)h=w*p.Height.Value/p.Width.Value;
+            switch(tool)
+            {
+                case CanvasEditTool.ResizeTopLeft:index=0;return true;
+                case CanvasEditTool.ResizeTop:index=1;return true;
+                case CanvasEditTool.Resize:index=2;return true;
+                case CanvasEditTool.ResizeLeft:index=3;return true;
+                case CanvasEditTool.ResizeRight:index=5;return true;
+                case CanvasEditTool.ResizeBottomLeft:index=6;return true;
+                case CanvasEditTool.ResizeBottom:index=7;return true;
+                case CanvasEditTool.ResizeBottomRight:index=8;return true;
+                default:index=-1;return false;
+            }
+        }
+
+        /// <summary>从原始快照计算目标尺寸，边手柄只读取活动轴，禁止穿过固定对侧。</summary>
+        /// <param name="p">原对象位置快照。</param>
+        /// <param name="end">拖动结束的世界坐标。</param>
+        /// <param name="locked">是否锁定宽高比。</param>
+        /// <param name="dragged">拖动的九宫格索引。</param>
+        /// <param name="w">目标宽度。</param>
+        /// <param name="h">目标高度。</param>
+        internal static void ResizeDimensions(PlacementSnapshot p,PlanarPoint end,bool locked,int dragged,out double w,out double h)
+        {
+            if(dragged<0||dragged>8||dragged==4||!p.CanResize)
+                throw new ArgumentException("无效尺寸控制点。");
+            // 1、对边中心或对角为固定点；世界 Y 向上。
+            var fixedPoint=p.GetAnchor(8-dragged);
+            int col=dragged%3,row=dragged/3;
+            double oldW=p.Width.Value,oldH=p.Height.Value;
+            w=col==1?oldW:(end.X-fixedPoint.X)*(col==0?-1:1);
+            h=row==1?oldH:(end.Y-fixedPoint.Y)*(row==2?-1:1);
+            if(w<=0||h<=0)throw new ArgumentException("尺寸必须为正，不能跨过固定对侧。");
+            // 2、圆形保持等宽高；图片角点保留既有宽度驱动规则。
+            // 边点由活动轴驱动，另一轴围绕固定边中心对称变化。
+            if(p.AspectForced)
+                w=h=col==1?h:row==1?w:Math.Max(w,h);
+            else if(locked)
+            {
+                if(col==1)w=h*oldW/oldH;
+                else h=w*oldH/oldW;
+            }
+            // 3、沿用属性面板允许范围，非法草稿不能提交。
             if(w<0.001||h<0.001||w>100000||h>100000)
                 throw new ArgumentException("尺寸超出属性面板范围。");
         }
