@@ -5,6 +5,7 @@ using FireflyLite.Hardware.Management;
 using FireflyLite.Hardware.Models;
 using FireflyLite.Hardware.Services;
 using FireflyLite.Model.Devices;
+using FireflyLite.Business.Devices;
 using System.Collections.Generic;
 
 namespace FireflyLite.Hardware.OfflineChecks
@@ -321,6 +322,8 @@ namespace FireflyLite.Hardware.OfflineChecks
             VerifyModelAssemblyBoundary();
             OfflineRasterElementCount();
             OfflineSampleDisplaySelection();
+            RvbSharedConfigurationSchema();
+            RvbInvalidConfigurationDiagnostics();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -674,6 +677,79 @@ namespace FireflyLite.Hardware.OfflineChecks
             var empty = new OfflineCameraSampleSet("empty", new OfflineCameraSample[0]);
             Require(empty.FindById("image") == null
                 && empty.FilterForDisplay(OfflineCameraSampleKind.Image).Count == 0, "Empty group mismatch");
+        }
+
+        /// <summary>
+        /// HW-05a：验证如本单目与双目共用同一配置格式，但内参成像单元数量独立。
+        /// 使用不完整的内存 DTO，不生成可用于设备的参数配置。
+        /// </summary>
+        private static void RvbSharedConfigurationSchema()
+        {
+            var capture = new RvbCaptureConfig { Brand = "RVBUST", Key = "fixture" };
+            var mono = CameraConfigurationProfile.FromDeclaration("RVBUST", "Mono");
+            var stereo = CameraConfigurationProfile.FromDeclaration("RVBUST", "Stereo");
+
+            // 1、共用格式的识别与成像组织独立，不复制或转换厂家参数。
+            Require(mono.MatchesCaptureSchema(capture) && stereo.MatchesCaptureSchema(capture),
+                "RVB shared configuration schema changed");
+            Require(mono.ExpectedIntrinsicUnitCount == 1 && stereo.ExpectedIntrinsicUnitCount == 2,
+                "RVB imaging layout distinction lost");
+            Require(mono.ExposureUnit == CameraExposureUnit.Milliseconds
+                && stereo.ExposureUnit == CameraExposureUnit.Milliseconds, "RVB declared unit changed");
+
+            // 2、格式匹配不表示配置内容完整；缺少参数块仍应记录离线诊断。
+            var issues = new List<AssemblyIssue>();
+            new CaptureContentValidator("fixture-camera", "fixture.json", issues).Validate(capture);
+            Require(HasCaptureIssue(issues, "CaptureParameters") && HasCaptureIssue(issues, "Hdr"),
+                "Incomplete capture blocks were not reported");
+            Require(capture.CaptureParameters == null && capture.Hdr == null,
+                "Validator silently populated missing blocks");
+        }
+
+        /// <summary>
+        /// HW-05a：验证如本配置中的非有限数值与缺失 HDR 条目能够定位到原字段。
+        /// 所有样本均为刻意无效的内存测试数据，不读取或保存配置文件。
+        /// </summary>
+        private static void RvbInvalidConfigurationDiagnostics()
+        {
+            var capture = new RvbCaptureConfig
+            {
+                Brand = "RVBUST",
+                CaptureParameters = new RvbCaptureParameters(),
+                Hdr = new RvbHdr { Items = new List<RvbHdrItem> { null, null, null } }
+            };
+
+            // 1、对非有限浮点值逐次检查，避免 NaN 因大小比较结果均为 false 而漏检。
+            foreach (double invalid in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+            {
+                capture.CaptureParameters.BandwidthPercent = invalid;
+                var issues = new List<AssemblyIssue>();
+                new CaptureContentValidator("fixture-camera", "fixture.json", issues).Validate(capture);
+                Require(HasCaptureIssue(issues, "CaptureParameters.BandwidthPercent"), "Nonfinite value not reported");
+                Require(HasCaptureIssue(issues, "Hdr.Items[0]") && HasCaptureIssue(issues, "Hdr.Items[1]")
+                    && HasCaptureIssue(issues, "Hdr.Items[2]"), "Missing HDR entries not reported");
+                Require(invalid.Equals(capture.CaptureParameters.BandwidthPercent),
+                    "Validator modified source value");
+            }
+
+            // 2、列表数量错误与空行错误属于不同的诊断位置。
+            capture.Hdr.Items.Clear();
+            var missing = new List<AssemblyIssue>();
+            new CaptureContentValidator("fixture-camera", "fixture.json", missing).Validate(capture);
+            Require(HasCaptureIssue(missing, "Hdr.Items"), "Missing HDR collection entries not reported");
+            Require(capture.Hdr.Items.Count == 0, "Validator modified source list");
+        }
+
+        /// <summary>在本次离线检查结果中匹配预期字段和来源，避免仅依据问题总数断言。</summary>
+        /// <param name="issues">本次验证的诊断列表。</param>
+        /// <param name="field">期望的字段路径。</param>
+        /// <returns>存在对应采集资源诊断时返回 true。</returns>
+        private static bool HasCaptureIssue(List<AssemblyIssue> issues, string field)
+        {
+            // 同时匹配设备 Key、资源类型、字段及来源文件描述。
+            return issues.Exists(x => x.DeviceKey == "fixture-camera"
+                && x.ResourceType == AssemblyResourceType.Capture
+                && x.FilePath == "fixture.json" && x.FieldName == field);
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
