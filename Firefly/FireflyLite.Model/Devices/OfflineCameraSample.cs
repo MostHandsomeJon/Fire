@@ -204,6 +204,25 @@ namespace FireflyLite.Model.Devices
         }
 
         /// <summary>
+        /// 按声明的离线资源标识查找关联样本描述，仅用于资源清单浏览。
+        /// 同一资源可以关联多条样本描述，不将资源标识当作唯一的样本身份。
+        /// </summary>
+        /// <param name="resourceId">非空资源标识，区分大小写并保留原始空格。</param>
+        /// <returns>按原始清单顺序排列的只读关联结果；无匹配时为空集合。</returns>
+        /// <exception cref="ArgumentException">资源标识为空或仅含空白。</exception>
+        public IReadOnlyList<OfflineCameraSample> FindByResourceId(string resourceId)
+        {
+            if (string.IsNullOrWhiteSpace(resourceId))
+                throw new ArgumentException("资源标识不能为空。", nameof(resourceId));
+
+            // 1、只比较声明的文本身份，不解释为路径、设备 Key 或物理资源位置。
+            // 2、保留所有匹配描述及原始顺序，不因资源标识重复而丢弃样本。
+            // 3、返回独立只读集合；不读取文件，不建立任何运行时数据连接。
+            return Array.AsReadOnly(Samples.Where(x =>
+                string.Equals(x.ResourceId, resourceId, StringComparison.Ordinal)).ToArray());
+        }
+
+        /// <summary>
         /// 获取指定数据类别的离线展示清单。可选来源限制仅用于展示筛选，
         /// 不推断实际相机能力、双目同步或资源是否存在。
         /// </summary>
