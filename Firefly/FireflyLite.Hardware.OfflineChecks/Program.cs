@@ -361,6 +361,7 @@ namespace FireflyLite.Hardware.OfflineChecks
             OfflineCameraModuleDescriptions();
             OfflineCameraModuleCatalogBrowsing();
             MultiCameraOfflineDisplay();
+            UnifiedDeviceInventoryOverview();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -1925,6 +1926,47 @@ namespace FireflyLite.Hardware.OfflineChecks
             var current = JObject.Parse("{'Flag':true}");
             var other = editor.Begin("different", originalWithDefault, initialDefault);
             Require(!editor.HasDocumentChanges(other, "different", current), "Equivalent candidate marked as modified");
+        }
+
+        /// <summary>HW-M01：核对相机和振镜离线配置清单的统一展示，不访问真实设备。</summary>
+        private static void UnifiedDeviceInventoryOverview()
+        {
+            var assembly = new DeviceAssembly();
+            // 1、人工资料包含跨类别重复 Key、同名记录、配置缺失及全局问题。
+            assembly.Cameras.Add(new CameraAssembly
+            {
+                Key = "shared", Device = new CameraDeviceFile { Key = "shared", Name = "同名资料", Enabled = true }
+            });
+            assembly.Galvos.Add(new GalvoAssembly
+            {
+                Key = "shared", Device = new GalvoDeviceFile { Key = "shared", Name = "同名资料", Enabled = false }
+            });
+            assembly.Galvos.Add(new GalvoAssembly { Key = "missing" });
+            assembly.Issues.Add(new AssemblyIssue("shared", AssemblyResourceType.Device, null, "Key", "fixture"));
+            assembly.Issues.Add(new AssemblyIssue(null, AssemblyResourceType.DeviceConfig, null, "Key", "global fixture"));
+
+            // 2、两类节点沿用同一身份展示规则；原始配置与导航身份保持不变。
+            var items = DeviceSettingsViewModelBuilder.BuildDeviceList(assembly);
+            var cameraCaption = DeviceSettingsViewModelBuilder.BuildDeviceCaption(items[0]);
+            var galvoCaption = DeviceSettingsViewModelBuilder.BuildDeviceCaption(items[1]);
+            Require(cameraCaption.Contains("[shared]") && cameraCaption.Contains("[C0]")
+                && galvoCaption.Contains("[shared]") && galvoCaption.Contains("[G0]")
+                && cameraCaption != galvoCaption && items[1].Key == "shared"
+                && items[1].Id == "G0", "Unified configuration captions lost original identity");
+            Require(DeviceSettingsViewModelBuilder.BuildDeviceCaption(items[2]).Contains("配置缺失"),
+                "Missing galvo configuration not displayed");
+
+            // 3、概览按清单条目而非唯一 Key 计数，诊断不重复累加。
+            var summary = DeviceSettingsViewModelBuilder.BuildAssemblyOverview(assembly);
+            Require(summary.Contains("1 条相机配置") && summary.Contains("2 条振镜配置")
+                && summary.Contains("配置启用 1") && summary.Contains("配置禁用 1")
+                && summary.Contains("文件缺失 1") && summary.Contains("配置状态未知 0")
+                && summary.Contains("重复 Key 条目 2") && summary.Contains("装配问题 2"),
+                "Unified inventory overview counts differ");
+            var empty = DeviceSettingsViewModelBuilder.BuildAssemblyOverview(new DeviceAssembly());
+            Require(empty.Contains("0 条相机配置") && empty.Contains("0 条振镜配置")
+                && empty.Contains("装配问题 0") && !empty.Contains("装配关系正常"),
+                "Empty configuration overview inferred operational status");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
