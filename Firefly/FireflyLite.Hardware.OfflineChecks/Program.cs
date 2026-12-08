@@ -6,6 +6,9 @@ using FireflyLite.Hardware.Models;
 using FireflyLite.Hardware.Services;
 using FireflyLite.Model.Devices;
 using FireflyLite.Model.Project;
+using FireflyLite.Model.Vision;
+using FireflyLite.Vision.Operators;
+using FireflyLite.Vision.Workflow;
 using FireflyLite.Business.Devices;
 using FireflyLite.Application.Settings.DeviceSettings.ViewModels;
 using FireflyLite.Application.Settings.DeviceSettings.Services;
@@ -345,6 +348,8 @@ namespace FireflyLite.Hardware.OfflineChecks
             OfflineDocumentCandidateIsolation();
             OfflineSampleResourceIdentity();
             OfflineResourceFileDeclarations();
+            VisionPortDeclarationBoundary();
+            VisionPortDiagnosticIdentity();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -1434,6 +1439,81 @@ namespace FireflyLite.Hardware.OfflineChecks
                 status: (OfflineResourceFileStatus)999));
             Throws<ArgumentOutOfRangeException>(() => new OfflineResourceFileDescription("fixture", OfflineResourceFileKind.Image,
                 declaredByteLength: -1));
+        }
+
+        /// <summary>
+        /// HW-07c：核对普通端口声明的枚举、身份及不可变集合。
+        /// 不创建执行器、不读取资源、不执行视觉算法。
+        /// </summary>
+        private static void VisionPortDeclarationBoundary()
+        {
+            // 1、所有已声明枚举值均可用于逻辑端口描述，不代表实际载荷或执行能力。
+            foreach (VisionDataType type in Enum.GetValues(typeof(VisionDataType)))
+            {
+                var port = new VisionPortDefinition("fixture", "Fixture", type);
+                Require(port.DataType == type && port.Key == "fixture",
+                    "Declared logical type changed");
+            }
+
+            // 2、未知枚举不属于有效声明；身份为空或方向内重复均应被拒绝。
+            Throws<ArgumentOutOfRangeException>(() => new VisionPortDefinition("fixture", "Fixture", (VisionDataType)0));
+            Throws<ArgumentOutOfRangeException>(() => new VisionPortDefinition("fixture", "Fixture", (VisionDataType)999));
+            Throws<ArgumentException>(() => new VisionPortDefinition(" ", "Fixture", VisionDataType.Text));
+            var lower = new VisionPortDefinition("key", "Fixture", VisionDataType.Text);
+            var upper = new VisionPortDefinition("Key", "Fixture", VisionDataType.Text);
+            Throws<ArgumentException>(() => new OperatorDefinition("fixture", "Fixture", "Document",
+                new[] { lower, lower }, null));
+
+            // 3、精确身份区分大小写；冻结列表不共享提供者的可变集合。
+            var inputs = new List<VisionPortDefinition> { lower, upper };
+            var definition = new OperatorDefinition("fixture", "Fixture", "Document", inputs, new[] { lower });
+            inputs.Clear();
+            Require(definition.Inputs.Count == 2 && definition.Inputs[0].Key == "key"
+                && definition.Inputs[1].Key == "Key" && definition.Outputs[0].Key == "key",
+                "Port declaration identity or direction changed");
+            Throws<NotSupportedException>(() => ((IList<VisionPortDefinition>)definition.Inputs).Clear());
+        }
+
+        /// <summary>验证人工标量文档的端口不兼容诊断包含原始身份，不改变文档。</summary>
+        private static void VisionPortDiagnosticIdentity()
+        {
+            var registry = new OperatorRegistry();
+            registry.Register(new OperatorDefinition("fixture.source", "Fixture source", "Document",
+                null, new[] { new VisionPortDefinition("value", "Value", VisionDataType.Number) }));
+            registry.Register(new OperatorDefinition("fixture.target", "Fixture target", "Document",
+                new[] { new VisionPortDefinition("input", "Input", VisionDataType.Boolean) }, null));
+            registry.Seal();
+            var source = registry.CreateNode("fixture.source", 0, 0);
+            var target = registry.CreateNode("fixture.target", 0, 0);
+            var document = new VisionWorkflow();
+            document.Nodes.Add(source);
+            document.Nodes.Add(target);
+            document.ExecutionConnections.Add(new VisionExecutionConnection
+            {
+                SourceNodeId = source.Id, TargetNodeId = target.Id
+            });
+            var binding = new VisionDataBinding
+            {
+                Source = new VisionPortReference { NodeId = source.Id, PortKey = "value" },
+                Target = new VisionPortReference { NodeId = target.Id, PortKey = "input" }
+            };
+            document.DataBindings.Add(binding);
+
+            // 1、只做静态文档检查，诊断必须准确指出两个节点与端口。
+            var validator = new WorkflowValidator(registry);
+            var issues = validator.Validate(document, false);
+            Require(issues.Count == 1 && issues[0].Contains("Number -> Boolean")
+                && issues[0].Contains(source.Id + ".value")
+                && issues[0].Contains(target.Id + ".input"), "Type diagnostic lacks identity");
+            Require(document.DataBindings.Count == 1 && ReferenceEquals(document.DataBindings[0], binding)
+                && binding.Source.PortKey == "value" && binding.Target.PortKey == "input",
+                "Static check changed document");
+
+            // 2、未知端口及大小写不匹配仍采用已有拒绝规则，不进行隐式转换。
+            binding.Source.PortKey = "Value";
+            var unknown = validator.Validate(document, false);
+            Require(unknown.Count == 1 && unknown[0].Contains("数据端口不存在或方向错误"),
+                "Unknown port unexpectedly accepted");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
