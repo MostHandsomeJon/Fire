@@ -80,6 +80,12 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
                 && !string.Equals(item.Name, item.Key, StringComparison.Ordinal))
                 caption += " [" + item.Key + "]";
 
+            // 相机配置的厂家及成像类别来自已有副标题，不从设备名称推断。
+            // 缺失文件时不附加厂家信息；未知声明仍由原视图模型保留。
+            if (item.Kind == DeviceKind.Camera && item.HasDeviceFile
+                && !string.IsNullOrWhiteSpace(item.Subtitle))
+                caption += " · " + item.Subtitle;
+
             if (item.IssueCount > 0)
                 caption += "（" + item.IssueCount.ToString(CultureInfo.InvariantCulture) + "）";
 
