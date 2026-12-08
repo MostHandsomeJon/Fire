@@ -10,7 +10,7 @@ using System.Collections.Generic;
 namespace FireflyLite.Hardware.OfflineChecks
 {
     /// <summary>
-    /// HW-01d / HW-02b / HW-02c / HW-03a：使用普通内存对象验证公共登记、通知及数据模型。
+    /// HW-01d / HW-02b / HW-02c / HW-03a / HW-03b：使用普通内存对象验证公共登记、通知及数据模型。
     /// 不创建任何设备实例，不引用厂家程序集，不访问网络或外设。
     /// </summary>
     internal static class Program
@@ -315,6 +315,9 @@ namespace FireflyLite.Hardware.OfflineChecks
             CameraProfileKnownSchemas();
             CameraProfileUnknownDeclarations();
             CameraProfileCaptureMatching();
+            OfflineSampleMetadata();
+            OfflineSampleInvalidArguments();
+            OfflineSampleSetIsolation();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -470,6 +473,83 @@ namespace FireflyLite.Hardware.OfflineChecks
             Require(!rvb.MatchesCaptureSchema(new RvbCaptureConfig { Brand = "rvbust" }), "Wrong brand accepted");
             Require(!unknown.MatchesCaptureSchema(new KwmCaptureConfig { Brand = "other" }), "Unknown schema accepted");
             Require(!kwm.MatchesCaptureSchema(null), "Missing capture accepted");
+        }
+
+        /// <summary>检查人工样本的语义、来源、尺寸、时间及未知字段。</summary>
+        private static void OfflineSampleMetadata()
+        {
+            // 1、仅使用合成元数据，宽高为像素数，不创建图像对象或访问设备。
+            var localTime = new DateTimeOffset(2020, 1, 2, 3, 4, 5, TimeSpan.FromHours(8));
+            var image = new OfflineCameraSample("image", "sample-camera", OfflineCameraSampleOrigin.Synthetic,
+                OfflineCameraSampleKind.Image, OfflineCameraView.Left, 4, 3,
+                format: "Gray8", timestamp: localTime, resourceId: "fixture-image");
+            Require(image.SampleId == "image" && image.CameraKey == "sample-camera"
+                && image.Origin == OfflineCameraSampleOrigin.Synthetic
+                && image.Kind == OfflineCameraSampleKind.Image && image.View == OfflineCameraView.Left
+                && image.Width == 4 && image.Height == 3 && image.PointCount == null
+                && image.Format == "Gray8" && image.ValueUnit == null && image.ResourceId == "fixture-image",
+                "Image metadata changed");
+            Require(image.TimestampUtc.HasValue && image.TimestampUtc.Value.Offset == TimeSpan.Zero
+                && image.TimestampUtc.Value == localTime, "Timestamp instant changed");
+
+            // 2、深度、高度与点云为不同语义；未知单位和时间保持为空。
+            var depth = new OfflineCameraSample("depth", null, OfflineCameraSampleOrigin.Imported,
+                OfflineCameraSampleKind.Depth, OfflineCameraView.Combined, 4, 3, valueUnit: "mm");
+            var height = new OfflineCameraSample("height", null, OfflineCameraSampleOrigin.Synthetic,
+                OfflineCameraSampleKind.Height, OfflineCameraView.Unknown, 4, 3);
+            var cloud = new OfflineCameraSample("cloud", null, OfflineCameraSampleOrigin.Synthetic,
+                OfflineCameraSampleKind.PointCloud, OfflineCameraView.Unknown, pointCount: 0);
+            var unknownCloud = new OfflineCameraSample("unknown", null, OfflineCameraSampleOrigin.Synthetic,
+                OfflineCameraSampleKind.PointCloud, OfflineCameraView.Unknown);
+            Require(depth.Kind == OfflineCameraSampleKind.Depth && depth.ValueUnit == "mm"
+                && depth.Origin == OfflineCameraSampleOrigin.Imported && depth.CameraKey == null
+                && depth.TimestampUtc == null && depth.ResourceId == null, "Unknown fields inferred");
+            Require(height.Kind == OfflineCameraSampleKind.Height && height.ValueUnit == null, "Height semantics changed");
+            Require(cloud.Width == null && cloud.Height == null && cloud.PointCount == 0
+                && unknownCloud.PointCount == null, "Point count semantics changed");
+        }
+
+        /// <summary>拒绝元数据不一致、非法枚举及无效尺寸，避免生成含糊的展示描述。</summary>
+        private static void OfflineSampleInvalidArguments()
+        {
+            var origin = OfflineCameraSampleOrigin.Synthetic;
+            var kind = OfflineCameraSampleKind.Image;
+            var view = OfflineCameraView.Mono;
+            Throws<ArgumentException>(() => new OfflineCameraSample(" ", null, origin, kind, view, 4, 3));
+            Throws<ArgumentOutOfRangeException>(() => new OfflineCameraSample("a", null, (OfflineCameraSampleOrigin)0, kind, view, 4, 3));
+            Throws<ArgumentOutOfRangeException>(() => new OfflineCameraSample("a", null, origin, (OfflineCameraSampleKind)99, view, 4, 3));
+            Throws<ArgumentOutOfRangeException>(() => new OfflineCameraSample("a", null, origin, kind, (OfflineCameraView)99, 4, 3));
+            Throws<ArgumentException>(() => new OfflineCameraSample("a", null, origin, kind, view, 4));
+            Throws<ArgumentException>(() => new OfflineCameraSample("a", null, origin, kind, view, 4, 3, 0));
+            Throws<ArgumentOutOfRangeException>(() => new OfflineCameraSample("a", null, origin, kind, view, 0, 3));
+            Throws<ArgumentOutOfRangeException>(() => new OfflineCameraSample("a", null, origin, kind, view, 4, -1));
+            Throws<ArgumentException>(() => new OfflineCameraSample("a", null, origin,
+                OfflineCameraSampleKind.PointCloud, view, 4, 3));
+            Throws<ArgumentOutOfRangeException>(() => new OfflineCameraSample("a", null, origin,
+                OfflineCameraSampleKind.PointCloud, view, pointCount: -1));
+        }
+
+        /// <summary>验证左、右来源标记、原始顺序及只读分组的独立性；不推断同步。</summary>
+        private static void OfflineSampleSetIsolation()
+        {
+            var left = new OfflineCameraSample("frame", null, OfflineCameraSampleOrigin.Synthetic,
+                OfflineCameraSampleKind.Image, OfflineCameraView.Left, 4, 3);
+            var right = new OfflineCameraSample("Frame", null, OfflineCameraSampleOrigin.Synthetic,
+                OfflineCameraSampleKind.Image, OfflineCameraView.Right, 4, 3);
+            var source = new List<OfflineCameraSample> { left, right };
+            var set = new OfflineCameraSampleSet("fixture", source);
+            // 修改原集合后，快照仍保留原顺序；样本本身只含不可变字段。
+            source.Clear();
+            Require(set.SetId == "fixture" && set.Samples.Count == 2
+                && ReferenceEquals(set.Samples[0], left) && ReferenceEquals(set.Samples[1], right)
+                && set.Samples[0].View == OfflineCameraView.Left && set.Samples[1].View == OfflineCameraView.Right,
+                "Sample set changed with source");
+            Throws<NotSupportedException>(() => ((IList<OfflineCameraSample>)set.Samples).Clear());
+            Throws<ArgumentException>(() => new OfflineCameraSampleSet("fixture", new[] { left, left }));
+            Throws<ArgumentException>(() => new OfflineCameraSampleSet("fixture", new OfflineCameraSample[] { null }));
+            Throws<ArgumentException>(() => new OfflineCameraSampleSet("", source));
+            Throws<ArgumentNullException>(() => new OfflineCameraSampleSet("fixture", null));
+            Require(new OfflineCameraSampleSet("empty", source).Samples.Count == 0, "Empty group mismatch");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
