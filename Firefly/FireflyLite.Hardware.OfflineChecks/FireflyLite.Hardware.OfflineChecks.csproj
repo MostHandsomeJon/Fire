@@ -53,6 +53,10 @@
   </ItemGroup>
   <!-- 仅源码模式链接 Model 源文件；正式程序集模式不重复编译同名类型。 -->
   <ItemGroup Condition="'$(UseFormalModel)' != 'true'">
+    <!-- 相机模块仅含离线资料说明，不包含实际驱动。 -->
+    <Compile Include="..\FireflyLite.Hardware.Camera.Base\OfflineCameraModuleDescription.cs" />
+    <Compile Include="..\FireflyLite.Hardware.Camera.Kwm\KwmOfflineModule.cs" />
+    <Compile Include="..\FireflyLite.Hardware.Camera.Rvb\RvbOfflineModule.cs" />
     <!-- HW-07c：仅链接视觉端口定义、注册及静态文档检查，不链接执行器。 -->
     <Compile Include="..\FireflyLite.Vision\Operators\OperatorDefinition.cs" />
     <Compile Include="..\FireflyLite.Vision\Operators\OperatorRegistry.cs" />
@@ -73,6 +77,21 @@
   </ItemGroup>
   <!-- 正式模式引用原 Model、Vision 程序集；仅调用静态文档检查 API，不调用执行器。 -->
   <ItemGroup Condition="'$(UseFormalModel)' == 'true'">
+    <ProjectReference Include="..\FireflyLite.Hardware.Camera.Base\FireflyLite.Hardware.Camera.Base.csproj">
+      <Project>{B4B98D19-1F1F-4D57-9565-AB9DD6EB4EF2}</Project>
+      <Name>FireflyLite.Hardware.Camera.Base</Name>
+      <Private>True</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Hardware.Camera.Kwm\FireflyLite.Hardware.Camera.Kwm.csproj">
+      <Project>{92BB2FE1-5F9A-4402-AD8D-2C85C8E45B43}</Project>
+      <Name>FireflyLite.Hardware.Camera.Kwm</Name>
+      <Private>True</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Hardware.Camera.Rvb\FireflyLite.Hardware.Camera.Rvb.csproj">
+      <Project>{D2ACB6D5-1D40-4330-952D-C10C76F2473B}</Project>
+      <Name>FireflyLite.Hardware.Camera.Rvb</Name>
+      <Private>True</Private>
+    </ProjectReference>
     <ProjectReference Include="..\FireflyLite.Model\FireflyLite.Model.csproj">
       <Project>{C3D4E5F6-A7B8-9012-CDEF-123456789012}</Project>
       <Name>FireflyLite.Model</Name>
