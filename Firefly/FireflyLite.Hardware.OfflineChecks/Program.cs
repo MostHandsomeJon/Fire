@@ -332,6 +332,7 @@ namespace FireflyLite.Hardware.OfflineChecks
             SettingsReloadSelectionIdentity();
             SettingsCameraOfflineSummary();
             SettingsIntrinsicOfflineSummary();
+            SettingsIntrinsicEditorStructureRestriction();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -1045,6 +1046,49 @@ namespace FireflyLite.Hardware.OfflineChecks
                 "Unknown intrinsic summary not bound");
             Require(DeviceSettingsViewModelBuilder.BuildIntrinsicOfflineSummary(null).Contains("缺失"),
                 "Missing resource description changed");
+        }
+
+        /// <summary>
+        /// HW-06d：固定长度内参编辑器不得接收无法完整表示的列表结构。
+        /// 测试仅使用没有标定数值的内存对象，不执行资源保存或设备操作。
+        /// </summary>
+        private static void SettingsIntrinsicEditorStructureRestriction()
+        {
+            var config = new CameraIntrinsicConfig { CameraType = "Stereo" };
+
+            // 1、缺失列表、空列表、缺失位置与空条目均不得进入固定长度编辑器。
+            Require(DeviceSettingsViewModelBuilder.GetIntrinsicEditorRestriction(null) != null
+                && DeviceSettingsViewModelBuilder.GetIntrinsicEditorRestriction(config) != null,
+                "Missing intrinsic structure not restricted");
+            config.Cameras = new List<CameraIntrinsicUnit>();
+            Require(DeviceSettingsViewModelBuilder.GetIntrinsicEditorRestriction(config) != null,
+                "Empty intrinsic list not restricted");
+            config.Cameras.Add(new CameraIntrinsicUnit { Name = "First" });
+            Require(DeviceSettingsViewModelBuilder.GetIntrinsicEditorRestriction(config) != null,
+                "Missing second entry not restricted");
+            config.Cameras.Add(null);
+            Require(DeviceSettingsViewModelBuilder.GetIntrinsicEditorRestriction(config) != null,
+                "Null entry not restricted");
+
+            // 2、只判断列表形状，不宣称任何标定参数有效。
+            config.Cameras[1] = new CameraIntrinsicUnit { Name = "Second" };
+            Require(DeviceSettingsViewModelBuilder.GetIntrinsicEditorRestriction(config) == null,
+                "Representable stereo shape restricted");
+            config.Cameras.Add(new CameraIntrinsicUnit { Name = "Extra" });
+            Require(DeviceSettingsViewModelBuilder.GetIntrinsicEditorRestriction(config) != null
+                && config.Cameras.Count == 3 && config.Cameras[2].Name == "Extra",
+                "Extra entry lost or not restricted");
+
+            // 3、未知及大小写不同的布局不按单目处理，原配置保持不变。
+            config.CameraType = "stereo";
+            Require(DeviceSettingsViewModelBuilder.GetIntrinsicEditorRestriction(config) != null
+                && config.CameraType == "stereo", "Unknown layout inferred");
+            config.CameraType = "Mono";
+            Require(DeviceSettingsViewModelBuilder.GetIntrinsicEditorRestriction(config) != null,
+                "Mono extra entries not restricted");
+            config.Cameras.RemoveRange(1, 2);
+            Require(DeviceSettingsViewModelBuilder.GetIntrinsicEditorRestriction(config) == null
+                && config.Cameras[0].Name == "First", "Representable mono shape changed");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
