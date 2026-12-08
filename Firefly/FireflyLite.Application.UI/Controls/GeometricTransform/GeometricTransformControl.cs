@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Windows.Forms;
+using FireflyLite.Model.Objects;
 
 namespace FireflyLite.Application.UI.Controls
 {
@@ -49,6 +50,89 @@ namespace FireflyLite.Application.UI.Controls
         /// </summary>
         [Category("行为")]
         public event EventHandler PreviewChanged;
+
+        /// <summary>包含非法输入在内的预览状态通知；不改变原 PreviewChanged 契约。</summary>
+        public event EventHandler PreviewStateChanged;
+
+        private DisplayTransformDraft _referenceBaseline;
+
+        /// <summary>配置独立参考框预览，关闭原稿及副本提交入口。</summary>
+        /// <param name="baseline">只读对象位置快照。</param>
+        public void UseReferencePreview(PlacementSnapshot baseline)
+        {
+            if (_referenceBaseline != null) throw new InvalidOperationException("参考预览已初始化。");
+            _referenceBaseline = new DisplayTransformDraft(baseline);
+            // 1、保持原参数页及事件，只在本独立预览实例隐藏提交按钮。
+            apply.Visible = false;
+            applyToCopy.Visible = false;
+            preview.Checked = true;
+            scaleControl.ForceUniformScale = baseline.AspectForced;
+            // 2、九宫格与相对中心换算使用同一份只读参考快照。
+            rotateControl.PivotRequested += OnReferencePivot;
+            rotateControl.RelativeChanged += OnReferenceRelativeChanged;
+            rotateControl.ResetParameters();
+            UpdateApplyState();
+        }
+
+        /// <summary>切换已有公共参数页，供顶部及侧栏统一入口调用。</summary>
+        /// <param name="kind">变换类型。</param>
+        public void SelectKind(TransformKind kind)
+        {
+            foreach (var pair in pages)
+                if (pair.Value.Kind == kind)
+                {
+                    tabs.SelectedTab = pair.Key;
+                    return;
+                }
+            throw new ArgumentOutOfRangeException(nameof(kind));
+        }
+
+        /// <summary>从同一原始参考框计算当前页预览，不累积上次参数或修改对象。</summary>
+        /// <returns>独立显示草稿。</returns>
+        public DisplayTransformDraft ReadReferencePreview()
+        {
+            var draft = _referenceBaseline ?? throw new InvalidOperationException("未配置参考预览。");
+            if (ActiveParameters.HasInvalidInput) throw new ArgumentException("参数尚未输入完整。");
+            if (!LivePreview) return draft;
+            // 九宫格、相对中心及强制等比约束沿用现有显示模型。
+            switch (ActiveParameters)
+            {
+                case MoveControl move:
+                    return draft.Move((double)move.DeltaX, (double)move.DeltaY);
+                case RotateControl rotate:
+                    var center = new PlanarPoint((double)rotate.CenterX, (double)rotate.CenterY);
+                    if (rotate.RelativeToCenter) center = draft.ResolveRelativeCenter(center);
+                    return draft.Rotate((double)rotate.Angle, center);
+                case ScaleControl scale:
+                    return draft.Scale((double)scale.PercentX, (double)scale.PercentY, draft.GetPivot((int)scale.Pivot));
+                case MirrorControl mirror:
+                    return draft.Mirror(mirror.FlipLeftRight, draft.GetPivot((int)mirror.Pivot));
+                case SkewControl skew:
+                    return draft.Skew(skew.AlongX, (double)skew.Angle, draft.GetPivot((int)skew.Pivot));
+                default: throw new NotSupportedException("未知参考预览类型。");
+            }
+        }
+
+        /// <summary>根据当前九宫格回填旋转中心；无已知边界时只使用原稿参考点。</summary>
+        private void OnReferencePivot(object sender, EventArgs e)
+        {
+            if (_referenceBaseline == null) return;
+            int index = _referenceBaseline.HasAnchors ? (int)rotateControl.Pivot : 4;
+            var point = _referenceBaseline.GetPivot(index);
+            var center = _referenceBaseline.GetPivot(4);
+            rotateControl.SetCentre((decimal)(point.X - (rotateControl.RelativeToCenter ? center.X : 0)),
+                (decimal)(point.Y - (rotateControl.RelativeToCenter ? center.Y : 0)));
+        }
+
+        /// <summary>切换绝对/相对中心时转换显示坐标，保持预览中心不变。</summary>
+        private void OnReferenceRelativeChanged(object sender, RotateControl.RelativeChangedEventArgs e)
+        {
+            if (_referenceBaseline == null) return;
+            var center = _referenceBaseline.GetPivot(4);
+            decimal sign = e.WasRelative ? 1m : -1m;
+            rotateControl.SetCentre(rotateControl.CenterX + sign * (decimal)center.X,
+                rotateControl.CenterY + sign * (decimal)center.Y);
+        }
 
         /// <summary>
         /// 用户点了「应用」或「应用至副本」，且当前页输入全部合法。每次点击只发出一次，参数标明目标。
@@ -171,6 +255,8 @@ namespace FireflyLite.Application.UI.Controls
         private void Submit(TransformApplyTarget target)
         {
             // 1、先把正在输入的文字收成数值。收不进去就不提交。
+            // 独立参考框预览禁止发布任何提交请求，即使通过代码触发旧按钮。
+            if (_referenceBaseline != null) return;
             ITransformParameters page = ActiveParameters;
             if (!page.TryAccept())
             {
@@ -197,7 +283,7 @@ namespace FireflyLite.Application.UI.Controls
         /// </summary>
         private void UpdateApplyState()
         {
-            bool enabled = !ActiveParameters.HasInvalidInput;
+            bool enabled = _referenceBaseline == null && !ActiveParameters.HasInvalidInput;
             apply.Enabled = enabled;
             applyToCopy.Enabled = enabled;
         }
@@ -207,6 +293,7 @@ namespace FireflyLite.Application.UI.Controls
         /// </summary>
         private void RaisePreviewChanged()
         {
+            PreviewStateChanged?.Invoke(this, EventArgs.Empty);
             if (ActiveParameters.HasInvalidInput)
             {
                 return;

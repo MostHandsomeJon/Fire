@@ -553,6 +553,12 @@ namespace FireflyLite.Application.ProjectEditor
             // 全宽历史工具沿用同一协调器；未接入的编辑事务保持禁用，不以视觉按钮冒充功能。
             _cmdundo.Click += OnCommandHistory;
             _cmdredo.Click += OnCommandHistory;
+            _cmdmove.Click += OnReferenceTransformCommand;
+            _cmdrotate.Click += OnReferenceTransformCommand;
+            _cmdscale.Click += OnReferenceTransformCommand;
+            _cmdmirror.Click += OnReferenceTransformCommand;
+            _cmdskew.Click += OnReferenceTransformCommand;
+            propertiesPanel.ReferenceTransformRequested += OpenReferenceTransform;
             UpdateStatus(null);
         }
 
@@ -971,6 +977,9 @@ namespace FireflyLite.Application.ProjectEditor
             if (_released) return;
             _released = true;
             ProjectSaved = null;
+            if (propertiesPanel != null) propertiesPanel.ReferenceTransformRequested -= OpenReferenceTransform;
+            foreach (var button in new[] { _cmdmove, _cmdrotate, _cmdscale, _cmdmirror, _cmdskew })
+                if (button != null) button.Click -= OnReferenceTransformCommand;
             FinishGripDrag();
             UnbindEditorGrip(_leftGrip);
             UnbindEditorGrip(_rightGrip);
@@ -1193,6 +1202,146 @@ namespace FireflyLite.Application.ProjectEditor
             UpdateStatus(null);
         }
 
+        /// <summary>顶部五个图标与右侧共用同一个参考预览入口。</summary>
+        private void OnReferenceTransformCommand(object sender, EventArgs e)
+        {
+            if (ReferenceEquals(sender, _cmdmove)) OpenReferenceTransform(TransformKind.Move);
+            else if (ReferenceEquals(sender, _cmdrotate)) OpenReferenceTransform(TransformKind.Rotate);
+            else if (ReferenceEquals(sender, _cmdscale)) OpenReferenceTransform(TransformKind.Scale);
+            else if (ReferenceEquals(sender, _cmdmirror)) OpenReferenceTransform(TransformKind.Mirror);
+            else if (ReferenceEquals(sender, _cmdskew)) OpenReferenceTransform(TransformKind.Skew);
+        }
+
+        /// <summary>读取当前选中对象的一份独立位置快照，打开公共参数控件参考预览。</summary>
+        private void OpenReferenceTransform(TransformKind kind)
+        {
+            if (!CanReadEditorState || _applied || _objects == null || !_objects.SelectedId.HasValue) return;
+            // 1、已有草稿应继续保留，不能被预览入口隐式应用或清空。
+            if (HasPendingEdits)
+            {
+                UpdateStatus("请先处理当前未应用属性或画布输入，再打开参考预览。");
+                return;
+            }
+            var selected = _collection.GetSnapshot().FirstOrDefault(item => item.Id == _objects.SelectedId.Value);
+            if (selected == null) return;
+            // 2、弹窗仅接收不可变位置快照，无集合、会话、保存或设备接口。
+            using (var dialog = new ReferenceTransformDialog(ObjectPlacementAdapter.Read(selected), kind))
+                dialog.ShowDialog(this);
+        }
+
+        /// <summary>独立二维参考框预览，使用已开发五类公共参数页及主题窗体。</summary>
+        private sealed class ReferenceTransformDialog : FireflyForm
+        {
+            private readonly GeometricTransformControl _parameters;
+            private readonly PlacementSnapshot _baseline;
+            private readonly Panel _preview;
+            private readonly Label _status;
+
+            /// <summary>创建只读参考预览；关闭时不发布对象编辑请求。</summary>
+            public ReferenceTransformDialog(PlacementSnapshot baseline, TransformKind kind)
+            {
+                _baseline = baseline;
+                Text = "几何变换 · 二维参考预览";
+                StartPosition = FormStartPosition.CenterParent;
+                ShowInTaskbar = false;
+                ShowLanguageButton = false;
+                ShowMinimizeButton = false;
+                ShowMaximizeButton = false;
+                ClientSize = new Size(760, 490);
+                MinimumSize = new Size(640, 440);
+                // 1、公共参数面板保留五种原有输入页，不重新开发参数控件。
+                var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2,
+                    Padding = new Padding(8), BackColor = FireflyTheme.ContentBack };
+                layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
+                layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
+                layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+                layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+                _parameters = new GeometricTransformControl { Dock = DockStyle.Fill };
+                _parameters.UseReferencePreview(baseline);
+                _parameters.SelectKind(kind);
+                _preview = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(30, 41, 56),
+                    Margin = new Padding(6) };
+                _status = new Label { Dock = DockStyle.Fill, ForeColor = FireflyTheme.MutedText,
+                    TextAlign = ContentAlignment.MiddleLeft, Font = FireflyTheme.UiFont };
+                layout.Controls.Add(_parameters, 0, 0);
+                layout.Controls.Add(_preview, 1, 0);
+                layout.Controls.Add(_status, 0, 1);
+                layout.SetColumnSpan(_status, 2);
+                contentHost.Controls.Add(layout);
+                // 2、预览变化和视口尺寸变化仅触发绘制，不触碰工程原稿。
+                _parameters.PreviewStateChanged += OnPreviewChanged;
+                _preview.Paint += OnPreviewPaint;
+                _preview.Resize += OnPreviewChanged;
+            }
+
+            /// <summary>刷新独立参考图像。</summary>
+            private void OnPreviewChanged(object sender, EventArgs e)
+            {
+                _preview.Invalidate();
+            }
+
+            /// <summary>绘制原始参考框与变换参考框，保留同一比例及 Y 向上坐标约定。</summary>
+            private void OnPreviewPaint(object sender, PaintEventArgs e)
+            {
+                try
+                {
+                    // 1、始终基于同一快照重新计算；非法输入不保留过期预览。
+                    var original = new DisplayTransformDraft(_baseline).GetFramePoints().ToArray();
+                    var result = _parameters.ReadReferencePreview().GetFramePoints().ToArray();
+                    var all = original.Concat(result).ToArray();
+                    double minX = all.Min(p => p.X), minY = all.Min(p => p.Y);
+                    double maxX = all.Max(p => p.X), maxY = all.Max(p => p.Y);
+                    double scale = Math.Min(Math.Max(1, _preview.Width - 48) / Math.Max(1d, maxX - minX),
+                        Math.Max(1, _preview.Height - 48) / Math.Max(1d, maxY - minY));
+                    Func<PlanarPoint, PointF> map = p => new PointF(
+                        (float)(_preview.Width / 2d + (p.X - (minX + maxX) / 2d) * scale),
+                        (float)(_preview.Height / 2d - (p.Y - (minY + maxY) / 2d) * scale));
+                    // 2、灰色为原始参考，青色为当前参数结果；首点标记区分对称镜像。
+                    e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    DrawFrame(e.Graphics, original.Select(map).ToArray(), Color.SlateGray, true);
+                    if (_parameters.LivePreview)
+                        DrawFrame(e.Graphics, result.Select(map).ToArray(), FireflyTheme.TabAccent, false);
+                    _status.Text = (_baseline.HasAnchors ? "灰色：原参考框；青色：变换参考框。" :
+                        "当前对象只有参考点，尚无可用的轮廓边界。") +
+                        " 仅供显示预览，不修改对象；关闭即可退出。";
+                }
+                catch (ArgumentException ex) { _status.Text = ex.Message; }
+                catch (InvalidOperationException ex) { _status.Text = ex.Message; }
+                catch (NotSupportedException ex) { _status.Text = ex.Message; }
+            }
+
+            /// <summary>绘制独立参考点或闭合参考框，不将其视为真实图元轮廓。</summary>
+            private static void DrawFrame(Graphics graphics, PointF[] points, Color color, bool dashed)
+            {
+                if (points.Length == 0) return;
+                using (var pen = new Pen(color, 1.5f))
+                {
+                    if (dashed) pen.DashStyle = System.Drawing.Drawing2D.DashStyle.Dash;
+                    if (points.Length > 1)
+                    {
+                        for (int i = 0; i < points.Length; i++)
+                            graphics.DrawLine(pen, points[i], points[(i + 1) % points.Length]);
+                    }
+                    graphics.DrawEllipse(pen, points[0].X - 3, points[0].Y - 3, 6, 6);
+                }
+            }
+
+            /// <summary>解除独立预览事件，公共控件由基类释放。</summary>
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                {
+                    if (_parameters != null) _parameters.PreviewStateChanged -= OnPreviewChanged;
+                    if (_preview != null)
+                    {
+                        _preview.Paint -= OnPreviewPaint;
+                        _preview.Resize -= OnPreviewChanged;
+                    }
+                }
+                base.Dispose(disposing);
+            }
+        }
+
         /// <summary>独立展示选中状态、编辑状态与操作反馈，不更改会话或草稿。</summary>
         private void RefreshStatus(string message, bool error)
         {
@@ -1202,6 +1351,9 @@ namespace FireflyLite.Application.ProjectEditor
             bool historyAllowed = CanReadEditorState && !_applied && _objects != null && !HasPendingEdits;
             _cmdundo.Enabled = historyAllowed && _objects.CanUndo;
             _cmdredo.Enabled = historyAllowed && _objects.CanRedo;
+            bool previewAllowed = historyAllowed && _objects.SelectedId.HasValue;
+            _cmdmove.Enabled = _cmdrotate.Enabled = _cmdscale.Enabled = _cmdmirror.Enabled = _cmdskew.Enabled = previewAllowed;
+            propertiesPanel.SetReferenceTransformAvailable(previewAllowed);
             // 1、选择由协调器确认；不从输入中的暂存名称推断正式选择。
             string selection = _objects != null && _objects.SelectedId.HasValue ? "已选中对象" : "未选择对象";
             string pending = HasPendingEdits ? "  |  存在未应用编辑" : string.Empty;

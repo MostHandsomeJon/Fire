@@ -231,7 +231,7 @@ namespace FireflyLite.Application.ProjectEditor
             this._cmdmove.IconAboveText = true;
             this._cmdmove.AutoSize = true;
             this._cmdmove.Enabled = false;
-            this._cmdmove.AccessibleDescription = "尚未接入完整编辑事务";
+            this._cmdmove.AccessibleDescription = "打开独立二维参考框预览，不修改对象";
             this._cmdmove.Margin = new Padding(2);
             this._commandBar.Controls.Add(this._cmdmove);
             this._cmdrotate.Name = "_cmdrotate";
@@ -241,7 +241,7 @@ namespace FireflyLite.Application.ProjectEditor
             this._cmdrotate.IconAboveText = true;
             this._cmdrotate.AutoSize = true;
             this._cmdrotate.Enabled = false;
-            this._cmdrotate.AccessibleDescription = "尚未接入完整编辑事务";
+            this._cmdrotate.AccessibleDescription = "打开独立二维参考框预览，不修改对象";
             this._cmdrotate.Margin = new Padding(2);
             this._commandBar.Controls.Add(this._cmdrotate);
             this._cmdscale.Name = "_cmdscale";
@@ -251,7 +251,7 @@ namespace FireflyLite.Application.ProjectEditor
             this._cmdscale.IconAboveText = true;
             this._cmdscale.AutoSize = true;
             this._cmdscale.Enabled = false;
-            this._cmdscale.AccessibleDescription = "尚未接入完整编辑事务";
+            this._cmdscale.AccessibleDescription = "打开独立二维参考框预览，不修改对象";
             this._cmdscale.Margin = new Padding(2);
             this._commandBar.Controls.Add(this._cmdscale);
             this._cmdmirror.Name = "_cmdmirror";
@@ -261,7 +261,7 @@ namespace FireflyLite.Application.ProjectEditor
             this._cmdmirror.IconAboveText = true;
             this._cmdmirror.AutoSize = true;
             this._cmdmirror.Enabled = false;
-            this._cmdmirror.AccessibleDescription = "尚未接入完整编辑事务";
+            this._cmdmirror.AccessibleDescription = "打开独立二维参考框预览，不修改对象";
             this._cmdmirror.Margin = new Padding(2);
             this._commandBar.Controls.Add(this._cmdmirror);
             this._cmdskew.Name = "_cmdskew";
@@ -271,7 +271,7 @@ namespace FireflyLite.Application.ProjectEditor
             this._cmdskew.IconAboveText = true;
             this._cmdskew.AutoSize = true;
             this._cmdskew.Enabled = false;
-            this._cmdskew.AccessibleDescription = "尚未接入完整编辑事务";
+            this._cmdskew.AccessibleDescription = "打开独立二维参考框预览，不修改对象";
             this._cmdskew.Margin = new Padding(2);
             this._commandBar.Controls.Add(this._cmdskew);
             this._cmdalign.Name = "_cmdalign";

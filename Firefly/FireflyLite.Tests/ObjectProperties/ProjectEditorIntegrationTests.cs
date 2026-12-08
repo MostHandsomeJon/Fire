@@ -767,7 +767,7 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual("文字属性", Field<Label>(panel, "_stackSpecificTitle").Text);
                 Assert.AreSame(viewport, scroll.Parent);
                 foreach (Control command in Field<ResponsiveToolPanel>(panel, "_stackTransformTools").Controls)
-                    Assert.IsFalse(command.Enabled, "尚未接入的变换事务不得显示为可用");
+                    Assert.IsTrue(command.Enabled, "选中对象后应可打开独立参考预览");
                 // 2、定位其他分区不隐式提交或丢弃输入。
                 var name = Field<TextBox>(panel, "_nameBox");
                 var revision = collection.Revision;
@@ -780,6 +780,58 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.IsTrue(objects.TrySelect(null, true));
                 Assert.IsFalse(viewport.Visible);
                 Assert.IsFalse(form.HasPendingEdits);
+            }
+        }
+
+        /// <summary>五种公共参数页能够切换并生成独立参考预览，禁止提交原稿或副本。</summary>
+        [TestMethod]
+        public void Editor_ReferenceTransformPreviewNeverCommits()
+        {
+            using (var form = new ProjectEditorForm(message => false))
+            {
+                form.Show();
+                var objects = Field<ObjectListCoordinator>(form, "_objects");
+                var collection = Field<ObjectCollection>(form, "_collection");
+                Assert.IsFalse(Field<SecondaryButton>(form, "_cmdmove").Enabled);
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Rectangle));
+                var baseline = ObjectPlacementAdapter.Read(collection.GetSnapshot().Single());
+                long revision = collection.Revision;
+                using (var preview = new GeometricTransformControl())
+                {
+                    preview.UseReferencePreview(baseline);
+                    int submissions = 0;
+                    preview.ApplyRequested += (s, e) => submissions++;
+                    foreach (TransformKind kind in Enum.GetValues(typeof(TransformKind)))
+                    {
+                        preview.SelectKind(kind);
+                        Assert.AreEqual(kind, preview.ActiveKind);
+                        Assert.AreEqual(baseline.ObjectId, preview.ReadReferencePreview().ObjectId);
+                        Assert.IsFalse(Field<PrimaryButton>(preview, "apply").Enabled);
+                        Assert.IsFalse(Field<SecondaryButton>(preview, "applyToCopy").Enabled);
+                    }
+                    // 使用真实公共数值输入验证预览基于原快照，而非旧预览累积。
+                    preview.SelectKind(TransformKind.Move);
+                    var move = (MoveControl)preview.ActiveParameters;
+                    var original = baseline.GetAnchor(6);
+                    Field<DarkNumericUpDown>(move, "deltaXInput").Value = 12m;
+                    Field<DarkNumericUpDown>(move, "deltaYInput").Value = -5m;
+                    var changed = preview.ReadReferencePreview().GetFramePoints()[0];
+                    Assert.AreEqual(original.X + 12, changed.X, 1e-8);
+                    Assert.AreEqual(original.Y - 5, changed.Y, 1e-8);
+                    Field<DarkNumericUpDown>(move, "deltaXInput").Value = 3m;
+                    Assert.AreEqual(original.X + 3, preview.ReadReferencePreview().GetFramePoints()[0].X, 1e-8);
+                    // 即使直接调用旧提交入口，独立预览也不能发出提交事件。
+                    Invoke(preview, "Submit", TransformApplyTarget.Original);
+                    Invoke(preview, "Submit", TransformApplyTarget.Copy);
+                    Assert.AreEqual(0, submissions);
+                }
+                // 独立参数预览不改变正式对象修订、数量或属性草稿。
+                Assert.AreEqual(revision, collection.Revision);
+                Assert.AreEqual(1, collection.Count);
+                Assert.IsFalse(form.HasPendingEdits);
+                Assert.IsTrue(Field<SecondaryButton>(form, "_cmdmove").Enabled);
+                Assert.IsTrue(objects.TrySelect(null, true));
+                Assert.IsFalse(Field<SecondaryButton>(form, "_cmdmove").Enabled);
             }
         }
 

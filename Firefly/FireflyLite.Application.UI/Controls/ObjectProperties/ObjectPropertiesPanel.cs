@@ -47,6 +47,16 @@ namespace FireflyLite.Application.UI.Controls
         private bool _offlineBasicEditing;
         private ObjectPropertySections _stackSelected;
 
+        /// <summary>连续属性区五个图标共用的普通参考预览请求。</summary>
+        public event Action<TransformKind> ReferenceTransformRequested;
+
+        /// <summary>由宿主统一维护两处变换入口的可用状态。</summary>
+        public void SetReferenceTransformAvailable(bool available)
+        {
+            _stackMove.Enabled = _stackRotate.Enabled = _stackScale.Enabled =
+                _stackMirror.Enabled = _stackSkew.Enabled = available;
+        }
+
         /// <summary>初始化属性分组及显示事件；运行时默认没有选中对象。</summary>
         public ObjectPropertiesPanel()
         {
@@ -88,6 +98,12 @@ namespace FireflyLite.Application.UI.Controls
             if (_stackedOfflineLayout || _positionScrollHost == null || IsDisposed || Disposing) return;
             // 1、迁移现有视口和操作区，继续使用原编辑器、事件及公共滚动条。
             _stackedOfflineLayout = true;
+            // 五个图标只转发显示请求，宿主拥有所选对象的只读快照。
+            _stackMove.Click += (s, e) => ReferenceTransformRequested?.Invoke(TransformKind.Move);
+            _stackRotate.Click += (s, e) => ReferenceTransformRequested?.Invoke(TransformKind.Rotate);
+            _stackScale.Click += (s, e) => ReferenceTransformRequested?.Invoke(TransformKind.Scale);
+            _stackMirror.Click += (s, e) => ReferenceTransformRequested?.Invoke(TransformKind.Mirror);
+            _stackSkew.Click += (s, e) => ReferenceTransformRequested?.Invoke(TransformKind.Skew);
             _stackPosition.Controls.Add(_positionScrollHost);
             _stackSpecific.Controls.Add(_specificViewport);
             _stackSpecific.Controls.Add(_specificCancel);
