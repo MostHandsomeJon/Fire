@@ -321,7 +321,9 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
                     // 提示复用完整节点文案，避免截断后丢失配置身份或诊断。
                     TreeNode node = new TreeNode(caption) { Tag = item, ToolTipText = caption };
                     // 沿用现有错误色，仅强调配置诊断或明确的重复身份。
-                    if (item.IssueCount > 0 || item.HasDuplicateKey || !item.HasDeviceFile)
+                    // 原始身份缺失或文件声明不同也属于配置展示诊断，不代表运行状态。
+                    if (item.IssueCount > 0 || item.HasDuplicateKey || !item.HasDeviceFile
+                        || item.HasMissingKey || item.HasFileKeyMismatch)
                     {
                         node.ForeColor = ErrorColor;
                     }
