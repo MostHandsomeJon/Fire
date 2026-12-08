@@ -10,6 +10,7 @@ on:
       - 'Firefly/FireflyLite.Core/**'
       - 'Firefly/FireflyLite.Hardware/**'
       - 'Firefly/FireflyLite.Hardware.Galvo.Base/**'
+      - 'Firefly/FireflyLite.Hardware.Camera.Base/**'
       - 'Firefly/FireflyLite.Communication/**'
       - 'Firefly/FireflyLite.Logger/**'
       - 'Firefly/FireflyLite.Vision/**'
