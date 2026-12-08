@@ -10,7 +10,7 @@ using System.Collections.Generic;
 namespace FireflyLite.Hardware.OfflineChecks
 {
     /// <summary>
-    /// HW-01d / HW-02b / HW-02c / HW-03a / HW-03b：使用普通内存对象验证公共登记、通知及数据模型。
+    /// HW-01d / HW-02b / HW-02c / HW-03a / HW-03b / HW-03c：使用普通内存对象验证公共登记、通知及数据模型。
     /// 不创建任何设备实例，不引用厂家程序集，不访问网络或外设。
     /// </summary>
     internal static class Program
@@ -318,6 +318,7 @@ namespace FireflyLite.Hardware.OfflineChecks
             OfflineSampleMetadata();
             OfflineSampleInvalidArguments();
             OfflineSampleSetIsolation();
+            VerifyModelAssemblyBoundary();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -550,6 +551,44 @@ namespace FireflyLite.Hardware.OfflineChecks
             Throws<ArgumentException>(() => new OfflineCameraSampleSet("", source));
             Throws<ArgumentNullException>(() => new OfflineCameraSampleSet("fixture", null));
             Require(new OfflineCameraSampleSet("empty", source).Samples.Count == 0, "Empty group mismatch");
+        }
+
+        /// <summary>
+        /// HW-03c：核对公共相机类型实际所属程序集及公开可见性。
+        /// 同一检查集分别以源码链接和正式 Model 引用运行，防止仅因复制源码而通过。
+        /// </summary>
+        private static void VerifyModelAssemblyBoundary()
+        {
+            // 1、以配置 DTO、资源清单及相机样本的公共类型为审核范围。
+            // 不使用反射创建其他类型，不扫描或调用设备相关程序集。
+            Type[] types =
+            {
+                typeof(CameraDeviceFile), typeof(CameraCaptureConfig),
+                typeof(KwmCaptureConfig), typeof(RvbCaptureConfig),
+                typeof(CameraIntrinsicConfig), typeof(CameraExtrinsicConfig),
+                typeof(CameraConfigurationProfile), typeof(CameraImagingLayout),
+                typeof(CameraCaptureSchema), typeof(CameraExposureUnit),
+                typeof(OfflineCameraSample), typeof(OfflineCameraSampleSet),
+                typeof(OfflineCameraSampleOrigin), typeof(OfflineCameraSampleKind),
+                typeof(OfflineCameraView), typeof(OfflineDeviceInventory),
+                typeof(OfflineDeviceInventoryItem), typeof(DeviceAssembly)
+            };
+            var owner = typeof(CameraConfigurationProfile).Assembly;
+#if FORMAL_MODEL
+            // 2a、正式模式必须来自生产 Model DLL，不能从检查程序自身复制出来。
+            Require(owner.GetName().Name == "FireflyLite.Model"
+                && owner != typeof(Program).Assembly, "Formal model assembly not referenced");
+#else
+            // 2b、原始模式仅编译明确审核的源码，不能意外加载正式 Model 程序集。
+            Require(owner == typeof(Program).Assembly, "Linked source assembly changed");
+#endif
+            // 3、逐项确认类型属于同一预期程序集，且外部项目可以访问。
+            foreach (Type type in types)
+            {
+                Require(type.IsPublic && type.Assembly == owner,
+                    "Public model boundary changed: " + type.FullName);
+            }
+            Console.WriteLine("MODEL_ASSEMBLY: " + owner.GetName().Name);
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
