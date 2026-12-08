@@ -35,6 +35,7 @@
     <Compile Include="..\FireflyLite.Model\Devices\DeviceConfig.cs" />
     <Compile Include="..\FireflyLite.Model\Devices\CameraDeviceFile.cs" />
     <Compile Include="..\FireflyLite.Model\Devices\CameraConfigurationProfile.cs" />
+    <Compile Include="..\FireflyLite.Model\Devices\OfflineCameraSample.cs" />
     <Compile Include="..\FireflyLite.Model\Devices\GalvoDeviceFile.cs" />
     <Compile Include="..\FireflyLite.Model\Devices\CameraCaptureConfig.cs" />
     <Compile Include="..\FireflyLite.Model\Devices\CameraCalibrationConfig.cs" />
