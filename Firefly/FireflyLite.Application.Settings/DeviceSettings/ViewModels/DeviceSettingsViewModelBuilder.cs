@@ -215,12 +215,13 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
 
             // 2、配置意愿不是运行状态；重复项按清单行计数，诊断按原始集合计数。
             string head = cameraCount + " 条相机配置 · " + galvoCount + " 条振镜配置";
-            string counts = " · 配置启用 " + enabledCount + " · 配置禁用 " + disabledCount
-                + " · 文件缺失 " + missingCount + " · 配置状态未知 " + unknownCount
-                + " · 重复 Key 条目 " + duplicateCount;
+            // 按统计类别分行，窄窗口中仍可换行查看完整文字。
+            string counts = "配置启用 " + enabledCount + " · 配置禁用 " + disabledCount
+                + " · 文件缺失 " + missingCount + " · 配置状态未知 " + unknownCount;
 
             // 3、仅描述已经记录的问题，不将没有诊断解释为真实设备正常或在线。
-            return head + counts + " · 装配问题 " + inventory.Issues.Count;
+            return head + Environment.NewLine + counts + Environment.NewLine
+                + "重复 Key 条目 " + duplicateCount + " · 装配问题 " + inventory.Issues.Count;
         }
 
         /// <summary>
