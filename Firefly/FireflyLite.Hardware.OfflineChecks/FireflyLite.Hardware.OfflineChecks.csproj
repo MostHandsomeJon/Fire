@@ -32,10 +32,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
-    <!-- HW-07c：仅链接视觉端口定义、注册及静态文档检查，不链接执行器。 -->
-    <Compile Include="..\FireflyLite.Vision\Operators\OperatorDefinition.cs" />
-    <Compile Include="..\FireflyLite.Vision\Operators\OperatorRegistry.cs" />
-    <Compile Include="..\FireflyLite.Vision\Workflow\WorkflowValidator.cs" />
     <!-- HW-06d2：只链接无文件 I/O 的 JSON 覆盖工具。 -->
     <Compile Include="..\FireflyLite.Application.Settings\DeviceSettings\Services\JsonDraftOverlay.cs" />
     <Compile Include="..\FireflyLite.Application.Settings\DeviceSettings\Services\OfflineDocumentEditBaseline.cs" />
@@ -57,6 +53,10 @@
   </ItemGroup>
   <!-- 仅源码模式链接 Model 源文件；正式程序集模式不重复编译同名类型。 -->
   <ItemGroup Condition="'$(UseFormalModel)' != 'true'">
+    <!-- HW-07c：仅链接视觉端口定义、注册及静态文档检查，不链接执行器。 -->
+    <Compile Include="..\FireflyLite.Vision\Operators\OperatorDefinition.cs" />
+    <Compile Include="..\FireflyLite.Vision\Operators\OperatorRegistry.cs" />
+    <Compile Include="..\FireflyLite.Vision\Workflow\WorkflowValidator.cs" />
     <!-- HW-02c：只链接普通配置 DTO 与展示投影，不读取文件，不构建设备实例。 -->
     <Compile Include="..\FireflyLite.Model\Devices\DeviceAssembly.cs" />
     <Compile Include="..\FireflyLite.Model\Devices\DeviceConfig.cs" />
@@ -71,11 +71,16 @@
     <Compile Include="..\FireflyLite.Model\Devices\OfflineIntrinsicInventory.cs" />
     <Compile Include="..\FireflyLite.Model\Devices\OfflineDeviceInventory.cs" />
   </ItemGroup>
-  <!-- 正式 Model 模式仅引用已存在的纯数据项目，不引用 Hardware 整体或其他设备项目。 -->
+  <!-- 正式模式引用原 Model、Vision 程序集；仅调用静态文档检查 API，不调用执行器。 -->
   <ItemGroup Condition="'$(UseFormalModel)' == 'true'">
     <ProjectReference Include="..\FireflyLite.Model\FireflyLite.Model.csproj">
       <Project>{C3D4E5F6-A7B8-9012-CDEF-123456789012}</Project>
       <Name>FireflyLite.Model</Name>
+      <Private>True</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\FireflyLite.Vision\FireflyLite.Vision.csproj">
+      <Project>{6C9B61F5-332B-4EAB-A680-8F5E71F4A3C2}</Project>
+      <Name>FireflyLite.Vision</Name>
       <Private>True</Private>
     </ProjectReference>
   </ItemGroup>
