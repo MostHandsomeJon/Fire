@@ -1,0 +1,261 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using FireflyLite.Hardware.Management;
+using FireflyLite.Hardware.Models;
+using FireflyLite.Hardware.Services;
+
+namespace FireflyLite.Hardware.OfflineChecks
+{
+    /// <summary>
+    /// HW-01d：使用普通内存对象验证公共登记、通知及数据模型。
+    /// 不创建任何设备实例，不引用厂家程序集，不访问网络或外设。
+    /// </summary>
+    internal static class Program
+    {
+        /// <summary>固定审核的检查入口；任一失败返回非零退出码。</summary>
+        private static int Main()
+        {
+            // 1. 显式登记检查，避免扫描或执行其他项目中的测试。
+            var checks = new Action[]
+            {
+                RegistryRejectsDuplicates, RegistryRejectsInvalidArguments,
+                RegistryQueriesAndSnapshot, RegistryConcurrentDuplicate,
+                ManagerReplacement, ManagerKeyAndNullRules, ManagerRemoval,
+                IndependentStores, EventDeduplication, EventExceptionIsolation,
+                EventUnsubscribeSnapshot, EventArguments, EventPublisherThread,
+                ModelDefaults, ModelReportedValues
+            };
+            int failed = 0;
+            // 2. 各检查独立创建数据；失败后继续收集剩余结果。
+            foreach (Action check in checks)
+            {
+                try { check(); Console.WriteLine("PASS " + check.Method.Name); }
+                catch (Exception ex)
+                {
+                    failed++;
+                    Console.Error.WriteLine("FAIL " + check.Method.Name + ": " + ex);
+                }
+            }
+            // 3. 不允许零检查或部分通过被误认为验收成功。
+            Console.WriteLine("HW-01d: " + (checks.Length - failed) + "/" + checks.Length);
+            return checks.Length == 15 && failed == 0 ? 0 : 1;
+        }
+
+        /// <summary>验证断言；失败信息指出具体被破坏的契约。</summary>
+        private static void Require(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
+
+        /// <summary>要求精确异常类型，避免将派生异常误认为原有契约。</summary>
+        private static void Throws<T>(Action action) where T : Exception
+        {
+            try { action(); }
+            catch (Exception ex)
+            {
+                Require(ex.GetType() == typeof(T), "Unexpected exception: " + ex.GetType());
+                return;
+            }
+            throw new InvalidOperationException("Expected " + typeof(T).Name);
+        }
+
+        /// <summary>重复键应被拒绝，原引用不得被替换。</summary>
+        private static void RegistryRejectsDuplicates()
+        {
+            var registry = new DeviceRegistry();
+            object original = new object();
+            registry.RegisterDevice("a", original);
+            Throws<InvalidOperationException>(() => registry.RegisterDevice("a", new object()));
+            Require(ReferenceEquals(original, registry.GetDevice<object>("a")), "Original reference lost");
+        }
+
+        /// <summary>登记、查询及注销对空键与空实例的异常语义。</summary>
+        private static void RegistryRejectsInvalidArguments()
+        {
+            var registry = new DeviceRegistry();
+            foreach (string key in new[] { null, "", " " })
+            {
+                Throws<ArgumentException>(() => registry.RegisterDevice(key, new object()));
+                Throws<ArgumentException>(() => registry.GetDevice<object>(key));
+                Throws<ArgumentException>(() => registry.UnregisterDevice(key));
+            }
+            Throws<ArgumentNullException>(() => registry.RegisterDevice("a", (object)null));
+        }
+
+        /// <summary>按类型查询及数组快照独立性，不要求实例深度不可变。</summary>
+        private static void RegistryQueriesAndSnapshot()
+        {
+            var registry = new DeviceRegistry();
+            string original = "sample";
+            registry.RegisterDevice("a", original);
+            Require(registry.GetDevice<object>("a") == original, "Query mismatch");
+            Require(registry.GetDevice<ProgramMarker>("a") == null, "Wrong type accepted");
+            Require(registry.GetDevice<object>("missing") == null, "Missing key returned value");
+            var snapshot = registry.GetAllDevices<string>();
+            Require(registry.UnregisterDevice("a"), "First removal failed");
+            Require(!registry.UnregisterDevice("a"), "Second removal succeeded");
+            Require(snapshot.Count == 1 && snapshot[0] == original, "Snapshot changed");
+            Require(registry.GetAllDevices<string>().Count == 0, "Removal not reflected");
+        }
+
+        /// <summary>并发登记同一普通对象键，仅一个写入成功。</summary>
+        private static void RegistryConcurrentDuplicate()
+        {
+            var registry = new DeviceRegistry();
+            int accepted = 0, rejected = 0;
+            // 并发任务只操作内存字典，不使用任何设备或通信接口。
+            Parallel.For(0, 32, i =>
+            {
+                try
+                {
+                    registry.RegisterDevice("shared", new object());
+                    Interlocked.Increment(ref accepted);
+                }
+                catch (InvalidOperationException) { Interlocked.Increment(ref rejected); }
+            });
+            Require(accepted == 1 && rejected == 31, "Duplicate registration race");
+            Require(registry.GetAllDevices<object>().Count == 1, "Unexpected entry count");
+        }
+
+        /// <summary>记录旧管理服务的覆盖行为，而非推荐此行为作为新契约。</summary>
+        private static void ManagerReplacement()
+        {
+            var manager = new DeviceManagerService();
+            object first = new object(), second = new object();
+            manager.RegisterDevice("a", first);
+            manager.RegisterDevice("a", second);
+            Require(ReferenceEquals(second, manager.GetDevice<object>("a")), "Replacement changed");
+        }
+
+        /// <summary>记录旧服务接受空白键、拒绝空字符串及空实例的行为。</summary>
+        private static void ManagerKeyAndNullRules()
+        {
+            var manager = new DeviceManagerService();
+            foreach (string key in new[] { null, "" })
+            {
+                Throws<ArgumentNullException>(() => manager.RegisterDevice(key, new object()));
+                Throws<ArgumentNullException>(() => manager.GetDevice<object>(key));
+                Throws<ArgumentNullException>(() => manager.ContainsDevice(key));
+                Throws<ArgumentNullException>(() => manager.RemoveDevice(key));
+            }
+            Throws<ArgumentNullException>(() => manager.RegisterDevice("a", null));
+            manager.RegisterDevice(" ", new object());
+            Require(manager.ContainsDevice(" "), "Legacy whitespace behavior changed");
+        }
+
+        /// <summary>移除仅影响登记，不释放对象；重复删除应为无操作。</summary>
+        private static void ManagerRemoval()
+        {
+            var manager = new DeviceManagerService();
+            var marker = new ProgramMarker();
+            manager.RegisterDevice("a", marker);
+            Require(manager.GetDevice<string>("a") == null, "Wrong type accepted");
+            manager.RemoveDevice("a");
+            manager.RemoveDevice("a");
+            Require(!manager.ContainsDevice("a") && !marker.Disposed, "Removal changed ownership");
+        }
+
+        /// <summary>锁定目前两个服务使用不同存储的事实，后续统一时需明确更新。</summary>
+        private static void IndependentStores()
+        {
+            var registry = new DeviceRegistry();
+            var manager = new DeviceManagerService();
+            registry.RegisterDevice("a", new object());
+            Require(!manager.ContainsDevice("a"), "Storage relationship changed");
+        }
+
+        /// <summary>相等委托去重，取消订阅后不再参与下一次发布。</summary>
+        private static void EventDeduplication()
+        {
+            var events = new HardwareEventService();
+            int calls = 0;
+            Action<object> handler = value => calls++;
+            events.SubscribeEvent(handler);
+            events.SubscribeEvent(handler);
+            events.PublishEvent(new object());
+            Require(calls == 1, "Duplicate notification");
+            events.UnsubscribeEvent(handler);
+            events.UnsubscribeEvent(handler);
+            events.PublishEvent(new object());
+            Require(calls == 1, "Unsubscribe failed");
+        }
+
+        /// <summary>订阅者异常不得阻止同一快照内后续普通通知。</summary>
+        private static void EventExceptionIsolation()
+        {
+            var events = new HardwareEventService();
+            object payload = new object(), observed = null;
+            events.SubscribeEvent(value => { throw new InvalidOperationException("fixture"); });
+            events.SubscribeEvent(value => observed = value);
+            events.PublishEvent(payload);
+            Require(ReferenceEquals(payload, observed), "Later handler did not receive original payload");
+        }
+
+        /// <summary>分发期间取消订阅只影响下一次快照，不撤销本次快照。</summary>
+        private static void EventUnsubscribeSnapshot()
+        {
+            var events = new HardwareEventService();
+            int calls = 0;
+            Action<object> second = value => calls++;
+            events.SubscribeEvent(value => events.UnsubscribeEvent(second));
+            events.SubscribeEvent(second);
+            events.PublishEvent(new object());
+            events.PublishEvent(new object());
+            Require(calls == 1, "Snapshot unsubscribe semantics changed");
+        }
+
+        /// <summary>空事件及空订阅委托必须报出明确参数异常。</summary>
+        private static void EventArguments()
+        {
+            var events = new HardwareEventService();
+            Throws<ArgumentNullException>(() => events.PublishEvent(null));
+            Throws<ArgumentNullException>(() => events.SubscribeEvent(null));
+            Throws<ArgumentNullException>(() => events.UnsubscribeEvent(null));
+        }
+
+        /// <summary>当前事件在发布线程同步执行，不隐式进行线程调度。</summary>
+        private static void EventPublisherThread()
+        {
+            var events = new HardwareEventService();
+            int caller = Thread.CurrentThread.ManagedThreadId, observed = -1;
+            events.SubscribeEvent(value => observed = Thread.CurrentThread.ManagedThreadId);
+            events.PublishEvent(new object());
+            Require(caller == observed, "Synchronous thread contract changed");
+        }
+
+        /// <summary>记录未初始化 DTO 的默认值，不将其解释为真实设备状态。</summary>
+        private static void ModelDefaults()
+        {
+            var info = new DeviceInfo();
+            var change = new DeviceStateChangedEventArgs();
+            Require(!info.IsConnected && info.LastConnectedTimeUtc == default(DateTime)
+                && info.ExtendedProperties == null, "DeviceInfo defaults changed");
+            Require(change.OldState == DeviceState.Disconnected && change.NewState == DeviceState.Disconnected,
+                "Event defaults changed");
+        }
+
+        /// <summary>数据模型保存报告字段，不自动推断、转换或确认外部状态。</summary>
+        private static void ModelReportedValues()
+        {
+            var timestamp = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var change = new DeviceStateChangedEventArgs
+            {
+                DeviceKey = "sample", OldState = DeviceState.Idle, NewState = DeviceState.Error,
+                ChangedAtUtc = timestamp, ErrorMessage = "fixture"
+            };
+            Require(change.DeviceKey == "sample" && change.OldState == DeviceState.Idle
+                && change.NewState == DeviceState.Error && change.ChangedAtUtc == timestamp
+                && change.ErrorMessage == "fixture", "Reported fields changed");
+        }
+
+        /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
+        private sealed class ProgramMarker : IDisposable
+        {
+            /// <summary>记录是否有人调用了测试对象的 Dispose。</summary>
+            public bool Disposed { get; private set; }
+            /// <summary>仅更新内存标记，不释放任何外部资源。</summary>
+            public void Dispose() { Disposed = true; }
+        }
+    }
+}
