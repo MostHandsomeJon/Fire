@@ -336,6 +336,28 @@ try {
     $form.ClientSize = New-Object System.Drawing.Size(1000, 700)
     Save-Page $page 'offline-assembly-overview-compact'
     Assert-Check ($overviewSummary.Width -gt 0 -and $overviewSummary.Height -gt 24 -and $overviewSummary.Text -ceq $overview.Summary) 'Compact assembly summary layout differs.'
+    # 配置身份缺失及文件声明差异：只检查人工资料的节点文字与现有诊断色。
+    $identityFixture = New-Object FireflyLite.Model.Devices.DeviceAssembly
+    $blankCamera = New-Object FireflyLite.Model.Devices.CameraAssembly
+    $blankCamera.Key = ' '
+    $blankCamera.Device = New-Object FireflyLite.Model.Devices.CameraDeviceFile
+    $blankCamera.Device.Key = 'source'
+    $blankCamera.Device.Name = '资料'
+    $identityFixture.Cameras.Add($blankCamera)
+    $identityGalvo = New-Object FireflyLite.Model.Devices.GalvoAssembly
+    $identityGalvo.Key = 'fixture'
+    $identityGalvo.Device = New-Object FireflyLite.Model.Devices.GalvoDeviceFile
+    $identityGalvo.Device.Key = 'Fixture'
+    $identityGalvo.Device.Name = '资料'
+    $identityFixture.Galvos.Add($identityGalvo)
+    $page.ShowDevices($builder::BuildDeviceList($identityFixture), 'Assembly')
+    $overviewContent.Data = $builder::BuildAssemblyView($identityFixture, 'fixture.json')
+    $page.ShowResourceContent($overviewContent)
+    $cameraNode = $tree.Nodes[1].Nodes[0]
+    $galvoNode = $tree.Nodes[2].Nodes[0]
+    Assert-Check ($cameraNode.Text.Contains('Key 缺失') -and $cameraNode.Text.Contains('[C0]') -and $cameraNode.Text.Contains('文件 Key 不一致（source）') -and $galvoNode.Text.Contains('文件 Key 不一致（Fixture）')) 'Identity diagnostics not displayed.'
+    Assert-Check ($cameraNode.ForeColor.ToArgb() -eq $galvoNode.ForeColor.ToArgb() -and $cameraNode.ForeColor.ToArgb() -ne [System.Drawing.Color]::Empty.ToArgb()) 'Identity diagnostic colors differ.'
+    Assert-Check ($cameraGrid.Rows[0].Cells[0].Value -ceq $cameraNode.Text -and $galvoGrid.Rows[0].Cells[0].Value -ceq $galvoNode.Text) 'Identity diagnostics diverged between tree and overview.'
     'PASS SettingsPageAssemblyOverview' | Set-Content -LiteralPath (Join-Path $results 'assembly-overview-checks.log') -Encoding UTF8
 
 }
