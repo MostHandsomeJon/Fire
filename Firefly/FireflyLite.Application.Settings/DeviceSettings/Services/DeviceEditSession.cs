@@ -863,16 +863,16 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Services
         #region 辅助
 
         /// <summary>
-        /// 把界面回读的字段合并进草稿，未展示的字段保留原值。
+        /// 合并界面回读的对象字段，保留未出现在补丁中的嵌套属性。
+        /// 数组仍按完整值替换；显式 null 仍表示清空。
         /// </summary>
-        /// <param name="edited">界面回读的对象。</param>
+        /// <param name="edited">界面回读的对象；不能为 null。</param>
         internal void MergeValue(JObject edited)
         {
-            // 1、按属性名覆盖；null 也写入，表示显式清空。
-            foreach (JProperty property in edited.Properties())
-            {
-                Value[property.Name] = property.Value == null ? null : property.Value.DeepClone();
-            }
+            // 1、在独立副本上完成覆盖，避免失败时留下部分修改的草稿。
+            // 2、仅保留补丁未包含的字段，不把完整 DTO 自动解释为用户实际修改集合。
+            // 3、合并成功后才替换当前值；原始 Initial 快照和输入对象均不修改。
+            Value = JsonDraftOverlay.Apply(Value, edited);
         }
 
         #endregion
