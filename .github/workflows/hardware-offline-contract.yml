@@ -111,6 +111,7 @@ jobs:
             'FireflyLite.Hardware.Galvo.Ezcad3\FireflyLite.Hardware.Galvo.Ezcad3.csproj'
           )
           $inventory = New-Object 'System.Collections.Generic.List[object]'
+          $projectEdges = New-Object 'System.Collections.Generic.List[object]'
           $findings = New-Object 'System.Collections.Generic.List[object]'
           $visited = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 
@@ -134,6 +135,16 @@ jobs:
             $projectPath = Join-Path 'Firefly' $relative
             [xml]$project = Get-Content -LiteralPath $projectPath -Raw
             $before = $findings.Count
+            # HW-09a：记录项目声明中的直接引用边，不推断运行时装配或实际调用。
+            $projectReferences = $project.SelectNodes("//*[local-name()='ProjectReference']")
+            foreach ($projectReference in $projectReferences) {
+              $projectEdges.Add([pscustomobject]@{
+                SourceProject = $relative
+                DeclaredTarget = $projectReference.GetAttribute('Include')
+                Condition = $projectReference.GetAttribute('Condition')
+                GroupCondition = $projectReference.ParentNode.GetAttribute('Condition')
+              })
+            }
 
             # 1、保留每个项目的显式程序集、现代包引用及旧式包声明的统计。
             $references = $project.SelectNodes("//*[local-name()='Reference' or local-name()='PackageReference']")
@@ -157,6 +168,7 @@ jobs:
             $inventory.Add([pscustomobject]@{
               Project = $relative
               ExplicitReferences = $references.Count
+              ProjectReferences = $projectReferences.Count
               HasPackagesConfig = $hasPackages
               PackageDeclarations = $packageCount
               LegacyDeclarations = $findings.Count - $before
@@ -166,11 +178,14 @@ jobs:
           # 3、先保存完整审查结果，再决定 CI 是否失败，便于追查未审查声明。
           New-Item -ItemType Directory -Path hardware-offline-results -Force | Out-Null
           $inventory | Export-Csv -LiteralPath hardware-offline-results/solution-dependency-inventory.csv -NoTypeInformation -Encoding UTF8
+          # 独立输出项目引用图的原始边，保留条件声明，供架构审查使用。
+          $projectEdges | Export-Csv -LiteralPath hardware-offline-results/solution-project-reference-edges.csv -NoTypeInformation -Encoding UTF8
           $remaining = @($findings | Where-Object { $_.Status -eq 'RemainingException' })
           $unreviewed = @($findings | Where-Object { $_.Status -eq 'Unreviewed' })
           $summary = [ordered]@{
             Scope = 'Explicit solution project and packages.config declarations only'
             Projects = $inventory.Count
+            ProjectReferenceDeclarations = $projectEdges.Count
             PackagesConfigFiles = @($inventory | Where-Object { $_.HasPackagesConfig }).Count
             LegacyDeclarations = $findings.Count
             RemainingExceptions = $remaining.Count
