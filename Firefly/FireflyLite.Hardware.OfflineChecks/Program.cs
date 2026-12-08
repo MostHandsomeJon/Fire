@@ -1962,7 +1962,16 @@ namespace FireflyLite.Hardware.OfflineChecks
                 "Missing galvo configuration not displayed");
 
             // 3、概览按清单条目而非唯一 Key 计数，诊断不重复累加。
+            // 全局装配表与设备树使用同一身份文案；缺失引用仍保留原始行。
+            var overview = DeviceSettingsViewModelBuilder.BuildAssemblyView(assembly, "fixture.json");
+            Require(overview.CameraRows.Count == 1 && overview.GalvoRows.Count == 2
+                && overview.CameraRows[0][0] == cameraCaption && overview.GalvoRows[0][0] == galvoCaption
+                && overview.GalvoRows[1][0] == DeviceSettingsViewModelBuilder.BuildDeviceCaption(items[2])
+                && overview.CameraRows[0].Length == 4 && overview.GalvoRows[0].Length == 3
+                && overview.CameraRows[0][1] == null && overview.GalvoRows[1][1] == null
+                && overview.ConfigPath == "fixture.json", "Assembly overview lost row identity or missing declarations");
             var summary = DeviceSettingsViewModelBuilder.BuildAssemblyOverview(assembly);
+            Require(overview.Summary == summary, "Assembly table statistics differ");
             Require(summary.Contains("1 条相机配置") && summary.Contains("2 条振镜配置")
                 && summary.Contains("配置启用 1") && summary.Contains("配置禁用 1")
                 && summary.Contains("文件缺失 1") && summary.Contains("配置状态未知 0")
