@@ -768,8 +768,8 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreSame(viewport, scroll.Parent);
                 // 文字当前只支持移动；入口能力与统一几何变换契约一致。
                 Assert.IsTrue(Field<SecondaryButton>(panel,"_stackMove").Enabled);
-                foreach(string name in new[]{"_stackRotate","_stackScale","_stackMirror","_stackSkew"})
-                    Assert.IsFalse(Field<SecondaryButton>(panel,name).Enabled,name);
+                foreach(string commandName in new[]{"_stackRotate","_stackScale","_stackMirror","_stackSkew"})
+                    Assert.IsFalse(Field<SecondaryButton>(panel,commandName).Enabled,commandName);
                 // 2、定位其他分区不隐式提交或丢弃输入。
                 var name = Field<TextBox>(panel, "_nameBox");
                 var revision = collection.Revision;
@@ -825,6 +825,52 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(revision,collection.Revision);
                 Assert.IsTrue(objects.TrySelect(null,true));
                 Assert.IsFalse(form.HasPendingEdits);
+            }
+        }
+
+        /// <summary>基础图元紧凑模式保留输入实例，圆和椭圆切换同步测量专属区。</summary>
+        [TestMethod]
+        public void Editor_CompactPrimitiveEditorsPreserveControlsAndMeasure()
+        {
+            using(var standard=new ObjectPropertiesPanel())
+            using(var form=new ProjectEditorForm(message=>false))
+            {
+                form.Show();
+                var panel=Field<ObjectPropertiesPanel>(form,"propertiesPanel");
+                var objects=Field<ObjectListCoordinator>(form,"_objects");
+                var collection=Field<ObjectCollection>(form,"_collection");
+                var body=Field<Panel>(panel,"_specificBody");
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Rectangle));
+                Assert.IsTrue(panel.RectangleCornersPanel.Height<standard.RectangleCornersPanel.Height);
+                Assert.AreEqual(panel.RectangleCornersPanel.Height,body.Height);
+                var preview=Field<Control>(panel.RectangleCornersPanel,"preview");
+                Assert.AreEqual(Field<Control>(standard.RectangleCornersPanel,"preview").Size,preview.Size);
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Circle));
+                var arc=panel.ArcPanel;
+                var start=Field<TextBox>(arc,"_start");
+                var rotation=Field<TextBox>(arc,"_rotation");
+                var layout=Field<TableLayoutPanel>(arc,"_layout");
+                int circleHeight=arc.Height;
+                Assert.AreEqual(0f,layout.RowStyles[0].Height);
+                Assert.AreEqual(0f,layout.RowStyles[2].Height);
+                Assert.AreEqual(circleHeight,body.Height);
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Ellipse));
+                Assert.AreSame(arc,panel.ArcPanel);
+                Assert.AreSame(start,Field<TextBox>(arc,"_start"));
+                Assert.AreSame(rotation,Field<TextBox>(arc,"_rotation"));
+                Assert.IsTrue(arc.Height>circleHeight);
+                Assert.AreEqual(arc.Height,body.Height);
+                Assert.AreEqual(30f,layout.RowStyles[0].Height);
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Line));
+                var primitive=panel.PrimitiveDetailsPanel;
+                Assert.IsTrue(primitive.Height<standard.PrimitiveDetailsPanel.Height);
+                Assert.AreEqual(primitive.Height,body.Height);
+                var grid=Field<DataGridView>(primitive,"_grid");
+                Assert.AreEqual(ScrollBars.Both,grid.ScrollBars);
+                long revision=collection.Revision;
+                primitive.UseCompactLayout();
+                Assert.AreSame(grid,Field<DataGridView>(primitive,"_grid"));
+                Assert.AreEqual(revision,collection.Revision);
             }
         }
 

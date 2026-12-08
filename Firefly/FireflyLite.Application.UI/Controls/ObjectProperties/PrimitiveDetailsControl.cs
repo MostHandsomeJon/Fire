@@ -47,6 +47,29 @@ namespace FireflyLite.Application.UI.Controls
 
         #region 公共方法
 
+        /// <summary>连续侧栏的紧凑布局开关，不影响独立控件默认外观。</summary>
+        private bool _compactLayout;
+
+        /// <summary>复用表格、模式选择和说明，缩短固定行并为长列表保留内部滚动。</summary>
+        public void UseCompactLayout()
+        {
+            if(_compactLayout||IsDisposed||Disposing)return;
+            _compactLayout=true;
+            _layout.SuspendLayout();
+            try
+            {
+                // 1、保留全部列定义及横纵滚动策略，不强制挤压八列曲线控制点。
+                _layout.Padding=new Padding(4);
+                _layout.RowStyles[0].Height=30;
+                _layout.RowStyles[1].Height=42;
+                _layout.RowStyles[3].Height=34;
+                _grid.Margin=new Padding(3,2,3,2);
+                // 2、固定上限由内部表格滚动承担；单行与多行仍使用同一编辑器。
+                Height=270;
+            }
+            finally{_layout.ResumeLayout(true);}
+        }
+
         /// <summary>加载原稿；不发布提交事件。</summary>
         public void LoadObject(IGeometryObject item)
         {

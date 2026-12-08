@@ -37,6 +37,41 @@ namespace FireflyLite.Application.UI.Controls
 
         #region 公共方法
 
+        /// <summary>连续侧栏启用紧凑模式后，按角度字段适用性分配显示空间。</summary>
+        private bool _compactLayout;
+
+        /// <summary>复用原角度输入框、状态及应用按钮，不改变角度校验与精度。</summary>
+        public void UseCompactLayout()
+        {
+            if(_compactLayout||IsDisposed||Disposing)return;
+            _compactLayout=true;
+            _layout.Padding=new Padding(6,4,6,4);
+            foreach(var input in new[]{_rotation,_start,_sweep})
+                input.Margin=new Padding(3,2,3,2);
+            _apply.Margin=new Padding(3,2,3,2);
+            UpdateCompactRows();
+        }
+
+        /// <summary>圆只保留起始角行；椭圆恢复全部三行，预留完整状态反馈。</summary>
+        private void UpdateCompactRows()
+        {
+            if(!_compactLayout)return;
+            _layout.SuspendLayout();
+            try
+            {
+                // 1、明确按模式设置字段本地可见性和行高，不读取父容器继承的 Visible。
+                _rotation.Visible=_rotationLabel.Visible=_ellipse;
+                _sweep.Visible=_sweepLabel.Visible=_ellipse;
+                _layout.RowStyles[0].Height=_ellipse?30:0;
+                _layout.RowStyles[1].Height=30;
+                _layout.RowStyles[2].Height=_ellipse?30:0;
+                _layout.RowStyles[3].Height=34;
+                // 2、保留 38 像素反馈区域及上下边距，原有完整说明提示仍可访问。
+                Height=(_ellipse?90:30)+34+38+_layout.Padding.Vertical;
+            }
+            finally{_layout.ResumeLayout(true);}
+        }
+
         /// <summary>装入原稿角度；保留 double 往返精度，不触发应用事件。</summary>
         /// <param name="ellipse">是否为椭圆。</param>
         /// <param name="rotation">局部轴旋转角。</param>
@@ -55,6 +90,7 @@ namespace FireflyLite.Application.UI.Controls
             _start.Text = start.ToString("R", CultureInfo.CurrentCulture);
             _sweep.Text = sweep.ToString("R", CultureInfo.CurrentCulture);
             _status.Text = string.Empty;
+            UpdateCompactRows();
         }
 
         /// <summary>读取当前输入，拒绝非法数字和不适用的扫掠角。</summary>

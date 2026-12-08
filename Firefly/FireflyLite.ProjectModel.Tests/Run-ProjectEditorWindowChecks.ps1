@@ -55,6 +55,7 @@ $reviewed = @(
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_BasicFooterCancelsDraftWhileCardCollapsed',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_StackedPropertiesPreserveOriginalEditorsAndDraft',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_CompactBasicAndPositionPreserveInputs',
+    'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_CompactPrimitiveEditorsPreserveControlsAndMeasure',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_ReferenceTransformPreviewNeverCommits',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_GeometricOriginalModeSubmitsFrozenParameters',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_GeometricCopyDialogCancelAndCommit',

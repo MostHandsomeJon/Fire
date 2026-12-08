@@ -111,6 +111,9 @@ namespace FireflyLite.Application.UI.Controls
             // 连续侧栏使用紧凑布局；独立公共属性页维持原设计器样式。
             _position.UseCompactLayout();
             UseCompactBasicLayout();
+            _rectangleCorners.UseCompactLayout();
+            _arcProperties.UseCompactLayout();
+            _primitiveDetails.UseCompactLayout();
             // 五个图标只转发显示请求，宿主拥有所选对象的只读快照。
             _stackMove.Click += (s, e) => ReferenceTransformRequested?.Invoke(TransformKind.Move);
             _stackRotate.Click += (s, e) => ReferenceTransformRequested?.Invoke(TransformKind.Rotate);
@@ -128,6 +131,8 @@ namespace FireflyLite.Application.UI.Controls
             _position.SizeChanged += OnStackContentSizeChanged;
             _basicCard.SizeChanged += OnStackContentSizeChanged;
             _specificBody.SizeChanged += OnStackContentSizeChanged;
+            // 角度模式在绑定原稿时变化高度，按已登记的专属能力重新测量外层。
+            _arcProperties.SizeChanged += OnSpecificEditorSizeChanged;
             ApplyProfile();
         }
 
@@ -177,6 +182,7 @@ namespace FireflyLite.Application.UI.Controls
             _position.SizeChanged -= OnStackContentSizeChanged;
             _basicCard.SizeChanged -= OnStackContentSizeChanged;
             _specificBody.SizeChanged -= OnStackContentSizeChanged;
+            _arcProperties.SizeChanged -= OnSpecificEditorSizeChanged;
         }
 
         /// <summary>按当前对象能力和原控件实际高度分配连续属性区域。</summary>
@@ -493,6 +499,17 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>取消当前专属属性页的未提交输入。</summary>
         public event EventHandler SpecificCancelRequested;
 
+        /// <summary>已登记的专属编辑器能力；尺寸变化不从隐藏父级推断选择。</summary>
+        private bool[] _activeSpecific=new bool[6];
+        private bool _updatingSpecificLayout;
+
+        /// <summary>仅在角度编辑器实际参与显示时，按当前能力重新测量专属区。</summary>
+        private void OnSpecificEditorSizeChanged(object sender,EventArgs e)
+        {
+            if(IsDisposed||Disposing||!_activeSpecific[1])return;
+            UpdateSpecificContentLayout();
+        }
+
         /// <summary>切换实际专属编辑控件，不根据继承 Visible 状态判断模型能力。</summary>
         /// <param name="rectangle">是否显示矩形圆角。</param>
         /// <param name="arc">是否显示角度属性。</param>
@@ -500,9 +517,18 @@ namespace FireflyLite.Application.UI.Controls
         {
             // 1、明确使用调用方传入的能力状态，不读取隐藏页签继承得到的 Visible。
             //    原编辑器实例和已有事件连接保持不变。
+            _activeSpecific=new[]{rectangle,arc,primitive,text,barcode,image};
+            UpdateSpecificContentLayout();
+        }
+
+        /// <summary>按登记的能力和当前自然高度测量，避免圆与椭圆切换残留空白。</summary>
+        private void UpdateSpecificContentLayout()
+        {
+            if(_updatingSpecificLayout)return;
+            _updatingSpecificLayout=true;
             var editors = new Control[] { _rectangleCorners, _arcProperties, _primitiveDetails,
                 _textProperties, _barcodeProperties, _imageProperties };
-            var active = new[] { rectangle, arc, primitive, text, barcode, image };
+            var active=_activeSpecific;
             _specificBody.SuspendLayout();
             try
             {
@@ -520,9 +546,13 @@ namespace FireflyLite.Application.UI.Controls
                 //    最小宽度采用原编辑器声明值；不臆造或修改其内部字段布局。
                 _specificBody.MinimumSize = new System.Drawing.Size(minWidth, 0);
                 _specificBody.Height = Math.Max(1, height);
-                _specificCancel.Enabled = rectangle || arc || primitive || text || barcode || image;
+                _specificCancel.Enabled = Array.Exists(active,value=>value);
             }
-            finally { _specificBody.ResumeLayout(true); }
+            finally
+            {
+                _specificBody.ResumeLayout(true);
+                _updatingSpecificLayout=false;
+            }
 
             // 3、隐藏页签不会强制显示；再次进入时宿主按当前内容重新同步。
             _specificScrollHost?.UpdateScroll();

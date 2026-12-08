@@ -67,6 +67,35 @@ namespace FireflyLite.Application.UI.Controls
             RefreshPreview();
         }
 
+        /// <summary>连续属性区紧凑显示已初始化；不影响圆角输入基线。</summary>
+        private bool _compactLayout;
+
+        /// <summary>压缩圆角编辑器间距，保留四角对应位置、实时示意图和联动控件。</summary>
+        public void UseCompactLayout()
+        {
+            if(_compactLayout||IsDisposed||Disposing)return;
+            _compactLayout=true;
+            layout.SuspendLayout();
+            try
+            {
+                // 1、保留示意图 72×72 和四个原数值控件，减少行间距而非缩小预览。
+                layout.Padding=new Padding(6,4,6,4);
+                title.Margin=new Padding(3,1,3,1);
+                foreach(var corner in corners)
+                {
+                    corner.Margin=new Padding(3,1,3,1);
+                    corner.Height=28;
+                }
+                preview.Margin=new Padding(3,2,3,2);
+                linkCorners.Margin=new Padding(3,2,3,2);
+                apply.Margin=new Padding(3,2,3,2);
+                status.Margin=new Padding(3,2,3,2);
+                // 2、保留错误说明空间及原生滚动，禁止将校验反馈截在操作区之外。
+                Height=242;
+            }
+            finally{layout.ResumeLayout(true);}
+        }
+
         /// <summary>
         /// 用户点了「应用」，且四个输入框的文字都合法。参数里是四个角的圆角程度。
         /// </summary>
