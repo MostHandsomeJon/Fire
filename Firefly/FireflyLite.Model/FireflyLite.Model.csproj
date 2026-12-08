@@ -51,6 +51,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Devices\CameraCalibrationConfig.cs" />
+    <Compile Include="Devices\OfflineIntrinsicInventory.cs" />
     <Compile Include="Devices\CameraCaptureConfig.cs" />
     <Compile Include="Devices\CameraDeviceFile.cs" />
     <Compile Include="Devices\CameraConfigurationProfile.cs" />
