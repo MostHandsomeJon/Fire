@@ -23,7 +23,8 @@ namespace FireflyLite.OfflineVtkViewer
         private vtkPolyDataMapper _mapper;
         private vtkActor _actor;
         private bool _released;
-        private long _explicitFrames;
+        private readonly RenderRefreshTracker _refresh = new RenderRefreshTracker();
+        private bool _rendererReady;
 
         /// <summary>建立主题一致的普通浏览器窗口，延迟原生场景初始化。</summary>
         public OfflineVtkViewerForm()
@@ -84,11 +85,13 @@ namespace FireflyLite.OfflineVtkViewer
                     window.AddRenderer(_renderer);
                 }
                 _renderer.SetBackground(31.0 / 255, 43.0 / 255, 61.0 / 255);
+                _rendererReady = true;
                 _status.Text = "请选择本地离线 STL 模型。";
                 RequestRender();
             }
             catch (Exception ex)
             {
+                _rendererReady = false;
                 _status.Text = "初始化失败：" + ex.Message;
             }
             UpdateCommands();
@@ -97,7 +100,7 @@ namespace FireflyLite.OfflineVtkViewer
         /// <summary>选择本地模型文件；取消不改变当前场景。</summary>
         private void OpenFile(object sender, EventArgs e)
         {
-            if (_released || _renderer == null) return;
+            if (_released || !_rendererReady) return;
             using (var dialog = new OpenFileDialog { Filter = "STL 模型 (*.stl)|*.stl",
                 CheckFileExists = true, Multiselect = false })
             {
@@ -198,31 +201,45 @@ namespace FireflyLite.OfflineVtkViewer
         /// <summary>多个主动刷新请求合并为下一次 UI Timer 回调。</summary>
         private void RequestRender()
         {
-            if (_released || _renderer == null || _refreshTimer.Enabled) return;
-            _refreshTimer.Start();
+            // 只在首次待处理请求启动计时；渲染中收到的新请求留给下一次回调。
+            if (_released || !_rendererReady) return;
+            if (_refresh.Request() && !_refreshTimer.Enabled) _refreshTimer.Start();
         }
 
         /// <summary>记录主动渲染调用耗时，不将其冒充完整交互帧率。</summary>
         private void FlushRender(object sender, EventArgs e)
         {
             _refreshTimer.Stop();
-            if (_released || _renderer == null || _view.RenderWindow == null) return;
+            if (_released || !_rendererReady || !_refresh.TryBegin()) return;
             var elapsed = Stopwatch.StartNew();
             try
             {
-                _view.RenderWindow.Render();
+                // 原生窗口可能已失效；失败计数与成功耗时分开记录。
+                var window = _view.RenderWindow;
+                if (window == null) throw new InvalidOperationException("原生窗口不可用。");
+                window.Render();
                 elapsed.Stop();
-                _explicitFrames++;
-                _status.AccessibleDescription = string.Format("主动 Render 调用 #{0}，{1:F2} ms",
-                    _explicitFrames, elapsed.Elapsed.TotalMilliseconds);
+                _refresh.Complete(elapsed.Elapsed.TotalMilliseconds);
+                _status.AccessibleDescription = _refresh.Describe();
             }
-            catch (Exception ex) { _status.Text = "渲染失败：" + ex.Message; }
+            catch (Exception ex)
+            {
+                _refresh.Fail();
+                _status.Text = "渲染失败：" + ex.Message;
+                _status.AccessibleDescription = _refresh.Describe();
+            }
+            finally
+            {
+                // 如果原生回调期间又收到刷新请求，不丢弃下一帧，也不递归 Render。
+                if (!_released && _rendererReady && _refresh.HasPending && !_refreshTimer.Enabled)
+                    _refreshTimer.Start();
+            }
         }
 
         /// <summary>仅有可用模型时允许对应浏览命令。</summary>
         private void UpdateCommands()
         {
-            bool available = !_released && _renderer != null;
+            bool available = !_released && _rendererReady;
             _open.Enabled = available;
             _fit.Enabled = _surface.Enabled = _wire.Enabled = _clear.Enabled = available && _actor != null;
         }
@@ -246,6 +263,8 @@ namespace FireflyLite.OfflineVtkViewer
             if (disposing && !_released)
             {
                 _released = true;
+                _rendererReady = false;
+                _refresh.Stop();
                 // 不主动 Finalize 或 Dispose RenderWindow；它由 WinForms 控件拥有。
                 Shown -= InitializeRenderer;
                 _refreshTimer.Stop();

@@ -2529,14 +2529,20 @@ namespace FireflyLite.Tests.ObjectProperties
             {
                 form.Show();
                 var canvas = Field<DrawingCanvasControl>(form, "drawingCanvas");
-                var gesture = Field<CanvasEditGesture>(canvas, "_gesture");
                 var collection = Field<ObjectCollection>(form, "_collection");
                 Assert.IsTrue(objects.TryAdd(GeometryObjectType.Point));
                 Assert.IsTrue(objects.TryCopySelection());
                 long revision = collection.Revision;
-                gesture.Begin(CanvasEditTool.Line, revision, null, new PlanarPoint(0, 0));
-                Assert.IsTrue(gesture.Finish(new PlanarPoint(10, 10)));
-                Invoke(canvas, "RefreshPendingConfirmation");
+                // 通过真实绘制入口触发 EditDraftChanged；直接改内部手势会绕过宿主草稿通知。
+                var surface = Field<Control>(canvas, "_surface");
+                Field<CanvasViewport>(canvas, "_view").Set(0, 0, 5);
+                Invoke(canvas, "SelectDrawingTool", CanvasEditTool.Line);
+                Action<string, MouseEventArgs> mouse = (method, args) => typeof(DrawingCanvasControl)
+                    .GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                    .Invoke(canvas, new object[] { surface, args });
+                mouse("OnMouseDown", new MouseEventArgs(MouseButtons.Left, 1, 20, 20, 0));
+                mouse("OnMouseMove", new MouseEventArgs(MouseButtons.Left, 0, 70, 45, 0));
+                mouse("OnMouseUp", new MouseEventArgs(MouseButtons.Left, 1, 70, 45, 0));
                 Assert.IsFalse(Field<SecondaryButton>(form, "_cmdcopy").Enabled);
                 Assert.IsFalse(Field<SecondaryButton>(form, "_cmdpaste").Enabled);
                 Assert.IsFalse(objects.TryCopySelection());

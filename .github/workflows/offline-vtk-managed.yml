@@ -1,0 +1,30 @@
+name: Offline VTK managed checks
+on:
+  push:
+    branches: [integration/firefly-project-ui-int063]
+    paths:
+      - 'Firefly/FireflyLite.OfflineVtkViewer.Standalone/**'
+      - 'Firefly/FireflyLite.OfflineVtkViewer.Checks/**'
+      - '.github/workflows/offline-vtk-managed.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  managed:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build managed checks without native SDK
+        shell: powershell
+        run: |
+          msbuild Firefly/FireflyLite.OfflineVtkViewer.Checks/FireflyLite.OfflineVtkViewer.Checks.csproj /t:Rebuild /p:Configuration=Release /p:Platform=x64 /nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Managed checks build failed.' }
+      - name: Execute six fixed managed checks
+        shell: powershell
+        run: |
+          $output = & ./Firefly/FireflyLite.OfflineVtkViewer.Checks/bin/x64/Release/FireflyLite.OfflineVtkViewer.Checks.exe
+          $exitCode = $LASTEXITCODE
+          $output | Write-Host
+          if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 6 -or $output -notcontains 'Offline VTK managed checks: 6 / 6') { throw 'Managed checks failed.' }

@@ -30,6 +30,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs"/>
+    <Compile Include="RenderRefreshTracker.cs"/>
     <Compile Include="OfflineVtkViewerForm.cs"/>
   </ItemGroup>
   <Target Name="CheckLegacyVtkSdk" BeforeTargets="ResolveAssemblyReferences">
