@@ -61,6 +61,18 @@ namespace FireflyLite.Model.Devices
         public int? Width { get; }
         /// <summary>图像高度，单位像素；点云描述为空。</summary>
         public int? Height { get; }
+        /// <summary>
+        /// 二维样本的逻辑像素数量；仅根据声明的尺寸计算，点云描述返回 null。
+        /// 不表示文件已读取、缓冲区已分配或数据内容有效。
+        /// </summary>
+        public long? RasterPixelCount
+        {
+            get
+            {
+                // 先提升到 Int64，再做乘法，避免两个 Int32 尺寸相乘溢出。
+                return Width.HasValue && Height.HasValue ? (long?)((long)Width.Value * Height.Value) : null;
+            }
+        }
         /// <summary>点云记录的点数量；未知时为空，二维图像也为空。</summary>
         public long? PointCount { get; }
         /// <summary>调用方声明的数据格式，例如 Gray8；未知时为空，不做自动格式推断。</summary>
@@ -125,6 +137,19 @@ namespace FireflyLite.Model.Devices
             ValueUnit = valueUnit;
             TimestampUtc = timestamp?.ToUniversalTime();
             ResourceId = resourceId;
+        }
+
+        /// <summary>
+        /// 比较离线单通道栅格的声明元素数与逻辑像素数量。
+        /// 不读取缓冲区，不校验数值、字节长度、多通道格式、行步长或图像内容。
+        /// </summary>
+        /// <param name="elementCount">调用方提供的元素数量，不是字节数量。</param>
+        /// <returns>二维样本且元素数量与声明像素数相同时返回 true；否则返回 false。</returns>
+        public bool MatchesSingleChannelElementCount(long elementCount)
+        {
+            // 点云没有二维像素数量；未知或错误数量不能视为匹配。
+            long? expected = RasterPixelCount;
+            return expected.HasValue && elementCount >= 0 && expected.Value == elementCount;
         }
     }
 
