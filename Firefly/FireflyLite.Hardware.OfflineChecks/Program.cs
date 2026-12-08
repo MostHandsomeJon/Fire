@@ -337,6 +337,9 @@ namespace FireflyLite.Hardware.OfflineChecks
             SettingsIntrinsicEditorStructureRestriction();
             JsonDraftOverlayPreservesObjects();
             JsonDraftOverlayExplicitValues();
+            JsonDraftBaselineUnchangedFields();
+            JsonDraftBaselineExplicitChanges();
+            JsonDraftBaselineDeletionBoundary();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -1171,6 +1174,100 @@ namespace FireflyLite.Hardware.OfflineChecks
             var untouched = JsonDraftOverlay.Apply(original, JObject.Parse("{'Number':1}"));
             Require(JToken.DeepEquals(untouched["List"], original["List"]),
                 "Omitted array changed");
+        }
+
+        /// <summary>
+        /// HW-06d3：用普通文档验证回读基线中的默认值不会因未变化而进入补丁。
+        /// 不读取实际配置，不访问文件、设备或界面控件。
+        /// </summary>
+        private static void JsonDraftBaselineUnchangedFields()
+        {
+            var original = JObject.Parse(@"{
+                'Title':'old','Extension':'keep',
+                'Display':{'Name':'old','Unknown':'keep'},
+                'Items':[{'Name':'A','Extension':'keep'}]
+            }");
+            var baseline = JObject.Parse(@"{
+                'Title':'old','DefaultFlag':false,
+                'Display':{'Name':'old','Count':0,'Optional':null},
+                'Items':[{'Name':'A'}]
+            }");
+            var current = (JObject)baseline.DeepClone();
+            var originalCopy = (JObject)original.DeepClone();
+
+            // 1、完整回读相同，不提交任何字段，包括原文不存在的默认值。
+            var unchanged = JsonDraftOverlay.BuildValuePatch(baseline, current);
+            Require(!unchanged.HasValues
+                && JToken.DeepEquals(original, JsonDraftOverlay.Apply(original, unchanged)),
+                "Unchanged baseline generated a patch");
+
+            // 2、只改变一个嵌套字段；未变化数组和默认值不进入补丁。
+            current["Display"]["Name"] = "new";
+            var patch = JsonDraftOverlay.BuildValuePatch(baseline, current);
+            var expected = JObject.Parse("{'Display':{'Name':'new'}}");
+            Require(JToken.DeepEquals(patch, expected), "Unchanged values submitted");
+            var result = JsonDraftOverlay.Apply(original, patch);
+            Require((string)result["Display"]["Name"] == "new"
+                && (string)result["Display"]["Unknown"] == "keep"
+                && result["Display"]["Count"] == null && result["Display"]["Optional"] == null
+                && result.Property("DefaultFlag") == null
+                && JToken.DeepEquals(result["Items"], original["Items"]),
+                "Original missing fields or untouched array lost");
+            Require(JToken.DeepEquals(original, originalCopy), "Original snapshot modified");
+        }
+
+        /// <summary>验证明确的值变化、数组整体语义及快照独立性。</summary>
+        private static void JsonDraftBaselineExplicitChanges()
+        {
+            var baseline = JObject.Parse(@"{
+                'Title':'old','Flag':true,'Count':2,'Optional':'value',
+                'Items':[1,2],'Nested':{'Name':'old','Keep':1}
+            }");
+            var current = JObject.Parse(@"{
+                'Title':'old','Flag':false,'Count':0,'Optional':null,
+                'Items':[2,1],'Nested':{'Name':'new','Keep':1},'NewNull':null
+            }");
+            var baselineCopy = (JObject)baseline.DeepClone();
+            var currentCopy = (JObject)current.DeepClone();
+
+            // 1、明确变化为 false、0 或 null 时保留实际值；新增 null 不视为缺失。
+            var patch = JsonDraftOverlay.BuildValuePatch(baseline, current);
+            Require(patch.Property("Title") == null && !(bool)patch["Flag"]
+                && (int)patch["Count"] == 0 && patch["Optional"].Type == JTokenType.Null
+                && patch["NewNull"].Type == JTokenType.Null
+                && patch["Nested"]["Keep"] == null, "Explicit value changes lost");
+            // 2、验证数组变更按完整值表示，应用于基线可还原当前值快照。
+            Require(JToken.DeepEquals(patch["Items"], current["Items"])
+                && JToken.DeepEquals(JsonDraftOverlay.Apply(baseline, patch), current),
+                "Changed array or reconstructed snapshot differs");
+
+            // 3、补丁及输入相互独立；恢复原基线时得到空补丁。
+            ((JArray)patch["Items"]).Clear();
+            patch["Nested"]["Name"] = "mutated patch";
+            Require(JToken.DeepEquals(baseline, baselineCopy)
+                && JToken.DeepEquals(current, currentCopy)
+                && !JsonDraftOverlay.BuildValuePatch(baseline, baselineCopy).HasValues,
+                "Baseline or current snapshot mutated");
+        }
+
+        /// <summary>验证属性删除不能被错误解释为 null 或无变化。</summary>
+        private static void JsonDraftBaselineDeletionBoundary()
+        {
+            var baseline = JObject.Parse("{'Name':'old','Nested':{'Keep':1,'Remove':2}}");
+            // 1、顶层删除和嵌套删除均超出覆盖补丁语义，明确拒绝而非静默忽略。
+            Throws<InvalidOperationException>(() => JsonDraftOverlay.BuildValuePatch(
+                baseline, JObject.Parse("{'Nested':{'Keep':1,'Remove':2}}")));
+            Throws<InvalidOperationException>(() => JsonDraftOverlay.BuildValuePatch(
+                baseline, JObject.Parse("{'Name':'old','Nested':{'Keep':1}}")));
+
+            // 2、属性显式设为 null 与删除不同；大小写变化也不当作同一属性。
+            var cleared = JObject.Parse("{'Name':'old','Nested':null}");
+            Require(JsonDraftOverlay.BuildValuePatch(baseline, cleared)["Nested"].Type == JTokenType.Null,
+                "Explicit clear rejected");
+            Throws<InvalidOperationException>(() => JsonDraftOverlay.BuildValuePatch(
+                JObject.Parse("{'Name':1}"), JObject.Parse("{'name':1}")));
+            Throws<ArgumentNullException>(() => JsonDraftOverlay.BuildValuePatch(null, cleared));
+            Throws<ArgumentNullException>(() => JsonDraftOverlay.BuildValuePatch(baseline, null));
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
