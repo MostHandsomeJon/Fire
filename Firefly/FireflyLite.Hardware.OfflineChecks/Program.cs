@@ -357,6 +357,7 @@ namespace FireflyLite.Hardware.OfflineChecks
             VerifyVisionAssemblyBoundary();
             OfflineResourceDeclarationIsolation();
             OfflineCameraModuleDescriptions();
+            OfflineCameraModuleCatalogBrowsing();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -1692,6 +1693,58 @@ namespace FireflyLite.Hardware.OfflineChecks
 #endif
             }
             Console.WriteLine("CAMERA_OFFLINE_MODULES: 3");
+        }
+
+        /// <summary>HW-C02：验证普通离线模块资料的顺序、位置、未知状态及筛选快照。</summary>
+        private static void OfflineCameraModuleCatalogBrowsing()
+        {
+            var kwm = KwmOfflineModule.Describe();
+            var rvb = RvbOfflineModule.Describe();
+            var empty = new OfflineCameraModuleDescription("Empty", new CameraConfigurationProfile[0]);
+            var unknown = new OfflineCameraModuleDescription(kwm.DisplayName, new[]
+            {
+                CameraConfigurationProfile.FromDeclaration("Fixture", null)
+            });
+            var modules = new List<OfflineCameraModuleDescription> { rvb, empty, kwm, unknown };
+            var catalog = new OfflineCameraModuleCatalog(modules);
+
+            // 1、展示快照保留模块、示例顺序、空模块及重复显示名称，不将名称作为设备身份。
+            Require(catalog.Modules.Count == 4 && catalog.Rows.Count == 4
+                && ReferenceEquals(catalog.Modules[1], empty)
+                && catalog.Rows[0].ModuleIndex == 0 && catalog.Rows[0].ExampleIndex == 0
+                && catalog.Rows[1].ModuleIndex == 0 && catalog.Rows[1].ExampleIndex == 1
+                && catalog.Rows[2].ModuleIndex == 2 && catalog.Rows[2].ExampleIndex == 0
+                && catalog.Rows[3].ModuleIndex == 3
+                && ReferenceEquals(catalog.Rows[3].Module, unknown)
+                && ReferenceEquals(catalog.Rows[1].Example, rvb.ConfigurationExamples[1]),
+                "Camera browsing positions or source descriptions changed");
+
+            // 2、未知类别不是通配符；过滤不修改原有快照或重新编号。
+            var mono = catalog.FilterForDisplay(CameraImagingLayout.Mono);
+            var stereo = catalog.FilterForDisplay(CameraImagingLayout.Stereo);
+            var unknownRows = catalog.FilterForDisplay(CameraImagingLayout.Unknown);
+            Require(mono.Count == 2 && mono[0].ModuleIndex == 0 && mono[1].ModuleIndex == 2
+                && stereo.Count == 1 && stereo[0].ExampleIndex == 1
+                && unknownRows.Count == 1 && unknownRows[0].ModuleIndex == 3
+                && catalog.FilterForDisplay(null).Count == 4,
+                "Camera browsing filter changed category or source order");
+
+            // 3、外部列表变化不影响现存资料；只读集合及非法输入检查。
+            modules.Clear();
+            Require(catalog.Modules.Count == 4 && catalog.Rows.Count == 4,
+                "Camera catalog shares mutable input");
+            Throws<NotSupportedException>(() => ((IList<OfflineCameraModuleDescription>)catalog.Modules).Clear());
+            Throws<NotSupportedException>(() => ((IList<OfflineCameraExampleRow>)catalog.Rows).Clear());
+            Throws<NotSupportedException>(() => ((IList<OfflineCameraExampleRow>)mono).Clear());
+            Throws<ArgumentNullException>(() => new OfflineCameraModuleCatalog(null));
+            Throws<ArgumentException>(() => new OfflineCameraModuleCatalog(new OfflineCameraModuleDescription[] { null }));
+            Throws<ArgumentOutOfRangeException>(() => catalog.FilterForDisplay((CameraImagingLayout)999));
+            var emptyCatalog = new OfflineCameraModuleCatalog(modules);
+            Require(emptyCatalog.Modules.Count == 0 && emptyCatalog.Rows.Count == 0
+                && emptyCatalog.FilterForDisplay(null).Count == 0, "Empty catalog was not preserved");
+            Require(typeof(OfflineCameraModuleCatalog).Assembly == typeof(OfflineCameraModuleDescription).Assembly
+                && typeof(OfflineCameraExampleRow).Assembly == typeof(OfflineCameraModuleDescription).Assembly,
+                "Camera browse types outside public description assembly");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
