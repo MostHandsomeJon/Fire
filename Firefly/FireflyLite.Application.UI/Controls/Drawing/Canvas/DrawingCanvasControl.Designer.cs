@@ -9,7 +9,10 @@ namespace FireflyLite.Application.UI.Controls
     {
         private System.ComponentModel.IContainer components = null;
         private TableLayoutPanel _layout;
+        /// <summary>原编辑确认及历史操作组，独立于顶部视图操作。</summary>
         private ResponsiveToolPanel _tools;
+        /// <summary>顶部纯视图操作组；窄窗口由公共工具栏自动换行。</summary>
+        private ResponsiveToolPanel _viewTools;
         /// <summary>网格及坐标轴共用紧凑显示组，不分散至不同工具栏行。</summary>
         private ResponsiveToolPanel _displayTools;
         private TableLayoutPanel _footer;
@@ -67,6 +70,7 @@ namespace FireflyLite.Application.UI.Controls
             this._statusTips = new ToolTip(this.components);
             this._layout = new TableLayoutPanel();
             this._tools = new ResponsiveToolPanel();
+            this._viewTools = new ResponsiveToolPanel();
             this._displayTools = new ResponsiveToolPanel();
             this._footer = new TableLayoutPanel();
             this._surface = new DrawingCanvasSurface();
@@ -105,12 +109,14 @@ namespace FireflyLite.Application.UI.Controls
             this._layout.BackColor = FireflyTheme.ContentBack;
             this._layout.ColumnCount = 1;
             this._layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            this._layout.RowCount = 4;
+            // 顶部视图、提示、可伸缩画布、底部编辑、坐标状态；两个工具行按实际宽度测量。
+            this._layout.RowCount = 5;
             this._layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             this._layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
             this._layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            this._layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             this._layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
-            this._layout.Controls.Add(this._tools, 0, 0);
+            this._layout.Controls.Add(this._viewTools, 0, 0);
             this._layout.Controls.Add(this._hint, 0, 1);
             this._layout.Controls.Add(this._drawingBody, 0, 2);
             this._drawingBody.Dock = DockStyle.Fill;
@@ -135,7 +141,17 @@ namespace FireflyLite.Application.UI.Controls
             this._drawingRailViewport.Controls.Add(this._drawingRail);
             this._drawingBody.Controls.Add(this._drawingRailViewport, 0, 0);
             this._drawingBody.Controls.Add(this._surface, 1, 0);
-            this._layout.Controls.Add(this._footer, 0, 3);
+            this._layout.Controls.Add(this._tools, 0, 3);
+            this._layout.Controls.Add(this._footer, 0, 4);
+            // 复用同一公共工具栏，不复制命令；两个区域独立换行且保留原按钮事件。
+            this._viewTools.Name = "_viewTools";
+            this._viewTools.AccessibleName = "画布视图工具";
+            this._viewTools.Dock = DockStyle.Fill;
+            this._viewTools.CompactIcons = true;
+            this._viewTools.WrapContents = true;
+            this._viewTools.AutoScroll = false;
+            this._tools.Name = "_tools";
+            this._tools.AccessibleName = "画布编辑操作";
             this._tools.Dock = DockStyle.Fill;
             this._tools.BackColor = FireflyTheme.ContentBack;
             this._tools.WrapContents = true;
@@ -266,30 +282,30 @@ namespace FireflyLite.Application.UI.Controls
             this._zoomIn.Text = "放大";
             this._zoomIn.ToolbarIcon = ButtonIconKind.ZoomIn;
             this._zoomIn.AutoSize = true;
-            this._zoomIn.Margin = new Padding(10, 2, 2, 2);
+            this._zoomIn.Margin = new Padding(2);
             this._zoomIn.AccessibleName = this._zoomIn.Text;
-            this._tools.Controls.Add(this._zoomIn);
+            this._viewTools.Controls.Add(this._zoomIn);
             this._zoomOut.Name = "_zoomOut";
             this._zoomOut.Text = "缩小";
             this._zoomOut.ToolbarIcon = ButtonIconKind.ZoomOut;
             this._zoomOut.AutoSize = true;
             this._zoomOut.Margin = new Padding(2);
             this._zoomOut.AccessibleName = this._zoomOut.Text;
-            this._tools.Controls.Add(this._zoomOut);
+            this._viewTools.Controls.Add(this._zoomOut);
             this._fit.Name = "_fit";
             this._fit.Text = "适配可见对象";
             this._fit.ToolbarIcon = ButtonIconKind.FitView;
             this._fit.AutoSize = true;
             this._fit.Margin = new Padding(2);
             this._fit.AccessibleName = this._fit.Text;
-            this._tools.Controls.Add(this._fit);
+            this._viewTools.Controls.Add(this._fit);
             this._reset.Name = "_reset";
             this._reset.Text = "复位视图";
             this._reset.ToolbarIcon = ButtonIconKind.ResetView;
             this._reset.AutoSize = true;
             this._reset.Margin = new Padding(2);
             this._reset.AccessibleName = this._reset.Text;
-            this._tools.Controls.Add(this._reset);
+            this._viewTools.Controls.Add(this._reset);
             // 网格及坐标轴独立显示，沿用公共工具栏主题和原生复选框。
             this._grid.Name = "_grid";
             this._grid.Text = "网格";
@@ -301,7 +317,7 @@ namespace FireflyLite.Application.UI.Controls
             this._displayTools.Name = "_displayTools";
             this._displayTools.WrapContents = false;
             this._displayTools.Padding = Padding.Empty;
-            this._displayTools.Margin = new Padding(6, 2, 2, 2);
+            this._displayTools.Margin = new Padding(4, 2, 2, 2);
             this._displayTools.Controls.Add(this._grid);
             this._axes.Name = "_axes";
             this._axes.Text = "坐标轴";
@@ -310,7 +326,7 @@ namespace FireflyLite.Application.UI.Controls
             this._axes.AutoSize = true;
             this._axes.Margin = new Padding(2);
             this._displayTools.Controls.Add(this._axes);
-            this._tools.Controls.Add(this._displayTools);
+            this._viewTools.Controls.Add(this._displayTools);
             this._hint.Text = "离线图形预览（含螺旋示意）｜参考范围选择，中键平移，滚轮缩放";
             this._hint.Dock = DockStyle.Fill;
             this._hint.Name = "_hint";

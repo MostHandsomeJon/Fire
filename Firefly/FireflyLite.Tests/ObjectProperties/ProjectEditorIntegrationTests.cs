@@ -1059,6 +1059,57 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>实际画布将视图和编辑命令分区；窄宽度下保留画布、按钮及原提示实例。</summary>
+        [TestMethod]
+        public void Editor_CanvasViewToolbarSeparatesCommandsAndWraps()
+        {
+            using(var host=new Form{ClientSize=new Size(720,520)})
+            using(var canvas=new DrawingCanvasControl{Dock=DockStyle.Fill})
+            {
+                host.Controls.Add(canvas);
+                host.Show();
+                var layout=Field<TableLayoutPanel>(canvas,"_layout");
+                var view=Field<ResponsiveToolPanel>(canvas,"_viewTools");
+                var edit=Field<ResponsiveToolPanel>(canvas,"_tools");
+                var surface=Field<Control>(canvas,"_surface");
+                var display=Field<ResponsiveToolPanel>(canvas,"_displayTools");
+                var hint=Field<Label>(canvas,"_hint");
+                // 1、只迁移原控件，不重建操作，不改变屏幕显示值及编辑事件。
+                Assert.AreEqual(0,layout.GetRow(view));
+                Assert.AreEqual(3,layout.GetRow(edit));
+                Assert.AreEqual(4,layout.GetRow(Field<TableLayoutPanel>(canvas,"_footer")));
+                Assert.AreEqual(5,view.Controls.Count);
+                Assert.AreEqual(4,edit.Controls.Count);
+                foreach(string name in new[]{"_zoomIn","_zoomOut","_fit","_reset"})
+                {
+                    var button=Field<SecondaryButton>(canvas,name);
+                    Assert.AreSame(view,button.Parent);
+                    Assert.AreEqual(button.Text,view.GetToolHint(button));
+                    Assert.IsFalse(button.ShowIconText);
+                }
+                Assert.AreSame(view,display.Parent);
+                Assert.AreSame(edit,Field<PrimaryButton>(canvas,"_applyGesture").Parent);
+                Assert.AreEqual(FireflyTheme.ContentBack,view.BackColor);
+                // 2、直接切换宿主尺寸，让原生布局换行；历史显隐不影响顶部工具可用性。
+                int wideHeight=view.Height;
+                canvas.ShowHistoryTools=false;
+                host.ClientSize=new Size(250,520);
+                host.PerformLayout();
+                layout.PerformLayout();
+                view.PerformLayout();
+                edit.PerformLayout();
+                Assert.IsTrue(view.Height>=wideHeight);
+                Assert.IsTrue(view.Bottom<=hint.Top);
+                Assert.IsTrue(surface.Height>0);
+                Assert.IsFalse(Field<SecondaryButton>(canvas,"_undoButton").Visible);
+                foreach(Control child in view.Controls)
+                    Assert.IsTrue(view.ClientRectangle.Contains(child.Bounds),child.Name);
+                Assert.AreSame(view,Field<ResponsiveToolPanel>(canvas,"_viewTools"));
+                Assert.AreSame(hint,Field<Label>(canvas,"_hint"));
+                Assert.IsFalse(canvas.HasPendingCanvasEdit);
+            }
+        }
+
         /// <summary>五种公共参数页能够切换并生成独立参考预览，禁止提交原稿或副本。</summary>
         [TestMethod]
         public void Editor_ReferenceTransformPreviewNeverCommits()
