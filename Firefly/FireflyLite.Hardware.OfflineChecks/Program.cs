@@ -350,6 +350,7 @@ namespace FireflyLite.Hardware.OfflineChecks
             OfflineDocumentBindingIdentity();
             OfflineDocumentCandidateIsolation();
             OfflineDocumentArrayReplacementBoundary();
+            OfflineDocumentChangeStateAndRecovery();
             OfflineSampleResourceIdentity();
             OfflineResourceFileDeclarations();
             VisionPortDeclarationBoundary();
@@ -1864,6 +1865,66 @@ namespace FireflyLite.Hardware.OfflineChecks
                 && JToken.DeepEquals(accepted["Items"], original["Items"]), "Complete array replacement changed");
             Require(JToken.DeepEquals(editor.BuildCandidate(binding, "fixture", baseline), original),
                 "Rejected replacement contaminated baseline");
+        }
+
+        /// <summary>验证普通文档实际变化状态、两类恢复快照及绑定失效边界。</summary>
+        private static void OfflineDocumentChangeStateAndRecovery()
+        {
+            var original = JObject.Parse("{'Title':'A','Remark':'keep','Items':[{'Name':'X','Remark':'keep'}]}");
+            var baseline = JObject.Parse("{'Title':'A','Flag':false,'Items':[{'Name':'X'}]}");
+            var editor = new OfflineDocumentEditBaseline();
+            var binding = editor.Begin("fixture", original, baseline);
+
+            // 1、初始化默认字段不算实际修改；编辑和恢复按候选与原始文档的差异判断。
+            Require(!editor.HasDocumentChanges(binding, "fixture", baseline), "Default readback marked as modified");
+            var changed = (JObject)baseline.DeepClone();
+            changed["Title"] = "B";
+            Require(editor.HasDocumentChanges(binding, "fixture", changed), "Document change not detected");
+            changed["Title"] = "A";
+            Require(!editor.HasDocumentChanges(binding, "fixture", changed), "Restored readback still modified");
+            changed["Flag"] = true;
+            Require(editor.HasDocumentChanges(binding, "fixture", changed), "New explicit value not detected");
+
+            // 2、两类恢复快照必须保留各自语义，外部修改不能污染内部基线。
+            var source = editor.GetOriginalSnapshot(binding, "fixture");
+            var readback = editor.GetInitialReadbackSnapshot(binding, "fixture");
+            Require(JToken.DeepEquals(source, original) && JToken.DeepEquals(readback, baseline)
+                && source.Property("Flag") == null && readback.Property("Flag") != null,
+                "Original and initial readback snapshots confused");
+            source["Items"][0]["Remark"] = "outside";
+            readback["Title"] = "outside";
+            Require(JToken.DeepEquals(editor.GetOriginalSnapshot(binding, "fixture"), original)
+                && JToken.DeepEquals(editor.GetInitialReadbackSnapshot(binding, "fixture"), baseline),
+                "Recovery snapshot shared mutable state");
+
+            // 3、无法生成候选的回读不能被解释为未修改；恢复快照仍完整。
+            var invalid = (JObject)baseline.DeepClone();
+            invalid["Items"][0]["Name"] = "Y";
+            Throws<InvalidOperationException>(() => editor.HasDocumentChanges(binding, "fixture", invalid));
+            invalid = (JObject)baseline.DeepClone();
+            invalid.Remove("Title");
+            Throws<InvalidOperationException>(() => editor.HasDocumentChanges(binding, "fixture", invalid));
+            Throws<ArgumentNullException>(() => editor.HasDocumentChanges(binding, "fixture", null));
+            Require(!editor.HasDocumentChanges(binding, "fixture", editor.GetInitialReadbackSnapshot(binding, "fixture")),
+                "Rejected readback contaminated initial snapshot");
+
+            // 4、恢复查询与变化查询均受同一绑定身份保护；取消后旧身份不可复用。
+            Throws<InvalidOperationException>(() => editor.GetOriginalSnapshot(binding, "Fixture"));
+            Throws<InvalidOperationException>(() => editor.GetInitialReadbackSnapshot(binding, "other"));
+            editor.Reset();
+            Throws<InvalidOperationException>(() => editor.HasDocumentChanges(binding, "fixture", baseline));
+            Throws<InvalidOperationException>(() => editor.GetOriginalSnapshot(binding, "fixture"));
+            Throws<InvalidOperationException>(() => editor.GetInitialReadbackSnapshot(binding, "fixture"));
+            var reopened = editor.Begin("fixture", original, baseline);
+            Throws<InvalidOperationException>(() => editor.GetOriginalSnapshot(binding, "fixture"));
+            Require(!editor.HasDocumentChanges(reopened, "fixture", baseline), "Reopened document marked as modified");
+
+            // 5、实际候选等于原始值时不报修改，即使回读与初始显示值不同。
+            var originalWithDefault = JObject.Parse("{'Flag':true}");
+            var initialDefault = JObject.Parse("{'Flag':false}");
+            var current = JObject.Parse("{'Flag':true}");
+            var other = editor.Begin("different", originalWithDefault, initialDefault);
+            Require(!editor.HasDocumentChanges(other, "different", current), "Equivalent candidate marked as modified");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
