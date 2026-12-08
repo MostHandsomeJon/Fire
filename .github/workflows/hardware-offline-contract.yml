@@ -99,43 +99,88 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          # HW-08c2：统一核对项目和包声明，仅保留已知 Core 例外，不允许旧表现层框架重新扩散。
+          # HW-08c3：生成可复核的静态依赖清单，明确区分检查通过和零遗留声明。
           $solution = Get-Content -LiteralPath 'Firefly/FireflyLite.sln' -Raw
           $entries = [regex]::Matches($solution, '(?m)^Project\("[^"]+"\) = "[^"]+", "([^"]+\.csproj)"')
           if ($entries.Count -eq 0) { throw 'Solution project inventory empty.' }
           $legacy = @('Prism', 'Prism.Core', 'Prism.Wpf', 'Microsoft.Xaml.Behaviors', 'Microsoft.Xaml.Behaviors.Wpf',
             'PresentationCore', 'PresentationFramework', 'WindowsBase', 'System.Xaml')
-          $exceptions = @('FireflyLite.Hardware.Galvo.Base', 'FireflyLite.Hardware.Galvo.Ezcad3')
-          function Assert-LegacyReference([string]$projectName, [string]$referenceName, [string]$origin) {
+          # 例外绑定到实际项目相对路径，而不是可重复的项目文件名。
+          $exceptions = @(
+            'FireflyLite.Hardware.Galvo.Base\FireflyLite.Hardware.Galvo.Base.csproj',
+            'FireflyLite.Hardware.Galvo.Ezcad3\FireflyLite.Hardware.Galvo.Ezcad3.csproj'
+          )
+          $inventory = New-Object 'System.Collections.Generic.List[object]'
+          $findings = New-Object 'System.Collections.Generic.List[object]'
+          $visited = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+
+          function Add-LegacyFinding([string]$relative, [string]$referenceName, [string]$origin) {
             if ($legacy -notcontains $referenceName) { return }
-            if ($exceptions -ccontains $projectName -and $referenceName -in @('Prism', 'Prism.Core')) {
-              Write-Host "REMAINING LEGACY: $projectName / $referenceName ($origin)"
-              return
+            $status = 'Unreviewed'
+            if ($exceptions -ccontains $relative -and $referenceName -in @('Prism', 'Prism.Core')) {
+              $status = 'RemainingException'
             }
-            throw "Legacy presentation reference requires review: $projectName / $referenceName ($origin)"
+            $findings.Add([pscustomobject]@{
+              Project = $relative
+              Declaration = $referenceName
+              Origin = $origin
+              Status = $status
+            })
           }
 
           foreach ($entry in $entries) {
-            $relative = $entry.Groups[1].Value
+            $relative = $entry.Groups[1].Value.Replace('/', '\')
+            if (-not $visited.Add($relative)) { throw "Duplicate solution project entry: $relative" }
             $projectPath = Join-Path 'Firefly' $relative
             [xml]$project = Get-Content -LiteralPath $projectPath -Raw
-            $name = [IO.Path]::GetFileNameWithoutExtension($relative)
+            $before = $findings.Count
 
-            # 1、检查旧式程序集引用以及现代包引用的显式声明。
-            foreach ($reference in $project.SelectNodes("//*[local-name()='Reference' or local-name()='PackageReference']")) {
+            # 1、保留每个项目的显式程序集、现代包引用及旧式包声明的统计。
+            $references = $project.SelectNodes("//*[local-name()='Reference' or local-name()='PackageReference']")
+            foreach ($reference in $references) {
               $referenceName = ($reference.GetAttribute('Include') -split ',')[0]
-              Assert-LegacyReference $name $referenceName 'project'
+              Add-LegacyFinding $relative $referenceName $reference.LocalName
             }
 
-            # 2、同时检查同目录 packages.config，避免项目引用删除后仍保留旧包。
+            # 2、记录 packages.config 是否存在；缺少文件不等同于无传递依赖。
             $packagePath = Join-Path (Split-Path -Parent $projectPath) 'packages.config'
-            if (Test-Path -LiteralPath $packagePath -PathType Leaf) {
+            $hasPackages = Test-Path -LiteralPath $packagePath -PathType Leaf
+            $packageCount = 0
+            if ($hasPackages) {
               [xml]$packages = Get-Content -LiteralPath $packagePath -Raw
-              foreach ($package in $packages.SelectNodes("//*[local-name()='package']")) {
-                Assert-LegacyReference $name ($package.GetAttribute('id')) 'packages.config'
+              $packageNodes = $packages.SelectNodes("//*[local-name()='package']")
+              $packageCount = $packageNodes.Count
+              foreach ($package in $packageNodes) {
+                Add-LegacyFinding $relative ($package.GetAttribute('id')) 'packages.config'
               }
             }
+            $inventory.Add([pscustomobject]@{
+              Project = $relative
+              ExplicitReferences = $references.Count
+              HasPackagesConfig = $hasPackages
+              PackageDeclarations = $packageCount
+              LegacyDeclarations = $findings.Count - $before
+            })
           }
+
+          # 3、先保存完整审查结果，再决定 CI 是否失败，便于追查未审查声明。
+          New-Item -ItemType Directory -Path hardware-offline-results -Force | Out-Null
+          $inventory | Export-Csv -LiteralPath hardware-offline-results/solution-dependency-inventory.csv -NoTypeInformation -Encoding UTF8
+          $remaining = @($findings | Where-Object { $_.Status -eq 'RemainingException' })
+          $unreviewed = @($findings | Where-Object { $_.Status -eq 'Unreviewed' })
+          $summary = [ordered]@{
+            Scope = 'Explicit solution project and packages.config declarations only'
+            Projects = $inventory.Count
+            PackagesConfigFiles = @($inventory | Where-Object { $_.HasPackagesConfig }).Count
+            LegacyDeclarations = $findings.Count
+            RemainingExceptions = $remaining.Count
+            UnreviewedDeclarations = $unreviewed.Count
+            ZeroLegacyDeclarations = ($findings.Count -eq 0)
+            Findings = @($findings.ToArray())
+          }
+          ConvertTo-Json -InputObject $summary -Depth 5 | Set-Content -LiteralPath hardware-offline-results/legacy-dependency-review.json -Encoding UTF8
+          Write-Host "Legacy declarations: $($findings.Count); remaining exceptions: $($remaining.Count)"
+          if ($unreviewed.Count -ne 0) { throw 'Unreviewed legacy presentation declarations; inspect uploaded evidence.' }
       # 两种模式都使用既有 Newtonsoft.Json，仅做离线 JSON 检查。
       - uses: NuGet/setup-nuget@v2
       - name: Restore shared offline JSON dependency
