@@ -349,6 +349,7 @@ namespace FireflyLite.Hardware.OfflineChecks
             JsonDraftBaselineDeletionBoundary();
             OfflineDocumentBindingIdentity();
             OfflineDocumentCandidateIsolation();
+            OfflineDocumentArrayReplacementBoundary();
             OfflineSampleResourceIdentity();
             OfflineResourceFileDeclarations();
             VisionPortDeclarationBoundary();
@@ -1825,6 +1826,44 @@ namespace FireflyLite.Hardware.OfflineChecks
             Require(DeviceSettingsViewModelBuilder.BuildDeviceListFromInventory(inventory)[0].Name == "同名资料"
                 && assembly.Cameras[1].Device.Name == "同名资料",
                 "Offline list shares mutable source");
+        }
+
+        /// <summary>验证普通文档的数组回读保护，不涉及设备配置或文件保存。</summary>
+        private static void OfflineDocumentArrayReplacementBoundary()
+        {
+            var original = JObject.Parse("{'Title':'A','Items':[{'Name':'X','Remark':'keep'}],'Nested':{'List':[1,2]},'Complete':[1,2]}");
+            var baseline = JObject.Parse("{'Title':'A','Items':[{'Name':'X'}],'Nested':{'List':[1]},'Complete':[1,2]}");
+            var editor = new OfflineDocumentEditBaseline();
+            var binding = editor.Begin("fixture", original, baseline);
+
+            // 1、未编辑的数组保留原始内容，普通标量变化不受影响。
+            var title = (JObject)baseline.DeepClone();
+            title["Title"] = "B";
+            var candidate = editor.BuildCandidate(binding, "fixture", title);
+            Require((string)candidate["Title"] == "B" && JToken.DeepEquals(candidate["Items"], original["Items"])
+                && JToken.DeepEquals(candidate["Nested"], original["Nested"]), "Unchanged arrays lost original data");
+
+            // 2、初始回读省略扩展字段或数组项时，拒绝整体替换，包括嵌套属性。
+            var incomplete = (JObject)baseline.DeepClone();
+            incomplete["Items"][0]["Name"] = "Y";
+            Throws<InvalidOperationException>(() => editor.BuildCandidate(binding, "fixture", incomplete));
+            var nested = (JObject)baseline.DeepClone();
+            nested["Nested"]["List"] = new JArray(3);
+            Throws<InvalidOperationException>(() => editor.BuildCandidate(binding, "fixture", nested));
+            var cleared = (JObject)baseline.DeepClone();
+            cleared["Items"] = JValue.CreateNull();
+            Throws<InvalidOperationException>(() => editor.BuildCandidate(binding, "fixture", cleared));
+
+            // 3、原始值与初始回读一致的数组仍可整体编辑；新属性不覆盖原始内容。
+            var complete = (JObject)baseline.DeepClone();
+            complete["Complete"] = new JArray(2, 1);
+            complete["NewItems"] = new JArray("new");
+            var accepted = editor.BuildCandidate(binding, "fixture", complete);
+            Require(JToken.DeepEquals(accepted["Complete"], complete["Complete"])
+                && JToken.DeepEquals(accepted["NewItems"], complete["NewItems"])
+                && JToken.DeepEquals(accepted["Items"], original["Items"]), "Complete array replacement changed");
+            Require(JToken.DeepEquals(editor.BuildCandidate(binding, "fixture", baseline), original),
+                "Rejected replacement contaminated baseline");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
