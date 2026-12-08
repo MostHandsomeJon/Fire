@@ -13,6 +13,13 @@
     <LangVersion>7.3</LangVersion>
     <OutputPath>bin\$(Platform)\$(Configuration)\</OutputPath>
     <Deterministic>true</Deterministic>
+    <!-- 默认保留原有源码白名单检查；显式启用正式 Model 引用时使用独立输出目录。 -->
+    <UseFormalModel Condition="'$(UseFormalModel)' == ''">false</UseFormalModel>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(UseFormalModel)' == 'true'">
+    <OutputPath>bin\$(Platform)\$(Configuration)\FormalModel\</OutputPath>
+    <IntermediateOutputPath>obj\$(Platform)\$(Configuration)\FormalModel\</IntermediateOutputPath>
+    <DefineConstants>$(DefineConstants);FORMAL_MODEL</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System" />
@@ -30,6 +37,9 @@
     <Compile Include="..\FireflyLite.Hardware\Models\DeviceInfo.cs" />
     <Compile Include="..\FireflyLite.Hardware\Models\DeviceState.cs" />
     <Compile Include="..\FireflyLite.Hardware\Models\DeviceStateChangedEventArgs.cs" />
+  </ItemGroup>
+  <!-- 仅源码模式链接 Model 源文件；正式程序集模式不重复编译同名类型。 -->
+  <ItemGroup Condition="'$(UseFormalModel)' != 'true'">
     <!-- HW-02c：只链接普通配置 DTO 与展示投影，不读取文件，不构建设备实例。 -->
     <Compile Include="..\FireflyLite.Model\Devices\DeviceAssembly.cs" />
     <Compile Include="..\FireflyLite.Model\Devices\DeviceConfig.cs" />
@@ -40,6 +50,14 @@
     <Compile Include="..\FireflyLite.Model\Devices\CameraCaptureConfig.cs" />
     <Compile Include="..\FireflyLite.Model\Devices\CameraCalibrationConfig.cs" />
     <Compile Include="..\FireflyLite.Model\Devices\OfflineDeviceInventory.cs" />
+  </ItemGroup>
+  <!-- 正式 Model 模式仅引用已存在的纯数据项目，不引用 Hardware 整体或其他设备项目。 -->
+  <ItemGroup Condition="'$(UseFormalModel)' == 'true'">
+    <ProjectReference Include="..\FireflyLite.Model\FireflyLite.Model.csproj">
+      <Project>{C3D4E5F6-A7B8-9012-CDEF-123456789012}</Project>
+      <Name>FireflyLite.Model</Name>
+      <Private>True</Private>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>
