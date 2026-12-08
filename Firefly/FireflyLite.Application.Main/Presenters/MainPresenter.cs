@@ -474,14 +474,20 @@ namespace FireflyLite.Application.Main.Presenters
                 size = "—";
             View.SetProject(project.Info.Name, Display(workpiece.Material), Display(workpiece.Color),
                 size, project.Objects.Count);
-            // 首次保存、另存、重命名或成功浏览均更新路径索引；失败不登记。
-            if (_session.FilePath != null && !_session.IsDirty &&
-                (!_projectChoices.TryGetValue(_session.FilePath, out var oldName) ||
-                 !string.Equals(oldName, project.Info.Name, StringComparison.Ordinal)))
+            // 1、首次保存、另存、重命名或成功浏览均更新已确认的路径索引；未保存草稿不登记。
+            if (_session.FilePath != null && !_session.IsDirty)
             {
-                _projectChoices[_session.FilePath] = project.Info.Name;
-                SaveProjectIndex();
+                bool changed = !_projectChoices.TryGetValue(_session.FilePath, out var oldName) ||
+                    !string.Equals(oldName, project.Info.Name, StringComparison.Ordinal);
+                if (changed) _projectChoices[_session.FilePath] = project.Info.Name;
+
+                // 2、此前写入失败时，即使本次工程名称及路径未变，也重试保存内存索引。
+                // 索引读取失败与写入失败不同，读取失败仍保护原文件，不允许自动覆盖。
+                if (changed || (!_indexReadFailed && _indexWarning != null))
+                    SaveProjectIndex();
             }
+
+            // 3、文件索引失败不影响正式工程快照及本次内存选择列表。
             RefreshProjectChoices();
         }
 

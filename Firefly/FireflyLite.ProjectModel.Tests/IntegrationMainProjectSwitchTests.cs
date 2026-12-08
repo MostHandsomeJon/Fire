@@ -547,6 +547,92 @@ namespace FireflyLite.Tests.Integration
             }
         }
 
+        /// <summary>索引写入障碍解除后，同路径同名工程再次打开也能恢复索引持久化。</summary>
+        [TestMethod]
+        public void ProjectIndexRetriesUnchangedProjectAfterWriteFailure()
+        {
+            using (var f = new Fixture())
+            {
+                var index = Path.Combine(f.DirectoryPath, "retry-index.xml");
+                var view = new TestView { OpenPath = f.Old };
+                var windows = new TestWindows();
+                new MainPresenter(view, windows, index).Start();
+                try
+                {
+                    // 1、启动时索引不存在；随后以目录占据目标位置，稳定制造写入失败。
+                    Directory.CreateDirectory(index);
+                    view.Open();
+                    Assert.AreEqual("old", view.Name);
+                    Assert.AreEqual(f.Old, view.SelectedProjectPath);
+                    Assert.AreEqual(1, view.Choices.Count);
+                    StringAssert.Contains(view.Log, "工程索引未保存");
+
+                    // 2、解除障碍后再次打开相同归档，不依赖工程名称或路径发生变化。
+                    Directory.Delete(index);
+                    view.Open();
+                    Assert.IsTrue(File.Exists(index));
+                    Assert.AreEqual("old", view.Name);
+                    Assert.AreEqual(f.Old, view.SelectedProjectPath);
+                    Assert.IsFalse(view.Log.Contains("工程索引未保存"));
+                }
+                finally { view.DisposeView(); }
+
+                // 3、重新初始化 Presenter，确认磁盘索引可以恢复，而不会自动打开工程。
+                var restored = new TestView();
+                new MainPresenter(restored, new TestWindows(), index).Start();
+                try
+                {
+                    Assert.AreEqual(1, restored.Choices.Count);
+                    Assert.AreEqual(f.Old, restored.Choices[0].Key);
+                    Assert.IsNull(restored.SelectedProjectPath);
+                    restored.Select(f.Old);
+                    Assert.AreEqual("old", restored.Name);
+                }
+                finally { restored.DisposeView(); }
+            }
+        }
+
+        /// <summary>切换候选在关闭确认期间失效时保留正式会话，并在文件恢复后支持重试。</summary>
+        [TestMethod]
+        public void CandidateDisappearingDuringCloseKeepsFormalSession()
+        {
+            using (var f = new Fixture())
+            {
+                // 1、先登记两个工程，再回到原工程并打开其编辑窗口。
+                f.OpenInitial();
+                f.View.OpenPath = f.Next;
+                f.View.Open();
+                f.View.Select(f.Old);
+                f.View.Edit();
+                var original = f.Windows.EditorSession;
+                var originalBytes = File.ReadAllBytes(f.Old);
+
+                // 2、第一次候选校验已通过，但关闭确认期间目标文件失效。
+                f.Windows.OnClose = () => File.Delete(f.Next);
+                f.View.Select(f.Next);
+                Assert.AreEqual("old", f.View.Name);
+                Assert.AreEqual(f.Old, f.View.SelectedProjectPath);
+                Assert.AreEqual(2, f.View.Choices.Count);
+                Assert.IsFalse(f.View.ProjectBusy);
+                StringAssert.Contains(f.View.ProjectStatus, "不存在或已移动");
+                Assert.IsNull(f.Windows.EditorSession);
+                CollectionAssert.AreEqual(originalBytes, File.ReadAllBytes(f.Old));
+
+                // 3、旧窗口已经正常释放，但正式会话仍可重新编辑。
+                f.Windows.OnClose = null;
+                f.View.Edit();
+                Assert.AreSame(original, f.Windows.EditorSession);
+                using (var recovered = ProjectSession.CreateNew("recovered")) recovered.SaveAs(f.Next);
+
+                // 4、恢复候选后再次选择，不需要重新登记或浏览。
+                f.View.Select(f.Next);
+                Assert.AreEqual("recovered", f.View.Name);
+                Assert.AreEqual(f.Next, f.View.SelectedProjectPath);
+                Assert.IsFalse(f.View.ProjectBusy);
+                Assert.ThrowsException<ObjectDisposedException>(() => { var unused = original.Current; });
+            }
+        }
+
         /// <summary>系统设置不要求存在工程，普通工程切换不关闭独立设置窗口。</summary>
         [TestMethod]
         public void SystemSettingsIndependentOfProjectSelection()

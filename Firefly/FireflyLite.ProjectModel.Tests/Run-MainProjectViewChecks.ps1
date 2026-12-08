@@ -45,7 +45,8 @@ $reviewed = @(
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_FormalSummaryNamePathAndMissingValues',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_StatusFeedbackAndActionAvailability',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_RealEditorSaveRefreshesMainView',
-    'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_RealEditorCancelAndDiscardSelection'
+    'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_RealEditorCancelAndDiscardSelection',
+    'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_ArchiveFailureSaveAsAndIndexRestart'
 )
 if ($expected.Count -ne $reviewed.Count -or (Compare-Object $reviewed $expected)) { throw 'Main project view test allowlist changed; review required.' }
 Write-Host "Main project view expected tests: $($expected.Count)"

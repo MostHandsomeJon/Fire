@@ -454,13 +454,102 @@ namespace FireflyLite.Tests.ObjectProperties
             finally { Directory.Delete(directory, true); }
         }
 
-        /// <summary>使用正式 Presenter 的隔离构造入口，禁止读写真实用户工程索引。</summary>
-        private static void StartIsolatedPresenter(MainView view, IWindowService windows)
+        /// <summary>真实主界面与编辑窗完成保存失败恢复、另存及重启索引恢复的离线业务闭环。</summary>
+        [TestMethod]
+        public void MainProject_ArchiveFailureSaveAsAndIndexRestart()
         {
+            var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                string index = Path.Combine(directory, "index.xml");
+                string first = Path.Combine(directory, "a.firefly");
+                string second = Path.Combine(directory, "b.firefly");
+                byte[] originalBytes;
+                using (var view = new MainView())
+                using (var windows = new OfflineEditorWindows())
+                {
+                    StartIsolatedPresenter(view, windows, index);
+                    Click(view, "newProjectButton");
+                    var editor = windows.Editor;
+                    var name = EditorField<TextBox>(editor, "_projectNameInput");
+                    name.Text = "A";
+                    var workpiece = EditorField<TextBox[]>(editor, "_workpieceInputs");
+                    workpiece[1].Text = "原工件材质";
+
+                    // 1、首次保存目标不存在，失败不得产生正式工程、路径索引或释放编辑草稿。
+                    Assert.IsFalse(SaveEditor(editor, Path.Combine(directory, "missing", "a.firefly")));
+                    Assert.IsNull(view.SelectedProjectPath);
+                    Assert.AreEqual("—", Field<Label>(view, "projectNameValue").Text);
+                    Assert.IsFalse(File.Exists(index));
+                    Assert.IsTrue(editor.HasUnsavedWork);
+                    Assert.IsTrue(windows.Session.HasActiveDraft);
+                    Assert.AreSame(editor, windows.Editor);
+
+                    // 2、同一窗口重试成功后才接管正式会话，并提交路径索引。
+                    Assert.IsTrue(SaveEditor(editor, first));
+                    Assert.AreEqual(first, view.SelectedProjectPath);
+                    Assert.AreEqual("A", Field<Label>(view, "projectNameValue").Text);
+                    Assert.IsTrue(File.Exists(index));
+                    originalBytes = File.ReadAllBytes(first);
+
+                    // 3、另存到当前路径必须拒绝；正式摘要、文件字节及草稿保持原状。
+                    name.Text = "B";
+                    workpiece[1].Text = "新工件材质";
+                    Assert.IsFalse(SaveEditor(editor, first));
+                    Assert.AreEqual(first, view.SelectedProjectPath);
+                    Assert.AreEqual("A", Field<Label>(view, "projectNameValue").Text);
+                    Assert.AreEqual("原工件材质", Field<Label>(view, "currentProjectValue").Text);
+                    CollectionAssert.AreEqual(originalBytes, File.ReadAllBytes(first));
+                    Assert.IsTrue(editor.HasUnsavedWork);
+
+                    // 4、有效另存成功后路径、摘要、列表同步更新，保留原归档。
+                    Assert.IsTrue(SaveEditor(editor, second));
+                    Assert.AreEqual(second, view.SelectedProjectPath);
+                    Assert.AreEqual(second, Field<Label>(view, "projectPathValue").Text);
+                    Assert.AreEqual("B", Field<Label>(view, "projectNameValue").Text);
+                    Assert.AreEqual("新工件材质", Field<Label>(view, "currentProjectValue").Text);
+                    Assert.AreEqual(2, Field<DarkComboBox>(view, "darkComboBox1").Items.Count);
+                    Assert.IsFalse(editor.HasUnsavedWork);
+                    CollectionAssert.AreEqual(originalBytes, File.ReadAllBytes(first));
+                    Assert.IsTrue(windows.CloseProjectEditor());
+                }
+
+                // 5、独立宿主重启仅恢复列表；选择原工程才重新加载并显示原始工件数据。
+                using (var view = new MainView())
+                using (var windows = new OfflineEditorWindows())
+                {
+                    StartIsolatedPresenter(view, windows, index);
+                    Assert.AreEqual(2, Field<DarkComboBox>(view, "darkComboBox1").Items.Count);
+                    Assert.IsNull(view.SelectedProjectPath);
+                    Assert.AreEqual("—", Field<Label>(view, "projectNameValue").Text);
+                    Assert.IsNull(windows.Editor);
+                    SelectPath(view, first);
+                    Assert.AreEqual(first, view.SelectedProjectPath);
+                    Assert.AreEqual("A", Field<Label>(view, "projectNameValue").Text);
+                    Assert.AreEqual("原工件材质", Field<Label>(view, "currentProjectValue").Text);
+                }
+                using (var saved = ProjectSession.OpenSaved(second))
+                {
+                    Assert.AreEqual("B", saved.Current.Info.Name);
+                    Assert.AreEqual("新工件材质", saved.Current.Workpiece.Material);
+                }
+                CollectionAssert.AreEqual(originalBytes, File.ReadAllBytes(first));
+            }
+            finally { Directory.Delete(directory, true); }
+        }
+
+        /// <summary>使用正式 Presenter 的隔离构造入口，禁止读写真实用户工程索引。</summary>
+        /// <param name="view">实际主界面。</param>
+        /// <param name="windows">离线窗口服务。</param>
+        /// <param name="indexPath">测试专用索引路径；空值禁用持久化。</param>
+        private static void StartIsolatedPresenter(MainView view, IWindowService windows, string indexPath = null)
+        {
+            // 使用隔离构造入口，既能覆盖真实索引事务，也不污染本机应用数据。
             var constructor = typeof(MainPresenter).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
                 null, new[] { typeof(IMainView), typeof(IWindowService), typeof(string) }, null);
             Assert.IsNotNull(constructor);
-            ((MainPresenter)constructor.Invoke(new object[] { view, windows, null })).Start();
+            ((MainPresenter)constructor.Invoke(new object[] { view, windows, indexPath })).Start();
         }
 
         /// <summary>模拟普通工程按钮的 Click 事件，不要求测试桌面处于前台。</summary>
