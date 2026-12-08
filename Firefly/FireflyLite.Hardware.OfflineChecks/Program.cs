@@ -324,6 +324,8 @@ namespace FireflyLite.Hardware.OfflineChecks
             OfflineSampleDisplaySelection();
             RvbSharedConfigurationSchema();
             RvbInvalidConfigurationDiagnostics();
+            IntrinsicInventoryMissingEntries();
+            IntrinsicInventoryPreservesIdentity();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -576,7 +578,8 @@ namespace FireflyLite.Hardware.OfflineChecks
                 typeof(OfflineCameraSample), typeof(OfflineCameraSampleSet),
                 typeof(OfflineCameraSampleOrigin), typeof(OfflineCameraSampleKind),
                 typeof(OfflineCameraView), typeof(OfflineDeviceInventory),
-                typeof(OfflineDeviceInventoryItem), typeof(DeviceAssembly)
+                typeof(OfflineDeviceInventoryItem), typeof(DeviceAssembly),
+                typeof(OfflineIntrinsicInventory), typeof(OfflineIntrinsicInventoryItem), typeof(IntrinsicDisplaySlot)
             };
             var owner = typeof(CameraConfigurationProfile).Assembly;
 #if FORMAL_MODEL
@@ -750,6 +753,84 @@ namespace FireflyLite.Hardware.OfflineChecks
             return issues.Exists(x => x.DeviceKey == "fixture-camera"
                 && x.ResourceType == AssemblyResourceType.Capture
                 && x.FilePath == "fixture.json" && x.FieldName == field);
+        }
+
+        /// <summary>
+        /// HW-05b：验证内参展示清单区分缺失列表、空列表、空条目及未填满的位置。
+        /// 仅构造没有标定数值的内存对象。
+        /// </summary>
+        private static void IntrinsicInventoryMissingEntries()
+        {
+            var config = new CameraIntrinsicConfig { Key = "fixture", Brand = "RVBUST", CameraType = "Stereo" };
+
+            // 1、缺失列表与明确存在的空列表都展示两个预期位置，但保留来源差异。
+            var missing = OfflineIntrinsicInventory.FromConfig(config);
+            Require(!missing.HasUnitList && missing.DeclaredEntryCount == null
+                && missing.ExpectedUnitCount == 2 && missing.Items.Count == 2,
+                "Missing intrinsic list description changed");
+            Require(missing.Items[0].DisplaySlot == IntrinsicDisplaySlot.Left
+                && missing.Items[1].DisplaySlot == IntrinsicDisplaySlot.Right
+                && !missing.Items[0].HasListEntry && !missing.Items[1].HasUnit,
+                "Missing display slots inferred as present");
+            config.Cameras = new List<CameraIntrinsicUnit>();
+            var empty = OfflineIntrinsicInventory.FromConfig(config);
+            Require(empty.HasUnitList && empty.DeclaredEntryCount == 0
+                && empty.Items.Count == 2 && !empty.Items[0].HasListEntry,
+                "Empty list mistaken for missing list");
+
+            // 2、空条目仍占据原索引，缺失位置不能通过复制已有条目来填补。
+            config.Cameras.Add(null);
+            var partial = OfflineIntrinsicInventory.FromConfig(config);
+            Require(partial.Items[0].HasListEntry && !partial.Items[0].HasUnit
+                && !partial.Items[1].HasListEntry && !partial.Items[1].HasUnit
+                && config.Cameras.Count == 1, "Null and absent entries confused");
+            Throws<ArgumentNullException>(() => OfflineIntrinsicInventory.FromConfig(null));
+        }
+
+        /// <summary>验证原始名称、额外条目、未知布局及展示快照独立性，不推断物理身份。</summary>
+        private static void IntrinsicInventoryPreservesIdentity()
+        {
+            var first = new CameraIntrinsicUnit { Name = "Right" };
+            var config = new CameraIntrinsicConfig
+            {
+                Key = "original", Brand = "RVBUST", CameraType = "Stereo",
+                Cameras = new List<CameraIntrinsicUnit>
+                {
+                    first, new CameraIntrinsicUnit { Name = "Right" }, new CameraIntrinsicUnit()
+                }
+            };
+
+            // 1、保留重复名称和额外条目；左侧显示位置不代表实际名称或物理角色。
+            var snapshot = OfflineIntrinsicInventory.FromConfig(config);
+            Require(snapshot.Key == "original" && snapshot.Brand == "RVBUST"
+                && snapshot.CameraType == "Stereo" && snapshot.DeclaredEntryCount == 3
+                && snapshot.Items.Count == 3, "Original list metadata lost");
+            Require(snapshot.Items[0].Name == "Right" && snapshot.Items[1].Name == "Right"
+                && snapshot.Items[0].DisplaySlot == IntrinsicDisplaySlot.Left
+                && snapshot.Items[1].DisplaySlot == IntrinsicDisplaySlot.Right
+                && snapshot.Items[2].Index == 2 && snapshot.Items[2].DisplaySlot == IntrinsicDisplaySlot.Unassigned
+                && snapshot.Items[2].HasUnit && snapshot.Items[2].Name == null,
+                "Display order or raw name changed");
+
+            // 2、修改原始配置和列表不会改变已有快照，列表也不能从外部编辑。
+            first.Name = "edited";
+            config.Key = "edited";
+            config.CameraType = "Mono";
+            config.Cameras.RemoveAt(2);
+            Require(snapshot.Key == "original" && snapshot.Items[0].Name == "Right"
+                && snapshot.Items.Count == 3 && snapshot.ExpectedUnitCount == 2, "Snapshot followed source");
+            Throws<NotSupportedException>(() => ((IList<OfflineIntrinsicInventoryItem>)snapshot.Items).Clear());
+
+            // 3、单目额外项不被隐藏；未知类型不进行单目或双目推断。
+            var mono = OfflineIntrinsicInventory.FromConfig(config);
+            Require(mono.ExpectedUnitCount == 1 && mono.Items.Count == 2
+                && mono.Items[0].DisplaySlot == IntrinsicDisplaySlot.Main
+                && mono.Items[1].DisplaySlot == IntrinsicDisplaySlot.Unassigned, "Mono extra item hidden");
+            config.CameraType = "stereo";
+            var unknown = OfflineIntrinsicInventory.FromConfig(config);
+            Require(unknown.ExpectedUnitCount == null && unknown.CameraType == "stereo"
+                && unknown.Items.Count == 2 && unknown.Items[0].DisplaySlot == IntrinsicDisplaySlot.Unassigned,
+                "Unknown layout inferred");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
