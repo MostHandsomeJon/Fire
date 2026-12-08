@@ -66,6 +66,15 @@ namespace FireflyLite.Application.UI.Controls
             Phase=CanvasEditPhase.AwaitingConfirmation;return true;
         }
 
+        /// <summary>读取当前拖动意图；不结束手势，也不发布正式编辑事件。</summary>
+        /// <returns>当前独立预览请求；空闲时为空。</returns>
+        internal CanvasEditRequest CapturePreviewRequest()
+        {
+            if(Phase==CanvasEditPhase.AwaitingConfirmation)return Pending;
+            if(Phase!=CanvasEditPhase.Dragging)return null;
+            return new CanvasEditRequest(_tool,_revision,_version,Start,End);
+        }
+
         public void Cancel()
         {
             Pending=null;_version=null;Phase=CanvasEditPhase.Idle;

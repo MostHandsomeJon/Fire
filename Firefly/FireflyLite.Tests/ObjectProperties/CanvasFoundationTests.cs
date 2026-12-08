@@ -96,6 +96,109 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>实际候选场景渲染的椭圆边界与正式提交一致，原稿及版本在预览期间不变。</summary>
+        [TestMethod]
+        public void CanvasEditPreview_RendersCandidateAndKeepsFormalSceneIsolated()
+        {
+            var items=new ObjectCollection();
+            using(var list=new ObjectListControl())
+            using(var panel=new ObjectPropertiesPanel())
+            using(var coordinator=new ObjectListCoordinator(items,list,panel))
+            using(var canvas=new DrawingCanvasControl())
+            {
+                Assert.IsTrue(coordinator.TryApplyCanvasEdit(new CanvasEditRequest(CanvasEditTool.Ellipse,0,null,
+                    new PlanarPoint(0,0),new PlanarPoint(20,8))));
+                var id=coordinator.SelectedId.Value;
+                Assert.IsTrue(items.TryGetVersion(id,out var version));
+                var original=CanvasScene.Capture(items);
+                var request=new CanvasEditRequest(CanvasEditTool.Rotate,items.Revision,version,
+                    new PlanarPoint(20,4),new PlanarPoint(10,14));
+                const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+                var build=typeof(CanvasScene).GetMethod("BuildEditPreview",flags);
+                var preview=(CanvasScene)build.Invoke(original,new object[]{request,id});
+                Assert.AreNotSame(original,preview);
+                Assert.AreEqual(original.Revision,preview.Revision);
+                Assert.AreSame(version,preview.Items[0].Version);
+                Assert.AreEqual(0d,((EllipseObject)items.GetSnapshot()[0]).RotationAngle);
+                var view=new CanvasViewport();
+                var renderer=CanvasSceneRenderer.CreateScreenPreview();
+                using(var bitmap=new Bitmap(800,600))
+                using(var graphics=Graphics.FromImage(bitmap))
+                {
+                    // 1、用实际类型渲染器记录旋转后的真实屏幕边界。
+                    var baseline=new CanvasRenderFrame(original,view,bitmap.Size,id);
+                    var candidate=new CanvasRenderFrame(preview,view,bitmap.Size,id);
+                    renderer.Draw(graphics,baseline,SystemFonts.DefaultFont);
+                    renderer.Draw(graphics,candidate,SystemFonts.DefaultFont);
+                    Assert.IsTrue(baseline.TryGetDisplayBounds(id,out var before));
+                    Assert.IsTrue(candidate.TryGetDisplayBounds(id,out var after));
+                    Assert.IsTrue(before.Width>before.Height);
+                    Assert.IsTrue(after.Height>after.Width);
+                    Assert.AreEqual(1L,items.Revision);
+                    // 2、正式提交同一意图后，用同一渲染器比较实际边界。
+                    Assert.IsTrue(coordinator.TryApplyCanvasEdit(request));
+                    var applied=new CanvasRenderFrame(CanvasScene.Capture(items),view,bitmap.Size,id);
+                    renderer.Draw(graphics,applied,SystemFonts.DefaultFont);
+                    Assert.IsTrue(applied.TryGetDisplayBounds(id,out var committed));
+                    Assert.AreEqual(after,committed);
+                    Assert.AreEqual(2L,items.Revision);
+                }
+            }
+        }
+
+        /// <summary>候选绘制不发布正式命中帧，取消后恢复原场景，非法尺寸不允许提交。</summary>
+        [TestMethod]
+        public void CanvasEditPreview_InvalidCandidateAndCancelRestoreFormalDisplay()
+        {
+            var items=new ObjectCollection();
+            var rectangle=new RectangleObject(0,0,0,20,20);
+            items.Add(rectangle);
+            using(var canvas=new DrawingCanvasControl())
+            {
+                const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+                var type=typeof(DrawingCanvasControl);
+                var surface=(Control)type.GetField("_surface",flags).GetValue(canvas);
+                surface.ClientSize=ViewSize;
+                var scene=CanvasScene.Capture(items);
+                canvas.LoadScene(scene,rectangle.Id);
+                var gesture=(CanvasEditGesture)type.GetField("_gesture",flags).GetValue(canvas);
+                var reference=type.GetField("_editReference",flags);
+                var last=type.GetField("_lastDisplay",flags);
+                var paint=type.GetMethod("PaintScene",flags);
+                var build=type.GetMethod("TryBuildGesturePreview",flags);
+                reference.SetValue(canvas,scene.Items[0]);
+                gesture.Begin(CanvasEditTool.Resize,scene.Revision,scene.Items[0].Version,new PlanarPoint(20,20));
+                gesture.Update(new PlanarPoint(30,40));
+                object[] args={null,null};
+                Assert.IsTrue((bool)build.Invoke(canvas,args));
+                Assert.AreEqual(30d,((CanvasScene)args[0]).Items[0].Placement.Width.Value);
+                using(var bitmap=new Bitmap(surface.Width,surface.Height))
+                using(var graphics=Graphics.FromImage(bitmap))
+                {
+                    var e=new PaintEventArgs(graphics,surface.ClientRectangle);
+                    paint.Invoke(canvas,new object[]{surface,e});
+                    Assert.IsNull(last.GetValue(canvas));
+                    // 1、越过固定锚点后不再返回上一有效候选。
+                    Assert.IsTrue(gesture.Finish(new PlanarPoint(-1,-1)));
+                    Assert.IsFalse((bool)build.Invoke(canvas,args));
+                    Assert.IsNull(args[0]);
+                    int requests=0;
+                    canvas.EditRequested+=(sender,eventArgs)=>requests++;
+                    type.GetMethod("ApplyGesture",flags).Invoke(canvas,null);
+                    Assert.AreEqual(0,requests);
+                    paint.Invoke(canvas,new object[]{surface,e});
+                    Assert.IsNull(last.GetValue(canvas));
+                    // 2、取消重新绘制正式场景；对象原稿从未发生修改。
+                    canvas.DiscardCanvasEdit();
+                    paint.Invoke(canvas,new object[]{surface,e});
+                    Assert.IsNotNull(last.GetValue(canvas));
+                    Assert.IsFalse(canvas.HasPendingCanvasEdit);
+                    Assert.AreEqual(1L,items.Revision);
+                    Assert.AreEqual(20d,ObjectPlacementAdapter.Read(items.GetSnapshot()[0]).Width.Value);
+                }
+            }
+        }
+
         /// <summary>世界 Y 向上，屏幕 Y 向下，正反转换一致。</summary>
         [TestMethod]
         public void Viewport_CoordinatesRoundTrip()

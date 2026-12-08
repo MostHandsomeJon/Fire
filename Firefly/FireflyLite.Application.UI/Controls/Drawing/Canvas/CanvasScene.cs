@@ -15,6 +15,8 @@ namespace FireflyLite.Application.UI.Controls
         public GeometryObjectType Type { get; }
         public bool Visible { get; }
         public PlacementSnapshot Placement { get; }
+        /// <summary>私有离线原稿副本，仅用于从同一基线创建编辑候选，永不向外部暴露。</summary>
+        private readonly IGeometryObject _editSource;
         /// <summary>私有基础图形屏幕预览参数；不对业务层公开。</summary>
         internal BasicShapePreview BasicPreview { get; }
         /// <summary>私有扩展图形屏幕显示参数。</summary>
@@ -30,12 +32,26 @@ namespace FireflyLite.Application.UI.Controls
         internal CanvasReference(IGeometryObject item, ObjectVersionStamp version)
         {
             Version = version; Name = item.Name; Type = item.ObjectType; Visible = item.Visible;
+            _editSource = item.CloneForEdit();
             Placement = ObjectPlacementAdapter.Read(item);
             BasicPreview = BasicShapePreview.Capture(item);
             ExtendedPreview = ExtendedShapePreview.Capture(item);
             TextPreview = item is TextObject text ? new TextScreenPreview(text) : null;
             BarcodePreview = item is BarcodeObject barcode ? new BarcodePreviewRequest(barcode) : null;
             ImagePreview = item is ImageObject image ? new ImagePreviewRequest(image) : null;
+        }
+
+        /// <summary>由正式版本的独立副本生成临时显示项，复用提交时的候选和校验规则。</summary>
+        /// <param name="request">具有当前对象版本凭据的编辑意图。</param>
+        /// <returns>同身份的临时显示项，不修改原稿快照。</returns>
+        internal CanvasReference CreateEditPreview(CanvasEditRequest request)
+        {
+            // 与集合版本契约一致，凭据必须是同一实例，禁止跨集合或过期预览。
+            if (!Visible || !ReferenceEquals(Version, request.Version))
+                throw new ArgumentException("画布编辑对象或版本已变化。");
+            var candidate = CanvasEditCandidate.Edit(_editSource.CloneForEdit(), request);
+            CanvasEditCandidate.ValidatePlacement(candidate);
+            return new CanvasReference(candidate, Version);
         }
 
         /// <summary>获取屏幕参考框；未知边界及零尺寸对象使用原稿参考点。</summary>
@@ -72,6 +88,24 @@ namespace FireflyLite.Application.UI.Controls
                 return new CanvasReference(item, version);
             }).ToArray();
             return new CanvasScene(collection.Revision, rows);
+        }
+
+        /// <summary>构建只用于绘制的临时场景，保持对象列表顺序及正式场景不变。</summary>
+        /// <param name="request">当前拖动或待确认的编辑请求。</param>
+        /// <param name="selected">正式选中对象身份。</param>
+        /// <returns>仅替换目标显示项的独立场景，不能用于正式提交。</returns>
+        internal CanvasScene BuildEditPreview(CanvasEditRequest request, Guid? selected)
+        {
+            if (request == null || request.Version == null || request.Revision != Revision ||
+                selected != request.Version.ObjectId)
+                throw new ArgumentException("画布草稿已过期或选择已变化。");
+            // 1、严格查找正式显示项，不通过名称或索引推断对象身份。
+            var original = Items.FirstOrDefault(item => item.Id == selected);
+            if (original == null) throw new ArgumentException("画布编辑对象不存在。");
+            // 2、仅替换被编辑的项，其余显示项和顺序保持原样。
+            var candidate = original.CreateEditPreview(request);
+            return new CanvasScene(Revision, Items.Select(item =>
+                ReferenceEquals(item, original) ? candidate : item).ToArray());
         }
 
         /// <summary>按反向显示顺序命中参考框；隐藏对象不参加。容差固定为屏幕像素。</summary>

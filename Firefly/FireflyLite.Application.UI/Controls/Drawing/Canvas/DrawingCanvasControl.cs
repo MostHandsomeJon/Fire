@@ -511,8 +511,10 @@ namespace FireflyLite.Application.UI.Controls
             if(!TryGestureWorld(e.Location,out var point)||!_gesture.Finish(point)){CancelGesture();return;}
             if(_surface.Capture)_surface.Capture=false;
             _surface.Cursor=Cursors.Default;
-            _applyGesture.Enabled=true;
-            _hint.Text="草稿待确认：应用 / Enter，取消 / Esc。";
+            // 非法候选仍允许取消，不允许作为有效对象应用。
+            bool valid = _gesture.Pending.Version == null || TryBuildGesturePreview(out _, out _);
+            _applyGesture.Enabled=valid;
+            _hint.Text=valid?"草稿待确认：应用 / Enter，取消 / Esc。":"编辑候选无效，请取消后重新拖动。";
             _surface.Invalidate();
         }
 
@@ -520,6 +522,12 @@ namespace FireflyLite.Application.UI.Controls
         {
             if(_gesture.Phase!=CanvasEditPhase.AwaitingConfirmation)return;
             var request=_gesture.Pending;
+            // Enter 与按钮共用拦截，不能绕过非法预览的校验。
+            if(request.Version!=null&&!TryBuildGesturePreview(out _,out var error))
+            {
+                _hint.Text=error;
+                return;
+            }
             EditRequested?.Invoke(this,request);
             // 宿主成功提交会刷新场景；失败不修改正式集合。
             if(request.Accepted)CancelGesture();
@@ -579,51 +587,7 @@ namespace FireflyLite.Application.UI.Controls
                         break;
                     case CanvasEditTool.Ellipse:
                         if(rect.Width>0&&rect.Height>0)g.DrawEllipse(pen,rect);break;
-                    case CanvasEditTool.Move:
-                        if(_editReference!=null&&_lastDisplay.TryGetDisplayBounds(_editReference.Id,out var moved))
-                        {
-                            moved.Offset(b.X-a.X,b.Y-a.Y);moved.Inflate(2,2);
-                            g.DrawRectangle(pen,moved.X,moved.Y,moved.Width,moved.Height);
-                        }
-                        break;
-                    case CanvasEditTool.LineStart:
-                    case CanvasEditTool.LineEnd:
-                        if(_editReference?.BasicPreview!=null&&
-                            _editReference.BasicPreview.TryGetLineEndpoints(out var ls,out var le))
-                        {
-                            var other=_gesture.ActiveTool==CanvasEditTool.LineStart?le:ls;
-                            g.DrawLine(pen,b,_view.ToScreen(other.X,other.Y,size));
-                        }
-                        break;
-                    case CanvasEditTool.Rotate:
-                        DrawRotationGuide(g,pen,start,end);
-                        break;
-                    case CanvasEditTool.Resize:
-                    case CanvasEditTool.ResizeTopLeft:
-                    case CanvasEditTool.ResizeTop:
-                    case CanvasEditTool.ResizeLeft:
-                    case CanvasEditTool.ResizeRight:
-                    case CanvasEditTool.ResizeBottomLeft:
-                    case CanvasEditTool.ResizeBottom:
-                    case CanvasEditTool.ResizeBottomRight:
-                        if(_editReference==null)break;
-                        try
-                        {
-                            var p=_editReference.Placement;
-                            // 与正式事务共享固定锚点和尺寸计算；此处只画名义尺寸框。
-                            CanvasEditCandidate.TryResizeAnchor(_gesture.ActiveTool,out int dragged);
-                            CanvasEditCandidate.ResizeDimensions(p,end,
-                                _editReference.ImagePreview?.Display.LockAspectRatio==true,dragged,out double w,out double h);
-                            int anchor=8-dragged;
-                            var fixedPoint=p.GetAnchor(anchor);
-                            double x=fixedPoint.X-w*(anchor%3)/2;
-                            double y=fixedPoint.Y-h*(2-anchor/3)/2;
-                            var left=_view.ToScreen(x,y,size);
-                            var right=_view.ToScreen(x+w,y+h,size);
-                            g.DrawRectangle(pen,left.X,right.Y,right.X-left.X,left.Y-right.Y);
-                        }
-                        catch(ArgumentException){/* 无效草稿不显示尺寸框。 */}
-                        break;
+                    // 现有对象的变换由 PaintScene 中的候选场景绘制；此处只保留新建图元辅助线。
                 }
             }
         }
@@ -674,7 +638,7 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
-        /// <summary>仅显示旋转径向和角度；直线额外预览实际端点，不伪造其他对象轮廓。</summary>
+        /// <summary>叠加旋转径向和角度；对象轮廓由公共候选渲染器绘制。</summary>
         private void DrawRotationGuide(Graphics g,Pen pen,PlanarPoint start,PlanarPoint end)
         {
             if(_editReference==null)return;
@@ -692,15 +656,6 @@ namespace FireflyLite.Application.UI.Controls
                 g.DrawEllipse(pen,center.X-3,center.Y-3,6,6);
                 using(var brush=new SolidBrush(Color.Gold))
                     g.DrawString(angle.ToString("F2")+"°",Font,brush,b.X+8,b.Y+8);
-                // 2、直线端点有明确原稿几何，可以显示真实旋转候选。
-                if(_editReference.BasicPreview!=null&&
-                    _editReference.BasicPreview.TryGetLineEndpoints(out var ls,out var le))
-                {
-                    var transform=PreviewTransform2D.Rotate(angle,pivot);
-                    var left=transform.Map(ls);
-                    var right=transform.Map(le);
-                    g.DrawLine(pen,_view.ToScreen(left.X,left.Y,size),_view.ToScreen(right.X,right.Y,size));
-                }
             }
             catch(ArgumentException){/* 中心附近或超界时不显示非法旋转候选。 */}
         }
@@ -762,7 +717,26 @@ namespace FireflyLite.Application.UI.Controls
             _surface.Invalidate();
         }
 
-        /// <summary>绘制参考框和定位点；虚线边界不等同于真实轮廓。</summary>
+        /// <summary>从当前正式快照及手势构建临时候选，错误不产生上一次预览残留。</summary>
+        /// <param name="preview">成功时返回独立候选场景。</param>
+        /// <param name="error">失败时的可读原因。</param>
+        private bool TryBuildGesturePreview(out CanvasScene preview,out string error)
+        {
+            preview=null;
+            error=null;
+            var request=_gesture.CapturePreviewRequest();
+            if(_scene==null||request==null||request.Version==null)return false;
+            try
+            {
+                preview=_scene.BuildEditPreview(request,_selected);
+                return true;
+            }
+            catch(ArgumentException ex){error=ex.Message;}
+            catch(NotSupportedException ex){error=ex.Message;}
+            return false;
+        }
+
+        /// <summary>正式及临时候选均使用现有类型渲染器；候选帧绝不进入正式命中记录。</summary>
         private void PaintScene(object sender, PaintEventArgs e)
         {
             var g = e.Graphics;
@@ -772,6 +746,22 @@ namespace FireflyLite.Application.UI.Controls
             DrawGrid(g, size);
             if (_scene == null) return;
             _lastDisplay=null;
+            // 1、拖动和待确认阶段统一渲染实际对象候选，保持原有层级及工程资源解析器。
+            if(_gesture.Phase!=CanvasEditPhase.Idle && _editReference!=null)
+            {
+                bool valid=TryBuildGesturePreview(out var preview,out var error);
+                var draftFrame=new CanvasRenderFrame(valid?preview:_scene,_view,size,_selected);
+                _renderer.Draw(g,draftFrame,Font);
+                // 2、只显示当前有效候选；失败回退正式显示，并明确提示无效原因。
+                if(valid&&_gesture.ActiveTool==CanvasEditTool.Rotate)
+                    using(var pen=new Pen(Color.Gold,1){DashStyle=DashStyle.Dash})
+                        DrawRotationGuide(g,pen,_gesture.Start,_gesture.End);
+                if(!valid&&!string.IsNullOrEmpty(error)&&!_gesture.Start.Equals(_gesture.End))
+                    using(var brush=new SolidBrush(Color.Gold))
+                        g.DrawString("预览无效："+error,Font,brush,new RectangleF(8,8,Math.Max(1,size.Width-16),48));
+                return;
+            }
+            // 3、仅正式场景完成渲染后才能发布正式命中记录。
             var frame=new CanvasRenderFrame(_scene,_view,size,_selected);
             _renderer.Draw(g,frame,Font);
             _lastDisplay=frame;
