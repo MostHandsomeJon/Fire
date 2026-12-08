@@ -874,6 +874,64 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>文字、条码和图片使用原编辑器实例及紧凑布局，保留内容和资源操作。</summary>
+        [TestMethod]
+        public void Editor_CompactContentEditorsPreserveInputsAndTabs()
+        {
+            using(var standard=new ObjectPropertiesPanel())
+            using(var form=new ProjectEditorForm(message=>false))
+            {
+                form.Show();
+                var panel=Field<ObjectPropertiesPanel>(form,"propertiesPanel");
+                var objects=Field<ObjectListCoordinator>(form,"_objects");
+                var collection=Field<ObjectCollection>(form,"_collection");
+                var body=Field<Panel>(panel,"_specificBody");
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Text));
+                var text=panel.TextPanel;
+                Assert.IsTrue(text.Height<standard.TextPanel.Height);
+                Assert.AreEqual(text.Height,body.Height);
+                var content=Field<TextBox>(text,"_content");
+                var font=Field<TableLayoutPanel>(text,"_fontLayout");
+                Assert.AreEqual(30F,font.RowStyles[0].Height);
+                Assert.AreEqual(Field<TableLayoutPanel>(standard.TextPanel,"_contentLayout").RowStyles[1].Height,
+                    Field<TableLayoutPanel>(text,"_contentLayout").RowStyles[1].Height);
+                long revision=collection.Revision;
+                content.Text+=" 草稿";
+                Assert.IsTrue(form.HasPendingEdits);
+                text.UseCompactLayout();
+                Assert.AreSame(content,Field<TextBox>(text,"_content"));
+                Assert.IsTrue(content.Text.EndsWith(" 草稿"));
+                Assert.AreEqual(revision,collection.Revision);
+                Assert.IsTrue(objects.TrySelect(null,true));
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Barcode));
+                var barcode=panel.BarcodePanel;
+                Assert.IsTrue(barcode.Height<standard.BarcodePanel.Height);
+                Assert.AreEqual(barcode.Height,body.Height);
+                var encoding=Field<TableLayoutPanel>(barcode,"_encodingLayout");
+                var symbology=Field<ComboBox>(barcode,"_symbology");
+                symbology.SelectedItem=BarcodeSymbology.QrCode;
+                Assert.AreEqual(30F,encoding.RowStyles[3].Height);
+                Assert.AreEqual(0F,encoding.RowStyles[1].Height);
+                Assert.IsTrue(objects.TrySelect(null,true));
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Image));
+                var image=panel.ImagePanel;
+                Assert.IsTrue(image.Height<standard.ImagePanel.Height);
+                Assert.AreEqual(image.Height,body.Height);
+                var resource=Field<TableLayoutPanel>(image,"_resourceLayout");
+                var select=Field<Button>(image,"_select");
+                var clear=Field<Button>(image,"_clear");
+                Assert.AreEqual(resource.GetRow(select),resource.GetRow(clear));
+                Assert.AreEqual(1,resource.GetColumn(clear));
+                Assert.AreEqual(0F,resource.RowStyles[3].Height);
+                Assert.AreEqual(160F,resource.RowStyles[1].Height);
+                Assert.IsFalse(image.HasAssetDraft);
+                revision=collection.Revision;
+                image.UseCompactLayout();
+                Assert.AreSame(select,Field<Button>(image,"_select"));
+                Assert.AreEqual(revision,collection.Revision);
+            }
+        }
+
         /// <summary>五种公共参数页能够切换并生成独立参考预览，禁止提交原稿或副本。</summary>
         [TestMethod]
         public void Editor_ReferenceTransformPreviewNeverCommits()

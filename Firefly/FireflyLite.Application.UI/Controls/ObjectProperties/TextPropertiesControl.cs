@@ -60,6 +60,26 @@ namespace FireflyLite.Application.UI.Controls
 
         #region 公共方法
 
+        /// <summary>连续侧栏紧凑显示已启用；与输入草稿及对象身份无关。</summary>
+        private bool _compactLayout;
+
+        /// <summary>仅调整既有属性页的标准行间距，保留原有字段、长文本和表格滚动。</summary>
+        public void UseCompactLayout()
+        {
+            if(_compactLayout||IsDisposed||Disposing)return;
+            _compactLayout=true;
+            SuspendLayout();
+            try
+            {
+                // 1、标准输入行统一压缩两像素；长内容、提示及表格保持原尺寸。
+                foreach(var layout in new[]{_contentLayout,_fontLayout,_shapeLayout,_variableLayout})
+                    ObjectPropertiesPanel.CompactPropertyRows(layout);
+                // 2、保留原状态反馈及应用操作行，不重建页签或重新加载对象。
+                Height=414;
+            }
+            finally{ResumeLayout(true);}
+        }
+
         /// <summary>装入文字原稿，保存精度并恢复全部专属输入。</summary>
         /// <param name="item">当前文字对象。</param>
         public void LoadObject(TextObject item)

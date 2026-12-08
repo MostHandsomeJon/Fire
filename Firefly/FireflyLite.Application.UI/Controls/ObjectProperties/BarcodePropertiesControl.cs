@@ -146,6 +146,29 @@ namespace FireflyLite.Application.UI.Controls
 
         #region 公共方法
 
+        /// <summary>连续侧栏紧凑显示已启用；与输入草稿及对象身份无关。</summary>
+        private bool _compactLayout;
+
+        /// <summary>仅调整既有属性页的标准行间距，保留原有字段、长文本和表格滚动。</summary>
+        public void UseCompactLayout()
+        {
+            if(_compactLayout||IsDisposed||Disposing)return;
+            _compactLayout=true;
+            SuspendLayout();
+            try
+            {
+                // 1、标准输入行统一压缩两像素；长内容、提示及表格保持原尺寸。
+                foreach(var layout in new[]{_contentLayout,_encodingLayout,_appearanceLayout,_humanLayout,_variableLayout})
+                    ObjectPropertiesPanel.CompactPropertyRows(layout);
+                // 码制行的显示高度也采用同一紧凑规则，切换时不会恢复旧间距。
+                UpdateModes();
+                // 2、保留原状态反馈及应用操作行，不重建页签或重新加载对象。
+                Height=430;
+            }
+            finally{ResumeLayout(true);}
+        }
+
+
         /// <summary>装入完整原稿并恢复当前码制的有效参数。</summary>
         /// <param name="item">当前条码对象。</param>
         public void LoadObject(BarcodeObject item)
@@ -327,7 +350,7 @@ namespace FireflyLite.Application.UI.Controls
             {
                 foreach (Control c in _encodingLayout.Controls)
                     if (_encodingLayout.GetRow(c) == i) c.Visible = visible[i];
-                _encodingLayout.RowStyles[i].Height = visible[i] ? 32 : 0;
+                _encodingLayout.RowStyles[i].Height = visible[i] ? (_compactLayout?30:32) : 0;
             }
             _barHeight.Enabled = BarcodeEncodingSettings.CreateDefault(kind).Family == BarcodeFamily.Linear;
             _left.Enabled = _right.Enabled = _top.Enabled = _bottom.Enabled = _quietEnabled.Checked;

@@ -114,6 +114,9 @@ namespace FireflyLite.Application.UI.Controls
             _rectangleCorners.UseCompactLayout();
             _arcProperties.UseCompactLayout();
             _primitiveDetails.UseCompactLayout();
+            _textProperties.UseCompactLayout();
+            _barcodeProperties.UseCompactLayout();
+            _imageProperties.UseCompactLayout();
             // 五个图标只转发显示请求，宿主拥有所选对象的只读快照。
             _stackMove.Click += (s, e) => ReferenceTransformRequested?.Invoke(TransformKind.Move);
             _stackRotate.Click += (s, e) => ReferenceTransformRequested?.Invoke(TransformKind.Rotate);
@@ -134,6 +137,30 @@ namespace FireflyLite.Application.UI.Controls
             // 角度模式在绑定原稿时变化高度，按已登记的专属能力重新测量外层。
             _arcProperties.SizeChanged += OnSpecificEditorSizeChanged;
             ApplyProfile();
+        }
+
+        /// <summary>共享普通二维属性页的紧凑行规则，不处理任何编辑内容。</summary>
+        /// <param name="layout">已由设计器配置的属性页布局。</param>
+        internal static void CompactPropertyRows(TableLayoutPanel layout)
+        {
+            layout.SuspendLayout();
+            try
+            {
+                // 1、只缩短标准 32 像素行；零高隐藏行、预览及长表格不变。
+                layout.Padding=new Padding(4);
+                foreach(RowStyle row in layout.RowStyles)
+                    if(row.SizeType==SizeType.Absolute&&row.Height==32F)row.Height=30F;
+                // 2、标准行每侧收紧一像素，保留输入框原有可用高度及键盘焦点。
+                foreach(Control control in layout.Controls)
+                {
+                    int index=layout.GetRow(control);
+                    if(index<0||index>=layout.RowStyles.Count||layout.RowStyles[index].Height!=30F)continue;
+                    var margin=control.Margin;
+                    control.Margin=new Padding(margin.Left,Math.Min(2,margin.Top),
+                        margin.Right,Math.Min(2,margin.Bottom));
+                }
+            }
+            finally{layout.ResumeLayout(true);}
         }
 
         /// <summary>基本信息改为名称同行、显示选项同行的两行布局，复用输入及操作按钮。</summary>
