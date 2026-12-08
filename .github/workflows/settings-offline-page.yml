@@ -1,0 +1,49 @@
+name: Settings offline page checks
+on:
+  push:
+    branches: [feature/hardware-integration]
+    paths:
+      - 'Firefly/FireflyLite.Application.Settings/**'
+      - 'Firefly/FireflyLite.Application.UI/**'
+      - 'Firefly/FireflyLite.Model/**'
+      - 'Firefly/FireflyLite.Business/**'
+      - 'Firefly/FireflyLite.Core/**'
+      - 'Firefly/FireflyLite.Hardware/**'
+      - 'Firefly/FireflyLite.Hardware.Galvo.Base/**'
+      - 'Firefly/FireflyLite.Communication/**'
+      - 'Firefly/FireflyLite.Logger/**'
+      - 'Firefly/FireflyLite.Vision/**'
+      - 'Firefly/FireflyLite.Hardware.OfflineChecks/Run-SettingsPageChecks.ps1'
+      - '.github/workflows/settings-offline-page.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  settings-page:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - uses: NuGet/setup-nuget@v2
+      - name: Build formal Settings and check offline view
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 仅运行审核的独立窗体脚本；不启动 Shell 或任何设备相关测试。
+          & ./Firefly/FireflyLite.Hardware.OfflineChecks/Run-SettingsPageChecks.ps1 -ResultsDirectory settings-page-results
+          $expected = @('Debug-build.log', 'Release-build.log', 'Debug-sha256.txt', 'Release-sha256.txt', 'offline-summary.png', 'offline-summary-compact.png', 'offline-empty-resource.png', 'page-checks.log')
+          foreach ($file in $expected) {
+            $item = Get-Item -LiteralPath (Join-Path 'settings-page-results' $file)
+            if ($item.Length -le 0) { throw "Empty Settings evidence: $file" }
+          }
+          if ((Get-Content -LiteralPath settings-page-results/page-checks.log -Raw).Trim() -cne 'PASS SettingsPageOfflineDisplay') {
+            throw 'Settings page check result missing.'
+          }
+      - name: Upload Settings build and offline render evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: settings-offline-page-results
+          path: settings-page-results/
+          if-no-files-found: warn
