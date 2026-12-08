@@ -1284,7 +1284,7 @@ namespace FireflyLite.Application.ProjectEditor
                 _parameters = new GeometricTransformControl { Dock = DockStyle.Fill };
                 _parameters.UseEditPreview(baseline,(parameters,target)=>TryBuildRequest(parameters,target,out _,out _),forceUniform);
                 _parameters.SelectKind(kind);
-                _preview = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(30, 41, 56),
+                _preview = new Panel { Dock = DockStyle.Fill, BackColor = FireflyTheme.ReferenceCanvasBack,
                     Margin = new Padding(6) };
                 _status = new Label { Dock = DockStyle.Fill, ForeColor = FireflyTheme.MutedText,
                     TextAlign = ContentAlignment.MiddleLeft, Font = FireflyTheme.UiFont };

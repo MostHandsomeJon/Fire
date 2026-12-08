@@ -1492,6 +1492,55 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>二维画布、公共按钮及独立预览共享主题；草稿状态颜色不替代文字。</summary>
+        [TestMethod]
+        public void Editor_CanvasAndPreviewShareTheme()
+        {
+            using(var form=new ProjectEditorForm(message=>false))
+            {
+                form.Show();
+                var canvas=Field<DrawingCanvasControl>(form,"drawingCanvas");
+                var objects=Field<ObjectListCoordinator>(form,"_objects");
+                var collection=Field<ObjectCollection>(form,"_collection");
+                var status=Field<Label>(canvas,"_editStatus");
+                Assert.AreEqual(FireflyTheme.Text,status.ForeColor);
+                Assert.AreEqual(FireflyTheme.ReferenceCanvasBack,Field<Control>(canvas,"_surface").BackColor);
+                foreach(string field in new[]{"_viewTools","_drawingRail","_tools"})
+                {
+                    var tools=Field<ResponsiveToolPanel>(canvas,field);
+                    Assert.AreEqual(FireflyTheme.ContentBack,tools.BackColor);
+                    Assert.IsTrue(tools.CompactIcons);
+                }
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Rectangle));
+                var item=collection.GetSnapshot().Single();
+                Assert.IsTrue(collection.TryGetVersion(item.Id,out var version));
+                long revision=collection.Revision;
+                var type=typeof(ProjectEditorForm).GetNestedType("ReferenceTransformDialog",BindingFlags.NonPublic);
+                using(var dialog=(Form)Activator.CreateInstance(type,
+                    new object[]{ObjectPlacementAdapter.Read(item),TransformKind.Move,revision,version,objects,false}))
+                {
+                    Assert.AreEqual(FireflyTheme.ReferenceCanvasBack,Field<Panel>(dialog,"_preview").BackColor);
+                    Assert.AreEqual(FireflyTheme.UiFont,Field<Label>(dialog,"_status").Font);
+                }
+                // 使用原候选校验切换状态；禁止通过显示颜色改变原稿。
+                var gesture=Field<CanvasEditGesture>(canvas,"_gesture");
+                gesture.Begin(CanvasEditTool.Rectangle,revision,null,new PlanarPoint(0,0));
+                Assert.IsTrue(gesture.Finish(new PlanarPoint(10,0)));
+                Invoke(canvas,"RefreshPendingConfirmation");
+                Assert.AreEqual(FireflyTheme.InputInvalidText,status.ForeColor);
+                Assert.IsTrue(status.Text.Contains("无效草稿"));
+                canvas.DiscardCanvasEdit();
+                gesture.Begin(CanvasEditTool.Line,revision,null,new PlanarPoint(0,0));
+                Assert.IsTrue(gesture.Finish(new PlanarPoint(10,10)));
+                Invoke(canvas,"RefreshPendingConfirmation");
+                Assert.AreEqual(FireflyTheme.ReferenceHintText,status.ForeColor);
+                Assert.IsTrue(status.Text.Contains("待确认"));
+                canvas.DiscardCanvasEdit();
+                Assert.AreEqual(FireflyTheme.Text,status.ForeColor);
+                Assert.AreEqual(revision,collection.Revision);
+            }
+        }
+
         /// <summary>五种公共参数页能够切换并生成独立参考预览，禁止提交原稿或副本。</summary>
         [TestMethod]
         public void Editor_ReferenceTransformPreviewNeverCommits()

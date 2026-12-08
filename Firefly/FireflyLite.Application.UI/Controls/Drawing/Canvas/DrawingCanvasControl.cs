@@ -7,6 +7,7 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Globalization;
 using FireflyLite.Model.Objects;
+using FireflyLite.Application.UI.Theming;
 
 namespace FireflyLite.Application.UI.Controls
 {
@@ -840,6 +841,9 @@ namespace FireflyLite.Application.UI.Controls
             string selection=item==null?"未选中对象":
                 ObjectPropertyProfiles.CaptionFor(item.Type)+" · "+item.Name+(item.Visible?"":"（隐藏）");
             int total=_scene?.Items.Count??0;
+            // 3、用公共主题区分有效提示与无效草稿；仍保留文字状态，不单靠颜色表达。
+            _editStatus.ForeColor=_gesture.Phase==CanvasEditPhase.AwaitingConfirmation&&!_applyGesture.Enabled?
+                FireflyTheme.InputInvalidText:HasPendingCanvasEdit?FireflyTheme.ReferenceHintText:FireflyTheme.Text;
             _editStatus.Text=phase+" | "+selection+" | 对象 "+total;
         }
 
@@ -959,11 +963,11 @@ namespace FireflyLite.Application.UI.Controls
             _view.ToWorld(new PointF(size.Width,0),size,out double right,out double top);
             double majorStep=_view.GridStep();
             var labels=new List<RectangleF>();
-            using(var major=new Pen(Color.FromArgb(53,68,87)))
-            using(var minor=new Pen(Color.FromArgb(42,54,70)))
-            using(var xAxis=new Pen(Color.FromArgb(190,115,115)))
-            using(var yAxis=new Pen(Color.FromArgb(109,174,142)))
-            using(var label=new SolidBrush(Color.FromArgb(146,167,188)))
+            using(var major=new Pen(FireflyTheme.ReferenceGridMajor))
+            using(var minor=new Pen(FireflyTheme.ReferenceGridMinor))
+            using(var xAxis=new Pen(FireflyTheme.ReferenceAxisX))
+            using(var yAxis=new Pen(FireflyTheme.ReferenceAxisY))
+            using(var label=new SolidBrush(FireflyTheme.ReferenceGridLabel))
             using(var xLabel=new SolidBrush(xAxis.Color))
             using(var yLabel=new SolidBrush(yAxis.Color))
             {

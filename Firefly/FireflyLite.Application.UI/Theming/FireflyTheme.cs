@@ -400,6 +400,21 @@ namespace FireflyLite.Application.UI.Theming
         /// <summary>二维参考显示区域背景，沿用已有配色。</summary>
         public static Color ReferenceCanvasBack { get { return Color.FromArgb(32, 43, 62); } }
 
+        /// <summary>二维主网格线，沿用现有显示色，不复用属性表格边框色。</summary>
+        public static Color ReferenceGridMajor { get { return Color.FromArgb(53,68,87); } }
+
+        /// <summary>二维辅助网格线，保持比主网格更低的视觉对比度。</summary>
+        public static Color ReferenceGridMinor { get { return Color.FromArgb(42,54,70); } }
+
+        /// <summary>二维 X 轴及其文字颜色。</summary>
+        public static Color ReferenceAxisX { get { return Color.FromArgb(190,115,115); } }
+
+        /// <summary>二维 Y 轴及其文字颜色。</summary>
+        public static Color ReferenceAxisY { get { return Color.FromArgb(109,174,142); } }
+
+        /// <summary>二维数字刻度和原点标识颜色。</summary>
+        public static Color ReferenceGridLabel { get { return Color.FromArgb(146,167,188); } }
+
         /// <summary>参考编辑提示文字，沿用已有提示色。</summary>
         public static Color ReferenceHintText { get { return Color.FromArgb(215, 190, 144); } }
 

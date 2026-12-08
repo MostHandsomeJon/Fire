@@ -68,6 +68,7 @@ $reviewed = @(
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_CanvasEditStatusAndKeyboardGuard',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_CanvasListAndPropertiesMutualDraftGuard',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_CanvasListSelectionVisibilityAndHistory',
+    'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_CanvasAndPreviewShareTheme',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_ReferenceTransformPreviewNeverCommits',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_GeometricOriginalModeSubmitsFrozenParameters',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_GeometricCopyDialogCancelAndCommit',
@@ -204,18 +205,11 @@ try {
         throw 'Offline UI review metadata frame identities differ.'
     }
     foreach ($record in $records) {
+        # 每条记录必须具有完整字段及固定渲染方式；不依赖字符串尾部替换。
         if ($record -notmatch ' \| window=.+' -or $record -notmatch ' \| client=.+' -or
             $record -notmatch ' \| dpi=[1-9][0-9]* \|' -or $record -notmatch ' \| left=.+' -or
             $record -notmatch ' \| center=.+' -or $record -notmatch ' \| right=.+' -or
-            $record -notmatch ' \| surface=.+' -or $record -notmatch ' \| DrawToBitmap
-    Write-Host "Offline UI review PNG evidence: $($frames.Count) / $($frames.Count)"
-    Write-Host "Project editor window regression passed: $($actual.Count) / $($expected.Count)"
-}
-finally {
-    # 仅清理本次生成的临时项目；不修改原测试项目或生产项目。
-    if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force }
-}
-) {
+            $record -notmatch ' \| surface=.+' -or -not $record.EndsWith(' | DrawToBitmap')) {
             throw "Incomplete offline UI review layout metadata: $record"
         }
     }
