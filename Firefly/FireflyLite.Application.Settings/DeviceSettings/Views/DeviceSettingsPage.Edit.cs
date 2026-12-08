@@ -266,8 +266,9 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
         /// </summary>
         private void WalkDraftWatch(Control root, bool on)
         {
-            // 1、空根直接返回。
-            if (root == null)
+            // 1、空根或只读摘要直接返回。摘要文本是程序生成的展示内容，
+            // 不属于用户输入，不能触发草稿更新或保存状态计算。
+            if (root == null || ReferenceEquals(root, _offlineSummary))
             {
                 return;
             }
