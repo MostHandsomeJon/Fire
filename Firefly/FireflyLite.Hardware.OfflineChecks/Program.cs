@@ -330,6 +330,8 @@ namespace FireflyLite.Hardware.OfflineChecks
             SettingsIssueNavigationIdentity();
             SettingsInventoryListProjection();
             SettingsReloadSelectionIdentity();
+            SettingsCameraOfflineSummary();
+            SettingsIntrinsicOfflineSummary();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -983,6 +985,66 @@ namespace FireflyLite.Hardware.OfflineChecks
             Require(DeviceSettingsViewModelBuilder.ResolveReloadSelection(items, "C9", null) == overview
                 && DeviceSettingsViewModelBuilder.ResolveReloadSelection(new List<DeviceListItem>(), "C0", previous) == overview,
                 "Missing previous identity restored");
+        }
+
+        /// <summary>HW-06c：验证相机配置描述接入设备资源详情，仅检查人工配置元数据。</summary>
+        private static void SettingsCameraOfflineSummary()
+        {
+            var device = new CameraDeviceFile { Key = "fixture", Brand = "RVBUST", CameraType = "Stereo" };
+            var assembly = new DeviceAssembly();
+            assembly.Cameras.Add(new CameraAssembly { Key = "fixture", Device = device });
+            var detail = DeviceSettingsViewModelBuilder.BuildDetail(assembly, "C0");
+            // 保留原控件绑定对象，新增摘要独立展示公共配置识别结果。
+            var content = detail.Resources.Find(x => x.Id == "Device").Content;
+            Require(ReferenceEquals(content.Data, device)
+                && content.OfflineSummary.Contains("Rvb")
+                && content.OfflineSummary.Contains("双目")
+                && content.OfflineSummary.Contains("内参预期单元数：2"), "Camera summary not bound");
+            Require(DeviceSettingsViewModelBuilder.BuildCameraOfflineSummary(
+                new CameraDeviceFile { Brand = "other", CameraType = "unknown" }).Contains("未知配置格式")
+                && DeviceSettingsViewModelBuilder.BuildCameraOfflineSummary(null).Contains("缺失"),
+                "Unknown camera description inferred");
+        }
+
+        /// <summary>HW-06c：验证内参摘要保留缺失、空、额外条目及原名称，不修改源配置。</summary>
+        private static void SettingsIntrinsicOfflineSummary()
+        {
+            var config = new CameraIntrinsicConfig { Brand = "RVBUST", CameraType = "Stereo" };
+            // 1、缺失列表与空列表的来源语义不能合并。
+            var missing = DeviceSettingsViewModelBuilder.BuildIntrinsicOfflineSummary(config);
+            Require(missing.Contains("列表缺失") && missing.Contains("[1] 右侧显示位置：位置缺失"),
+                "Missing intrinsic list not displayed");
+            config.Cameras = new List<CameraIntrinsicUnit>();
+            var empty = DeviceSettingsViewModelBuilder.BuildIntrinsicOfflineSummary(config);
+            Require(empty.Contains("原始条目：0") && !empty.Contains("列表缺失"), "Empty list confused with missing");
+
+            // 2、名称和位置独立；空条目及额外条目必须全部可见。
+            config.Cameras.Add(new CameraIntrinsicUnit { Name = "Right" });
+            config.Cameras.Add(null);
+            config.Cameras.Add(new CameraIntrinsicUnit { Name = "Extra" });
+            var summary = DeviceSettingsViewModelBuilder.BuildIntrinsicOfflineSummary(config);
+            Require(summary.Contains("[0] 左侧显示位置：存在 · Right")
+                && summary.Contains("[1] 右侧显示位置：空条目")
+                && summary.Contains("[2] 额外条目：存在 · Extra"), "Intrinsic summary dropped source entries");
+            Require(config.Cameras.Count == 3 && config.Cameras[1] == null
+                && config.Cameras[0].Name == "Right", "Summary changed source");
+
+            // 3、未知布局不自动解释为单目；真实资源详情仍保留原始对象。
+            config.CameraType = "unknown";
+            var assembly = new DeviceAssembly();
+            assembly.Cameras.Add(new CameraAssembly
+            {
+                Key = "fixture", Intrinsic = config,
+                Reference = new CameraAssemblyConfig { Intrinsic = new ResourceReference { Key = "fixture" } }
+            });
+            var detail = DeviceSettingsViewModelBuilder.BuildDetail(assembly, "C0");
+            var content = detail.Resources.Find(x => x.Id == "Intrinsic").Content;
+            Require(ReferenceEquals(content.Data, config)
+                && content.OfflineSummary.Contains("预期位置：未知")
+                && content.OfflineSummary.Contains("[2] 未分配位置：存在 · Extra"),
+                "Unknown intrinsic summary not bound");
+            Require(DeviceSettingsViewModelBuilder.BuildIntrinsicOfflineSummary(null).Contains("缺失"),
+                "Missing resource description changed");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
