@@ -1,0 +1,42 @@
+name: Hardware offline contract checks
+on:
+  push:
+    branches: [feature/hardware-integration]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build reviewed offline source subset
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 独立测试项目仅包含经审查的内存对象相关源码，不启动 Shell 或访问真实设备。
+          msbuild Firefly/FireflyLite.Hardware.OfflineChecks/FireflyLite.Hardware.OfflineChecks.csproj /t:Rebuild /p:Configuration=Release /p:Platform=x64 /nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Offline contract build failed.' }
+      - name: Run fixed contract checks and verify count
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = 'Firefly/FireflyLite.Hardware.OfflineChecks/bin/x64/Release/FireflyLite.Hardware.OfflineChecks.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Offline checks executable missing.' }
+          New-Item -ItemType Directory -Path hardware-offline-results -Force | Out-Null
+          # 保留真实输出；非零退出或检查数量不符均使 CI 失败。
+          & $exe 2>&1 | Tee-Object -FilePath hardware-offline-results/contract.log
+          $exit = $LASTEXITCODE
+          $log = Get-Content -LiteralPath hardware-offline-results/contract.log
+          if ($exit -ne 0 -or @($log | Where-Object { $_ -match '^PASS ' }).Count -ne 15 -or $log -notcontains 'HW-01d: 15/15') {
+            throw 'Offline contract checks failed or count differs.'
+          }
+      - name: Upload offline check evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hardware-offline-contract-results
+          path: hardware-offline-results/
+          if-no-files-found: warn
