@@ -630,40 +630,9 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Presenters
             if (_selectedId == AssemblyViewData.NavigationId)
             {
                 _detail = null;
-                var overview = new AssemblyViewData
-                {
-                    ConfigPath = ShortPath(_service.ConfigFilePath),
-                    PlyPath = string.IsNullOrWhiteSpace(_assembly.PlyPath) ? "—" : _assembly.PlyPath,
-                    StlPath = string.IsNullOrWhiteSpace(_assembly.StlPath) ? "—" : _assembly.StlPath,
-                    Summary = DeviceSettingsViewModelBuilder.BuildAssemblyOverview(_assembly)
-                };
-                foreach (CameraAssembly camera in _assembly.Cameras)
-                {
-                    CameraAssemblyConfig reference = camera.Reference;
-                    string name = camera.Device != null && !string.IsNullOrWhiteSpace(camera.Device.Name)
-                        ? camera.Device.Name
-                        : camera.Key;
-                    overview.CameraRows.Add(new[]
-                    {
-                        name,
-                        reference?.Capture?.Key,
-                        reference?.Intrinsic?.Key,
-                        reference?.Extrinsic?.Key
-                    });
-                }
-
-                foreach (GalvoAssembly galvo in _assembly.Galvos)
-                {
-                    string name = galvo.Device != null && !string.IsNullOrWhiteSpace(galvo.Device.Name)
-                        ? galvo.Device.Name
-                        : galvo.Key;
-                    overview.GalvoRows.Add(new[]
-                    {
-                        name,
-                        FileName(galvo.Reference?.ConfigPath),
-                        FileName(galvo.Reference?.CorrectionPath)
-                    });
-                }
+                // 全局装配表和设备树统一使用公共只读投影，不在 Presenter 重复拼装。
+                var overview = DeviceSettingsViewModelBuilder.BuildAssemblyView(
+                    _assembly, ShortPath(_service.ConfigFilePath));
 
                 View.ShowResourceContent(new ResourceContent { Data = overview });
                 return;
@@ -767,22 +736,6 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Presenters
             }
 
             return Path.GetFileName(fullPath);
-        }
-
-        /// <summary>
-        /// 从路径取出文件名；空路径返回 null。
-        /// </summary>
-        /// <param name="path">相对或绝对路径。</param>
-        /// <returns>文件名；路径为空时为 null。</returns>
-        private static string FileName(string path)
-        {
-            // 1、空白路径视为无文件。
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                return null;
-            }
-
-            return Path.GetFileName(path.Replace('/', Path.DirectorySeparatorChar));
         }
 
         #endregion
