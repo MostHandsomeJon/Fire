@@ -27,6 +27,9 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <!-- HW-06a：仅链接现有纯数据视图模型，不引用 WinForms、Settings 程序集或运行时设备。 -->
+    <Compile Include="..\FireflyLite.Application.Settings\DeviceSettings\ViewModels\DeviceSettingsViewModels.cs" />
+    <Compile Include="..\FireflyLite.Application.Settings\DeviceSettings\ViewModels\DeviceSettingsViewModelBuilder.cs" />
     <!-- HW-05a：链接现有纯内存配置内容检查器，不引用整个 Business 项目。 -->
     <Compile Include="..\FireflyLite.Business\Devices\CaptureContentValidator.cs" />
     <!-- 显式白名单：仅登记字典、进程内事件、普通 DTO；不使用通配符。 -->
