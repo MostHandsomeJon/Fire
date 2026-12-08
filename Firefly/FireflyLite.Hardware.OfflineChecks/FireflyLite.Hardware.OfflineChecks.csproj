@@ -51,6 +51,7 @@
     <Compile Include="..\FireflyLite.Model\Devices\GalvoDeviceFile.cs" />
     <Compile Include="..\FireflyLite.Model\Devices\CameraCaptureConfig.cs" />
     <Compile Include="..\FireflyLite.Model\Devices\CameraCalibrationConfig.cs" />
+    <Compile Include="..\FireflyLite.Model\Devices\OfflineIntrinsicInventory.cs" />
     <Compile Include="..\FireflyLite.Model\Devices\OfflineDeviceInventory.cs" />
   </ItemGroup>
   <!-- 正式 Model 模式仅引用已存在的纯数据项目，不引用 Hardware 整体或其他设备项目。 -->
