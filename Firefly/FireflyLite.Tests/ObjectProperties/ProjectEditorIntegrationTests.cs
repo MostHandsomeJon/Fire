@@ -981,6 +981,84 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>窄侧栏由外层横向滚动保护原输入，折叠后范围收缩，标题统一且不修改数据。</summary>
+        [TestMethod]
+        public void Editor_StackedResponsiveWidthAndTheme()
+        {
+            using(var host=new Form{ClientSize=new Size(300,440)})
+            using(var panel=new ObjectPropertiesPanel{Dock=DockStyle.Fill})
+            {
+                host.Controls.Add(panel);
+                panel.UseStackedOfflineLayout();
+                panel.ConfigureOfflineBasicEditing(true);
+                panel.Profile=ObjectPropertyProfiles.ForOffline(new TextObject());
+                panel.ConfigureSpecificEditing(false,false,false,true);
+                host.Show();
+                host.PerformLayout();
+                var scroll=Field<FlatScrollHost>(panel,"_stackScrollHost");
+                var horizontal=Field<HorizontalScrollBar>(scroll,"_horizontal");
+                var body=Field<TableLayoutPanel>(panel,"_stackBody");
+                var position=Field<SectionPanel>(panel,"_positionSection");
+                var transform=Field<SectionPanel>(panel,"_transformSection");
+                var specific=Field<SectionPanel>(panel,"_specificSection");
+                var basic=Field<SectionPanel>(panel,"_basicCard");
+                scroll.UpdateScroll();
+                Assert.IsTrue(body.MinimumSize.Width>=420);
+                Assert.IsTrue(horizontal.Visible&&horizontal.MaximumValue>0);
+                Assert.IsTrue(panel.TextPanel.Width>=420);
+                foreach(var section in new[]{position,transform,specific,basic})
+                {
+                    Assert.AreEqual(FireflyTheme.GridHeaderBack,section.HeaderBackColor);
+                    Assert.AreEqual(FireflyTheme.ContentBack,section.ContentBackColor);
+                    Assert.AreEqual(FireflyTheme.Border,section.BorderColor);
+                    Assert.AreEqual(FireflyTheme.SectionTitleFont,section.TitleFont);
+                    section.Collapsed=true;
+                }
+                scroll.UpdateScroll();
+                Assert.AreEqual(200,body.MinimumSize.Width);
+                Assert.IsFalse(horizontal.Visible);
+                Assert.AreEqual(0,horizontal.Value);
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.Specific));
+                scroll.UpdateScroll();
+                Assert.IsTrue(horizontal.Visible);
+                Assert.IsTrue(panel.TextPanel.Width>=420);
+                // 展开空间充足时清空横向偏移，不替换原编辑器。
+                var content=Field<TextBox>(panel.TextPanel,"_content");
+                horizontal.Value=horizontal.MaximumValue;
+                host.ClientSize=new Size(680,680);
+                host.PerformLayout();
+                scroll.UpdateScroll();
+                Assert.IsFalse(horizontal.Visible);
+                Assert.AreEqual(0,horizontal.Value);
+                Assert.AreSame(content,Field<TextBox>(panel.TextPanel,"_content"));
+            }
+        }
+
+        /// <summary>原生长页在可滚动方向优先保留滚轮；到边界后交回公共宿主。</summary>
+        [TestMethod]
+        public void Editor_NativeScrollPageKeepsWheelUntilBoundary()
+        {
+            using(var host=new Form{ClientSize=new Size(320,240)})
+            using(var page=new Panel{Dock=DockStyle.Fill,AutoScroll=true,AutoScrollMinSize=new Size(1,900)})
+            {
+                host.Controls.Add(page);
+                host.Show();
+                page.PerformLayout();
+                var check=typeof(FlatScrollHost).GetMethod("CanKeepNativeWheel",
+                    BindingFlags.Static|BindingFlags.NonPublic);
+                Func<int,bool> keeps=delta=>(bool)check.Invoke(null,new object[]{page,delta});
+                Assert.IsTrue(page.VerticalScroll.Visible);
+                Assert.IsFalse(keeps(120));
+                Assert.IsTrue(keeps(-120));
+                page.AutoScrollPosition=new Point(0,200);
+                Assert.IsTrue(keeps(120));
+                Assert.IsTrue(keeps(-120));
+                page.AutoScrollPosition=new Point(0,900);
+                Assert.IsTrue(keeps(120));
+                Assert.IsFalse(keeps(-120));
+            }
+        }
+
         /// <summary>五种公共参数页能够切换并生成独立参考预览，禁止提交原稿或副本。</summary>
         [TestMethod]
         public void Editor_ReferenceTransformPreviewNeverCommits()

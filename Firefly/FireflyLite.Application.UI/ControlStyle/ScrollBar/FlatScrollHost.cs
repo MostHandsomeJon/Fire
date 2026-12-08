@@ -381,6 +381,20 @@ namespace FireflyLite.Application.UI.ControlStyle
             }
         }
 
+        /// <summary>原生滚动页在当前方向仍有可用范围时，将滚轮交给原生控件处理。</summary>
+        /// <param name="control">鼠标所在祖先链中的控件。</param>
+        /// <param name="delta">滚轮有符号增量。</param>
+        private static bool CanKeepNativeWheel(Control control,int delta)
+        {
+            // 输入及列表已有单独保护；这里只识别真正可滚动的原生页或面板。
+            if(delta==0||!(control is ScrollableControl page)||!page.AutoScroll||
+                !page.Enabled||!page.Visible||!page.VerticalScroll.Visible)return false;
+            var axis=page.VerticalScroll;
+            int maximum=Math.Max(axis.Minimum,axis.Maximum-Math.Max(1,axis.LargeChange)+1);
+            // 边界处仍允许外层公共容器接力，不修改原生范围和滚动位置。
+            return delta>0?axis.Value>axis.Minimum:axis.Value<maximum;
+        }
+
         /// <summary>
         /// 鼠标在内容上滚动滚轮时滚动本容器。输入框、列表和滚动条自身仍用滚轮做原来的事。
         /// </summary>
@@ -411,6 +425,7 @@ namespace FireflyLite.Application.UI.ControlStyle
 
                 // 2、输入框和滚动条自己处理滚轮，其余位置滚动内容。
                 Control target = DeepestAt(screen);
+                int delta = WheelDelta(m.WParam);
                 // 内部文本框、复合数值/选择控件及原生列表保留各自的滚轮语义。
                 for (Control current = target; current != null && current != _host; current = current.Parent)
                 {
@@ -418,6 +433,8 @@ namespace FireflyLite.Application.UI.ControlStyle
                         current is ListControl || current is ListView || current is DataGridView ||
                         current is DarkNumericUpDown || current is DarkComboBox || current is ScrollBarSurface)
                         return false;
+                    // 原生页签及长属性表单有自己的滚动范围，尚未到边界时不得被外层抢占。
+                    if(CanKeepNativeWheel(current,delta))return false;
                 }
 
                 // 只有鼠标所在最内层容器处理本次消息；边界时沿祖先链交接，避免注册顺序决定滚动目标。
@@ -425,7 +442,6 @@ namespace FireflyLite.Application.UI.ControlStyle
                 for (Control current = target; current != null; current = current.Parent)
                     if (current is FlatScrollHost nested) { nearest = nested; break; }
                 if (!ReferenceEquals(nearest, _host)) return false;
-                int delta = WheelDelta(m.WParam);
                 for (Control current = nearest; current != null; current = current.Parent)
                     if (current is FlatScrollHost candidate && candidate.HandleWheel(delta)) return true;
                 return false;

@@ -122,6 +122,7 @@ namespace FireflyLite.Application.UI.Controls
             _textProperties.UseCompactLayout();
             _barcodeProperties.UseCompactLayout();
             _imageProperties.UseCompactLayout();
+            ConfigureStackEditorWidths();
             // 五个图标只转发显示请求，宿主拥有所选对象的只读快照。
             _stackMove.Click += (s, e) => ReferenceTransformRequested?.Invoke(TransformKind.Move);
             _stackRotate.Click += (s, e) => ReferenceTransformRequested?.Invoke(TransformKind.Rotate);
@@ -136,6 +137,7 @@ namespace FireflyLite.Application.UI.Controls
             _transformSection.ContentPanel.Controls.Add(_stackTransformTools);
             _specificSection=CreateStackSection(_stackSpecific,"专属属性");
             _specificSection.ContentPanel.Controls.Add(_specificViewport);
+            ApplyStackSectionTheme(_basicCard);
             // 旧标题由公共分区接管；保持宿主原标签引用，避免重复标题及悬空控件。
             _stackTransformTitle.Dispose();
             _stackSpecificTitle.Dispose();
@@ -158,6 +160,7 @@ namespace FireflyLite.Application.UI.Controls
             // 2、自然高度变化时统一重新测量，避免切换对象后残留旧滚动范围。
             _position.SizeChanged += OnStackContentSizeChanged;
             _basicCard.SizeChanged += OnStackContentSizeChanged;
+            _basicCard.CollapsedChanged += OnStackContentSizeChanged;
             _specificBody.SizeChanged += OnStackContentSizeChanged;
             // 角度模式在绑定原稿时变化高度，按已登记的专属能力重新测量外层。
             _arcProperties.SizeChanged += OnSpecificEditorSizeChanged;
@@ -172,13 +175,38 @@ namespace FireflyLite.Application.UI.Controls
             var section=new SectionPanel
             {
                 Title=title,HeaderHeight=28,IconKind=SectionIconKind.None,
-                HeaderBackColor=FireflyTheme.GridHeaderBack,
-                ContentBackColor=FireflyTheme.ContentBack,
                 ContentPadding=Padding.Empty,Collapsible=true,Dock=DockStyle.Top
             };
+            ApplyStackSectionTheme(section);
             parent.Controls.Add(section);
             section.CollapsedChanged+=OnStackContentSizeChanged;
             return section;
+        }
+
+        /// <summary>连续侧栏统一标题字体、边框及背景；共享字体由主题管理，分区不拥有其生命周期。</summary>
+        private static void ApplyStackSectionTheme(SectionPanel section)
+        {
+            section.HeaderBackColor=FireflyTheme.GridHeaderBack;
+            section.ContentBackColor=FireflyTheme.ContentBack;
+            section.BorderColor=FireflyTheme.Border;
+            section.TitleFont=FireflyTheme.SectionTitleFont;
+        }
+
+        /// <summary>声明连续侧栏编辑器最小显示宽度，使用原设计宽度而非强行压缩多列输入。</summary>
+        private void ConfigureStackEditorWidths()
+        {
+            // 1、保留已有最小高度及更严格的最小宽度，避免影响固定高度测量。
+            Control[] editors={_rectangleCorners,_arcProperties,_primitiveDetails,
+                _textProperties,_barcodeProperties,_imageProperties};
+            int[] designWidths={320,350,420,420,420,420};
+            for(int i=0;i<editors.Length;i++)
+            {
+                var editor=editors[i];
+                editor.MinimumSize=new System.Drawing.Size(
+                    Math.Max(editor.MinimumSize.Width,designWidths[i]),editor.MinimumSize.Height);
+            }
+            // 2、重新测量当前专属编辑器，外层滚动宿主统一承担宽度不足。
+            UpdateSpecificContentLayout();
         }
 
         /// <summary>按正文高度更新展开尺寸；收起时只更新保存的自然高度，不强制展开。</summary>
@@ -258,6 +286,7 @@ namespace FireflyLite.Application.UI.Controls
             if (!_stackedOfflineLayout) return;
             _position.SizeChanged -= OnStackContentSizeChanged;
             _basicCard.SizeChanged -= OnStackContentSizeChanged;
+            _basicCard.CollapsedChanged -= OnStackContentSizeChanged;
             _specificBody.SizeChanged -= OnStackContentSizeChanged;
             _arcProperties.SizeChanged -= OnSpecificEditorSizeChanged;
             if(_positionSection!=null)_positionSection.CollapsedChanged-=OnStackContentSizeChanged;
@@ -299,10 +328,15 @@ namespace FireflyLite.Application.UI.Controls
                         total += heights[i];
                     }
                     _specificSection.Title = (_profile == null ? string.Empty : _profile.TypeCaption) + "属性";
-                    // 外层预留公共分区边框，避免完整展开的内层视口再出现无意义横向滚动。
-                    int minimum = Math.Max(position ? _position.MinimumSize.Width+_positionSection.Padding.Horizontal : 0,
-                        Math.Max(specific ? _specificBody.MinimumSize.Width+_specificSection.Padding.Horizontal : 0,
-                        basic ? _basicCard.MinimumSize.Width : 0));
+                    // 外层统一容纳展开区最小宽度；折叠后仅保留标题和仍可用的操作行宽度。
+                    // 窄窗口用公共横向滚动，不挤压输入框或在折叠区保留无意义的横向范围。
+                    int positionWidth=position?(_positionSection.Collapsed?200:
+                        _position.MinimumSize.Width+_positionSection.Padding.Horizontal):0;
+                    int transformWidth=position?200:0;
+                    int specificWidth=specific?(_specificSection.Collapsed?200:
+                        Math.Max(200,_specificBody.MinimumSize.Width+_specificSection.Padding.Horizontal)):0;
+                    int basicWidth=basic?(_basicCard.Collapsed?200:_basicCard.MinimumSize.Width):0;
+                    int minimum=Math.Max(Math.Max(positionWidth,transformWidth),Math.Max(specificWidth,basicWidth));
                     _stackBody.MinimumSize = new System.Drawing.Size(minimum, 0);
                     _stackBody.Height = Math.Max(1, total);
                 }
