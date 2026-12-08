@@ -4,11 +4,13 @@ using System.Threading.Tasks;
 using FireflyLite.Hardware.Management;
 using FireflyLite.Hardware.Models;
 using FireflyLite.Hardware.Services;
+using FireflyLite.Model.Devices;
+using System.Collections.Generic;
 
 namespace FireflyLite.Hardware.OfflineChecks
 {
     /// <summary>
-    /// HW-01d / HW-02b：使用普通内存对象验证公共登记、通知及数据模型。
+    /// HW-01d / HW-02b / HW-02c：使用普通内存对象验证公共登记、通知及数据模型。
     /// 不创建任何设备实例，不引用厂家程序集，不访问网络或外设。
     /// </summary>
     internal static class Program
@@ -305,6 +307,98 @@ namespace FireflyLite.Hardware.OfflineChecks
             Require(change.DeviceKey == "sample" && change.OldState == DeviceState.Idle
                 && change.NewState == DeviceState.Error && change.ChangedAtUtc == timestamp
                 && change.ErrorMessage == "fixture", "Reported fields changed");
+
+            // HW-02c：在固定模型检查组内执行离线资源清单子检查。
+            InventoryEmptyAndInvalid();
+            InventoryIdentityAndDiagnostics();
+            InventorySnapshotIsolation();
+        }
+
+        /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
+        private static void InventoryEmptyAndInvalid()
+        {
+            var assembly = new DeviceAssembly();
+            var inventory = OfflineDeviceInventory.FromAssembly(assembly);
+            Require(inventory.Items.Count == 0 && inventory.Issues.Count == 0
+                && inventory.UnassignedIssues.Count == 0, "Empty inventory mismatch");
+            Throws<ArgumentNullException>(() => OfflineDeviceInventory.FromAssembly(null));
+            // 对手工构造的异常装配输入，明确拒绝，而非产生不完整清单。
+            assembly.Cameras.Add(null);
+            Throws<ArgumentException>(() => OfflineDeviceInventory.FromAssembly(assembly));
+            assembly.Cameras.Clear();
+            assembly.Galvos.Add(null);
+            Throws<ArgumentException>(() => OfflineDeviceInventory.FromAssembly(assembly));
+            assembly.Galvos.Clear();
+            assembly.Issues.Add(null);
+            Throws<ArgumentException>(() => OfflineDeviceInventory.FromAssembly(assembly));
+        }
+
+        /// <summary>检查混合清单的顺序、原始身份、诊断归属及未知值表达。</summary>
+        private static void InventoryIdentityAndDiagnostics()
+        {
+            var assembly = new DeviceAssembly { ConfigFilePath = "fixture.json" };
+            assembly.Cameras.Add(new CameraAssembly
+            {
+                Key = "sample",
+                Device = new CameraDeviceFile { Key = "other", Name = "fixture", Brand = "KWM", CameraType = "Mono", Enabled = false }
+            });
+            assembly.Cameras.Add(new CameraAssembly { Key = "Sample" });
+            assembly.Galvos.Add(new GalvoAssembly
+            {
+                Key = "sample", Device = new GalvoDeviceFile { Key = "sample", Name = "fixture2", Enabled = true }
+            });
+            var shared = new AssemblyIssue("sample", AssemblyResourceType.Device, null, "Key", "duplicate fixture");
+            var global = new AssemblyIssue(null, AssemblyResourceType.DeviceConfig, null, "Path", "global fixture");
+            var unmatched = new AssemblyIssue("SAMPLE", AssemblyResourceType.Device, null, "Key", "unmatched fixture");
+            assembly.Issues.Add(shared);
+            assembly.Issues.Add(global);
+            assembly.Issues.Add(unmatched);
+
+            // 1、同名条目应保留两个类别中的位置，大小写不同的 Key 不视为重复。
+            var inventory = OfflineDeviceInventory.FromAssembly(assembly);
+            Require(inventory.ConfigFilePath == "fixture.json" && inventory.Items.Count == 3, "Inventory source lost");
+            var first = inventory.Items[0];
+            var second = inventory.Items[1];
+            var third = inventory.Items[2];
+            Require(first.Kind == OfflineDeviceKind.Camera && first.AssemblyIndex == 0
+                && third.Kind == OfflineDeviceKind.Galvo && third.AssemblyIndex == 0, "Kind or index mismatch");
+            Require(first.HasDuplicateKey && third.HasDuplicateKey && !second.HasDuplicateKey, "Duplicate key semantics changed");
+            Require(first.Key == "sample" && first.FileKey == "other" && first.Brand == "KWM"
+                && first.CameraType == "Mono" && first.Name == "fixture", "Configured identity lost");
+            // 2、配置禁用、未读取文件及启用是三个不同表达，均不代表在线。
+            Require(first.HasDeviceFile && first.ConfiguredEnabled == false, "Disabled flag lost");
+            Require(!second.HasDeviceFile && second.ConfiguredEnabled == null && second.Key == "Sample", "Unknown file state lost");
+            Require(third.HasDeviceFile && third.ConfiguredEnabled == true && third.Brand == null
+                && third.CameraType == null, "Unknown brand inferred");
+            // 3、重复 Key 的诊断仅按 Key 关联，全局诊断保持原始次数，不错误归到大小写不同的行。
+            Require(first.KeyIssues.Count == 1 && third.KeyIssues.Count == 1
+                && ReferenceEquals(first.KeyIssues[0], shared) && second.KeyIssues.Count == 0, "Issue association mismatch");
+            Require(inventory.Issues.Count == 3 && inventory.UnassignedIssues.Count == 2
+                && ReferenceEquals(inventory.UnassignedIssues[0], global)
+                && ReferenceEquals(inventory.UnassignedIssues[1], unmatched), "Unassigned diagnostics lost");
+        }
+
+        /// <summary>验证只读清单不持有可变配置对象，后续修改源数据不会影响旧快照。</summary>
+        private static void InventorySnapshotIsolation()
+        {
+            var assembly = new DeviceAssembly();
+            var file = new CameraDeviceFile { Key = "original", Name = "before", Enabled = false };
+            assembly.Cameras.Add(new CameraAssembly { Key = "original", Device = file });
+            assembly.Issues.Add(new AssemblyIssue("original", AssemblyResourceType.Device, null, "Name", "fixture"));
+            var snapshot = OfflineDeviceInventory.FromAssembly(assembly);
+            // 修改可变源对象和列表，原清单仍应保存投影时的描述及诊断。
+            file.Name = "after";
+            file.Enabled = true;
+            assembly.Cameras.Clear();
+            assembly.Issues.Clear();
+            Require(snapshot.Items.Count == 1 && snapshot.Items[0].Name == "before"
+                && snapshot.Items[0].ConfiguredEnabled == false && snapshot.Issues.Count == 1
+                && snapshot.Items[0].KeyIssues.Count == 1, "Snapshot follows mutable source");
+            // 通过底层 IList 接口尝试修改也必须失败，而不是仅靠 IReadOnlyList 的静态类型限制。
+            Throws<NotSupportedException>(() => ((IList<OfflineDeviceInventoryItem>)snapshot.Items).Clear());
+            Throws<NotSupportedException>(() => ((IList<AssemblyIssue>)snapshot.Issues).Clear());
+            Throws<NotSupportedException>(() => ((IList<AssemblyIssue>)snapshot.Items[0].KeyIssues).Clear());
+            Throws<NotSupportedException>(() => ((IList<AssemblyIssue>)snapshot.UnassignedIssues).Clear());
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
