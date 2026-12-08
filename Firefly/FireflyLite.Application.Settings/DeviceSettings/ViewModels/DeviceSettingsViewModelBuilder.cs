@@ -74,8 +74,8 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
             // 1、沿用名称及原有问题数展示；缺少名称时使用占位。
             string caption = OrDash(item.Name);
 
-            // 多相机可能共用显示名称。展示原始配置 Key，不改变导航身份或设备配置。
-            if (item.Kind == DeviceKind.Camera && !string.IsNullOrWhiteSpace(item.Key)
+            // 相机与振镜统一展示原始配置 Key，便于区分同名记录；不改变导航身份。
+            if (!string.IsNullOrWhiteSpace(item.Key)
                 && !string.Equals(item.Name, item.Key, StringComparison.Ordinal))
                 caption += " [" + item.Key + "]";
 
@@ -93,7 +93,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
             {
                 caption += " · 重复 Key";
                 // 当前行编号只帮助区分本次清单中的重复项，不是新的持久化身份。
-                if (item.Kind == DeviceKind.Camera && !string.IsNullOrWhiteSpace(item.Id))
+                if (!string.IsNullOrWhiteSpace(item.Id))
                     caption += " [" + item.Id + "]";
             }
             return caption;
@@ -196,14 +196,24 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         /// <returns>概览文字。</returns>
         public static string BuildAssemblyOverview(DeviceAssembly assembly)
         {
-            // 1、先写数量；通过则补“装配关系正常”，否则补问题条数。
-            string head = assembly.Cameras.Count + " 台相机 · " + assembly.Galvos.Count + " 台振镜";
-            if (assembly.IsValid)
-            {
-                return head + " · 装配关系正常";
-            }
+            // 1、复用已有离线清单统计，保留缺失配置及重复条目，不按 Key 合并。
+            var inventory = OfflineDeviceInventory.FromAssembly(assembly);
+            int cameraCount = inventory.Items.Count(item => item.Kind == OfflineDeviceKind.Camera);
+            int galvoCount = inventory.Items.Count(item => item.Kind == OfflineDeviceKind.Galvo);
+            int enabledCount = inventory.Items.Count(item => item.HasDeviceFile && item.ConfiguredEnabled == true);
+            int disabledCount = inventory.Items.Count(item => item.HasDeviceFile && item.ConfiguredEnabled == false);
+            int missingCount = inventory.Items.Count(item => !item.HasDeviceFile);
+            int unknownCount = inventory.Items.Count(item => item.HasDeviceFile && !item.ConfiguredEnabled.HasValue);
+            int duplicateCount = inventory.Items.Count(item => item.HasDuplicateKey);
 
-            return head + " · " + assembly.Issues.Count + " 项问题";
+            // 2、配置意愿不是运行状态；重复项按清单行计数，诊断按原始集合计数。
+            string head = cameraCount + " 条相机配置 · " + galvoCount + " 条振镜配置";
+            string counts = " · 配置启用 " + enabledCount + " · 配置禁用 " + disabledCount
+                + " · 文件缺失 " + missingCount + " · 配置状态未知 " + unknownCount
+                + " · 重复 Key 条目 " + duplicateCount;
+
+            // 3、仅描述已经记录的问题，不将没有诊断解释为真实设备正常或在线。
+            return head + counts + " · 装配问题 " + inventory.Issues.Count;
         }
 
         /// <summary>
