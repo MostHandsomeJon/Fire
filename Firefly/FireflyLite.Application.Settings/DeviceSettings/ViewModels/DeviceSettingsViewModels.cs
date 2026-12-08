@@ -74,6 +74,15 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
             set;
         }
 
+        /// <summary>配置文件中的启用意愿；未知为空，不代表实际连接状态。</summary>
+        public bool? ConfiguredEnabled { get; set; }
+
+        /// <summary>是否取得设备配置对象；不表示该对象已通过校验。</summary>
+        public bool HasDeviceFile { get; set; }
+
+        /// <summary>非空 Key 在本次装配中是否重复，包含跨类别重复。</summary>
+        public bool HasDuplicateKey { get; set; }
+
         /// <summary>
         /// 这台设备相关的装配问题数量。大于 0 时列表里标红。
         /// </summary>
