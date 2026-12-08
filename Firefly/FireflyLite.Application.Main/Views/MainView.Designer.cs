@@ -18,6 +18,10 @@
                     this._split.SizeChanged -= OnSideSplitLayoutChanged;
                     this._split.DpiChangedAfterParent -= OnSideSplitLayoutChanged;
                 }
+                if (this._sideScrollHost != null)
+                    this._sideScrollHost.SizeChanged -= OnSideSplitLayoutChanged;
+                if (this._sideLayout != null)
+                    this._sideLayout.Layout -= OnSideContentLayoutChanged;
                 components.Dispose();
                 components = null;
                 _projectTips = null;
@@ -60,6 +64,7 @@
             this.previewMove = new FireflyLite.Application.UI.ControlStyle.IconButton();
             this.previewSelect = new FireflyLite.Application.UI.ControlStyle.IconButton();
             this.previewTitle = new System.Windows.Forms.Label();
+            this._sideScrollHost = new System.Windows.Forms.Panel();
             this._sideLayout = new System.Windows.Forms.TableLayoutPanel();
             this._statusLine = new FireflyLite.Application.UI.ControlStyle.Panel.StatusLinePanel();
             this._sideLine1 = new System.Windows.Forms.Panel();
@@ -120,6 +125,7 @@
             this.previewStatus.SuspendLayout();
             this.previewHeader.SuspendLayout();
             this.previewToolbar.SuspendLayout();
+            this._sideScrollHost.SuspendLayout();
             this._sideLayout.SuspendLayout();
             this._devicePanel.ContentPanel.SuspendLayout();
             this.deviceActionsLayout.SuspendLayout();
@@ -169,7 +175,7 @@
             // _split.Panel2
             // 
             this._split.Panel2.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
-            this._split.Panel2.Controls.Add(this._sideLayout);
+            this._split.Panel2.Controls.Add(this._sideScrollHost);
             this._split.Panel2MinSize = 360;
             this._split.Size = new System.Drawing.Size(1920, 957);
             // 设计基线右栏宽度 436 = 1920 - 1480 - 4，与运行时逻辑尺寸一致。
@@ -854,6 +860,19 @@
             this.previewTitle.Text = "三维工件预览";
             this.previewTitle.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
+            // _sideScrollHost
+            //
+            // 仅右侧信息区纵向滚动，左侧预览和底栏保持原有位置及层级。
+            this._sideScrollHost.AutoScroll = true;
+            this._sideScrollHost.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
+            this._sideScrollHost.Controls.Add(this._sideLayout);
+            this._sideScrollHost.Dock = System.Windows.Forms.DockStyle.Fill;
+            this._sideScrollHost.Location = new System.Drawing.Point(0, 0);
+            this._sideScrollHost.Margin = new System.Windows.Forms.Padding(0);
+            this._sideScrollHost.Name = "_sideScrollHost";
+            this._sideScrollHost.Size = new System.Drawing.Size(436, 957);
+            this._sideScrollHost.TabIndex = 0;
+            //
             // _sideLayout
             // 
             this._sideLayout.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
@@ -866,7 +885,7 @@
             this._sideLayout.Controls.Add(this._devicePanel, 0, 4);
             this._sideLayout.Controls.Add(this._projectPanel, 0, 2);
             this._sideLayout.Controls.Add(this.sectionPanel1, 0, 6);
-            this._sideLayout.Dock = System.Windows.Forms.DockStyle.Fill;
+            this._sideLayout.Dock = System.Windows.Forms.DockStyle.Top;
             this._sideLayout.Location = new System.Drawing.Point(0, 0);
             this._sideLayout.Margin = new System.Windows.Forms.Padding(0);
             this._sideLayout.Name = "_sideLayout";
@@ -2080,6 +2099,7 @@
             this.previewStatus.ResumeLayout(false);
             this.previewHeader.ResumeLayout(false);
             this.previewToolbar.ResumeLayout(false);
+            this._sideScrollHost.ResumeLayout(false);
             this._sideLayout.ResumeLayout(false);
             this._sideLayout.PerformLayout();
             this._devicePanel.ContentPanel.ResumeLayout(false);
@@ -2133,6 +2153,8 @@
         private System.Windows.Forms.Panel _bottonPanel;
         private System.Windows.Forms.Label runLog;
         private System.Windows.Forms.Panel _bottomTopLine;
+        /// <summary>右侧分区的独立滚动宿主，保留原有内部表格。</summary>
+        private System.Windows.Forms.Panel _sideScrollHost;
         private System.Windows.Forms.TableLayoutPanel _sideLayout;
         private UI.ControlStyle.Panel.StatusLinePanel _statusLine;
         private System.Windows.Forms.Panel _sideLine1;

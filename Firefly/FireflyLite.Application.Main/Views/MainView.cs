@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Forms;
@@ -21,6 +22,12 @@ namespace FireflyLite.Application.Main.Views
 
         /// <summary>防止分割距离改变引起的嵌套布局再次修改同一分割容器。</summary>
         private bool _adjustingSideSplit;
+
+        /// <summary>相机预览图像区的最低逻辑高度（96 DPI），不包含标题、工具行和底部状态。</summary>
+        private const int CameraPreviewLogicalMinimum = 120;
+
+        /// <summary>保护右栏内容高度调整，避免滚动条与布局事件互相重入。</summary>
+        private bool _adjustingSideContent;
 
         /// <summary>程序同步列表时忽略控件选择通知。</summary>
         private bool _updatingProjectChoices;
@@ -61,7 +68,10 @@ namespace FireflyLite.Application.Main.Views
                 // 监听实际 Dock 分割容器而不是外层页面，避免读取尚未完成布局的旧宽度。
                 _split.SizeChanged += OnSideSplitLayoutChanged;
                 _split.DpiChangedAfterParent += OnSideSplitLayoutChanged;
+                _sideScrollHost.SizeChanged += OnSideSplitLayoutChanged;
+                _sideLayout.Layout += OnSideContentLayoutChanged;
                 ApplySideSplit();
+                UpdateSideContentHeight();
             }
             // 按钮只转成「意图事件」，不在视图里做任何业务判断。
             newProjectButton.Click += (s, e) => NewProjectRequested?.Invoke(this, e);
@@ -271,8 +281,66 @@ namespace FireflyLite.Application.Main.Views
         /// <param name="e">布局或 DPI 变化通知。</param>
         private void OnSideSplitLayoutChanged(object sender, EventArgs e)
         {
-            // 事件仅触发布局计算，不读取工程数据，也不发送业务操作。
+            // 1、分割容器变化时先同步右栏宽度，再按实际视口更新内容高度。
+            // 2、滚动宿主自身变化也使用同一入口，不读取工程数据或发送业务操作。
             ApplySideSplit();
+            UpdateSideContentHeight();
+        }
+
+        /// <summary>右栏内容布局变化后重新测量高度，覆盖摘要、字体和内部布局变化。</summary>
+        /// <param name="sender">原有右栏表格。</param>
+        /// <param name="e">WinForms 布局通知。</param>
+        private void OnSideContentLayoutChanged(object sender, LayoutEventArgs e)
+        {
+            // 仅测量布局；保持既有分区和业务控件实例不变。
+            UpdateSideContentHeight();
+        }
+
+        /// <summary>根据当前视口及已有分区首选高度保留完整右栏，空间不足时允许纵向滚动。</summary>
+        private void UpdateSideContentHeight()
+        {
+            if (_adjustingSideContent || IsDisposed || Disposing ||
+                _sideScrollHost == null || _sideScrollHost.IsDisposed ||
+                _sideLayout == null || _sideLayout.IsDisposed ||
+                _sideLayout.RowStyles.Count != 7) return;
+
+            int width = _sideScrollHost.ClientSize.Width;
+            int viewportHeight = _sideScrollHost.ClientSize.Height;
+            if (width <= 0 || viewportHeight <= 0) return;
+
+            _adjustingSideContent = true;
+            try
+            {
+                // 1、状态行与分隔线已经由 WinForms 缩放，直接使用现有绝对行高。
+                int required = _sideLayout.Padding.Vertical;
+                foreach (int row in new[] { 0, 1, 3, 5 })
+                    required += (int)Math.Ceiling(_sideLayout.RowStyles[row].Height);
+
+                // 2、工程与设备分区采用既有 SectionPanel 首选尺寸，不硬编码摘要内容的行数。
+                foreach (Control section in new Control[] { _projectPanel, _devicePanel })
+                {
+                    int sectionWidth = Math.Max(1, width - _sideLayout.Padding.Horizontal - section.Margin.Horizontal);
+                    required += section.GetPreferredSize(new Size(sectionWidth, 0)).Height + section.Margin.Vertical;
+                }
+
+                // 3、预览图像区保留最低高度，并计入实际标题、工具行、状态行及内外边距。
+                // 图像本身的原始分辨率不参与布局预算，避免高分辨率图片撑大整个页面。
+                int dpi = _sideScrollHost.DeviceDpi > 0 ? _sideScrollHost.DeviceDpi : 96;
+                int preview = (int)Math.Ceiling(CameraPreviewLogicalMinimum * dpi / 96d);
+                int header = Math.Max(sectionPanel1.HeaderHeight, (int)Math.Ceiling(36 * dpi / 96d));
+                required += header + sectionPanel1.Padding.Vertical +
+                    sectionPanel1.ContentPanel.Padding.Vertical + cameraTools.Height + _status.Height +
+                    preview + sectionPanel1.Margin.Vertical;
+
+                // 4、宽裕时沿用原有剩余空间预览；不足时扩展内容而不是压扁末行。
+                // 宿主只约束纵向滚动范围，不人为指定横向最小尺寸。
+                var scrollMinimum = new Size(0, required);
+                if (_sideScrollHost.AutoScrollMinSize != scrollMinimum)
+                    _sideScrollHost.AutoScrollMinSize = scrollMinimum;
+                int height = Math.Max(viewportHeight, required);
+                if (_sideLayout.Height != height) _sideLayout.Height = height;
+            }
+            finally { _adjustingSideContent = false; }
         }
 
         /// <summary>根据客户区、当前 DPI 及 WinForms 已缩放的两侧最小尺寸计算分割距离。</summary>

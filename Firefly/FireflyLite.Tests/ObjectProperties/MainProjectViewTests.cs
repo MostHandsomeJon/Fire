@@ -278,6 +278,92 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>真实主界面缩短高度时保留右栏分区及纵向滚动范围，恢复高度时继续使用原控件。</summary>
+        [TestMethod]
+        public void MainProject_ShortViewportRetainsScrollableCameraArea()
+        {
+            using (var view = new MainView())
+            {
+                var host = Field<Panel>(view, "_sideScrollHost");
+                var table = Field<TableLayoutPanel>(view, "_sideLayout");
+                var camera = Field<SectionPanel>(view, "sectionPanel1");
+                var project = Field<SectionPanel>(view, "_projectPanel");
+                var device = Field<SectionPanel>(view, "_devicePanel");
+                var image = Field<PictureBox>(view, "_image");
+                var empty = Field<Label>(view, "_empty");
+
+                // 1、先缩短页面，执行实际控件布局；所有分区仍属于同一个可滚动宿主。
+                view.SetProject("低高度布局", "材质", "颜色", "—", 2);
+                view.Size = new System.Drawing.Size(1280, 540);
+                view.PerformLayout();
+                host.PerformLayout();
+                table.PerformLayout();
+                Assert.IsTrue(host.AutoScroll);
+                Assert.AreSame(host, table.Parent);
+                Assert.AreSame(table, camera.Parent);
+                Assert.AreSame(table, project.Parent);
+                Assert.AreSame(table, device.Parent);
+                Assert.AreEqual(FireflyTheme.ContentBack, host.BackColor);
+                Assert.IsTrue(table.Height > host.ClientSize.Height);
+                Assert.IsTrue(host.AutoScrollMinSize.Height > host.ClientSize.Height);
+
+                // 2、真实分区边界不得重叠，图像占位仍有非零空间，末行处于可滚动内容范围内。
+                Assert.IsTrue(project.Bottom <= device.Top);
+                Assert.IsTrue(device.Bottom <= camera.Top);
+                Assert.IsTrue(camera.Bottom <= table.ClientSize.Height);
+                Assert.IsTrue(Math.Max(empty.Height, image.Height) > 0);
+                Assert.IsTrue(host.DisplayRectangle.Height >= camera.Bottom);
+
+                // 3、恢复宽裕高度，不重建控件，也不改变正式工程摘要。
+                view.Size = new System.Drawing.Size(1600, 1200);
+                view.PerformLayout();
+                host.PerformLayout();
+                table.PerformLayout();
+                Assert.AreSame(camera, Field<SectionPanel>(view, "sectionPanel1"));
+                Assert.IsTrue(table.Height >= host.ClientSize.Height);
+                Assert.AreEqual("低高度布局", Field<Label>(view, "projectNameValue").Text);
+            }
+        }
+
+        /// <summary>使用合成离线图片验证预览区切换、缺失图片反馈及缩放后的显示状态。</summary>
+        [TestMethod]
+        public void MainProject_OfflineCameraPreviewSurvivesResize()
+        {
+            using (var view = new MainView())
+            using (var brightness = new System.Drawing.Bitmap(64, 48))
+            using (var depth = new System.Drawing.Bitmap(80, 60))
+            {
+                var picture = Field<PictureBox>(view, "_image");
+                var resolution = Field<Label>(view, "resolutionLabel");
+                var empty = Field<Label>(view, "_empty");
+                var expand = Field<Control>(view, "_expand");
+
+                // 1、只向现有预览接口传入本地合成图片，不创建设备或采集服务。
+                view.SetLatestFrame(brightness, depth, null, new DateTime(2026, 1, 1, 10, 0, 0));
+                Assert.IsNotNull(picture.Image);
+                Assert.AreNotSame(brightness, picture.Image);
+                Assert.AreEqual("分辨率：64 × 48", resolution.Text);
+                Assert.IsTrue(expand.Enabled);
+
+                // 2、切换已有的离线预览类型，确认缺失帧不会沿用前一种图像。
+                Click(view, "depthButton");
+                Assert.AreEqual("分辨率：80 × 60", resolution.Text);
+                Click(view, "heightButton");
+                Assert.IsNull(picture.Image);
+                Assert.AreEqual("分辨率：—", resolution.Text);
+                Assert.IsFalse(expand.Enabled);
+                StringAssert.Contains(empty.Text, "本次采集未提供");
+
+                // 3、窗口高度变化后回到已有图片，保留同一次预览副本及分辨率。
+                view.Size = new System.Drawing.Size(1280, 540);
+                view.PerformLayout();
+                Click(view, "brightnessButton");
+                Assert.AreEqual(64, picture.Image.Width);
+                Assert.AreEqual(48, picture.Image.Height);
+                Assert.IsTrue(expand.Enabled);
+            }
+        }
+
         /// <summary>真实普通工程按钮等宽分组、紧凑显示保留文字和提示，不触发业务意图。</summary>
         [TestMethod]
         public void MainProject_EqualActionLayoutAndCompactText()
