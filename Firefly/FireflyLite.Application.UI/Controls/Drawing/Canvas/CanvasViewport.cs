@@ -84,6 +84,15 @@ namespace FireflyLite.Application.UI.Controls
             return unit * (value <= 1 ? 1 : value <= 2 ? 2 : value <= 5 ? 5 : 10);
         }
 
+        /// <summary>返回可选辅助网格间距；屏幕线间距不足时不绘制辅助线。</summary>
+        /// <returns>五等分间距，或 0 表示当前缩放不适合显示辅助网格。</returns>
+        public double MinorGridStep()
+        {
+            // 主网格保持原 1/2/5 级数，辅助线不改变主刻度和视图状态。
+            double step=GridStep()/5.0;
+            return step*Scale>=12.0?step:0.0;
+        }
+
         #endregion
 
         private static bool Finite(double n) => !double.IsNaN(n) && !double.IsInfinity(n);

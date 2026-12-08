@@ -1126,14 +1126,18 @@ namespace FireflyLite.Tests.ObjectProperties
                 var pan=Field<SecondaryButton>(canvas,"_panView");
                 var gesture=Field<CanvasEditGesture>(canvas,"_gesture");
                 var surface=Field<Control>(canvas,"_surface");
+                // WinForms 基类存在同名鼠标事件方法；只调用本控件实际注册的处理器。
+                Action<string,MouseEventArgs> mouse=(method,args)=>typeof(DrawingCanvasControl)
+                    .GetMethod(method,BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.DeclaredOnly)
+                    .Invoke(canvas,new object[]{surface,args});
                 long revision=collection.Revision;
                 Invoke(canvas,"SelectDrawingTool",CanvasEditTool.Line);
                 view.Set(0,0,5);
                 pan.PerformClick();
                 Assert.IsTrue(canvas.IsPanMode&&pan.SelectedAppearance);
-                Invoke(canvas,"OnMouseDown",surface,new MouseEventArgs(MouseButtons.Left,1,20,20,0));
-                Invoke(canvas,"OnMouseMove",surface,new MouseEventArgs(MouseButtons.Left,0,70,45,0));
-                Invoke(canvas,"OnMouseUp",surface,new MouseEventArgs(MouseButtons.Left,1,70,45,0));
+                mouse("OnMouseDown",new MouseEventArgs(MouseButtons.Left,1,20,20,0));
+                mouse("OnMouseMove",new MouseEventArgs(MouseButtons.Left,0,70,45,0));
+                mouse("OnMouseUp",new MouseEventArgs(MouseButtons.Left,1,70,45,0));
                 Assert.AreEqual(-10d,view.CenterX,1e-9);
                 Assert.AreEqual(5d,view.CenterY,1e-9);
                 Assert.IsFalse(surface.Capture);
@@ -1142,9 +1146,9 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(id,objects.SelectedId);
                 pan.PerformClick();
                 Assert.IsFalse(canvas.IsPanMode);
-                Invoke(canvas,"OnMouseDown",surface,new MouseEventArgs(MouseButtons.Middle,1,30,30,0));
-                Invoke(canvas,"OnMouseMove",surface,new MouseEventArgs(MouseButtons.Middle,0,40,20,0));
-                Invoke(canvas,"OnMouseUp",surface,new MouseEventArgs(MouseButtons.Middle,1,40,20,0));
+                mouse("OnMouseDown",new MouseEventArgs(MouseButtons.Middle,1,30,30,0));
+                mouse("OnMouseMove",new MouseEventArgs(MouseButtons.Middle,0,40,20,0));
+                mouse("OnMouseUp",new MouseEventArgs(MouseButtons.Middle,1,40,20,0));
                 Assert.AreEqual(-12d,view.CenterX,1e-9);
                 Assert.AreEqual(3d,view.CenterY,1e-9);
                 // 待确认草稿期间平移按钮与其他视图入口均不得改变原视图。
@@ -1177,6 +1181,83 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(limit,view.Scale);
                 Assert.AreEqual(1.25d,view.CenterX);
                 Assert.AreEqual(-2.5d,view.CenterY);
+            }
+        }
+
+        /// <summary>主次网格独立于坐标轴，辅助间距有界；文字边界拒绝重叠和裁切。</summary>
+        [TestMethod]
+        public void Editor_CanvasGridLevelsAndLabelBounds()
+        {
+            using(var canvas=new DrawingCanvasControl())
+            using(var bitmap=new Bitmap(360,280))
+            using(var graphics=Graphics.FromImage(bitmap))
+            using(var brush=new SolidBrush(Color.White))
+            {
+                var view=Field<CanvasViewport>(canvas,"_view");
+                var draw=typeof(DrawingCanvasControl).GetMethod("DrawGrid",BindingFlags.Instance|BindingFlags.NonPublic);
+                view.Set(0,0,5);
+                Assert.AreEqual(20d,view.GridStep());
+                Assert.AreEqual(4d,view.MinorGridStep());
+                foreach(bool enabled in new[]{false,true})
+                {
+                    canvas.SetDisplaySettings(enabled,false);
+                    graphics.Clear(Color.Black);
+                    draw.Invoke(canvas,new object[]{graphics,bitmap.Size});
+                    bool major=false,minor=false;
+                    for(int y=0;y<bitmap.Height;y++)
+                    for(int x=0;x<bitmap.Width;x++)
+                    {
+                        int pixel=bitmap.GetPixel(x,y).ToArgb();
+                        major|=pixel==Color.FromArgb(53,68,87).ToArgb();
+                        minor|=pixel==Color.FromArgb(42,54,70).ToArgb();
+                    }
+                    Assert.AreEqual(enabled,major);
+                    Assert.AreEqual(enabled,minor);
+                }
+                foreach(double scale in new[]{CanvasViewport.MinimumScale,0.1,1,5,CanvasViewport.MaximumScale})
+                {
+                    view.Set(0,0,scale);
+                    Assert.IsTrue(view.GridStep()*scale>=65-1e-8);
+                    Assert.IsTrue(view.MinorGridStep()==0||view.MinorGridStep()*scale>=12-1e-8);
+                }
+                var label=typeof(DrawingCanvasControl).GetMethod("TryDrawGridLabel",BindingFlags.Instance|BindingFlags.NonPublic);
+                var occupied=new System.Collections.Generic.List<RectangleF>();
+                Func<string,PointF,bool> add=(text,point)=>(bool)label.Invoke(canvas,
+                    new object[]{graphics,bitmap.Size,text,brush,point,occupied});
+                Assert.IsTrue(add("123456.789",new PointF(10,10)));
+                Assert.IsFalse(add("0",new PointF(12,10)));
+                Assert.IsFalse(add("123456.789",new PointF(355,270)));
+                Assert.IsTrue(add("X",new PointF(10,80)));
+                Assert.AreEqual(2,occupied.Count);
+            }
+        }
+
+        /// <summary>鼠标坐标仅为离线显示，离开客户区或视图复位时清除，不改变原稿。</summary>
+        [TestMethod]
+        public void Editor_CanvasPointerCoordinatesClearOutsideView()
+        {
+            using(var form=new ProjectEditorForm(message=>false))
+            {
+                form.Show();
+                var canvas=Field<DrawingCanvasControl>(form,"drawingCanvas");
+                var collection=Field<ObjectCollection>(form,"_collection");
+                var surface=Field<Control>(canvas,"_surface");
+                var position=Field<Label>(canvas,"_position");
+                var view=Field<CanvasViewport>(canvas,"_view");
+                long revision=collection.Revision;
+                view.Set(0,0,5);
+                var center=new Point(surface.ClientSize.Width/2,surface.ClientSize.Height/2);
+                Invoke(canvas,"UpdatePointerCoordinates",center);
+                Assert.IsTrue(position.Text.StartsWith("X: ")&&position.Text.EndsWith(" mm"));
+                Assert.IsFalse(position.Text.Contains("—"));
+                Assert.AreEqual(position.Text,position.AccessibleDescription);
+                Invoke(canvas,"UpdatePointerCoordinates",new Point(-1,0));
+                Assert.AreEqual("X: —   Y: — mm",position.Text);
+                Invoke(canvas,"UpdatePointerCoordinates",center);
+                Invoke(canvas,"ResetView");
+                Assert.AreEqual("X: —   Y: — mm",position.Text);
+                Assert.AreEqual(revision,collection.Revision);
+                Assert.IsFalse(canvas.HasPendingCanvasEdit);
             }
         }
 

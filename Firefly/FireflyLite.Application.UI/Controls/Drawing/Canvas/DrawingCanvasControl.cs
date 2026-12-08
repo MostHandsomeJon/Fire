@@ -4,6 +4,8 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using System.Linq;
+using System.Collections.Generic;
+using System.Globalization;
 using FireflyLite.Model.Objects;
 
 namespace FireflyLite.Application.UI.Controls
@@ -156,6 +158,8 @@ namespace FireflyLite.Application.UI.Controls
                 // 捕获期间保留当前手势反馈；普通悬停离开画布后恢复默认光标。
                 if (!_panning && _gesture.Phase != CanvasEditPhase.Dragging)
                     _surface.Cursor = Cursors.Default;
+                // 离开客户区时不保留上一次鼠标坐标；拖动状态及原稿不受影响。
+                ClearPointerCoordinates();
             };
             _surface.MouseUp += OnMouseUp;
             _surface.MouseCaptureChanged += (sender, args) =>
@@ -348,8 +352,7 @@ namespace FireflyLite.Application.UI.Controls
             // 只在非捕获、非拖动时更新悬停反馈，不覆盖中键平移或活动手势的光标。
             if (!_panning && _gesture.Phase != CanvasEditPhase.Dragging)
                 _surface.Cursor = ResolveIdleCursor(e.Location);
-            _view.ToWorld(e.Location, _surface.ClientSize, out double x, out double y);
-            _position.Text = string.Format("X: {0:F3}   Y: {1:F3} mm", x, y);
+            UpdatePointerCoordinates(e.Location);
         }
 
         /// <summary>根据当前有效屏幕记录确定悬停光标，不刷新场景、不创建草稿。</summary>
@@ -769,11 +772,32 @@ namespace FireflyLite.Application.UI.Controls
         {
             _lastDisplay=null;
             _scale.Text = string.Format("{0:G4} px/mm", _view.Scale);
-            _position.Text = "X: —   Y: — mm";
+            ClearPointerCoordinates();
             // 视口变化使原屏幕命中记录失效，等待下一次绘制及悬停。
             if (!_panning && _gesture.Phase != CanvasEditPhase.Dragging)
                 _surface.Cursor = _panMode?Cursors.SizeAll:Cursors.Default;
             _surface.Invalidate();
+        }
+
+        /// <summary>仅显示客户区内鼠标对应的二维世界坐标，单位 mm，保留三位小数。</summary>
+        private void UpdatePointerCoordinates(Point location)
+        {
+            if(!_surface.ClientRectangle.Contains(location))
+            {
+                ClearPointerCoordinates();
+                return;
+            }
+            _view.ToWorld(location,_surface.ClientSize,out double x,out double y);
+            // 三位小数下不足半个显示单位的数值统一显示 0，避免出现 -0.000。
+            if(Math.Abs(x)<0.0005)x=0;
+            if(Math.Abs(y)<0.0005)y=0;
+            _position.Text=string.Format(CultureInfo.InvariantCulture,"X: {0:F3}   Y: {1:F3} mm",x,y);
+        }
+
+        /// <summary>没有有效鼠标坐标时清除显示值，不改变视图或选中对象。</summary>
+        private void ClearPointerCoordinates()
+        {
+            _position.Text="X: —   Y: — mm";
         }
 
         /// <summary>从当前正式快照及手势构建临时候选，错误不产生上一次预览残留。</summary>
@@ -839,49 +863,119 @@ namespace FireflyLite.Application.UI.Controls
             g.DrawLine(pen, x, Math.Max(0, top), x, Math.Min(size.Height, bottom));
         }
 
-        /// <summary>适应缩放的有界网格、坐标轴和数字刻度；两种显示层独立控制。</summary>
+        /// <summary>绘制离线视图的主次网格、坐标轴及避让后的刻度，显示层彼此独立。</summary>
         /// <param name="g">当前绘制上下文。</param>
         /// <param name="size">当前画布客户区尺寸。</param>
         private void DrawGrid(Graphics g, Size size)
         {
-            // 两种参考显示均关闭时不计算网格或创建绘制资源。
-            if (!ShowGrid && !ShowAxes) return;
-            _view.ToWorld(new PointF(0, size.Height), size, out double left, out double bottom);
-            _view.ToWorld(new PointF(size.Width, 0), size, out double right, out double top);
-            double step = _view.GridStep();
-            using (var grid = new Pen(Color.FromArgb(53, 68, 87)))
-            using (var xAxis = new Pen(Color.FromArgb(190, 115, 115)))
-            using (var yAxis = new Pen(Color.FromArgb(109, 174, 142)))
-            using (var label = new SolidBrush(Color.FromArgb(146, 167, 188)))
+            if ((!ShowGrid && !ShowAxes)||size.Width<=0||size.Height<=0)return;
+            _view.ToWorld(new PointF(0,size.Height),size,out double left,out double bottom);
+            _view.ToWorld(new PointF(size.Width,0),size,out double right,out double top);
+            double majorStep=_view.GridStep();
+            var labels=new List<RectangleF>();
+            using(var major=new Pen(Color.FromArgb(53,68,87)))
+            using(var minor=new Pen(Color.FromArgb(42,54,70)))
+            using(var xAxis=new Pen(Color.FromArgb(190,115,115)))
+            using(var yAxis=new Pen(Color.FromArgb(109,174,142)))
+            using(var label=new SolidBrush(Color.FromArgb(146,167,188)))
+            using(var xLabel=new SolidBrush(xAxis.Color))
+            using(var yLabel=new SolidBrush(yAxis.Color))
             {
-                // 网格开关控制普通参考线与数字刻度，不控制坐标轴。
-                if (ShowGrid)
+                // 1、先绘制辅助线，再绘制原有主网格；辅助线不重复绘制主刻度。
+                //    两个方向均限制循环数量，避免极端尺寸或比例产生无界绘制。
+                if(ShowGrid)
                 {
-                    double firstX = Math.Ceiling(left / step) * step;
-                    for (int i = 0; i < 2048 && firstX + i * step <= right; i++)
-                    {
-                        double x = firstX + i * step;
-                        float px = _view.ToScreen(x, 0, size).X;
-                        g.DrawLine(grid, px, 0, px, size.Height);
-                        g.DrawString(x.ToString("G12"), Font, label, px + 2, 2);
-                    }
-                    double firstY = Math.Ceiling(bottom / step) * step;
-                    for (int i = 0; i < 2048 && firstY + i * step <= top; i++)
-                    {
-                        double y = firstY + i * step;
-                        float py = _view.ToScreen(0, y, size).Y;
-                        g.DrawLine(grid, 0, py, size.Width, py);
-                        g.DrawString(y.ToString("G12"), Font, label, 2, py + 2);
-                    }
+                    double minorStep=_view.MinorGridStep();
+                    if(minorStep>0)DrawGridLines(g,size,minor,left,bottom,right,top,minorStep,true);
+                    DrawGridLines(g,size,major,left,bottom,right,top,majorStep,false);
                 }
-                // 坐标轴独立绘制；关闭网格时仍可显示原点对应的两条轴线。
-                if (ShowAxes)
+
+                // 2、坐标轴独立于网格显示，并优先登记 X/Y 与原点标签占用区域。
+                var origin=_view.ToScreen(0,0,size);
+                if(ShowAxes)
                 {
-                    var origin = _view.ToScreen(0, 0, size);
-                    DrawHorizontal(g, xAxis, 0, size.Width, origin.Y, size);
-                    DrawVertical(g, yAxis, 0, size.Height, origin.X, size);
+                    DrawHorizontal(g,xAxis,0,size.Width,origin.Y,size);
+                    DrawVertical(g,yAxis,0,size.Height,origin.X,size);
+                    if(origin.Y>=0&&origin.Y<=size.Height)
+                    {
+                        float y=origin.Y+Font.Height+5<size.Height?origin.Y+3:origin.Y-Font.Height-4;
+                        TryDrawGridLabel(g,size,"X",xLabel,new PointF(size.Width-22,y),labels);
+                    }
+                    if(origin.X>=0&&origin.X<=size.Width)
+                    {
+                        float x=origin.X+22<size.Width?origin.X+3:origin.X-20;
+                        TryDrawGridLabel(g,size,"Y",yLabel,new PointF(x,2),labels);
+                    }
+                    if(origin.X>=0&&origin.X<=size.Width&&origin.Y>=0&&origin.Y<=size.Height)
+                        TryDrawGridLabel(g,size,"O",label,new PointF(origin.X+3,origin.Y+3),labels);
+                }
+                if(!ShowGrid)return;
+
+                // 3、仅主网格带数字；屏幕顺序绘制并按实际字体边界避让。
+                //    标签不越界、不与已绘制标签重叠，坐标轴可见时零值由原点标识承担。
+                long firstX=(long)Math.Ceiling(left/majorStep);
+                long firstY=(long)Math.Floor(top/majorStep);
+                for(int i=0;i<2048;i++)
+                {
+                    long index=firstX+i;
+                    double world=index*majorStep;
+                    if(world>right)break;
+                    if(ShowAxes&&index==0)continue;
+                    float px=_view.ToScreen(world,0,size).X;
+                    TryDrawGridLabel(g,size,world.ToString("G12",CultureInfo.InvariantCulture),label,
+                        new PointF(px+2,2),labels);
+                }
+                for(int i=0;i<2048;i++)
+                {
+                    long index=firstY-i;
+                    double world=index*majorStep;
+                    if(world<bottom)break;
+                    if(ShowAxes&&index==0)continue;
+                    float py=_view.ToScreen(0,world,size).Y;
+                    TryDrawGridLabel(g,size,world.ToString("G12",CultureInfo.InvariantCulture),label,
+                        new PointF(2,py+2),labels);
                 }
             }
+        }
+
+        /// <summary>在当前世界范围内绘制单级网格；辅助级按主网格的五等分跳过重合线。</summary>
+        private void DrawGridLines(Graphics g,Size size,Pen pen,double left,double bottom,
+            double right,double top,double step,bool minor)
+        {
+            // 整数刻度编号避免反复累加小数造成的漂移，负坐标同样按余数判断主线。
+            long firstX=(long)Math.Ceiling(left/step);
+            long firstY=(long)Math.Ceiling(bottom/step);
+            for(int i=0;i<2048;i++)
+            {
+                long index=firstX+i;
+                double world=index*step;
+                if(world>right)break;
+                if(minor&&index%5==0)continue;
+                DrawVertical(g,pen,0,size.Height,_view.ToScreen(world,0,size).X,size);
+            }
+            for(int i=0;i<2048;i++)
+            {
+                long index=firstY+i;
+                double world=index*step;
+                if(world>top)break;
+                if(minor&&index%5==0)continue;
+                DrawHorizontal(g,pen,0,size.Width,_view.ToScreen(0,world,size).Y,size);
+            }
+        }
+
+        /// <summary>根据实际字体边界绘制一个可见标签；拒绝越界或与已有标签重叠的文字。</summary>
+        private bool TryDrawGridLabel(Graphics g,Size size,string text,Brush brush,
+            PointF location,List<RectangleF> occupied)
+        {
+            var measured=g.MeasureString(text,Font);
+            var bounds=new RectangleF(location,measured);
+            // 留出 2px 安全间距；只登记实际成功绘制的标签。
+            bounds.Inflate(2,2);
+            if(!new RectangleF(PointF.Empty,size).Contains(bounds)||
+                occupied.Any(previous=>previous.IntersectsWith(bounds)))return false;
+            g.DrawString(text,Font,brush,location);
+            occupied.Add(bounds);
+            return true;
         }
 
         #endregion
