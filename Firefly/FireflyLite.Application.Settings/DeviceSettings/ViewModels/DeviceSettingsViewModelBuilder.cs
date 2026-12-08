@@ -240,7 +240,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
                 assembly, camera.Key, AssemblyResourceType.Device,
                 camera.Key, reference == null ? null : reference.ConfigPath,
                 camera.Device != null, true,
-                () => WithData(new ResourceContent(), camera.Device)));
+                () => WithData(new ResourceContent { OfflineSummary = BuildCameraOfflineSummary(camera.Device) }, camera.Device)));
 
             // 2、采集参数。
             ResourceReference capture = reference == null ? null : reference.Capture;
@@ -667,13 +667,13 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         /// <returns>内参内容。</returns>
         private static ResourceContent IntrinsicContent(CameraIntrinsicConfig intrinsic)
         {
-            // 1、基本信息小节。
-            ResourceContent content = new ResourceContent();
+            // 1、保留原有内容小节，并附加不包含标定数值的离线展示摘要。
+            ResourceContent content = new ResourceContent { OfflineSummary = BuildIntrinsicOfflineSummary(intrinsic) };
             content.Sections.Add(new ContentSection("内参", new List<NameValue>
             {
                 new NameValue("品牌", OrDash(intrinsic.Brand)),
                 new NameValue("类型", CameraTypeText(intrinsic.CameraType)),
-                new NameValue("成像单元数", (intrinsic.Cameras == null ? 0 : intrinsic.Cameras.Count).ToString(CultureInfo.InvariantCulture))
+                new NameValue("成像单元数", intrinsic.Cameras == null ? "列表缺失" : intrinsic.Cameras.Count.ToString(CultureInfo.InvariantCulture))
             }));
 
             if (intrinsic.Cameras == null)
@@ -696,6 +696,59 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
             }
 
             return content;
+        }
+
+        /// <summary>生成相机设备文件的只读配置格式摘要，不推断真实硬件能力。</summary>
+        /// <param name="device">已读取的设备文件，允许为空。</param>
+        /// <returns>供现有资源区域展示的文本。</returns>
+        public static string BuildCameraOfflineSummary(CameraDeviceFile device)
+        {
+            if (device == null) return "设备配置缺失";
+            var profile = CameraConfigurationProfile.FromDevice(device);
+            // 使用公共描述的识别结果，原始品牌和类型仍由原控件显示。
+            string schema = profile.CaptureSchema == CameraCaptureSchema.Unknown
+                ? "未知配置格式" : profile.CaptureSchema.ToString();
+            string layout = profile.ImagingLayout == CameraImagingLayout.Unknown
+                ? "未知成像类型" : CameraTypeText(profile.CameraType);
+            return "离线配置描述 · " + schema + " · " + layout
+                + Environment.NewLine + "内参预期单元数："
+                + (profile.ExpectedIntrinsicUnitCount?.ToString(CultureInfo.InvariantCulture) ?? "未知")
+                + "（仅描述配置结构）";
+        }
+
+        /// <summary>生成内参清单摘要，保留全部位置及名称，不展示或推断标定数值。</summary>
+        /// <param name="intrinsic">已读取的内参资源，允许为空。</param>
+        /// <returns>供浏览态展示的独立文本。</returns>
+        public static string BuildIntrinsicOfflineSummary(CameraIntrinsicConfig intrinsic)
+        {
+            if (intrinsic == null) return "内参资源缺失";
+            var inventory = OfflineIntrinsicInventory.FromConfig(intrinsic);
+            var lines = new List<string>
+            {
+                "离线内参 · " + OrDash(inventory.Brand) + " · " + OrDash(inventory.CameraType),
+                "预期位置：" + (inventory.ExpectedUnitCount?.ToString(CultureInfo.InvariantCulture) ?? "未知")
+                    + "；原始条目：" + (inventory.HasUnitList
+                        ? inventory.DeclaredEntryCount.Value.ToString(CultureInfo.InvariantCulture) : "列表缺失")
+            };
+
+            // 1、按照原始索引列出每一行；不根据 Name 调整左右位置。
+            foreach (var item in inventory.Items)
+            {
+                string slot;
+                switch (item.DisplaySlot)
+                {
+                    case IntrinsicDisplaySlot.Main: slot = "主显示位置"; break;
+                    case IntrinsicDisplaySlot.Left: slot = "左侧显示位置"; break;
+                    case IntrinsicDisplaySlot.Right: slot = "右侧显示位置"; break;
+                    default: slot = inventory.ExpectedUnitCount.HasValue ? "额外条目" : "未分配位置"; break;
+                }
+                // 2、区分位置缺失、空条目和名称缺失，不生成默认单元。
+                string description = !item.HasListEntry ? "位置缺失"
+                    : !item.HasUnit ? "空条目" : "存在 · " + OrDash(item.Name);
+                lines.Add("[" + item.Index.ToString(CultureInfo.InvariantCulture) + "] " + slot + "：" + description);
+            }
+            lines.Add("显示位置不代表物理身份；条目存在不代表标定有效。");
+            return string.Join(Environment.NewLine, lines);
         }
 
         /// <summary>
