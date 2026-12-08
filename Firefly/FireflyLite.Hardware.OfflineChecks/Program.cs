@@ -1805,6 +1805,10 @@ namespace FireflyLite.Hardware.OfflineChecks
             var first = DeviceSettingsViewModelBuilder.BuildDeviceCaption(items[0]);
             var second = DeviceSettingsViewModelBuilder.BuildDeviceCaption(items[1]);
             var fourth = DeviceSettingsViewModelBuilder.BuildDeviceCaption(items[3]);
+            // 厂家与单目/双目声明直接出现在设备树文案，未知值保持原始展示。
+            Require(first.Contains("KWM · 单目") && second.Contains("RVBUST · 单目")
+                && DeviceSettingsViewModelBuilder.BuildDeviceCaption(items[2]).Contains("RVBUST · 双目")
+                && fourth.Contains("Fixture · Unknown"), "Camera captions lost declared vendor or layout");
             Require(first.Contains("[fixture-0]") && first.Contains("[C0]")
                 && second.Contains("[fixture-1]") && !second.Contains("[C1]")
                 && fourth.Contains("[fixture-0]") && fourth.Contains("[C3]") && first != fourth,
