@@ -6,6 +6,7 @@ using FireflyLite.Hardware.Models;
 using FireflyLite.Hardware.Services;
 using FireflyLite.Model.Devices;
 using FireflyLite.Business.Devices;
+using FireflyLite.Application.Settings.DeviceSettings.ViewModels;
 using System.Collections.Generic;
 
 namespace FireflyLite.Hardware.OfflineChecks
@@ -326,6 +327,7 @@ namespace FireflyLite.Hardware.OfflineChecks
             RvbInvalidConfigurationDiagnostics();
             IntrinsicInventoryMissingEntries();
             IntrinsicInventoryPreservesIdentity();
+            SettingsIssueNavigationIdentity();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -831,6 +833,53 @@ namespace FireflyLite.Hardware.OfflineChecks
             Require(unknown.ExpectedUnitCount == null && unknown.CameraType == "stereo"
                 && unknown.Items.Count == 2 && unknown.Items[0].DisplaySlot == IntrinsicDisplaySlot.Unassigned,
                 "Unknown layout inferred");
+        }
+
+        /// <summary>
+        /// HW-06a：验证设置页诊断只在设备 Key 唯一时跳转。
+        /// 仅使用不含设备配置参数的内存对象，不创建窗体或设备实例。
+        /// </summary>
+        private static void SettingsIssueNavigationIdentity()
+        {
+            var assembly = new DeviceAssembly();
+            assembly.Cameras.Add(new CameraAssembly { Key = "shared" });
+            assembly.Cameras.Add(new CameraAssembly { Key = "unique" });
+            assembly.Cameras.Add(new CameraAssembly { Key = "Unique" });
+            assembly.Cameras.Add(new CameraAssembly { Key = " " });
+            assembly.Galvos.Add(new GalvoAssembly { Key = "shared" });
+            assembly.Galvos.Add(new GalvoAssembly { Key = "other" });
+
+            // 1、构造原始诊断，覆盖跨类别重复、精确匹配、空白及全局问题。
+            foreach (string key in new[] { "shared", "unique", "Unique", "other", "UNIQUE", " ", null })
+            {
+                assembly.Issues.Add(new AssemblyIssue(key, AssemblyResourceType.Device,
+                    "fixture.json", "Key", "fixture issue"));
+            }
+
+            var rows = DeviceSettingsViewModelBuilder.BuildIssues(assembly);
+            Require(rows.Count == 7 && rows[0].DeviceId == null
+                && rows[0].DeviceText.Contains("无法唯一定位"), "Ambiguous issue navigated to a device");
+            Require(rows[1].DeviceId == "C1" && rows[2].DeviceId == "C2"
+                && rows[3].DeviceId == "G1", "Unique navigation identity changed");
+            Require(rows[4].DeviceId == null && rows[5].DeviceId == null
+                && rows[6].DeviceId == null, "Unknown or global issue navigated to a device");
+
+            // 2、保留每条诊断的原始内容及顺序；提示文案不修改原始 Key 或消息。
+            for (int i = 0; i < rows.Count; i++)
+            {
+                Require(rows[i].DeviceKey == assembly.Issues[i].DeviceKey
+                    && rows[i].Message == assembly.Issues[i].Message
+                    && rows[i].Field == assembly.Issues[i].FieldName
+                    && rows[i].FilePath == assembly.Issues[i].FilePath
+                    && rows[i].ResourceId == "Device", "Original issue data lost");
+            }
+
+            // 3、同类别重复也不能猜测定位；空装配仍返回空诊断列表。
+            assembly.Cameras.Add(new CameraAssembly { Key = "unique" });
+            Require(DeviceSettingsViewModelBuilder.BuildIssues(assembly)[1].DeviceId == null,
+                "Same-category duplicate navigated to a device");
+            Require(DeviceSettingsViewModelBuilder.BuildIssues(new DeviceAssembly()).Count == 0,
+                "Empty assembly generated diagnostics");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
