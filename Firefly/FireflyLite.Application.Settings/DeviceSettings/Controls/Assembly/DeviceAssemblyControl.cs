@@ -83,6 +83,9 @@ namespace FireflyLite.Application.Settings.DeviceSettings
             _plyPath.Text = Display(data?.PlyPath);
             _stlPath.Text = Display(data?.StlPath);
             _summary.Text = Display(data?.Summary);
+            // 每次展示新概览时回到摘要首行，避免保留旧文档的滚动位置。
+            _summary.Select(0, 0);
+            _summary.ScrollToCaret();
 
             // 4、按行数撑开表格高度。
             FitGrid(_cameras, _cameraLayout);
