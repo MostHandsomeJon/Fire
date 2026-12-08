@@ -30,8 +30,22 @@ jobs:
           & $exe 2>&1 | Tee-Object -FilePath hardware-offline-results/contract.log
           $exit = $LASTEXITCODE
           $log = Get-Content -LiteralPath hardware-offline-results/contract.log
-          if ($exit -ne 0 -or @($log | Where-Object { $_ -match '^PASS ' }).Count -ne 15 -or $log -notcontains 'HW-01d: 15/15') {
+          # 除数量外核对固定检查名称，防止重复 PASS 或漏掉某项却仍达到总数。
+          $expected = @(
+            'RegistryRejectsDuplicates', 'RegistryRejectsInvalidArguments',
+            'RegistryQueriesAndSnapshot', 'RegistryConcurrentDuplicate',
+            'ManagerReplacement', 'ManagerKeyAndNullRules', 'ManagerRemoval',
+            'IndependentStores', 'EventDeduplication', 'EventExceptionIsolation',
+            'EventUnsubscribeSnapshot', 'EventArguments', 'EventPublisherThread',
+            'ModelDefaults', 'ModelReportedValues'
+          )
+          $actual = @($log | Where-Object { $_ -match '^PASS ' } | ForEach-Object { $_.Substring(5) })
+          if ($exit -ne 0 -or $actual.Count -ne $expected.Count -or $log -notcontains 'HW-01d: 15/15') {
             throw 'Offline contract checks failed or count differs.'
+          }
+          if (@($actual | Sort-Object -Unique).Count -ne $expected.Count -or
+              @(Compare-Object -ReferenceObject $expected -DifferenceObject $actual -CaseSensitive).Count -ne 0) {
+            throw 'Offline contract check identities differ from the reviewed set.'
           }
       - name: Upload offline check evidence
         if: always()
