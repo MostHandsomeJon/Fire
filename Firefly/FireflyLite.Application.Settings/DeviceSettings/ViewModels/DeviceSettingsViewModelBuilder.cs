@@ -203,8 +203,15 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         /// <returns>概览文字。</returns>
         public static string BuildAssemblyOverview(DeviceAssembly assembly)
         {
-            // 1、复用已有离线清单统计，保留缺失配置及重复条目，不按 Key 合并。
-            var inventory = OfflineDeviceInventory.FromAssembly(assembly);
+            return BuildAssemblyOverviewFromInventory(OfflineDeviceInventory.FromAssembly(assembly));
+        }
+
+        /// <summary>从同一次只读清单生成统计文本，避免重复投影。</summary>
+        /// <param name="inventory">本次装配的配置清单。</param>
+        /// <returns>仅表示配置和诊断的概览文字。</returns>
+        private static string BuildAssemblyOverviewFromInventory(OfflineDeviceInventory inventory)
+        {
+            // 1、保留缺失配置及重复条目，不按 Key 合并。
             int cameraCount = inventory.Items.Count(item => item.Kind == OfflineDeviceKind.Camera);
             int galvoCount = inventory.Items.Count(item => item.Kind == OfflineDeviceKind.Galvo);
             int enabledCount = inventory.Items.Count(item => item.HasDeviceFile && item.ConfiguredEnabled == true);
@@ -222,6 +229,62 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
             // 3、仅描述已经记录的问题，不将没有诊断解释为真实设备正常或在线。
             return head + Environment.NewLine + counts + Environment.NewLine
                 + "重复 Key 条目 " + duplicateCount + " · 装配问题 " + inventory.Issues.Count;
+        }
+
+        /// <summary>
+        /// 从同一次离线装配结果构建全局概览。配置身份与设备树使用同一展示规则，
+        /// 保留原始引用顺序，不读取文件、不修改配置或推断实际设备状态。
+        /// </summary>
+        /// <param name="assembly">已读取的装配结果，调用期间不得并发修改。</param>
+        /// <param name="displayConfigPath">调用方提供的配置来源展示路径。</param>
+        /// <returns>供现有全局装配控件绑定的独立展示数据。</returns>
+        /// <exception cref="ArgumentNullException">装配结果为空。</exception>
+        public static AssemblyViewData BuildAssemblyView(DeviceAssembly assembly, string displayConfigPath)
+        {
+            // 1、一次投影后同时生成身份文案和统计，避免 Presenter 再实现名称回退逻辑。
+            var inventory = OfflineDeviceInventory.FromAssembly(assembly);
+            var items = BuildDeviceListFromInventory(inventory);
+            var view = new AssemblyViewData
+            {
+                ConfigPath = displayConfigPath,
+                PlyPath = OrDash(assembly.PlyPath),
+                StlPath = OrDash(assembly.StlPath),
+                Summary = BuildAssemblyOverviewFromInventory(inventory)
+            };
+
+            // 2、按清单类别和本次索引读取原始引用；重复 Key 不合并，不重新定位资源。
+            for (int i = 0; i < inventory.Items.Count; i++)
+            {
+                var item = inventory.Items[i];
+                string caption = BuildDeviceCaption(items[i]);
+                if (item.Kind == OfflineDeviceKind.Camera)
+                {
+                    var reference = assembly.Cameras[item.AssemblyIndex].Reference;
+                    view.CameraRows.Add(new[]
+                    {
+                        caption, reference?.Capture?.Key, reference?.Intrinsic?.Key, reference?.Extrinsic?.Key
+                    });
+                }
+                else
+                {
+                    var reference = assembly.Galvos[item.AssemblyIndex].Reference;
+                    view.GalvoRows.Add(new[]
+                    {
+                        caption, AssemblyFileName(reference?.ConfigPath), AssemblyFileName(reference?.CorrectionPath)
+                    });
+                }
+            }
+            return view;
+        }
+
+        /// <summary>从声明路径截取展示文件名，不解析、检查或打开文件。</summary>
+        /// <param name="path">原始声明路径。</param>
+        /// <returns>原路径末尾名称；空白路径返回 null。</returns>
+        private static string AssemblyFileName(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return null;
+            // 沿用原 Presenter 的路径显示规则，仅用于表格文字。
+            return System.IO.Path.GetFileName(path.Replace('/', System.IO.Path.DirectorySeparatorChar));
         }
 
         /// <summary>
