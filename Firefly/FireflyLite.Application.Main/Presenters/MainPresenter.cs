@@ -24,6 +24,23 @@ namespace FireflyLite.Application.Main.Presenters
         /// <summary>尚未首次保存的新建候选，不影响当前已加载工程。</summary>
         private ProjectSession _newSession;
 
+        /// <summary>本次编辑窗口的独立身份；同一会话关闭后重新打开必须使用新身份。</summary>
+        private EditorBinding _editorBinding;
+
+        /// <summary>窗口回调的不可变身份，不拥有或释放工程会话。</summary>
+        private sealed class EditorBinding
+        {
+            /// <summary>该窗口借用的真实工程会话。</summary>
+            public ProjectSession Session { get; }
+
+            /// <summary>建立一次窗口身份，与后续重开窗口区分。</summary>
+            /// <param name="session">宿主拥有的工程会话。</param>
+            public EditorBinding(ProjectSession session)
+            {
+                Session = session;
+            }
+        }
+
         /// <summary>当前软件会话中成功加载或保存的工程索引；以完整路径区分同名工程。</summary>
         private readonly Dictionary<string, string> _projectChoices =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -107,6 +124,12 @@ namespace FireflyLite.Application.Main.Presenters
                     return;
                 }
                 if (_viewDisposed) return;
+                // 窗口服务必须在关闭成功返回前完成释放回调；否则不建立第二个候选。
+                if (_editorBinding != null || _newSession != null)
+                {
+                    Report("原工程编辑窗口尚未完成释放，不能新建。");
+                    return;
+                }
                 if (_session != null && (_session.IsDirty || _session.HasActiveDraft))
                 {
                     Report("当前工程尚未保存，请先完成编辑。");
@@ -115,7 +138,7 @@ namespace FireflyLite.Application.Main.Presenters
                 // 2、临时会话没有磁盘路径，首次保存才由编辑窗口选择目标。
                 var candidate = ProjectSession.CreateNew("新建工程");
                 _newSession = candidate;
-                try { _windows.ShowProjectEditor(candidate, () => OnNewEditorClosed(candidate), () => OnEditorSaved(candidate)); }
+                try { ShowBoundEditor(candidate); }
                 catch
                 {
                     if (ReferenceEquals(_newSession, candidate))
@@ -167,7 +190,9 @@ namespace FireflyLite.Application.Main.Presenters
         /// <summary>正式归档保存成功后立即更新宿主，首次保存接管临时会话。</summary>
         private void OnEditorSaved(ProjectSession session)
         {
-            if (_viewDisposed || session.FilePath == null || session.IsDirty) return;
+            // 先验证宿主及会话所有权，失效回调不得读取已经释放的旧会话属性。
+            if (_viewDisposed || (!ReferenceEquals(_newSession, session) && !ReferenceEquals(_session, session))) return;
+            if (session.FilePath == null || session.IsDirty) return;
             if (ReferenceEquals(_newSession, session))
             {
                 // 新建候选只有保存成功才取代原工程；新活动草稿继续由原窗口拥有。
@@ -239,6 +264,12 @@ namespace FireflyLite.Application.Main.Presenters
                     return;
                 }
                 if (_viewDisposed) return;
+                // 关闭结果与实际窗口身份必须一致，避免仍持有草稿的窗口被遗留。
+                if (_editorBinding != null || _newSession != null)
+                {
+                    Report("原工程编辑窗口尚未完成释放，不能切换。");
+                    return;
+                }
                 if (_session != null && (_session.HasActiveDraft || _session.IsDirty))
                 {
                     RefreshSummary();
@@ -340,11 +371,67 @@ namespace FireflyLite.Application.Main.Presenters
             catch (Exception ex) { Report("工程编辑窗口打开失败：" + ex.Message); }
         }
 
-        /// <summary>传递真实会话而非标题；回调固定窗口对应的会话身份。</summary>
+        /// <summary>传递真实正式会话；已打开窗口继续使用原窗口身份。</summary>
         private void ShowCurrentEditor()
         {
-            var session = _session;
-            _windows.ShowProjectEditor(session, () => OnEditorClosed(session), () => OnEditorSaved(session));
+            // 工程名称及路径可因另存而变化，不能作为窗口身份。
+            ShowBoundEditor(_session);
+        }
+
+        /// <summary>打开或激活唯一工程编辑窗，为每一次独立打开建立回调身份。</summary>
+        /// <param name="session">宿主当前拥有的正式会话或新建候选。</param>
+        private void ShowBoundEditor(ProjectSession session)
+        {
+            // 1、同一活动窗口重复激活沿用原身份；不同会话必须先通过正常关闭流程。
+            var binding = _editorBinding;
+            bool isNew = binding == null;
+            if (!isNew && !ReferenceEquals(binding.Session, session))
+                throw new InvalidOperationException("原工程编辑窗口尚未完成释放。");
+            if (isNew)
+            {
+                binding = new EditorBinding(session);
+                _editorBinding = binding;
+            }
+
+            // 2、在调用窗口服务之前登记身份，允许构造或显示期间同步触发保存、释放回调。
+            try
+            {
+                _windows.ShowProjectEditor(session,
+                    () => OnBoundEditorClosed(binding),
+                    () => OnBoundEditorSaved(binding));
+            }
+            catch
+            {
+                // 3、新建窗口失败只清理本次登记；重复激活失败不撤销仍存在的窗口身份。
+                // 如果释放回调已经清理该身份，不重复处理候选或正式会话。
+                if (isNew && ReferenceEquals(_editorBinding, binding))
+                    _editorBinding = null;
+                throw;
+            }
+        }
+
+        /// <summary>仅处理当前活动窗口的归档保存通知，拒绝旧窗口及重复释放后的通知。</summary>
+        /// <param name="binding">发出通知的窗口身份。</param>
+        private void OnBoundEditorSaved(EditorBinding binding)
+        {
+            // 旧窗回调可能引用已释放会话，也可能引用重新打开的同一会话。
+            // 必须先比较窗口身份，不可先访问会话属性或刷新视图。
+            if (!ReferenceEquals(_editorBinding, binding)) return;
+            OnEditorSaved(binding.Session);
+        }
+
+        /// <summary>结束当前窗口身份并按会话归属处理正式工程或首次保存前候选。</summary>
+        /// <param name="binding">已完成资源释放的窗口身份。</param>
+        private void OnBoundEditorClosed(EditorBinding binding)
+        {
+            // 1、只允许匹配当前窗口的第一次释放通知改变宿主状态。
+            if (!ReferenceEquals(_editorBinding, binding)) return;
+            _editorBinding = null;
+
+            // 2、首次保存可能已经把候选接管为正式会话，因此按通知发生时的真实归属分派。
+            var session = binding.Session;
+            if (ReferenceEquals(_newSession, session)) OnNewEditorClosed(session);
+            else if (ReferenceEquals(_session, session)) OnEditorClosed(session);
         }
 
         /// <summary>窗口完成释放后更新正式摘要，或结束延迟释放的会话。</summary>
@@ -574,7 +661,10 @@ namespace FireflyLite.Application.Main.Presenters
             View.SaveProjectRequested -= OnSaveProject;
             View.EditProjectRequested -= OnEditProject;
             View.SettingsRequested -= OnSettings;
-            if (_session == null || !_session.HasActiveDraft) ReleaseSession();
+            // 即使当前窗口没有活动草稿（例如归档成功但连续编辑恢复失败），它仍借用会话。
+            // 必须等该窗口完成释放；没有窗口借用时才沿用原来的草稿保护检查。
+            bool editorOwnsSession = _editorBinding != null && ReferenceEquals(_editorBinding.Session, _session);
+            if (!editorOwnsSession && (_session == null || !_session.HasActiveDraft)) ReleaseSession();
         }
 
         /// <summary>释放当前独占会话并先解除字段引用，避免重复释放。</summary>

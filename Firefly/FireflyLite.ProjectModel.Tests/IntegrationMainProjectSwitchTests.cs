@@ -593,6 +593,146 @@ namespace FireflyLite.Tests.Integration
             }
         }
 
+        /// <summary>同一会话重新打开编辑窗口后，上一窗口的迟到保存和重复关闭通知均无效。</summary>
+        [TestMethod]
+        public void StaleEditorCallbacksCannotAffectReopenedSameSession()
+        {
+            using (var f = new Fixture())
+            {
+                // 1、重复激活保持原窗口回调，不创建第二个编辑身份。
+                f.OpenInitial();
+                f.View.Edit();
+                var session = f.Windows.EditorSession;
+                var staleSaved = f.Windows.SavedCallback;
+                var staleClosed = f.Windows.ClosedCallback;
+                f.View.Edit();
+                Assert.AreSame(staleSaved, f.Windows.SavedCallback);
+                Assert.AreSame(staleClosed, f.Windows.ClosedCallback);
+                f.Windows.CloseEditorForTest();
+
+                // 2、重新打开同一正式会话；旧窗口回调不得刷新摘要或结束新窗口身份。
+                f.View.Edit();
+                Assert.AreSame(session, f.Windows.EditorSession);
+                Assert.AreNotSame(staleSaved, f.Windows.SavedCallback);
+                int summaryCount = f.View.SummaryCount;
+                string feedback = f.View.ProjectStatus;
+                staleSaved();
+                staleClosed();
+                Assert.AreEqual(summaryCount, f.View.SummaryCount);
+                Assert.AreEqual(feedback, f.View.ProjectStatus);
+
+                // 3、当前窗口的真实保存通知仍能发布新的正式归档。
+                var draft = session.BeginDraft();
+                draft.SetProjectInfo("current", "");
+                Assert.IsTrue(session.TrySaveDraft(draft, null, out var validation));
+                f.Windows.NotifySaved();
+                Assert.AreEqual("current", f.View.Name);
+            }
+        }
+
+        /// <summary>已放弃的新建候选和切换后已释放的旧正式会话，均不能通过迟到回调访问宿主。</summary>
+        [TestMethod]
+        public void StaleCallbacksForDisposedSessionsAreIgnored()
+        {
+            using (var f = new Fixture())
+            {
+                // 1、放弃尚未首次保存的候选，随后重新编辑原正式会话。
+                f.OpenInitial();
+                f.View.New();
+                var abandoned = f.Windows.EditorSession;
+                var abandonedSaved = f.Windows.SavedCallback;
+                var abandonedClosed = f.Windows.ClosedCallback;
+                f.Windows.CloseEditorForTest();
+                Assert.ThrowsException<ObjectDisposedException>(() => { var unused = abandoned.Current; });
+                f.View.Edit();
+                var previous = f.Windows.EditorSession;
+                var previousSaved = f.Windows.SavedCallback;
+                var previousClosed = f.Windows.ClosedCallback;
+
+                // 2、切换工程释放旧正式会话，再打开新正式工程的编辑窗。
+                f.View.OpenPath = f.Next;
+                f.View.Open();
+                Assert.ThrowsException<ObjectDisposedException>(() => { var unused = previous.Current; });
+                f.View.Edit();
+                var current = f.Windows.EditorSession;
+                int summaryCount = f.View.SummaryCount;
+                string feedback = f.View.ProjectStatus;
+
+                // 3、失效回调不得访问已释放对象，也不得覆盖正式摘要、选择或状态。
+                abandonedSaved();
+                abandonedClosed();
+                previousSaved();
+                previousClosed();
+                Assert.AreSame(current, f.Windows.EditorSession);
+                Assert.AreEqual("next", f.View.Name);
+                Assert.AreEqual(f.Next, f.View.SelectedProjectPath);
+                Assert.AreEqual(summaryCount, f.View.SummaryCount);
+                Assert.AreEqual(feedback, f.View.ProjectStatus);
+            }
+        }
+
+        /// <summary>窗口仍借用会话但没有活动草稿时，主视图释放也必须等待窗口完成释放。</summary>
+        [TestMethod]
+        public void ViewDisposalWaitsForEditorWithoutActiveDraft()
+        {
+            using (var f = new Fixture())
+            {
+                // 1、模拟保存结束且没有继续草稿的活动窗口。
+                f.OpenInitial();
+                f.View.Edit();
+                var session = f.Windows.EditorSession;
+                Assert.IsFalse(session.HasActiveDraft);
+                var saved = f.Windows.SavedCallback;
+                var closed = f.Windows.ClosedCallback;
+
+                // 2、主视图先释放时保留被窗口借用的会话，不再刷新已释放的视图。
+                int summaryCount = f.View.SummaryCount;
+                f.View.DisposeView();
+                Assert.AreEqual("old", session.Current.Info.Name);
+                saved();
+                Assert.AreEqual(summaryCount, f.View.SummaryCount);
+
+                // 3、窗口释放后才结束会话；重复通知不得再次访问已释放资源。
+                f.Windows.CloseEditorForTest();
+                Assert.ThrowsException<ObjectDisposedException>(() => { var unused = session.Current; });
+                closed();
+                saved();
+                Assert.AreEqual(summaryCount, f.View.SummaryCount);
+            }
+        }
+
+        /// <summary>主视图先释放时，未首次保存的候选仍由编辑窗口释放回调完成清理。</summary>
+        [TestMethod]
+        public void ViewDisposalKeepsNewCandidateUntilEditorCloses()
+        {
+            using (var f = new Fixture())
+            {
+                // 1、原正式工程与新建候选是独立会话。
+                f.OpenInitial();
+                f.View.Edit();
+                var formal = f.Windows.EditorSession;
+                f.View.New();
+                var candidate = f.Windows.EditorSession;
+                var draft = candidate.BeginDraft();
+                draft.SetProjectInfo("pending", "");
+                var saved = f.Windows.SavedCallback;
+                var closed = f.Windows.ClosedCallback;
+
+                // 2、主视图释放后，无窗口借用的原正式工程立即清理，候选仍可结束自己的草稿。
+                f.View.DisposeView();
+                Assert.ThrowsException<ObjectDisposedException>(() => { var unused = formal.Current; });
+                Assert.IsTrue(candidate.HasActiveDraft);
+                Assert.IsTrue(candidate.DiscardDraft(draft));
+
+                // 3、候选窗口释放后结束独立会话；迟到回调不影响磁盘或主视图。
+                f.Windows.CloseEditorForTest();
+                Assert.ThrowsException<ObjectDisposedException>(() => { var unused = candidate.Current; });
+                saved();
+                closed();
+                Assert.AreEqual(2, Directory.GetFiles(f.DirectoryPath, "*.firefly").Length);
+            }
+        }
+
         /// <summary>独立临时目录及被动视图，隔离每个测试的磁盘文件。</summary>
         private sealed class Fixture : IDisposable
         {
@@ -644,10 +784,17 @@ namespace FireflyLite.Tests.Integration
             public ProjectSession EditorSession;
             private Action _closed;
             private Action _saved;
+            /// <summary>允许专项测试保存旧窗口的释放通知并验证迟到回调。</summary>
+            public Action ClosedCallback => _closed;
+            /// <summary>允许专项测试保存旧窗口的归档通知并验证迟到回调。</summary>
+            public Action SavedCallback => _saved;
+
             /// <summary>模拟窗口持有会话及一次释放通知，不启动窗体。</summary>
             public void ShowProjectEditor(ProjectSession session, Action closed, Action saved = null)
             {
                 LastEditorName = session.Current.Info.Name;
+                // 与真实窗口服务一致，同一窗口重复激活不替换已订阅的回调。
+                if (ReferenceEquals(EditorSession, session)) return;
                 EditorSession = session;
                 _closed = closed;
                 _saved = saved;

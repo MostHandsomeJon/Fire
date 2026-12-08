@@ -384,6 +384,10 @@ namespace FireflyLite.Tests.ObjectProperties
                     Assert.AreEqual("蓝色", Field<Label>(view, "modelSourceValue").Text);
                     Assert.IsFalse(editor.HasUnsavedWork);
                     Assert.IsTrue(windows.Session.HasActiveDraft);
+                    // 首次保存后同一个窗口继续借用已接管的正式会话，重复编辑只激活。
+                    Click(view, "_editProjectButton");
+                    Assert.AreSame(editor, windows.Editor);
+                    Assert.IsTrue(windows.Session.HasActiveDraft);
                     // 2、第二次保存不重建窗口，主界面立即更新正式摘要。
                     name.Text = "普通文档 A 修订";
                     description[2].Text = "绿色";
