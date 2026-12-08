@@ -87,6 +87,7 @@
             this.workpieceSizeValue = new System.Windows.Forms.Label();
             this.objectCountCaption = new System.Windows.Forms.Label();
             this.objectCountValue = new System.Windows.Forms.Label();
+            this.projectStatusValue = new System.Windows.Forms.Label();
             this.sectionPanel1 = new FireflyLite.Application.UI.ControlStyle.Panel.SectionPanel();
             this._empty = new System.Windows.Forms.Label();
             this._image = new System.Windows.Forms.PictureBox();
@@ -1427,6 +1428,19 @@
             this.tableLayoutPanel1.Controls.Add(this.workpieceSizeValue, 1, 5);
             this.tableLayoutPanel1.Controls.Add(this.objectCountCaption, 0, 6);
             this.tableLayoutPanel1.Controls.Add(this.objectCountValue, 1, 6);
+            // 独立状态行只展示普通工程反馈，长文本由页面统一提示保留。
+            this.projectStatusValue.AutoSize = false;
+            this.projectStatusValue.AutoEllipsis = true;
+            this.projectStatusValue.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.projectStatusValue.Margin = new System.Windows.Forms.Padding(0);
+            this.projectStatusValue.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
+            this.projectStatusValue.ForeColor = FireflyLite.Application.UI.Theming.FireflyTheme.MutedText;
+            this.projectStatusValue.Font = FireflyLite.Application.UI.Theming.FireflyTheme.UiFont;
+            this.projectStatusValue.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            this.projectStatusValue.AccessibleName = "工程状态";
+            this.projectStatusValue.Text = "暂未加载工程";
+            this.tableLayoutPanel1.Controls.Add(this.projectStatusValue, 0, 7);
+            this.tableLayoutPanel1.SetColumnSpan(this.projectStatusValue, 3);
             // 两个普通编辑入口等宽，不再由摘要列宽间接决定按钮宽度。
             this._projectActions.Name = "_projectActions";
             this._projectActions.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
@@ -1437,13 +1451,13 @@
             this._projectActions.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
             this._projectActions.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
             this._projectActions.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tableLayoutPanel1.Controls.Add(this._projectActions, 0, 7);
+            this.tableLayoutPanel1.Controls.Add(this._projectActions, 0, 8);
             this.tableLayoutPanel1.SetColumnSpan(this._projectActions, 3);
             this.tableLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Top;
             this.tableLayoutPanel1.Location = new System.Drawing.Point(12, 10);
             this.tableLayoutPanel1.Margin = new System.Windows.Forms.Padding(0);
             this.tableLayoutPanel1.Name = "tableLayoutPanel1";
-            this.tableLayoutPanel1.RowCount = 8;
+            this.tableLayoutPanel1.RowCount = 9;
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 48F));
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle());
@@ -1451,8 +1465,9 @@
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 28F));
             this.tableLayoutPanel1.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 46F));
-            this.tableLayoutPanel1.Size = new System.Drawing.Size(404, 262);
+            this.tableLayoutPanel1.Size = new System.Drawing.Size(404, 290);
             this.tableLayoutPanel1.TabIndex = 3;
             // 
             // darkComboBox1
@@ -2144,6 +2159,8 @@
         private System.Windows.Forms.Label workpieceSizeValue;
         private System.Windows.Forms.Label objectCountCaption;
         private System.Windows.Forms.Label objectCountValue;
+        /// <summary>正式工程状态与最近一次普通工程操作反馈；不属于设备状态。</summary>
+        private System.Windows.Forms.Label projectStatusValue;
         private UI.ControlStyle.IconButton iconButton1;
         private UI.ControlStyle.DarkComboBox darkComboBox1;
         private UI.ControlStyle.Panel.SectionPanel sectionPanel1;

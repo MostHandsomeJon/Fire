@@ -27,6 +27,12 @@ namespace FireflyLite.Application.Main.Views
         /// <summary>当前摘要是否属于已加载或已保存的正式工程。</summary>
         private bool _hasFormalProject;
 
+        /// <summary>Presenter 确认的普通工程事务状态；不从控件选中项推断。</summary>
+        private bool _projectOperationBusy;
+
+        /// <summary>是否有尚未首次保存的新建候选；与正式工程摘要独立。</summary>
+        private bool _hasNewProjectCandidate;
+
         /// <summary>下拉项使用路径识别，显示文字不承担文件身份。</summary>
         private sealed class ProjectChoice
         {
@@ -65,7 +71,7 @@ namespace FireflyLite.Application.Main.Views
             // 初次创建页面也走相同空列表展示，不等待 Presenter 启动才更新占位文字。
             SetProjectChoices(new KeyValuePair<string, string>[0], null);
             SetProject(null, "—", "—", "—", 0);
-            RefreshProjectPresentation();
+            SetProjectStatus("暂未加载工程", false, false);
         }
 
         /// <summary>
@@ -111,7 +117,7 @@ namespace FireflyLite.Application.Main.Views
         /// <summary>用户主动提交下拉选择才产生切换意图。</summary>
         private void OnProjectChoiceCommitted(object sender, EventArgs e)
         {
-            if (!_updatingProjectChoices && SelectedProjectPath != null)
+            if (!_projectOperationBusy && !_updatingProjectChoices && SelectedProjectPath != null)
                 SelectProjectRequested?.Invoke(this, EventArgs.Empty);
         }
 
@@ -155,9 +161,39 @@ namespace FireflyLite.Application.Main.Views
             workpieceSizeValue.Text = _hasFormalProject ? DisplayProjectText(size) : "—";
             objectCountValue.Text = (_hasFormalProject ? count : 0) + " 个";
 
-            // 2、保持原有编辑入口规则；更新摘要不改变选择列表或触发切换意图。
-            _editProjectButton.Enabled = _hasFormalProject;
+            // 2、统一计算工程入口可用性；摘要刷新不得绕过当前事务的禁用状态。
+            RefreshProjectActionAvailability();
             RefreshProjectPresentation();
+        }
+
+        /// <summary>更新工程状态行和普通工程入口，不修改正式摘要、选择或设备状态。</summary>
+        /// <param name="message">完整状态说明，由 Presenter 生成。</param>
+        /// <param name="isBusy">是否正在处理普通工程事务。</param>
+        /// <param name="hasNewCandidate">是否存在首次保存前的新建候选。</param>
+        public void SetProjectStatus(string message, bool isBusy, bool hasNewCandidate)
+        {
+            if (IsDisposed || Disposing) return;
+
+            // 1、只保存展示所需的事务标志；正式工程名称和路径仍由原摘要接口维护。
+            _projectOperationBusy = isBusy;
+            _hasNewProjectCandidate = hasNewCandidate;
+            projectStatusValue.Text = DisplayProjectText(message);
+
+            // 2、同步入口及完整提示；状态变化不触发任何工程选择或保存意图。
+            RefreshProjectActionAvailability();
+            RefreshProjectPresentation();
+        }
+
+        /// <summary>集中更新普通工程入口，保持独立系统设置及其他区域不变。</summary>
+        private void RefreshProjectActionAvailability()
+        {
+            // 1、新建、浏览和下拉在事务结束后恢复，由原有关闭确认处理活动候选。
+            newProjectButton.Enabled = !_projectOperationBusy;
+            iconButton1.Enabled = !_projectOperationBusy;
+            darkComboBox1.Enabled = !_projectOperationBusy;
+
+            // 2、编辑必须有正式工程，且没有新建候选占用唯一工程编辑窗口。
+            _editProjectButton.Enabled = !_projectOperationBusy && _hasFormalProject && !_hasNewProjectCandidate;
         }
 
         /// <summary>统一只读摘要的缺失值显示，保留非空原文用于提示及辅助访问。</summary>
@@ -194,6 +230,10 @@ namespace FireflyLite.Application.Main.Views
                 _projectTips.SetToolTip(label, label.Text);
                 label.AccessibleDescription = label.Text;
             }
+
+            // 状态行保留完整反馈文本，长错误原因可以通过提示及辅助访问读取。
+            _projectTips.SetToolTip(projectStatusValue, projectStatusValue.Text);
+            projectStatusValue.AccessibleDescription = projectStatusValue.Text;
 
             // 2、下拉提示跟随选择意图，独立正式路径标签只由 Presenter 同步，不从名称构造路径。
             string path = SelectedProjectPath ?? string.Empty;

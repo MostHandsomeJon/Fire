@@ -303,6 +303,52 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>普通工程状态行保留完整反馈，忙状态及新建候选统一限制现有入口。</summary>
+        [TestMethod]
+        public void MainProject_StatusFeedbackAndActionAvailability()
+        {
+            using (var view = new MainView())
+            {
+                var status = Field<Label>(view, "projectStatusValue");
+                var summary = Field<TableLayoutPanel>(view, "tableLayoutPanel1");
+                var create = Field<Control>(view, "newProjectButton");
+                var browse = Field<Control>(view, "iconButton1");
+                var edit = Field<Control>(view, "_editProjectButton");
+                var choices = Field<Control>(view, "darkComboBox1");
+                var tips = Field<ToolTip>(view, "_projectTips");
+
+                // 1、初始状态及主题复用现有普通工程分区，不建立新的独立面板。
+                Assert.AreEqual("暂未加载工程", status.Text);
+                Assert.AreSame(summary, status.Parent);
+                Assert.AreEqual(3, summary.GetColumnSpan(status));
+                Assert.AreEqual(FireflyTheme.ContentBack, status.BackColor);
+                Assert.IsTrue(status.AutoEllipsis);
+                Assert.IsTrue(create.Enabled && browse.Enabled && choices.Enabled);
+                Assert.IsFalse(edit.Enabled);
+
+                // 2、事务期间所有工程入口禁用，摘要刷新不得绕过事务状态。
+                view.SetProjectStatus("正在处理工程操作", true, false);
+                view.SetProject("正式工程", "材质", "颜色", "—", 1);
+                Assert.IsFalse(create.Enabled || browse.Enabled || choices.Enabled || edit.Enabled);
+                Assert.AreEqual("正式工程", Field<Label>(view, "projectNameValue").Text);
+
+                // 3、候选未首次保存时只禁用旧工程编辑，允许新建或浏览走原确认流程。
+                view.SetProjectStatus("新建工程待保存", false, true);
+                Assert.IsTrue(create.Enabled && browse.Enabled && choices.Enabled);
+                Assert.IsFalse(edit.Enabled);
+                Assert.AreEqual("正式工程", Field<Label>(view, "projectNameValue").Text);
+
+                // 4、结束事务后恢复入口；失败反馈原文可通过提示和辅助访问读取。
+                string failure = "工程文件读取失败：" + new string('字', 100);
+                view.SetProjectStatus(failure, false, false);
+                Assert.IsTrue(edit.Enabled);
+                Assert.AreEqual(failure, status.Text);
+                Assert.AreEqual(failure, tips.GetToolTip(status));
+                Assert.AreEqual(failure, status.AccessibleDescription);
+                Assert.AreEqual("正式工程", Field<Label>(view, "projectNameValue").Text);
+            }
+        }
+
         /// <summary>真实主界面及编辑窗通过正式 Presenter 完成新建、连续保存和摘要同步。</summary>
         [TestMethod]
         public void MainProject_RealEditorSaveRefreshesMainView()
@@ -318,6 +364,8 @@ namespace FireflyLite.Tests.ObjectProperties
                     Click(view, "newProjectButton");
                     var editor = windows.Editor;
                     Assert.IsNotNull(editor);
+                    StringAssert.Contains(Field<Label>(view, "projectStatusValue").Text, "新建工程待保存");
+                    Assert.IsFalse(Field<Control>(view, "_editProjectButton").Enabled);
                     var name = EditorField<TextBox>(editor, "_projectNameInput");
                     var description = EditorField<TextBox[]>(editor, "_workpieceInputs");
                     name.Text = "普通文档 A";
@@ -329,6 +377,8 @@ namespace FireflyLite.Tests.ObjectProperties
                     Assert.AreSame(editor, windows.Editor);
                     Assert.AreEqual(target, view.SelectedProjectPath);
                     Assert.AreEqual("普通文档 A", Field<Label>(view, "projectNameValue").Text);
+                    StringAssert.Contains(Field<Label>(view, "projectStatusValue").Text, "已保存工程");
+                    Assert.IsTrue(Field<Control>(view, "_editProjectButton").Enabled);
                     Assert.AreEqual(target, Field<Label>(view, "projectPathValue").Text);
                     Assert.AreEqual("样品材质", Field<Label>(view, "currentProjectValue").Text);
                     Assert.AreEqual("蓝色", Field<Label>(view, "modelSourceValue").Text);

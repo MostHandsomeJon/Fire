@@ -67,11 +67,16 @@ namespace FireflyLite.Tests.Integration
                 f.View.Open();
                 Assert.AreEqual(0, f.Windows.CloseCount);
                 Assert.AreEqual("old", f.View.Name);
+                Assert.IsFalse(f.View.ProjectBusy);
+                StringAssert.Contains(f.View.ProjectStatus, "工程已加载");
+                StringAssert.Contains(f.View.ProjectStatus, f.View.Log);
                 f.View.OpenPath = f.Next;
                 f.View.Open();
                 Assert.AreEqual(1, f.Windows.CloseCount);
                 Assert.AreEqual("next", f.View.Name);
                 Assert.AreEqual(2, f.View.SummaryCount);
+                Assert.IsFalse(f.View.ProjectBusy);
+                StringAssert.Contains(f.View.ProjectStatus, "已打开工程 next");
             }
         }
 
@@ -84,10 +89,17 @@ namespace FireflyLite.Tests.Integration
                 f.OpenInitial();
                 f.View.NewPath = Path.Combine(f.DirectoryPath, "created.firefly");
                 f.Windows.AllowClose = false;
-                f.Windows.OnClose = () => f.View.New();
+                f.Windows.OnClose = () =>
+                {
+                    // 关闭确认期间主界面保持忙状态，并拒绝再次进入工程事务。
+                    Assert.IsTrue(f.View.ProjectBusy);
+                    f.View.New();
+                };
                 f.View.OpenPath = f.Next;
                 f.View.Open();
                 Assert.AreEqual(1, f.Windows.CloseCount);
+                Assert.IsFalse(f.View.ProjectBusy);
+                StringAssert.Contains(f.View.ProjectStatus, "已取消");
                 Assert.IsFalse(File.Exists(f.View.NewPath));
                 Assert.AreEqual("old", f.View.Name);
 
@@ -97,6 +109,10 @@ namespace FireflyLite.Tests.Integration
                 Assert.AreEqual(2, f.Windows.CloseCount);
                 Assert.AreEqual("old", f.View.Name);
                 Assert.AreEqual("新建工程", f.Windows.LastEditorName);
+                Assert.IsFalse(f.View.ProjectBusy);
+                Assert.IsTrue(f.View.NewCandidate);
+                StringAssert.Contains(f.View.ProjectStatus, "新建工程待保存");
+                StringAssert.Contains(f.View.ProjectStatus, "工程已加载");
                 Assert.IsFalse(File.Exists(f.View.NewPath));
                 var candidate = f.Windows.EditorSession;
                 var draft = candidate.BeginDraft();
@@ -104,6 +120,9 @@ namespace FireflyLite.Tests.Integration
                 Assert.IsTrue(candidate.TrySaveDraft(draft, f.View.NewPath, out var validation));
                 f.Windows.CloseEditorForTest();
                 Assert.AreEqual("created", f.View.Name);
+                Assert.IsFalse(f.View.NewCandidate);
+                Assert.IsFalse(f.View.ProjectBusy);
+                StringAssert.Contains(f.View.ProjectStatus, "已保存新工程");
                 using (var saved = ProjectSession.OpenSaved(f.View.NewPath))
                     Assert.AreEqual("created", saved.Current.Info.Name);
             }
@@ -664,6 +683,8 @@ namespace FireflyLite.Tests.Integration
         private sealed class TestView : IMainView
         {
             public string OpenPath, NewPath, Name, Log;
+            public string ProjectStatus;
+            public bool ProjectBusy, NewCandidate;
             public string SelectedProjectPath { get; set; }
             public IReadOnlyList<KeyValuePair<string, string>> Choices = new KeyValuePair<string, string>[0];
             public int BrowseCount;
@@ -699,6 +720,13 @@ namespace FireflyLite.Tests.Integration
             {
                 Name = name;
                 SummaryCount++;
+            }
+            /// <summary>记录正式 Presenter 发布的工程状态与入口联动标志。</summary>
+            public void SetProjectStatus(string message, bool isBusy, bool hasNewCandidate)
+            {
+                ProjectStatus = message;
+                ProjectBusy = isBusy;
+                NewCandidate = hasNewCandidate;
             }
             public void Open() => OpenProjectRequested?.Invoke(this, EventArgs.Empty);
             public void New() => NewProjectRequested?.Invoke(this, EventArgs.Empty);

@@ -43,6 +43,7 @@ $reviewed = @(
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_SharedPageThemeAndSectionTitle',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_EqualActionLayoutAndCompactText',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_FormalSummaryNamePathAndMissingValues',
+    'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_StatusFeedbackAndActionAvailability',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_RealEditorSaveRefreshesMainView',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_RealEditorCancelAndDiscardSelection'
 )

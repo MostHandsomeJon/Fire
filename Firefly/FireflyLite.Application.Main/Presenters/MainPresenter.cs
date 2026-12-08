@@ -40,6 +40,9 @@ namespace FireflyLite.Application.Main.Presenters
         /// <summary>工程切换事务防重入标记。</summary>
         private bool _switchingProject;
 
+        /// <summary>最近一次普通工程反馈；独立系统设置及设备状态不得覆盖。</summary>
+        private string _projectFeedback;
+
         /// <summary>视图事件是否已绑定。</summary>
         private bool _started;
 
@@ -84,7 +87,8 @@ namespace FireflyLite.Application.Main.Presenters
             // 仅恢复列表，不自动加载工程或创建编辑窗口。
             LoadProjectIndex();
             RefreshProjectChoices();
-            if (_indexWarning != null) Report("工程列表已初始化。");
+            RefreshProjectStatus();
+            if (_indexWarning != null) Report("工程列表已初始化。", false);
         }
 
         /// <summary>请求新建普通离线工程。</summary>
@@ -94,8 +98,15 @@ namespace FireflyLite.Application.Main.Presenters
             _switchingProject = true;
             try
             {
-                // 1、结束旧编辑窗；取消时不得建立或替换候选。
-                if (!_windows.CloseProjectEditor() || _viewDisposed) return;
+                // 1、复用原事务防重入标志同步普通工程入口；关闭确认仍由原窗口管理。
+                _projectFeedback = null;
+                RefreshProjectStatus();
+                if (!_windows.CloseProjectEditor())
+                {
+                    Report("已取消新建工程，保留当前工程。");
+                    return;
+                }
+                if (_viewDisposed) return;
                 if (_session != null && (_session.IsDirty || _session.HasActiveDraft))
                 {
                     Report("当前工程尚未保存，请先完成编辑。");
@@ -114,9 +125,16 @@ namespace FireflyLite.Application.Main.Presenters
                     }
                     throw;
                 }
+                // 3、候选仍存在时只展示待保存状态；同步保存回调已经提交的会话不得被覆盖。
+                if (ReferenceEquals(_newSession, candidate)) _projectFeedback = null;
             }
-            catch (Exception ex) { Report(ex.Message); }
-            finally { _switchingProject = false; }
+            catch (Exception ex) { Report("新建工程失败：" + ex.Message); }
+            finally
+            {
+                // 4、无论取消、创建失败还是窗口成功打开，恢复入口并刷新实际会话状态。
+                _switchingProject = false;
+                RefreshProjectStatus();
+            }
         }
 
         /// <summary>新建窗口关闭时，只有已经保存的候选才成为当前工程。</summary>
@@ -135,6 +153,8 @@ namespace FireflyLite.Application.Main.Presenters
             if (_viewDisposed || candidate.FilePath == null || candidate.IsDirty)
             {
                 candidate.Dispose();
+                // 候选未提交时释放其资源，并恢复原正式工程的入口与状态。
+                Report("已放弃未保存的新建工程。");
                 return;
             }
             var previous = _session;
@@ -189,7 +209,11 @@ namespace FireflyLite.Application.Main.Presenters
             ProjectSession next = null;
             try
             {
-                // 1、已应用但未保存的正式文档不能被隐式放弃。
+                // 1、先同步普通工程事务入口；同步归档读取不承诺实时进度。
+                _projectFeedback = null;
+                RefreshProjectStatus();
+
+                // 已应用但未保存的正式文档不能被隐式放弃。
                 if (_session != null && _session.IsDirty)
                 {
                     Report("当前工程存在未保存修改，请先保存。");
@@ -197,7 +221,12 @@ namespace FireflyLite.Application.Main.Presenters
                 }
 
                 string path = browse ? View.ChooseOpenProjectPath() : requestedPath;
-                if (path == null || _viewDisposed) return;
+                if (_viewDisposed) return;
+                if (path == null)
+                {
+                    Report("已取消打开工程。");
+                    return;
+                }
 
                 // 2、打开必须经过现有归档验证，失败时不关闭当前编辑窗口或改写索引。
                 next = TryOpenProjectCandidate(path);
@@ -235,7 +264,7 @@ namespace FireflyLite.Application.Main.Presenters
             }
             catch (Exception ex)
             {
-                Report(ex.Message);
+                Report("工程操作失败：" + ex.Message);
             }
             finally
             {
@@ -244,6 +273,8 @@ namespace FireflyLite.Application.Main.Presenters
                 _switchingProject = false;
                 // 无论取消、文件失效还是成功，列表选择都以实际正式会话为准。
                 if (!browse && !_viewDisposed) RefreshProjectChoices();
+                // 事务结束后再发布最终反馈，避免失败状态被普通摘要刷新覆盖。
+                RefreshProjectStatus();
             }
         }
 
@@ -297,7 +328,7 @@ namespace FireflyLite.Application.Main.Presenters
             }
             catch (Exception ex)
             {
-                Report(ex.Message);
+                Report("工程保存失败：" + ex.Message);
             }
         }
 
@@ -306,7 +337,7 @@ namespace FireflyLite.Application.Main.Presenters
         {
             if (_viewDisposed || _switchingProject || _session == null || _newSession != null) return;
             try { ShowCurrentEditor(); }
-            catch (Exception ex) { Report(ex.Message); }
+            catch (Exception ex) { Report("工程编辑窗口打开失败：" + ex.Message); }
         }
 
         /// <summary>传递真实会话而非标题；回调固定窗口对应的会话身份。</summary>
@@ -327,7 +358,12 @@ namespace FireflyLite.Application.Main.Presenters
                 ReleaseSession();
                 return;
             }
-            if (!_switchingProject) RefreshSummary();
+            if (!_switchingProject)
+            {
+                // 关闭普通编辑窗后重新读取正式快照；不把活动草稿租约视为未保存修改。
+                RefreshSummary();
+                RefreshProjectStatus();
+            }
         }
 
         /// <summary>打开独立系统设置窗口，不传递当前工程、活动草稿或工程保存回调。</summary>
@@ -336,7 +372,7 @@ namespace FireflyLite.Application.Main.Presenters
             if (_viewDisposed || _switchingProject) return;
             // 只表达窗口打开意图；设置内部数据来源及保存由原宿主独立管理。
             try { _windows.ShowSettings(); }
-            catch (Exception ex) { Report("系统设置窗口打开失败：" + ex.Message); }
+            catch (Exception ex) { Report("系统设置窗口打开失败：" + ex.Message, false); }
         }
 
         /// <summary>从同一个正式快照读取名称、工件描述及对象数量。</summary>
@@ -491,10 +527,40 @@ namespace FireflyLite.Application.Main.Presenters
         private static string Dimension(double? value) => value.HasValue
             ? value.Value.ToString("G", CultureInfo.CurrentCulture) : "—";
 
-        /// <summary>视图仍有效时才报告普通工程操作结果。</summary>
-        private void Report(string message)
+        /// <summary>从正式会话和独立新建候选计算工程展示状态；不读取编辑草稿内容。</summary>
+        private void RefreshProjectStatus()
         {
-            if (!_viewDisposed) View.LogText = _indexWarning == null ? message : message + " | " + _indexWarning;
+            if (_viewDisposed) return;
+
+            // 1、是否已加载及正式文档是否存在修改，只取已确认会话；活动草稿不等于正式文档变更。
+            string state = _session == null ? "暂未加载工程" :
+                (_session.IsDirty ? "正式工程存在未保存修改" : "工程已加载");
+            if (_newSession != null) state = "新建工程待保存 | " + state;
+
+            // 2、事务期间优先显示忙状态，结束后保留最近的结果；不因列表或摘要刷新丢失错误。
+            if (_switchingProject) state = "正在处理工程操作 | " + state;
+            else if (!string.IsNullOrWhiteSpace(_projectFeedback)) state = _projectFeedback + " | " + state;
+
+            // 3、仅向被动视图发布展示值；不新增会话、不修改归档、不触发设备操作。
+            View.SetProjectStatus(state, _switchingProject, _newSession != null);
+        }
+
+        /// <summary>视图有效时报告操作结果；独立系统反馈只进入现有底栏日志。</summary>
+        /// <param name="message">面向用户的完整操作反馈。</param>
+        /// <param name="includeInProjectStatus">是否同时更新普通工程状态行。</param>
+        private void Report(string message, bool includeInProjectStatus = true)
+        {
+            if (_viewDisposed) return;
+
+            // 1、原有日志继续包含索引独立警告；索引失败不改变正式工程的成功状态。
+            View.LogText = _indexWarning == null ? message : message + " | " + _indexWarning;
+
+            // 2、普通工程状态只接收工程事务反馈，独立设置窗口不得覆盖它。
+            if (includeInProjectStatus)
+            {
+                _projectFeedback = message;
+                RefreshProjectStatus();
+            }
         }
 
         /// <summary>解除视图事件；存在编辑草稿时由窗口释放通知接续清理。</summary>

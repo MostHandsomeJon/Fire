@@ -71,6 +71,12 @@ namespace FireflyLite.Application.Main.Views
         /// <param name="count">设计对象数量。</param>
         void SetProject(string name, string material, string color, string size, int count);
 
+        /// <summary>更新普通工程状态及入口可用性，不改变正式摘要或选择路径。</summary>
+        /// <param name="message">Presenter 生成的完整状态说明。</param>
+        /// <param name="isBusy">当前是否正在处理普通工程切换或新建事务。</param>
+        /// <param name="hasNewCandidate">是否存在首次保存前的独立新建会话。</param>
+        void SetProjectStatus(string message, bool isBusy, bool hasNewCandidate);
+
         #endregion
 
         #region 系统与设备
