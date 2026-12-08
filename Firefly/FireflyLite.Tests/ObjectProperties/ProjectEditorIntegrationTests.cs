@@ -1541,6 +1541,92 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>对实际二维编辑容器执行宽度压力矩阵，检查三栏、画布工具及滚动保护，不修改对象。</summary>
+        [TestMethod]
+        public void Editor_ResponsiveMatrixKeepsCanvasAndDraft()
+        {
+            using(var session=FireflyLite.Model.Project.ProjectSession.CreateNew("响应矩阵"))
+            using(var form=new ProjectEditorForm(session,message=>false))
+            {
+                form.Show();
+                var root=Field<TableLayoutPanel>(form,"rootLayout");
+                var editor=Field<TableLayoutPanel>(form,"editorLayout");
+                var left=Field<SectionPanel>(form,"_objectSection");
+                var center=Field<SectionPanel>(form,"_canvasSection");
+                var right=Field<SectionPanel>(form,"_propertySection");
+                var canvas=Field<DrawingCanvasControl>(form,"drawingCanvas");
+                var panel=Field<ObjectPropertiesPanel>(form,"propertiesPanel");
+                var objects=Field<ObjectListCoordinator>(form,"_objects");
+                var collection=Field<ObjectCollection>(form,"_collection");
+                var surface=Field<Control>(canvas,"_surface");
+                var layout=Field<TableLayoutPanel>(canvas,"_layout");
+                var view=Field<ResponsiveToolPanel>(canvas,"_viewTools");
+                var edit=Field<ResponsiveToolPanel>(canvas,"_tools");
+                var footer=Field<TableLayoutPanel>(canvas,"_footer");
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Text));
+                var selected=objects.SelectedId;
+                long revision=collection.Revision;
+                var original=session.Current;
+                var content=Field<TextBox>(panel.TextPanel,"_content");
+                content.Text+=" 响应布局草稿";
+                string draft=content.Text;
+                Assert.IsTrue(objects.Properties.HasPendingEdits);
+                // 1、950 低于顶层窗体最小宽度；直接调整真实编辑容器，
+                //    通过同一个 SizeChanged 路径测试，不伪造顶层窗口尺寸。
+                root.SuspendLayout();
+                try
+                {
+                    int previousCanvas=0;
+                    foreach(int width in new[]{950,1100,1280,1360,1920})
+                    {
+                        editor.Size=new Size(width,560);
+                        editor.PerformLayout();
+                        canvas.PerformLayout();
+                        layout.PerformLayout();
+                        view.PerformLayout();
+                        edit.PerformLayout();
+                        var columns=editor.GetColumnWidths();
+                        string context="内部宽度 "+width+"；DPI "+editor.DeviceDpi;
+                        Assert.AreEqual(width,editor.Width,context);
+                        Assert.IsTrue(left.Right<=center.Left&&center.Right<=right.Left,context);
+                        foreach(var section in new[]{left,center,right})
+                            Assert.IsTrue(editor.ClientRectangle.Contains(section.Bounds),context+" "+section.Name);
+                        Assert.IsTrue(columns[2]>=previousCanvas,context+" 中央列不得随宽度增加而缩小");
+                        previousCanvas=columns[2];
+                        Assert.IsTrue(surface.Width>0&&surface.Height>0,context+" 画布有效空间");
+                        Assert.IsTrue(view.Bottom<=edit.Top&&edit.Bottom<=footer.Top,context+" 工具与状态区不得覆盖");
+                        foreach(var tools in new[]{view,edit})
+                            foreach(Control child in tools.Controls)
+                                if(child.Visible)Assert.IsTrue(tools.ClientRectangle.Contains(child.Bounds),
+                                    context+" "+child.Name);
+                        foreach(Control child in footer.Controls)
+                            Assert.IsTrue(footer.ClientRectangle.Contains(child.Bounds),context+" "+child.Name);
+                        // 2、不同宽度始终使用同一个属性输入及当前正式身份，不隐式提交草稿。
+                        Assert.AreSame(content,Field<TextBox>(panel.TextPanel,"_content"));
+                        Assert.AreEqual(draft,content.Text);
+                        Assert.IsTrue(objects.Properties.HasPendingEdits);
+                        Assert.AreEqual(revision,collection.Revision);
+                        Assert.AreEqual(selected,canvas.SelectedId);
+                    }
+                }
+                finally{root.ResumeLayout(true);}
+                // 3、真实窗口恢复最小及常用客户区尺寸；桌面跟踪限制下仅断言实际边界。
+                foreach(var size in new[]{new Size(1100,620),new Size(1280,720),new Size(1920,1080),new Size(1360,800)})
+                {
+                    form.ClientSize=size;
+                    form.PerformLayout();
+                    root.PerformLayout();
+                    editor.PerformLayout();
+                    Assert.IsTrue(editor.ClientRectangle.Contains(center.Bounds));
+                    Assert.IsTrue(center.Width>100&&center.Height>80);
+                    Assert.AreEqual(draft,content.Text);
+                    Assert.AreEqual(revision,collection.Revision);
+                }
+                Assert.AreSame(original,session.Current);
+                Assert.IsTrue(objects.Properties.HasPendingEdits);
+            }
+        }
+
         /// <summary>五种公共参数页能够切换并生成独立参考预览，禁止提交原稿或副本。</summary>
         [TestMethod]
         public void Editor_ReferenceTransformPreviewNeverCommits()
