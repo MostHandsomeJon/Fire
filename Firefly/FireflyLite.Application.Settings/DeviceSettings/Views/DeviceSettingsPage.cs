@@ -431,7 +431,16 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
         {
             // 1、按数据类型选对应详情控件（按需创建）。
             Control target;
-            if (content?.Data is CameraExtrinsicConfig extrinsicFile)
+            var intrinsic = content?.Data as CameraIntrinsicConfig;
+            // 编辑态先检查固定长度控件能否表达原始结构；不能表达时只展示元数据，
+            // 不绑定可回读的控件，防止无意中截断或补齐原始列表。
+            string restriction = _editing && intrinsic != null
+                ? DeviceSettingsViewModelBuilder.GetIntrinsicEditorRestriction(intrinsic) : null;
+            if (restriction != null)
+            {
+                target = null;
+            }
+            else if (content?.Data is CameraExtrinsicConfig extrinsicFile)
             {
                 EnsureContentView(ref _extrinsicControl).SetData(extrinsicFile, content.Message);
                 target = _extrinsicControl;
@@ -469,8 +478,8 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
                         EnsureContentView(ref _StereoIntrinsic).SetData(data5);
                         target = _StereoIntrinsic;
                         break;
-                    // 浏览态未知类型不强行套用单目控件；草稿编辑行为留待兼容性专项。
-                    case CameraIntrinsicConfig data6 when data6.CameraType == "Mono" || _editing:
+                    // 未知布局在浏览及编辑态均不使用单目控件。
+                    case CameraIntrinsicConfig data6 when data6.CameraType == "Mono":
                         EnsureContentView(ref _MonoIntrinsic).SetData(data6);
                         target = _MonoIntrinsic;
                         break;
@@ -491,11 +500,17 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
                 }
             }
 
-            // 2、仅浏览态使用离线摘要。草稿页继续走原有专用控件及收集逻辑。
-            bool hasSummary = !_editing && !string.IsNullOrWhiteSpace(content?.OfflineSummary);
+            // 2、浏览态展示原摘要；受限编辑态展示原因和完整清单，不生成替代数据。
+            string summary = content?.OfflineSummary;
+            if (restriction != null)
+            {
+                summary = restriction + Environment.NewLine
+                    + DeviceSettingsViewModelBuilder.BuildIntrinsicOfflineSummary(intrinsic);
+            }
+            bool hasSummary = (!_editing || restriction != null) && !string.IsNullOrWhiteSpace(summary);
             if (hasSummary)
             {
-                ShowOfflineSummary(content.OfflineSummary, target == null);
+                ShowOfflineSummary(summary, target == null);
             }
 
             // 3、只显示目标控件与当前摘要；切换资源时隐藏旧内容。
@@ -516,7 +531,8 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
                 string title = string.Empty;
                 if (target == null)
                 {
-                    title = content?.Message ?? (hasSummary ? "离线资源摘要" : "没有可显示的资源。");
+                    title = restriction != null ? "内参结构不适合当前编辑器 · 仅查看"
+                        : content?.Message ?? (hasSummary ? "离线资源摘要" : "没有可显示的资源。");
                 }
                 else if (content?.Data != null && !string.IsNullOrEmpty(content.Message)
                     && _activeResource != null && !_activeResource.IsOk)
