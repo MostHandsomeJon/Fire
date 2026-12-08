@@ -73,6 +73,12 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
 
             // 1、沿用名称及原有问题数展示；缺少名称时使用占位。
             string caption = OrDash(item.Name);
+
+            // 多相机可能共用显示名称。展示原始配置 Key，不改变导航身份或设备配置。
+            if (item.Kind == DeviceKind.Camera && !string.IsNullOrWhiteSpace(item.Key)
+                && !string.Equals(item.Name, item.Key, StringComparison.Ordinal))
+                caption += " [" + item.Key + "]";
+
             if (item.IssueCount > 0)
                 caption += "（" + item.IssueCount.ToString(CultureInfo.InvariantCulture) + "）";
 
@@ -83,7 +89,13 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
             else caption += " · 配置启用";
 
             // 3、重复身份独立提示，不把共享诊断解释为该行独有的问题。
-            if (item.HasDuplicateKey) caption += " · 重复 Key";
+            if (item.HasDuplicateKey)
+            {
+                caption += " · 重复 Key";
+                // 当前行编号只帮助区分本次清单中的重复项，不是新的持久化身份。
+                if (item.Kind == DeviceKind.Camera && !string.IsNullOrWhiteSpace(item.Id))
+                    caption += " [" + item.Id + "]";
+            }
             return caption;
         }
 
