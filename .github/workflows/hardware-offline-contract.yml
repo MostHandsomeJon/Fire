@@ -43,10 +43,9 @@ jobs:
               throw "Missing or duplicated public model source: $source"
             }
           }
+      # 两种模式都使用既有 Newtonsoft.Json，仅做离线 JSON 检查。
       - uses: NuGet/setup-nuget@v2
-        if: matrix.formal == 'true'
-      - name: Restore formal Model dependencies
-        if: matrix.formal == 'true'
+      - name: Restore shared offline JSON dependency
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
