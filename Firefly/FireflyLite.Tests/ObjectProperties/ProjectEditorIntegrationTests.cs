@@ -423,6 +423,52 @@ namespace FireflyLite.Tests.ObjectProperties
                 information.Collapsed = false;
                 infoTabs.SelectedIndex = 1;
                 CaptureReviewFrame(form, directory, "06-compact-workpiece");
+
+                // 4、恢复常用尺寸，逐一查看统一条码、统一图片及基础图元专属编辑页。
+                //    仅使用默认示例对象，不读取外部资源。
+                form.ClientSize=new Size(1360,800);
+                information.Collapsed=true;
+                Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Barcode));
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.Specific));
+                CaptureReviewFrame(form,directory,"07-barcode-specific");
+                Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Image));
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.Specific));
+                CaptureReviewFrame(form,directory,"08-image-specific");
+                Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Ellipse));
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.Specific));
+                CaptureReviewFrame(form,directory,"09-ellipse-specific");
+
+                // 5、所有折叠分组仅改变显示状态；保留正式选择及对象版本。
+                var collection=Field<ObjectCollection>(form,"_collection");
+                var canvas=Field<DrawingCanvasControl>(form,"drawingCanvas");
+                long revision=collection.Revision;
+                var selected=coordinator.SelectedId;
+                foreach(string field in new[]{"_positionSection","_transformSection","_specificSection","_basicCard"})
+                    Field<SectionPanel>(panel,field).Collapsed=true;
+                CaptureReviewFrame(form,directory,"10-collapsed-properties");
+                Assert.AreEqual(revision,collection.Revision);
+                Assert.AreEqual(selected,canvas.SelectedId);
+
+                // 6、记录合法、非法独立二维草稿的实际底部状态；仅预览，不提交候选。
+                //    使用已回归的手势入口，不伪造状态标签或替换画布控件。
+                var gesture=Field<CanvasEditGesture>(canvas,"_gesture");
+                var status=Field<Label>(canvas,"_editStatus");
+                gesture.Begin(CanvasEditTool.Line,revision,null,new PlanarPoint(-10,-10));
+                Assert.IsTrue(gesture.Finish(new PlanarPoint(20,20)));
+                Invoke(canvas,"RefreshPendingConfirmation");
+                Assert.IsTrue(status.Text.Contains("待确认"));
+                CaptureReviewFrame(form,directory,"11-valid-draft");
+                canvas.DiscardCanvasEdit();
+                gesture.Begin(CanvasEditTool.Rectangle,revision,null,new PlanarPoint(0,0));
+                Assert.IsTrue(gesture.Finish(new PlanarPoint(10,0)));
+                Invoke(canvas,"RefreshPendingConfirmation");
+                Assert.IsTrue(status.Text.Contains("无效草稿"));
+                Assert.IsFalse(Field<PrimaryButton>(canvas,"_applyGesture").Enabled);
+                CaptureReviewFrame(form,directory,"12-invalid-draft");
+                canvas.DiscardCanvasEdit();
+                Assert.IsFalse(canvas.HasPendingCanvasEdit);
+                Assert.AreEqual(revision,collection.Revision);
+                Assert.AreEqual(selected,coordinator.SelectedId);
                 Assert.AreSame(original, session.Current);
                 Assert.IsTrue(form.HasUnsavedWork);
             }
@@ -462,9 +508,14 @@ namespace FireflyLite.Tests.ObjectProperties
                     System.IO.Directory.CreateDirectory(directory);
                     bitmap.Save(System.IO.Path.Combine(directory, name + ".png"),
                         System.Drawing.Imaging.ImageFormat.Png);
+                    // 每帧记录原生布局实际尺寸及 DPI，不将设计值误作实际截图测量值。
+                    var canvas=Field<DrawingCanvasControl>(form,"drawingCanvas");
+                    var surface=Field<Control>(canvas,"_surface");
                     System.IO.File.AppendAllText(System.IO.Path.Combine(directory, "render-metadata.txt"),
                         name + " | window=" + form.Size + " | client=" + form.ClientSize +
-                        " | dpi=" + form.DeviceDpi + " | DrawToBitmap" + Environment.NewLine);
+                        " | dpi=" + form.DeviceDpi + " | left=" + left.Size +
+                        " | center=" + center.Size + " | right=" + right.Size +
+                        " | surface=" + surface.Size + " | DrawToBitmap" + Environment.NewLine);
                 }
             }
         }

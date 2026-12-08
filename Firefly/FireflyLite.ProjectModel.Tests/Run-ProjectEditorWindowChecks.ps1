@@ -177,16 +177,47 @@ try {
         $failed | ForEach-Object { Write-Host $_ }
         throw "Project editor window regression failed; VSTest exit code: $exitCode"
     }
-    # 5、测试通过后必须存在本次六个固定场景的实际非空 PNG 和尺寸记录。
-    $frames = @('01-empty','02-rectangle-basic','03-rectangle-transform','04-rectangle-specific','05-text-specific','06-compact-workpiece')
+    # 5、十二个固定场景必须各有且仅有一份 PNG 和对应尺寸记录，不能以其他文件替代。
+    $frames = @('01-empty','02-rectangle-basic','03-rectangle-transform','04-rectangle-specific',
+        '05-text-specific','06-compact-workpiece','07-barcode-specific','08-image-specific',
+        '09-ellipse-specific','10-collapsed-properties','11-valid-draft','12-invalid-draft')
+    $actualFrames = @(Get-ChildItem -LiteralPath $evidence -Filter '*.png' -File | ForEach-Object { $_.BaseName })
+    if ($actualFrames.Count -ne $frames.Count -or (Compare-Object $frames $actualFrames)) {
+        throw 'Offline UI review frame identities differ from the reviewed set.'
+    }
     foreach ($frame in $frames) {
         $png = Join-Path $evidence ($frame + '.png')
-        if (-not (Test-Path -LiteralPath $png -PathType Leaf) -or (Get-Item -LiteralPath $png).Length -le 8) {
-            throw "Missing offline UI review PNG: $frame"
+        # 检查 PNG 签名与首个 IHDR 块；拒绝空文件或以其他文本冒充的证据。
+        $bytes = [System.IO.File]::ReadAllBytes($png)
+        if ($bytes.Length -lt 33 -or [BitConverter]::ToString($bytes,0,8) -ne '89-50-4E-47-0D-0A-1A-0A' -or
+            [System.Text.Encoding]::ASCII.GetString($bytes,12,4) -ne 'IHDR') {
+            throw "Invalid offline UI review PNG: $frame"
         }
     }
-    if (-not (Test-Path -LiteralPath (Join-Path $evidence 'render-metadata.txt') -PathType Leaf)) {
+    $metadata = Join-Path $evidence 'render-metadata.txt'
+    if (-not (Test-Path -LiteralPath $metadata -PathType Leaf)) {
         throw 'Offline UI review metadata missing.'
+    }
+    $records = @(Get-Content -LiteralPath $metadata)
+    $recordFrames = @($records | ForEach-Object { ($_ -split ' \| ',2)[0] })
+    if ($records.Count -ne $frames.Count -or (Compare-Object $frames $recordFrames)) {
+        throw 'Offline UI review metadata frame identities differ.'
+    }
+    foreach ($record in $records) {
+        if ($record -notmatch ' \| window=.+' -or $record -notmatch ' \| client=.+' -or
+            $record -notmatch ' \| dpi=[1-9][0-9]* \|' -or $record -notmatch ' \| left=.+' -or
+            $record -notmatch ' \| center=.+' -or $record -notmatch ' \| right=.+' -or
+            $record -notmatch ' \| surface=.+' -or $record -notmatch ' \| DrawToBitmap
+    Write-Host "Offline UI review PNG evidence: $($frames.Count) / $($frames.Count)"
+    Write-Host "Project editor window regression passed: $($actual.Count) / $($expected.Count)"
+}
+finally {
+    # 仅清理本次生成的临时项目；不修改原测试项目或生产项目。
+    if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force }
+}
+) {
+            throw "Incomplete offline UI review layout metadata: $record"
+        }
     }
     Write-Host "Offline UI review PNG evidence: $($frames.Count) / $($frames.Count)"
     Write-Host "Project editor window regression passed: $($actual.Count) / $($expected.Count)"
