@@ -34,6 +34,7 @@
     <Compile Include="Program.cs" />
     <!-- HW-06d2：只链接无文件 I/O 的 JSON 覆盖工具。 -->
     <Compile Include="..\FireflyLite.Application.Settings\DeviceSettings\Services\JsonDraftOverlay.cs" />
+    <Compile Include="..\FireflyLite.Application.Settings\DeviceSettings\Services\OfflineDocumentEditBaseline.cs" />
     <!-- HW-06a：仅链接现有纯数据视图模型，不引用 WinForms、Settings 程序集或运行时设备。 -->
     <Compile Include="..\FireflyLite.Application.Settings\DeviceSettings\ViewModels\DeviceSettingsViewModels.cs" />
     <Compile Include="..\FireflyLite.Application.Settings\DeviceSettings\ViewModels\DeviceSettingsViewModelBuilder.cs" />
