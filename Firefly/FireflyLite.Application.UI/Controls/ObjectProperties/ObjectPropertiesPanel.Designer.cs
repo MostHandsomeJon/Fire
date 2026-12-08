@@ -41,6 +41,9 @@
         private System.Windows.Forms.TabPage _hatchTab;
         private System.Windows.Forms.TabPage _projectionTab;
         private System.Windows.Forms.TabPage _laserTab;
+        /// <summary>基本信息的独立滚动视口和固定操作行，避免折叠或滚动隐藏应用/取消。</summary>
+        private System.Windows.Forms.Panel _basicViewport;
+        private System.Windows.Forms.TableLayoutPanel _basicActions;
         private FireflyLite.Application.UI.ControlStyle.Panel.SectionPanel _basicCard;
         private System.Windows.Forms.TableLayoutPanel _basicBody;
         private System.Windows.Forms.Label _basicHeader;
@@ -133,6 +136,8 @@
             this._hatchTab = new System.Windows.Forms.TabPage();
             this._projectionTab = new System.Windows.Forms.TabPage();
             this._laserTab = new System.Windows.Forms.TabPage();
+            this._basicViewport = new System.Windows.Forms.Panel();
+            this._basicActions = new System.Windows.Forms.TableLayoutPanel();
             this._basicCard = new FireflyLite.Application.UI.ControlStyle.Panel.SectionPanel();
             this._basicBody = new System.Windows.Forms.TableLayoutPanel();
             this._basicHeader = this._basicCard.TitleLabel;
@@ -223,7 +228,28 @@
             // _basicTab
             // 
             this._basicTab.BackColor = FireflyTheme.ContentBack;
-            this._basicTab.Controls.Add(this._basicCard);
+            this._basicTab.AutoScroll = false;
+            this._basicViewport.Name = "_basicViewport";
+            this._basicViewport.BackColor = FireflyTheme.ContentBack;
+            this._basicViewport.Dock = System.Windows.Forms.DockStyle.Fill;
+            this._basicViewport.AutoScroll = false;
+            this._basicViewport.Controls.Add(this._basicCard);
+            // 固定操作行和滚动内容为同级区域，保留原有主、次按钮及事件。
+            this._basicActions.Name = "_basicActions";
+            this._basicActions.BackColor = FireflyTheme.ContentBack;
+            this._basicActions.Dock = System.Windows.Forms.DockStyle.Bottom;
+            this._basicActions.Height = 36;
+            this._basicActions.Margin = System.Windows.Forms.Padding.Empty;
+            this._basicActions.Padding = new System.Windows.Forms.Padding(0, 3, 0, 0);
+            this._basicActions.ColumnCount = 2;
+            this._basicActions.RowCount = 1;
+            this._basicActions.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
+            this._basicActions.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
+            this._basicActions.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this._basicActions.Controls.Add(this._basicApplyButton, 0, 0);
+            this._basicActions.Controls.Add(this._basicCancelButton, 1, 0);
+            this._basicTab.Controls.Add(this._basicViewport);
+            this._basicTab.Controls.Add(this._basicActions);
             this._basicTab.Location = new System.Drawing.Point(4, 32);
             this._basicTab.Name = "_basicTab";
             this._basicTab.Padding = new System.Windows.Forms.Padding(12);
@@ -341,9 +367,11 @@
             this._basicCard.Collapsible = true;
             this._basicCard.ContentPanel.Controls.Add(this._basicBody);
             this._basicCard.Dock = System.Windows.Forms.DockStyle.Top;
-            this._basicCard.Location = new System.Drawing.Point(12, 12);
+            this._basicCard.Location = new System.Drawing.Point(0, 0);
             this._basicCard.Name = "_basicCard";
-            this._basicCard.Size = new System.Drawing.Size(428, 180);
+            this._basicCard.Size = new System.Drawing.Size(428, 140);
+            // 两个原有选项及输入框保持合理编辑宽度；窄窗使用公共横向滚动。
+            this._basicCard.MinimumSize = new System.Drawing.Size(260, 0);
             this._basicCard.TabIndex = 0;
             // 
             // _basicHeader
@@ -370,18 +398,15 @@
             this._basicBody.Controls.Add(this._nameBox, 0, 1);
             this._basicBody.Controls.Add(this._showBox, 0, 2);
             this._basicBody.Controls.Add(this._simulateBox, 1, 2);
-            this._basicBody.Controls.Add(this._basicApplyButton, 0, 3);
-            this._basicBody.Controls.Add(this._basicCancelButton, 1, 3);
-            this._basicBody.Dock = System.Windows.Forms.DockStyle.Fill;
+             this._basicBody.Dock = System.Windows.Forms.DockStyle.Fill;
             this._basicBody.Location = new System.Drawing.Point(0, 34);
             this._basicBody.Name = "_basicBody";
             this._basicBody.Padding = new System.Windows.Forms.Padding(12, 6, 12, 8);
-            this._basicBody.RowCount = 4;
+            this._basicBody.RowCount = 3;
             this._basicBody.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 24F));
             this._basicBody.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 34F));
             this._basicBody.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 30F));
-            this._basicBody.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 36F));
-            this._basicBody.Size = new System.Drawing.Size(428, 146);
+            this._basicBody.Size = new System.Drawing.Size(428, 104);
             this._basicBody.TabIndex = 0;
             this._basicBody.SetColumnSpan(this._nameLabel, 2);
             this._basicBody.SetColumnSpan(this._nameBox, 2);

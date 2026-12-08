@@ -556,6 +556,49 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>实际普通工程属性草稿在折叠基本卡片后仍可通过固定取消按钮恢复。</summary>
+        [TestMethod]
+        public void Editor_BasicFooterCancelsDraftWhileCardCollapsed()
+        {
+            using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("属性布局"))
+            using (var form = new ProjectEditorForm(session, message => false))
+            {
+                form.Show();
+                var panel = Field<ObjectPropertiesPanel>(form, "propertiesPanel");
+                var coordinator = Field<ObjectListCoordinator>(form, "_objects");
+                Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Rectangle));
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.Basic));
+                var card = Field<SectionPanel>(panel, "_basicCard");
+                var actions = Field<TableLayoutPanel>(panel, "_basicActions");
+                var viewport = Field<Panel>(panel, "_basicViewport");
+                var name = Field<TextBox>(panel, "_nameBox");
+                var cancel = Field<Button>(panel, "_basicCancelButton");
+                var original = session.Current;
+                var collection = Field<ObjectCollection>(form, "_collection");
+                long revision = collection.Revision;
+                string before = name.Text;
+
+                // 1、正常原生输入产生待应用草稿；折叠不会隐式提交。
+                name.Text = before + " 待应用";
+                Assert.IsTrue(form.HasPendingEdits);
+                card.Collapsed = true;
+                Assert.IsTrue(cancel.Visible);
+                Assert.AreSame(actions, cancel.Parent);
+                Assert.IsTrue(viewport.Bottom <= actions.Top);
+                Assert.AreEqual(revision, collection.Revision);
+                Assert.AreSame(original, session.Current);
+
+                // 2、使用固定取消按钮，仍通过现有绑定器恢复原值与状态。
+                cancel.PerformClick();
+                Assert.AreEqual(before, name.Text);
+                Assert.IsFalse(form.HasPendingEdits);
+                Assert.AreEqual(revision, collection.Revision);
+                Assert.AreSame(original, session.Current);
+                card.Collapsed = false;
+                Assert.AreSame(name, Field<TextBox>(panel, "_nameBox"));
+            }
+        }
+
         /// <summary>专属页复用原编辑器，滚动范围随显隐变化，取消按钮保持在内容区之外。</summary>
         [TestMethod]
         public void Editor_SpecificPageUsesSharedScrollAndSeparateFooter()

@@ -18,6 +18,71 @@ namespace FireflyLite.Tests.ObjectProperties
     [TestClass]
     public class ObjectPropertiesPanelTests
     {
+        /// <summary>实际属性面板窄窗保留公共滚动和固定按钮，折叠不发布编辑事件。</summary>
+        [TestMethod]
+        public void BasicInfo_CompactViewportKeepsActionsOutsideScroll()
+        {
+            using (var host = new Form { ClientSize = new Size(220, 205), ShowInTaskbar = false })
+            using (var panel = new ObjectPropertiesPanel { Dock = DockStyle.Fill })
+            {
+                host.Controls.Add(panel);
+                panel.Profile = ObjectPropertyProfiles.Rectangle;
+                panel.ConfigureOfflineBasicEditing(true);
+                host.Show();
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.Basic));
+                var page = Field<TabPage>(panel, "_basicTab");
+                var viewport = Field<Panel>(panel, "_basicViewport");
+                var actions = Field<TableLayoutPanel>(panel, "_basicActions");
+                var scroll = Field<FlatScrollHost>(panel, "_basicScrollHost");
+                var card = Field<FireflyLite.Application.UI.ControlStyle.Panel.SectionPanel>(panel, "_basicCard");
+                var apply = Field<Button>(panel, "_basicApplyButton");
+                var cancel = Field<Button>(panel, "_basicCancelButton");
+                var name = Field<TextBox>(panel, "_nameBox");
+                int changes = 0, applies = 0, cancels = 0;
+                panel.BasicInfoChanged += (s, e) => changes++;
+                panel.BasicApplyRequested += (s, e) => applies++;
+                panel.BasicCancelRequested += (s, e) => cancels++;
+
+                // 1、窄视口须提供公共横向滚动；底部按钮不属于滚动内容树。
+                page.PerformLayout();
+                scroll.UpdateScroll();
+                Assert.AreSame(page, actions.Parent);
+                Assert.AreSame(viewport, scroll.Parent);
+                Assert.AreSame(actions, apply.Parent);
+                Assert.AreSame(actions, cancel.Parent);
+                Assert.AreEqual(DockStyle.Bottom, actions.Dock);
+                Assert.IsTrue(viewport.Bottom <= actions.Top);
+                Assert.IsTrue(actions.ClientRectangle.Contains(apply.Bounds));
+                Assert.IsTrue(actions.ClientRectangle.Contains(cancel.Bounds));
+                var bar = Field<HorizontalScrollBar>(scroll, "_horizontal");
+                Assert.IsTrue(bar.Visible);
+                Assert.IsTrue(bar.MaximumValue > 0);
+
+                // 2、折叠仅改变显示；输入仍为原实例，应用与取消仍可触发原事件。
+                name.Text = "待应用名称";
+                int before = changes;
+                card.Collapsed = true;
+                Assert.IsTrue(apply.Visible && cancel.Visible);
+                Assert.AreEqual("待应用名称", name.Text);
+                Assert.AreEqual(before, changes);
+                apply.PerformClick();
+                cancel.PerformClick();
+                Assert.AreEqual(1, applies);
+                Assert.AreEqual(1, cancels);
+                card.Collapsed = false;
+                Assert.AreSame(name, Field<TextBox>(panel, "_nameBox"));
+
+                // 3、宽裕尺寸收起横向滚动；旧编辑模式不残留空白操作行。
+                host.ClientSize = new Size(500, 440);
+                page.PerformLayout();
+                scroll.UpdateScroll();
+                Assert.IsFalse(bar.Visible);
+                panel.ConfigureOfflineBasicEditing(false);
+                Assert.IsFalse(actions.Visible);
+                Assert.AreEqual(before, changes);
+            }
+        }
+
         private static T Field<T>(object owner, string name)
         {
             FieldInfo field = owner.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);

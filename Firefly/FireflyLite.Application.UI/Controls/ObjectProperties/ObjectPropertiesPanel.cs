@@ -38,6 +38,9 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>专属页运行时使用的公共滚动宿主；设计时保留原始容器。</summary>
         private FlatScrollHost _specificScrollHost;
 
+        /// <summary>基本信息页共用的滚动宿主；底部操作行始终独立。</summary>
+        private FlatScrollHost _basicScrollHost;
+
         /// <summary>初始化属性分组及显示事件；运行时默认没有选中对象。</summary>
         public ObjectPropertiesPanel()
         {
@@ -63,7 +66,8 @@ namespace FireflyLite.Application.UI.Controls
             if (LicenseManager.UsageMode != LicenseUsageMode.Designtime && !DesignMode)
             {
                 // 仅运行时接入单编辑器页；设计器仍编辑原始控件布局，避免序列化父级被改写。
-                FlatScrollHost.AdoptFixed(_basicTab, _basicCard, false);
+                _basicScrollHost = FlatScrollHost.AdoptFixed(_basicViewport, _basicCard);
+                UpdateBasicContentLayout();
                 FlatScrollHost.AdoptFixed(_transformTab, _position);
                 _specificScrollHost = FlatScrollHost.AdoptFixed(_specificViewport, _specificBody);
                 ConfigureSpecificEditing(true, false);
@@ -276,12 +280,37 @@ namespace FireflyLite.Application.UI.Controls
         /// <param name="enabled">是否启用显式基本信息编辑。</param>
         public void ConfigureOfflineBasicEditing(bool enabled)
         {
+            // 1、只切换显式编辑模式所需的原有操作；旧模式不占用空白底栏。
+            _basicActions.Visible = enabled;
             _basicApplyButton.Visible = enabled;
             _basicCancelButton.Visible = enabled;
             _simulateBox.Enabled = !enabled;
-            _basicBody.RowStyles[3].Height = enabled ? 36F : 0F;
-            // 保留折叠状态，只更新恢复后的所需高度；正文行与原绑定行为不变。
-            _basicCard.ExpandedHeight = enabled ? 182 : 146;
+            // 2、操作区已经与正文分离，不再按模式改写正文行数或折叠状态。
+            UpdateBasicContentLayout();
+        }
+
+        /// <summary>按真实正文行、公共控件首选宽度和边距同步基本信息滚动尺寸。</summary>
+        private void UpdateBasicContentLayout()
+        {
+            if (IsDisposed || Disposing || _basicCard == null || _basicBody == null) return;
+
+            // 1、两列复选框以较宽项为基准，防止窄侧栏截断标签；只扩大内容，
+            //    不扩大整个属性面板，公共滚动宿主负责超出视口的部分。
+            int optionWidth = Math.Max(
+                _showBox.GetPreferredSize(System.Drawing.Size.Empty).Width + _showBox.Margin.Horizontal,
+                _simulateBox.GetPreferredSize(System.Drawing.Size.Empty).Width + _simulateBox.Margin.Horizontal);
+            int minimumWidth = Math.Max(260, 2 * optionWidth + _basicBody.Padding.Horizontal +
+                _basicCard.Padding.Horizontal + _basicCard.ContentPanel.Padding.Horizontal);
+            var minimum = new System.Drawing.Size(minimumWidth, 0);
+            if (_basicCard.MinimumSize != minimum) _basicCard.MinimumSize = minimum;
+
+            // 2、由实际固定行高得到展开所需高度，不把固定操作栏计入卡片。
+            int height = _basicCard.HeaderHeight + _basicCard.Padding.Vertical +
+                _basicCard.ContentPanel.Padding.Vertical + _basicBody.Padding.Vertical;
+            foreach (RowStyle style in _basicBody.RowStyles)
+                if (style.SizeType == SizeType.Absolute) height += (int)Math.Ceiling(style.Height);
+            _basicCard.ExpandedHeight = height;
+            _basicScrollHost?.UpdateScroll();
         }
 
         /// <summary>复用现有矩形圆角控件。</summary>
