@@ -350,6 +350,7 @@ namespace FireflyLite.Hardware.OfflineChecks
             OfflineResourceFileDeclarations();
             VisionPortDeclarationBoundary();
             VisionPortDiagnosticIdentity();
+            OfflineResourceBrowseAssociation();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -604,7 +605,8 @@ namespace FireflyLite.Hardware.OfflineChecks
                 typeof(OfflineCameraView), typeof(OfflineDeviceInventory),
                 typeof(OfflineDeviceInventoryItem), typeof(DeviceAssembly),
                 typeof(OfflineIntrinsicInventory), typeof(OfflineIntrinsicInventoryItem), typeof(IntrinsicDisplaySlot),
-                typeof(OfflineResourceFileDescription), typeof(OfflineResourceFileKind), typeof(OfflineResourceFileStatus)
+                typeof(OfflineResourceFileDescription), typeof(OfflineResourceFileKind), typeof(OfflineResourceFileStatus),
+                typeof(OfflineResourceBrowseRow), typeof(OfflineResourceAssociationState)
             };
             var owner = typeof(CameraConfigurationProfile).Assembly;
 #if FORMAL_MODEL
@@ -1514,6 +1516,81 @@ namespace FireflyLite.Hardware.OfflineChecks
             var unknown = validator.Validate(document, false);
             Require(unknown.Count == 1 && unknown[0].Contains("数据端口不存在或方向错误"),
                 "Unknown port unexpectedly accepted");
+        }
+
+        /// <summary>
+        /// HW-07d：使用人工元数据检查样本中心的资源浏览行、原始顺序及关联歧义。
+        /// 不读取任何文件或实际载荷，不创建视觉执行器。
+        /// </summary>
+        private static void OfflineResourceBrowseAssociation()
+        {
+            var shared = new OfflineResourceFileDescription("shared", OfflineResourceFileKind.Image,
+                "First description", status: OfflineResourceFileStatus.ReportedPresent);
+            var duplicate = new OfflineResourceFileDescription("shared", OfflineResourceFileKind.Unknown,
+                "Second description", status: OfflineResourceFileStatus.ReportedMissing);
+            var unique = new OfflineResourceFileDescription("Unique", OfflineResourceFileKind.Image,
+                "Unique description", sourceLabel: "Artificial file metadata");
+            var unused = new OfflineResourceFileDescription("unused", OfflineResourceFileKind.Unknown);
+            var files = new List<OfflineResourceFileDescription> { shared, unique, duplicate, unused };
+
+            // 1、准备未声明、空白、未匹配、唯一及重复身份的人工样本描述。
+            var samples = new OfflineCameraSampleSet("fixture-set", new[]
+            {
+                new OfflineCameraSample("s0", null, OfflineCameraSampleOrigin.Synthetic,
+                    OfflineCameraSampleKind.Image, OfflineCameraView.Unknown, 1, 1),
+                new OfflineCameraSample("s1", null, OfflineCameraSampleOrigin.Synthetic,
+                    OfflineCameraSampleKind.Image, OfflineCameraView.Unknown, 1, 1, resourceId: " "),
+                new OfflineCameraSample("s2", null, OfflineCameraSampleOrigin.Imported,
+                    OfflineCameraSampleKind.Image, OfflineCameraView.Unknown, 1, 1, resourceId: "unique"),
+                new OfflineCameraSample("s3", null, OfflineCameraSampleOrigin.Imported,
+                    OfflineCameraSampleKind.Image, OfflineCameraView.Unknown, 1, 1, resourceId: "Unique"),
+                new OfflineCameraSample("s4", null, OfflineCameraSampleOrigin.Synthetic,
+                    OfflineCameraSampleKind.Image, OfflineCameraView.Unknown, 1, 1, resourceId: "shared"),
+                new OfflineCameraSample("s5", null, OfflineCameraSampleOrigin.Imported,
+                    OfflineCameraSampleKind.Image, OfflineCameraView.Unknown, 1, 1, resourceId: "shared")
+            });
+
+            var rows = OfflineResourceBrowseRow.Build(samples, files);
+            Require(rows.Count == 6 && rows[0].AssociationState == OfflineResourceAssociationState.Undeclared
+                && rows[1].AssociationState == OfflineResourceAssociationState.Undeclared
+                && rows[2].AssociationState == OfflineResourceAssociationState.Unmatched,
+                "Missing or case-sensitive identity semantics changed");
+            Require(rows[3].AssociationState == OfflineResourceAssociationState.Unique
+                && ReferenceEquals(rows[3].UniqueDescription, unique)
+                && rows[3].Sample.Origin == OfflineCameraSampleOrigin.Imported
+                && rows[3].UniqueDescription.SourceLabel == "Artificial file metadata",
+                "Unique description or independent source information lost");
+
+            // 2、同一身份的候选全部保留，不能因报告存在状态或样本来源自动挑选。
+            for (int i = 4; i <= 5; i++)
+            {
+                Require(rows[i].AssociationState == OfflineResourceAssociationState.Ambiguous
+                    && rows[i].UniqueDescription == null && rows[i].Candidates.Count == 2
+                    && ReferenceEquals(rows[i].Candidates[0], shared)
+                    && ReferenceEquals(rows[i].Candidates[1], duplicate),
+                    "Ambiguous descriptions were collapsed or reordered");
+            }
+
+            // 3、浏览行与原样本一一对应；外部清单变化不修改已生成结果。
+            for (int i = 0; i < rows.Count; i++)
+                Require(rows[i].SetId == "fixture-set" && ReferenceEquals(rows[i].Sample, samples.Samples[i]),
+                    "Sample identity or order changed");
+            Require(files.Count == 4 && ReferenceEquals(files[3], unused), "Unlinked file was removed");
+            files.Clear();
+            Require(rows[4].Candidates.Count == 2 && rows[3].UniqueDescription == unique,
+                "Browse result follows mutable file collection");
+            Throws<NotSupportedException>(() => ((IList<OfflineResourceBrowseRow>)rows).Clear());
+            Throws<NotSupportedException>(() => ((IList<OfflineResourceFileDescription>)rows[4].Candidates).Clear());
+
+            // 4、空清单允许浏览；非法空条目不得被静默忽略。
+            Require(OfflineResourceBrowseRow.Build(new OfflineCameraSampleSet("empty",
+                new OfflineCameraSample[0]), files).Count == 0, "Empty sample set produced rows");
+            Require(OfflineResourceBrowseRow.Build(samples, files)[3].AssociationState
+                == OfflineResourceAssociationState.Unmatched, "Empty file list matched resource");
+            Throws<ArgumentNullException>(() => OfflineResourceBrowseRow.Build(null, files));
+            Throws<ArgumentNullException>(() => OfflineResourceBrowseRow.Build(samples, null));
+            Throws<ArgumentException>(() => OfflineResourceBrowseRow.Build(samples,
+                new OfflineResourceFileDescription[] { null }));
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
