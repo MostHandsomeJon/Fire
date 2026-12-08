@@ -30,6 +30,14 @@
     <Compile Include="..\FireflyLite.Hardware\Models\DeviceInfo.cs" />
     <Compile Include="..\FireflyLite.Hardware\Models\DeviceState.cs" />
     <Compile Include="..\FireflyLite.Hardware\Models\DeviceStateChangedEventArgs.cs" />
+    <!-- HW-02c：只链接普通配置 DTO 与展示投影，不读取文件，不构建设备实例。 -->
+    <Compile Include="..\FireflyLite.Model\Devices\DeviceAssembly.cs" />
+    <Compile Include="..\FireflyLite.Model\Devices\DeviceConfig.cs" />
+    <Compile Include="..\FireflyLite.Model\Devices\CameraDeviceFile.cs" />
+    <Compile Include="..\FireflyLite.Model\Devices\GalvoDeviceFile.cs" />
+    <Compile Include="..\FireflyLite.Model\Devices\CameraCaptureConfig.cs" />
+    <Compile Include="..\FireflyLite.Model\Devices\CameraCalibrationConfig.cs" />
+    <Compile Include="..\FireflyLite.Model\Devices\OfflineDeviceInventory.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>
