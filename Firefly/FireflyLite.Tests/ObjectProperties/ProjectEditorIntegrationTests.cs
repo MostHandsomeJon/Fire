@@ -932,6 +932,55 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>连续分组折叠缩短滚动内容，保留草稿、独立取消及原输入实例。</summary>
+        [TestMethod]
+        public void Editor_StackedGroupsCollapseWithoutCommittingDraft()
+        {
+            using(var form=new ProjectEditorForm(message=>false))
+            {
+                form.Show();
+                var panel=Field<ObjectPropertiesPanel>(form,"propertiesPanel");
+                var objects=Field<ObjectListCoordinator>(form,"_objects");
+                var collection=Field<ObjectCollection>(form,"_collection");
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Text));
+                var position=Field<SectionPanel>(panel,"_positionSection");
+                var transform=Field<SectionPanel>(panel,"_transformSection");
+                var specific=Field<SectionPanel>(panel,"_specificSection");
+                var body=Field<TableLayoutPanel>(panel,"_stackBody");
+                var content=Field<TextBox>(panel.TextPanel,"_content");
+                var cancel=Field<Button>(panel,"_specificCancel");
+                string before=content.Text;
+                long revision=collection.Revision;
+                int expanded=body.Height;
+                content.Text+=" 草稿";
+                Assert.IsTrue(form.HasPendingEdits);
+                // 折叠三组不提交、不替换控件，专属取消仍在外层操作区。
+                position.Collapsed=true;
+                transform.Collapsed=true;
+                specific.Collapsed=true;
+                Assert.IsTrue(body.Height<expanded);
+                Assert.IsFalse(specific.ContentPanel.Visible);
+                Assert.IsTrue(cancel.Visible);
+                Assert.IsTrue(form.HasPendingEdits);
+                Assert.AreEqual(revision,collection.Revision);
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.Specific));
+                Assert.IsFalse(specific.Collapsed);
+                Assert.AreSame(content,Field<TextBox>(panel.TextPanel,"_content"));
+                Assert.IsTrue(content.Text.EndsWith(" 草稿"));
+                specific.Collapsed=true;
+                cancel.PerformClick();
+                Assert.AreEqual(before,content.Text);
+                Assert.IsFalse(form.HasPendingEdits);
+                Assert.AreEqual(revision,collection.Revision);
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.PositionAndSize));
+                Assert.IsFalse(position.Collapsed);
+                Assert.IsTrue(objects.TrySelect(null,true));
+                Assert.IsFalse(position.Collapsed||transform.Collapsed||specific.Collapsed);
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Rectangle));
+                Assert.IsTrue(specific.ContentPanel.Visible);
+            }
+        }
+
         /// <summary>五种公共参数页能够切换并生成独立参考预览，禁止提交原稿或副本。</summary>
         [TestMethod]
         public void Editor_ReferenceTransformPreviewNeverCommits()

@@ -125,6 +125,27 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
 
+        /// <summary>连续侧栏由公共分区提供标题和单位，移除重复标题行但保留原输入及操作区。</summary>
+        internal void UseExternalSectionTitle()
+        {
+            if(!_compactLayout||_table.RowStyles[0].Height==0)return;
+            SuspendLayout();
+            _table.SuspendLayout();
+            try
+            {
+                // 只折叠重复标题，不改变 XYZ 行索引、输入框、定位点或原稿基线。
+                _titleBar.Visible=false;
+                _table.RowStyles[0].Height=0;
+                MinimumSize=new System.Drawing.Size(MinimumSize.Width,RequiredHeight());
+                Height=RequiredHeight();
+            }
+            finally
+            {
+                _table.ResumeLayout(true);
+                ResumeLayout(true);
+            }
+        }
+
         /// <summary>
         /// 内容需要的最小高度：各行固定高度之和加上上下边距。
         /// 窗体按字体缩放时，会把本控件的 Size 和 MinimumSize 缩小，而表格里的行高是固定像素，

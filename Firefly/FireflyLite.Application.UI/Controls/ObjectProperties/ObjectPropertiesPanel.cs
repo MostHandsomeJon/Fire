@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Application.UI.Theming;
+using SectionPanel = FireflyLite.Application.UI.ControlStyle.Panel.SectionPanel;
 using FireflyLite.Application.UI.Controls.Hatch;
 using FireflyLite.Application.UI.Controls.ProjectionWrap;
 
@@ -46,6 +48,9 @@ namespace FireflyLite.Application.UI.Controls
         private bool _updatingStackLayout;
         private bool _offlineBasicEditing;
         private ObjectPropertySections _stackSelected;
+
+        /// <summary>运行时连续侧栏分区；独立属性页继续使用原设计器布局。</summary>
+        private SectionPanel _positionSection,_transformSection,_specificSection;
 
         /// <summary>连续属性区五个图标共用的普通参考预览请求。</summary>
         public event Action<TransformKind> ReferenceTransformRequested;
@@ -123,12 +128,32 @@ namespace FireflyLite.Application.UI.Controls
             _stackScale.Click += (s, e) => ReferenceTransformRequested?.Invoke(TransformKind.Scale);
             _stackMirror.Click += (s, e) => ReferenceTransformRequested?.Invoke(TransformKind.Mirror);
             _stackSkew.Click += (s, e) => ReferenceTransformRequested?.Invoke(TransformKind.Skew);
-            _stackPosition.Controls.Add(_positionScrollHost);
-            _stackSpecific.Controls.Add(_specificViewport);
+            // 2、三块新增折叠区复用公共分区容器；原输入、滚动宿主和工具栏保持原实例。
+            _position.UseExternalSectionTitle();
+            _positionSection=CreateStackSection(_stackPosition,"位置与尺寸 (mm)");
+            _positionSection.ContentPanel.Controls.Add(_positionScrollHost);
+            _transformSection=CreateStackSection(_stackTransform,"几何变换");
+            _transformSection.ContentPanel.Controls.Add(_stackTransformTools);
+            _specificSection=CreateStackSection(_stackSpecific,"专属属性");
+            _specificSection.ContentPanel.Controls.Add(_specificViewport);
+            // 旧标题由公共分区接管；保持宿主原标签引用，避免重复标题及悬空控件。
+            _stackTransformTitle.Dispose();
+            _stackSpecificTitle.Dispose();
+            _stackTransformTitle=_transformSection.TitleLabel;
+            _stackSpecificTitle=_specificSection.TitleLabel;
+
+            // 3、专属取消与基本信息操作行仍独立于可折叠正文，不改变原事件语义。
             _stackSpecific.Controls.Add(_specificCancel);
-            _stackSpecific.Controls.Add(_stackSpecificTitle);
+            _specificCancel.BringToFront();
             _stackBasic.Controls.Add(_basicViewport);
             _stackBasic.Controls.Add(_basicActions);
+            _basicActions.SuspendLayout();
+            try
+            {
+                _basicActions.SetCellPosition(_basicCancelButton,new TableLayoutPanelCellPosition(0,0));
+                _basicActions.SetCellPosition(_basicApplyButton,new TableLayoutPanelCellPosition(1,0));
+            }
+            finally{_basicActions.ResumeLayout(true);}
             _stackScrollHost = FlatScrollHost.AdoptFixed(_stackViewport, _stackBody);
             // 2、自然高度变化时统一重新测量，避免切换对象后残留旧滚动范围。
             _position.SizeChanged += OnStackContentSizeChanged;
@@ -137,6 +162,31 @@ namespace FireflyLite.Application.UI.Controls
             // 角度模式在绑定原稿时变化高度，按已登记的专属能力重新测量外层。
             _arcProperties.SizeChanged += OnSpecificEditorSizeChanged;
             ApplyProfile();
+        }
+
+        /// <summary>创建共用主题的可折叠分区，不订阅或修改任何对象编辑数据。</summary>
+        /// <param name="parent">连续布局中的原有分组容器。</param>
+        /// <param name="title">分组标题。</param>
+        private SectionPanel CreateStackSection(Panel parent,string title)
+        {
+            var section=new SectionPanel
+            {
+                Title=title,HeaderHeight=28,IconKind=SectionIconKind.None,
+                HeaderBackColor=FireflyTheme.GridHeaderBack,
+                ContentBackColor=FireflyTheme.ContentBack,
+                ContentPadding=Padding.Empty,Collapsible=true,Dock=DockStyle.Top
+            };
+            parent.Controls.Add(section);
+            section.CollapsedChanged+=OnStackContentSizeChanged;
+            return section;
+        }
+
+        /// <summary>按正文高度更新展开尺寸；收起时只更新保存的自然高度，不强制展开。</summary>
+        private static int MeasureStackSection(SectionPanel section,int contentHeight)
+        {
+            section.ExpandedHeight=section.HeaderHeight+section.Padding.Vertical+
+                section.ContentPanel.Padding.Vertical+contentHeight;
+            return section.Height;
         }
 
         /// <summary>共享普通二维属性页的紧凑行规则，不处理任何编辑内容。</summary>
@@ -210,12 +260,16 @@ namespace FireflyLite.Application.UI.Controls
             _basicCard.SizeChanged -= OnStackContentSizeChanged;
             _specificBody.SizeChanged -= OnStackContentSizeChanged;
             _arcProperties.SizeChanged -= OnSpecificEditorSizeChanged;
+            if(_positionSection!=null)_positionSection.CollapsedChanged-=OnStackContentSizeChanged;
+            if(_transformSection!=null)_transformSection.CollapsedChanged-=OnStackContentSizeChanged;
+            if(_specificSection!=null)_specificSection.CollapsedChanged-=OnStackContentSizeChanged;
         }
 
         /// <summary>按当前对象能力和原控件实际高度分配连续属性区域。</summary>
         private void UpdateStackedLayout()
         {
-            if (!_stackedOfflineLayout || _updatingStackLayout || IsDisposed || Disposing) return;
+            if (!_stackedOfflineLayout || _positionSection==null || _transformSection==null ||
+                _specificSection==null || _updatingStackLayout || IsDisposed || Disposing) return;
             _updatingStackLayout = true;
             try
             {
@@ -223,10 +277,11 @@ namespace FireflyLite.Application.UI.Controls
                 bool position = _profile != null && _profile.Has(ObjectPropertySections.PositionAndSize);
                 bool specific = _profile != null && _profile.Has(ObjectPropertySections.Specific);
                 bool basic = _profile != null && _profile.Has(ObjectPropertySections.Basic);
+                // 展开自然高度持续跟随编辑器，折叠时正文不占外层滚动范围。
                 int[] heights = {
-                    position ? _position.Height : 0,
-                    position ? _stackTransformTitle.Height + 38 : 0,
-                    specific ? _stackSpecificTitle.Height + _specificBody.Height + _specificCancel.Height : 0,
+                    position ? MeasureStackSection(_positionSection,_position.Height) : 0,
+                    position ? MeasureStackSection(_transformSection,38) : 0,
+                    specific ? MeasureStackSection(_specificSection,_specificBody.Height)+_specificCancel.Height : 0,
                     basic ? _basicCard.Height + (_offlineBasicEditing ? _basicActions.Height : 0) : 0
                 };
                 // 2、外层负责连续纵向滚动；原有内层视口保留字段宽度保护。
@@ -243,9 +298,11 @@ namespace FireflyLite.Application.UI.Controls
                         _stackBody.RowStyles[i].Height = heights[i];
                         total += heights[i];
                     }
-                    _stackSpecificTitle.Text = (_profile == null ? string.Empty : _profile.TypeCaption) + "属性";
-                    int minimum = Math.Max(position ? _position.MinimumSize.Width : 0,
-                        Math.Max(specific ? _specificBody.MinimumSize.Width : 0, basic ? _basicCard.MinimumSize.Width : 0));
+                    _specificSection.Title = (_profile == null ? string.Empty : _profile.TypeCaption) + "属性";
+                    // 外层预留公共分区边框，避免完整展开的内层视口再出现无意义横向滚动。
+                    int minimum = Math.Max(position ? _position.MinimumSize.Width+_positionSection.Padding.Horizontal : 0,
+                        Math.Max(specific ? _specificBody.MinimumSize.Width+_specificSection.Padding.Horizontal : 0,
+                        basic ? _basicCard.MinimumSize.Width : 0));
                     _stackBody.MinimumSize = new System.Drawing.Size(minimum, 0);
                     _stackBody.Height = Math.Max(1, total);
                 }
@@ -433,6 +490,10 @@ namespace FireflyLite.Application.UI.Controls
                 Control target = section == ObjectPropertySections.PositionAndSize ? _stackPosition :
                     section == ObjectPropertySections.Specific ? _stackSpecific :
                     section == ObjectPropertySections.Basic ? _stackBasic : null;
+                // 显式定位某分组时先展开，使定位不会停留在不可编辑的标题上。
+                if(section==ObjectPropertySections.PositionAndSize)_positionSection.Collapsed=false;
+                else if(section==ObjectPropertySections.Specific)_specificSection.Collapsed=false;
+                else if(section==ObjectPropertySections.Basic)_basicCard.Collapsed=false;
                 if (target != null) _stackScrollHost?.ScrollToContentChild(target);
             }
             return true;
@@ -721,6 +782,14 @@ namespace FireflyLite.Application.UI.Controls
                 // 对象能力变化后从位置区开始，后续调用可定位其他分组。
                 _stackSelected = profile == null ? ObjectPropertySections.None :
                     profile.Has(ObjectPropertySections.PositionAndSize) ? ObjectPropertySections.PositionAndSize : ObjectPropertySections.Basic;
+                // 折叠属于当前侧栏的显示状态；清空选择后恢复默认展开，不写入对象或工程。
+                if(profile==null&&_positionSection!=null)
+                {
+                    _positionSection.Collapsed=false;
+                    _transformSection.Collapsed=false;
+                    _specificSection.Collapsed=false;
+                    _basicCard.Collapsed=false;
+                }
                 UpdateStackedLayout();
                 if (profile != null) _stackScrollHost?.ScrollToContentChild(_stackPosition);
             }
