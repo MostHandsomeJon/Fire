@@ -716,6 +716,33 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
                 + "（仅描述配置结构）";
         }
 
+        /// <summary>
+        /// 判断现有固定长度内参编辑控件是否能够完整呈现原列表结构。
+        /// 仅检查离线展示形状，不判断标定数据有效性或设备可用性。
+        /// </summary>
+        /// <param name="intrinsic">已读取的内参配置，允许为空。</param>
+        /// <returns>结构可以由现有固定长度控件表达时为 null，否则为只读原因。</returns>
+        public static string GetIntrinsicEditorRestriction(CameraIntrinsicConfig intrinsic)
+        {
+            if (intrinsic == null) return "内参资源缺失，保留原始数据。";
+            var inventory = OfflineIntrinsicInventory.FromConfig(intrinsic);
+
+            // 1、未知布局不能交给默认单目编辑器，否则回读会改变列表结构。
+            if (!inventory.ExpectedUnitCount.HasValue)
+                return "未知成像类型，仅显示原始清单，不使用固定长度编辑器。";
+
+            // 2、固定长度编辑器无法无损表达缺失、额外及空条目。
+            if (!inventory.HasUnitList)
+                return "内参列表缺失，仅显示原始清单。";
+            if (inventory.DeclaredEntryCount != inventory.ExpectedUnitCount)
+                return "内参条目数量与声明不一致，仅显示原始清单。";
+            if (inventory.Items.Any(item => !item.HasUnit))
+                return "内参存在空条目，仅显示原始清单。";
+
+            // 3、形状可表达不代表内容通过校验，更不代表可以用于设备。
+            return null;
+        }
+
         /// <summary>生成内参清单摘要，保留全部位置及名称，不展示或推断标定数值。</summary>
         /// <param name="intrinsic">已读取的内参资源，允许为空。</param>
         /// <returns>供浏览态展示的独立文本。</returns>
