@@ -1,0 +1,165 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace FireflyLite.Model.Devices
+{
+    /// <summary>离线样本的来源，不代表真实设备已经完成采集。</summary>
+    public enum OfflineCameraSampleOrigin
+    {
+        /// <summary>人工生成的模拟样本。</summary>
+        Synthetic = 1,
+        /// <summary>调用方提供的既有离线文件数据；本模型不负责文件读取。</summary>
+        Imported = 2
+    }
+
+    /// <summary>离线样本的数据语义，与显示颜色或具体厂商无关。</summary>
+    public enum OfflineCameraSampleKind
+    {
+        /// <summary>普通二维图像或亮度图。</summary>
+        Image = 1,
+        /// <summary>深度图元数据。</summary>
+        Depth = 2,
+        /// <summary>高度图元数据；与深度图不自动等同。</summary>
+        Height = 3,
+        /// <summary>点云样本元数据，不包含空间点列。</summary>
+        PointCloud = 4
+    }
+
+    /// <summary>离线样本的成像来源标记，不推断双目同步或实际设备能力。</summary>
+    public enum OfflineCameraView
+    {
+        /// <summary>来源未知或未声明。</summary>
+        Unknown,
+        /// <summary>单目图像。</summary>
+        Mono,
+        /// <summary>左侧成像单元。</summary>
+        Left,
+        /// <summary>右侧成像单元。</summary>
+        Right,
+        /// <summary>来源为已有合成结果，而非某个单独成像单元。</summary>
+        Combined
+    }
+
+    /// <summary>
+    /// 厂商无关的离线样本描述。所有字段由调用方提供，本类型不读取文件、
+    /// 不建立设备连接、不验证真实采集或实际标定。
+    /// </summary>
+    public sealed class OfflineCameraSample
+    {
+        /// <summary>离线样本唯一标识；原始字符串保留。</summary>
+        public string SampleId { get; }
+        /// <summary>配置逻辑 Key；未知来源允许为空，不等同于物理序列号。</summary>
+        public string CameraKey { get; }
+        /// <summary>样本来源。</summary>
+        public OfflineCameraSampleOrigin Origin { get; }
+        /// <summary>数据语义。</summary>
+        public OfflineCameraSampleKind Kind { get; }
+        /// <summary>成像来源标记。</summary>
+        public OfflineCameraView View { get; }
+        /// <summary>图像宽度，单位像素；点云描述为空。</summary>
+        public int? Width { get; }
+        /// <summary>图像高度，单位像素；点云描述为空。</summary>
+        public int? Height { get; }
+        /// <summary>点云记录的点数量；未知时为空，二维图像也为空。</summary>
+        public long? PointCount { get; }
+        /// <summary>调用方声明的数据格式，例如 Gray8；未知时为空，不做自动格式推断。</summary>
+        public string Format { get; }
+        /// <summary>调用方声明的数值单位；未知时为空，不做单位换算。</summary>
+        public string ValueUnit { get; }
+        /// <summary>已有样本时间，统一记录为 UTC；未知时为空，不使用当前时间补齐。</summary>
+        public DateTimeOffset? TimestampUtc { get; }
+        /// <summary>离线资源标识；仅保存文本，不打开该资源或解释为绝对路径。</summary>
+        public string ResourceId { get; }
+
+        /// <summary>创建只读离线样本描述并检查元数据自身的一致性。</summary>
+        /// <param name="sampleId">非空样本标识。</param>
+        /// <param name="cameraKey">可选配置 Key。</param>
+        /// <param name="origin">离线来源。</param>
+        /// <param name="kind">数据语义。</param>
+        /// <param name="view">成像来源。</param>
+        /// <param name="width">二维图像宽度；点云为空。</param>
+        /// <param name="height">二维图像高度；点云为空。</param>
+        /// <param name="pointCount">点云点数量；未知或非点云为空。</param>
+        /// <param name="format">可选格式描述。</param>
+        /// <param name="valueUnit">可选数值单位。</param>
+        /// <param name="timestamp">可选样本时间，保留其实际时刻。</param>
+        /// <param name="resourceId">可选离线资源标识。</param>
+        /// <exception cref="ArgumentException">标识为空或维度与数据语义不一致。</exception>
+        /// <exception cref="ArgumentOutOfRangeException">枚举无效、图像尺寸非正或点数量为负。</exception>
+        public OfflineCameraSample(string sampleId, string cameraKey, OfflineCameraSampleOrigin origin,
+            OfflineCameraSampleKind kind, OfflineCameraView view, int? width = null, int? height = null,
+            long? pointCount = null, string format = null, string valueUnit = null,
+            DateTimeOffset? timestamp = null, string resourceId = null)
+        {
+            // 1、拒绝无效枚举与缺失样本身份，避免默认枚举值被误认为模拟来源。
+            if (string.IsNullOrWhiteSpace(sampleId)) throw new ArgumentException("样本标识不能为空。", nameof(sampleId));
+            if (!Enum.IsDefined(typeof(OfflineCameraSampleOrigin), origin)) throw new ArgumentOutOfRangeException(nameof(origin));
+            if (!Enum.IsDefined(typeof(OfflineCameraSampleKind), kind)) throw new ArgumentOutOfRangeException(nameof(kind));
+            if (!Enum.IsDefined(typeof(OfflineCameraView), view)) throw new ArgumentOutOfRangeException(nameof(view));
+
+            // 2、点数量和二维尺寸分别描述不同的数据形态，不将点数量解释为像素数量。
+            if (kind == OfflineCameraSampleKind.PointCloud)
+            {
+                if (width.HasValue || height.HasValue) throw new ArgumentException("点云描述不接受二维尺寸。");
+                if (pointCount.HasValue && pointCount.Value < 0) throw new ArgumentOutOfRangeException(nameof(pointCount));
+            }
+            else
+            {
+                if (!width.HasValue || !height.HasValue || pointCount.HasValue)
+                    throw new ArgumentException("二维样本需要宽高且不接受点数量。");
+                if (width.Value <= 0) throw new ArgumentOutOfRangeException(nameof(width));
+                if (height.Value <= 0) throw new ArgumentOutOfRangeException(nameof(height));
+            }
+
+            // 3、只保存值类型及不可变字符串；不保留厂家对象、图像句柄或可变数组。
+            SampleId = sampleId;
+            CameraKey = cameraKey;
+            Origin = origin;
+            Kind = kind;
+            View = view;
+            Width = width;
+            Height = height;
+            PointCount = pointCount;
+            Format = format;
+            ValueUnit = valueUnit;
+            TimestampUtc = timestamp?.ToUniversalTime();
+            ResourceId = resourceId;
+        }
+    }
+
+    /// <summary>
+    /// 一组由调用方组织的离线样本清单。分组仅用于展示，
+    /// 不保证帧同步、坐标配准、数据完整性或实际设备状态。
+    /// </summary>
+    public sealed class OfflineCameraSampleSet
+    {
+        /// <summary>离线分组标识。</summary>
+        public string SetId { get; }
+        /// <summary>按输入顺序保存的只读样本描述。</summary>
+        public IReadOnlyList<OfflineCameraSample> Samples { get; }
+
+        /// <summary>创建独立的只读清单；拒绝空条目及重复样本标识。</summary>
+        /// <param name="setId">非空分组标识。</param>
+        /// <param name="samples">离线样本序列，可为空集合但不能为 null。</param>
+        /// <exception cref="ArgumentNullException">样本序列为空引用。</exception>
+        /// <exception cref="ArgumentException">分组标识无效、包含空条目或重复标识。</exception>
+        public OfflineCameraSampleSet(string setId, IEnumerable<OfflineCameraSample> samples)
+        {
+            if (string.IsNullOrWhiteSpace(setId)) throw new ArgumentException("分组标识不能为空。", nameof(setId));
+            if (samples == null) throw new ArgumentNullException(nameof(samples));
+
+            // 先复制输入序列，再核对唯一性，避免持有外部可变集合。
+            var snapshot = samples.ToArray();
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var sample in snapshot)
+            {
+                if (sample == null || !ids.Add(sample.SampleId))
+                    throw new ArgumentException("样本为空或样本标识重复。", nameof(samples));
+            }
+
+            SetId = setId;
+            Samples = Array.AsReadOnly(snapshot);
+        }
+    }
+}
