@@ -128,6 +128,9 @@ namespace FireflyLite.Application.UI.Controls
                 if (pair.Value.Kind == kind)
                 {
                     tabs.SelectedTab = pair.Key;
+                    // 未创建原生句柄时 SelectedIndexChanged 可能不触发；显式刷新按钮。
+                    UpdateApplyState();
+                    if(!tabs.IsHandleCreated)RaisePreviewChanged();
                     return;
                 }
             throw new ArgumentOutOfRangeException(nameof(kind));

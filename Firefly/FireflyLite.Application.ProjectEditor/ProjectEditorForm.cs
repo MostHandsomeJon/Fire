@@ -1222,17 +1222,23 @@ namespace FireflyLite.Application.ProjectEditor
                 UpdateStatus("请先处理当前未应用属性或画布输入，再打开参考预览。");
                 return;
             }
+            if(!_objects.CanUseGeometricTransform(kind))
+            {
+                UpdateStatus("当前对象不支持此几何变换。");
+                return;
+            }
             var selected = _collection.GetSnapshot().FirstOrDefault(item => item.Id == _objects.SelectedId.Value);
             if (selected == null || !_collection.TryGetVersion(selected.Id,out var version)) return;
             // 2、冻结本次选择与集合版本。弹窗只通过协调器提交，不直接修改集合。
             var baseline=ObjectPlacementAdapter.Read(selected);
             long revision=_collection.Revision;
             bool forceUniform=selected is ImageObject image&&image.Display.LockAspectRatio;
-            using (var dialog = new ReferenceTransformDialog(baseline,kind,revision,version,_objects,forceUniform))
+            using (var dialog = new ReferenceTransformDialog(baseline,kind,revision,version,_objects,forceUniform,
+                _sessionImages == null ? (IImageAssetResolver)_imageAssets : _sessionImages))
                 dialog.ShowDialog(this);
         }
 
-        /// <summary>独立二维参考框预览，使用已开发五类公共参数页及主题窗体。</summary>
+        /// <summary>独立二维对象候选预览，复用正式画布渲染器及公共参数页。</summary>
         private sealed class ReferenceTransformDialog : FireflyForm
         {
             private readonly GeometricTransformControl _parameters;
@@ -1242,13 +1248,24 @@ namespace FireflyLite.Application.ProjectEditor
             private readonly long _revision;
             private readonly ObjectVersionStamp _version;
             private readonly ObjectListCoordinator _coordinator;
+            private readonly CanvasScene _original;
+            private readonly CanvasSceneRenderer _renderer;
 
-            /// <summary>创建带版本保护的双目标编辑窗口；关闭而未应用时不修改原稿。</summary>
+            /// <summary>创建带版本保护的双目标编辑窗口；保留无资源宿主的兼容构造。</summary>
             public ReferenceTransformDialog(PlacementSnapshot baseline, TransformKind kind,long revision,
                 ObjectVersionStamp version,ObjectListCoordinator coordinator,bool forceUniform)
+                : this(baseline,kind,revision,version,coordinator,forceUniform,null)
+            {
+            }
+
+            /// <summary>捕获原稿并复用工程资源解析器；不接管资源生命周期。</summary>
+            public ReferenceTransformDialog(PlacementSnapshot baseline, TransformKind kind,long revision,
+                ObjectVersionStamp version,ObjectListCoordinator coordinator,bool forceUniform,IImageAssetResolver resolver)
             {
                 _baseline = baseline;
                 _revision=revision;_version=version;_coordinator=coordinator;
+                _original=coordinator.CaptureGeometricSource(revision,version);
+                _renderer=CanvasSceneRenderer.CreateScreenPreview(resolver);
                 Text = "几何变换 · 二维对象编辑";
                 StartPosition = FormStartPosition.CenterParent;
                 ShowInTaskbar = false;
@@ -1322,52 +1339,67 @@ namespace FireflyLite.Application.ProjectEditor
                 _preview.Invalidate();
             }
 
-            /// <summary>绘制原始参考框与变换参考框，保留同一比例及 Y 向上坐标约定。</summary>
+            /// <summary>同一比例、同一坐标中心分栏显示原稿和正式候选；无效输入只显示原稿。</summary>
             private void OnPreviewPaint(object sender, PaintEventArgs e)
             {
+                var size=new Size((_preview.ClientSize.Width-12)/2,_preview.ClientSize.Height-32);
+                if(size.Width<16||size.Height<16)return;
+                CanvasScene candidate=null;
+                string error=null;
                 try
                 {
-                    // 1、始终基于同一快照重新计算；非法输入不保留过期预览。
-                    var original = new DisplayTransformDraft(_baseline).GetFramePoints().ToArray();
-                    var result = _parameters.ReadReferencePreview().GetFramePoints().ToArray();
-                    var all = original.Concat(result).ToArray();
-                    double minX = all.Min(p => p.X), minY = all.Min(p => p.Y);
-                    double maxX = all.Max(p => p.X), maxY = all.Max(p => p.Y);
-                    double scale = Math.Min(Math.Max(1, _preview.Width - 48) / Math.Max(1d, maxX - minX),
-                        Math.Max(1, _preview.Height - 48) / Math.Max(1d, maxY - minY));
-                    Func<PlanarPoint, PointF> map = p => new PointF(
-                        (float)(_preview.Width / 2d + (p.X - (minX + maxX) / 2d) * scale),
-                        (float)(_preview.Height / 2d - (p.Y - (minY + maxY) / 2d) * scale));
-                    // 2、灰色为原始参考，青色为当前参数结果；首点标记区分对称镜像。
-                    e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    DrawFrame(e.Graphics, original.Select(map).ToArray(), Color.SlateGray, true);
-                    if (_parameters.LivePreview)
-                        DrawFrame(e.Graphics, result.Select(map).ToArray(), FireflyTheme.TabAccent, false);
-                    _status.Text = (_baseline.HasAnchors ? "灰色：原参考框；青色：变换参考框。" :
-                        "当前对象只有参考点，尚无可用的轮廓边界。") +
-                        (TryBuildRequest(_parameters.CaptureParameters(),TransformApplyTarget.Original,out _,out var error)
-                            ? " 参考预览不修改对象；可应用原对象或独立副本，关闭取消。"
-                            : " 当前不可应用："+error);
+                    // 1、每次从同一正式版本重算候选，关闭实时预览时只绘制原稿。
+                    if(TryBuildRequest(_parameters.CaptureParameters(),TransformApplyTarget.Original,out var request,out error)
+                        &&_parameters.LivePreview)
+                        _coordinator.TryGetGeometricPreview(request,out candidate,out error);
                 }
-                catch (ArgumentException ex) { _status.Text = ex.Message; }
-                catch (InvalidOperationException ex) { _status.Text = ex.Message; }
-                catch (NotSupportedException ex) { _status.Text = ex.Message; }
+                catch(ArgumentException ex){error=ex.Message;}
+                catch(InvalidOperationException ex){error=ex.Message;}
+                catch(NotSupportedException ex){error=ex.Message;}
+                // 2、先以参考边界确定共同视图，再使用实际渲染记录校正未知或旋转后的边界。
+                //    只使用屏幕显示范围，不读取或生成任何设备数据。
+                var all=_original.Items.Concat(candidate==null?Enumerable.Empty<CanvasReference>():candidate.Items);
+                var view=new CanvasViewport();
+                view.Fit(all.Min(x=>x.Placement.MinX),all.Min(x=>x.Placement.MinY),
+                    all.Max(x=>x.Placement.MinX+x.Placement.Width.GetValueOrDefault()),
+                    all.Max(x=>x.Placement.MinY+x.Placement.Height.GetValueOrDefault()),size);
+                using(var left=new Bitmap(size.Width,size.Height))
+                using(var right=new Bitmap(size.Width,size.Height))
+                {
+                    var a=RenderPreviewPane(left,_original,view);
+                    RectangleF b=candidate==null?a:RenderPreviewPane(right,candidate,view);
+                    var bounds=RectangleF.Union(a,b);
+                    view.ToWorld(new PointF(bounds.Left,bounds.Bottom),size,out double minX,out double minY);
+                    view.ToWorld(new PointF(bounds.Right,bounds.Top),size,out double maxX,out double maxY);
+                    view.Fit(minX,minY,maxX,maxY,size);
+                    RenderPreviewPane(left,_original,view);
+                    if(candidate!=null)RenderPreviewPane(right,candidate,view);
+                    // 3、分栏绘制避免叠加遮挡；没有有效候选时不绘制上次的图像。
+                    e.Graphics.DrawImageUnscaled(left,4,26);
+                    if(candidate!=null)e.Graphics.DrawImageUnscaled(right,size.Width+8,26);
+                    using(var brush=new SolidBrush(FireflyTheme.MutedText))
+                    {
+                        e.Graphics.DrawString("原对象",Font,brush,4,4);
+                        e.Graphics.DrawString(candidate!=null?"变换候选":"无候选",Font,brush,size.Width+8,4);
+                    }
+                }
+                _status.Text=error!=null?"当前不可应用："+error:
+                    (_parameters.LivePreview?"原稿 / 候选同一视图比例；资源缺失沿用画布占位。":"实时预览已关闭。")+
+                    " 确认应用前不修改对象。";
             }
 
-            /// <summary>绘制独立参考点或闭合参考框，不将其视为真实图元轮廓。</summary>
-            private static void DrawFrame(Graphics graphics, PointF[] points, Color color, bool dashed)
+            /// <summary>用主画布类型渲染器绘制单独画面并读取实际屏幕边界，不发布命中帧。</summary>
+            private RectangleF RenderPreviewPane(Bitmap bitmap,CanvasScene scene,CanvasViewport view)
             {
-                if (points.Length == 0) return;
-                using (var pen = new Pen(color, 1.5f))
+                var frame=new CanvasRenderFrame(scene,view,bitmap.Size,null);
+                using(var graphics=Graphics.FromImage(bitmap))
                 {
-                    if (dashed) pen.DashStyle = System.Drawing.Drawing2D.DashStyle.Dash;
-                    if (points.Length > 1)
-                    {
-                        for (int i = 0; i < points.Length; i++)
-                            graphics.DrawLine(pen, points[i], points[(i + 1) % points.Length]);
-                    }
-                    graphics.DrawEllipse(pen, points[0].X - 3, points[0].Y - 3, 6, 6);
+                    graphics.Clear(_preview.BackColor);
+                    graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    _renderer.Draw(graphics,frame,Font);
                 }
+                return frame.TryGetDisplayBounds(_version.ObjectId,out var bounds)?bounds:
+                    frame.GetReferenceFrame(scene.Items[0]);
             }
 
             /// <summary>解除独立预览事件，公共控件由基类释放。</summary>
@@ -1399,9 +1431,14 @@ namespace FireflyLite.Application.ProjectEditor
             bool historyAllowed = CanReadEditorState && !_applied && _objects != null && !HasPendingEdits;
             _cmdundo.Enabled = historyAllowed && _objects.CanUndo;
             _cmdredo.Enabled = historyAllowed && _objects.CanRedo;
-            bool previewAllowed = historyAllowed && _objects.SelectedId.HasValue;
-            _cmdmove.Enabled = _cmdrotate.Enabled = _cmdscale.Enabled = _cmdmirror.Enabled = _cmdskew.Enabled = previewAllowed;
-            propertiesPanel.SetReferenceTransformAvailable(previewAllowed);
+            // 顶部及右侧使用同一对象能力判定；入口禁用不能替代事务版本检查。
+            Func<TransformKind,bool> available=kind=>historyAllowed&&_objects.CanUseGeometricTransform(kind);
+            _cmdmove.Enabled=available(TransformKind.Move);
+            _cmdrotate.Enabled=available(TransformKind.Rotate);
+            _cmdscale.Enabled=available(TransformKind.Scale);
+            _cmdmirror.Enabled=available(TransformKind.Mirror);
+            _cmdskew.Enabled=available(TransformKind.Skew);
+            propertiesPanel.SetReferenceTransformAvailable(available);
             // 1、选择由协调器确认；不从输入中的暂存名称推断正式选择。
             string selection = _objects != null && _objects.SelectedId.HasValue ? "已选中对象" : "未选择对象";
             string pending = HasPendingEdits ? "  |  存在未应用编辑" : string.Empty;

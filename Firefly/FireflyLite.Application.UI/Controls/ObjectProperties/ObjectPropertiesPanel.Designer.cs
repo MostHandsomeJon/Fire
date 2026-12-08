@@ -620,7 +620,7 @@
             this._stackMove.Name = "_stackMove";
             this._stackMove.Text = "移动";
             this._stackMove.AccessibleName = "移动";
-            this._stackMove.AccessibleDescription = "打开独立二维参考框预览，不修改对象";
+            this._stackMove.AccessibleDescription = "打开二维几何变换窗口，确认应用后修改对象";
             this._stackMove.ToolbarIcon = ButtonIconKind.Translate;
             this._stackMove.Size = new System.Drawing.Size(28, 28);
             this._stackMove.Margin = new System.Windows.Forms.Padding(2);
@@ -629,7 +629,7 @@
             this._stackRotate.Name = "_stackRotate";
             this._stackRotate.Text = "旋转";
             this._stackRotate.AccessibleName = "旋转";
-            this._stackRotate.AccessibleDescription = "打开独立二维参考框预览，不修改对象";
+            this._stackRotate.AccessibleDescription = "打开二维几何变换窗口，确认应用后修改对象";
             this._stackRotate.ToolbarIcon = ButtonIconKind.Rotate;
             this._stackRotate.Size = new System.Drawing.Size(28, 28);
             this._stackRotate.Margin = new System.Windows.Forms.Padding(2);
@@ -638,7 +638,7 @@
             this._stackScale.Name = "_stackScale";
             this._stackScale.Text = "缩放";
             this._stackScale.AccessibleName = "缩放";
-            this._stackScale.AccessibleDescription = "打开独立二维参考框预览，不修改对象";
+            this._stackScale.AccessibleDescription = "打开二维几何变换窗口，确认应用后修改对象";
             this._stackScale.ToolbarIcon = ButtonIconKind.Scale;
             this._stackScale.Size = new System.Drawing.Size(28, 28);
             this._stackScale.Margin = new System.Windows.Forms.Padding(2);
@@ -647,7 +647,7 @@
             this._stackMirror.Name = "_stackMirror";
             this._stackMirror.Text = "镜像";
             this._stackMirror.AccessibleName = "镜像";
-            this._stackMirror.AccessibleDescription = "打开独立二维参考框预览，不修改对象";
+            this._stackMirror.AccessibleDescription = "打开二维几何变换窗口，确认应用后修改对象";
             this._stackMirror.ToolbarIcon = ButtonIconKind.Mirror;
             this._stackMirror.Size = new System.Drawing.Size(28, 28);
             this._stackMirror.Margin = new System.Windows.Forms.Padding(2);
@@ -656,7 +656,7 @@
             this._stackSkew.Name = "_stackSkew";
             this._stackSkew.Text = "倾斜";
             this._stackSkew.AccessibleName = "倾斜";
-            this._stackSkew.AccessibleDescription = "打开独立二维参考框预览，不修改对象";
+            this._stackSkew.AccessibleDescription = "打开二维几何变换窗口，确认应用后修改对象";
             this._stackSkew.ToolbarIcon = ButtonIconKind.Skew;
             this._stackSkew.Size = new System.Drawing.Size(28, 28);
             this._stackSkew.Margin = new System.Windows.Forms.Padding(2);

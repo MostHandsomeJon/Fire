@@ -176,6 +176,41 @@ namespace FireflyLite.Application.UI.Controls
             return true;
         }
 
+        /// <summary>读取当前选择的几何变换能力，供顶部和右侧共用，不修改状态。</summary>
+        public bool CanUseGeometricTransform(TransformKind kind)
+        {
+            EnsureAlive();
+            if(_displayedRevision!=_collection.Revision||Properties.HasPendingEdits||!SelectedId.HasValue)return false;
+            var item=_collection.GetSnapshot().FirstOrDefault(x=>x.Id==SelectedId.Value);
+            return CanvasEditCandidate.SupportsTransform(item,kind);
+        }
+
+        /// <summary>捕获当前版本原始对象的独立单对象显示场景，不暴露可修改原稿。</summary>
+        public CanvasScene CaptureGeometricSource(long revision,ObjectVersionStamp version)
+        {
+            EnsureAlive();
+            if(version==null||revision!=_collection.Revision||SelectedId!=version.ObjectId||
+                !_collection.IsCurrent(version))throw new InvalidOperationException("几何变换原稿已过期。");
+            return CanvasScene.CaptureSingle(_collection.BeginEdit(version.ObjectId).Draft,version,revision);
+        }
+
+        /// <summary>复用正式提交候选，返回只读单对象显示场景；失败时不保留前次候选。</summary>
+        public bool TryGetGeometricPreview(GeometricTransformRequest request,out CanvasScene preview,out string error)
+        {
+            EnsureAlive();
+            preview=null;error=null;
+            try
+            {
+                var candidate=BuildGeometricCandidate(request,out _);
+                preview=CanvasScene.CaptureSingle(candidate,request.Version,request.Revision);
+                return true;
+            }
+            catch(ArgumentException ex){error=ex.Message;}
+            catch(InvalidOperationException ex){error=ex.Message;}
+            catch(NotSupportedException ex){error=ex.Message;}
+            return false;
+        }
+
         /// <summary>仅验证公共变换候选，不改集合、选择、历史或状态反馈。</summary>
         /// <param name="request">冻结的变换请求。</param>
         /// <param name="error">不可应用的原因。</param>

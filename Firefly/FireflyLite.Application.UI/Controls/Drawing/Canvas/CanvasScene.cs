@@ -90,6 +90,14 @@ namespace FireflyLite.Application.UI.Controls
             return new CanvasScene(collection.Revision, rows);
         }
 
+        /// <summary>从独立原稿建立单对象屏幕场景，仅供独立参数窗口渲染。</summary>
+        internal static CanvasScene CaptureSingle(IGeometryObject item,ObjectVersionStamp version,long revision)
+        {
+            if(item==null||version==null||item.Id!=version.ObjectId)
+                throw new ArgumentException("显示对象与版本不一致。");
+            return new CanvasScene(revision,new[]{new CanvasReference(item,version)});
+        }
+
         /// <summary>构建只用于绘制的临时场景，保持对象列表顺序及正式场景不变。</summary>
         /// <param name="request">当前拖动或待确认的编辑请求。</param>
         /// <param name="selected">正式选中对象身份。</param>

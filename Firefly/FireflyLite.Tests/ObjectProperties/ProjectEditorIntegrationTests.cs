@@ -866,7 +866,8 @@ namespace FireflyLite.Tests.ObjectProperties
                     Assert.AreEqual(revision,collection.Revision);
                     // 矩形镜像已接入；倾斜仍不能用轴对齐矩形伪装。
                     control.SelectKind(TransformKind.Skew);
-                    Assert.IsFalse(Field<PrimaryButton>(control,"apply").Enabled);
+                    Assert.AreEqual(TransformKind.Skew,control.ActiveKind);
+                    Assert.IsFalse(Field<PrimaryButton>(control,"apply").Enabled,"切换到不支持页必须立即禁用应用");
                     control.SelectKind(TransformKind.Move);
                     Invoke(control,"Submit",TransformApplyTarget.Original);
                     Assert.AreEqual(1,accepted);
@@ -927,6 +928,64 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(1,collection.Count);
                 Assert.IsTrue(objects.TryRedo());
                 Assert.AreEqual(copy.Id,objects.SelectedId.Value);
+            }
+        }
+
+        /// <summary>两处入口共享对象能力；候选场景真实渲染且取消不产生正式修改。</summary>
+        [TestMethod]
+        public void Editor_GeometricEntryCapabilitiesAndCandidateRender()
+        {
+            using(var form=new ProjectEditorForm(message=>false))
+            {
+                form.Show();
+                var objects=Field<ObjectListCoordinator>(form,"_objects");
+                var collection=Field<ObjectCollection>(form,"_collection");
+                var panel=Field<ObjectPropertiesPanel>(form,"propertiesPanel");
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Rectangle));
+                string[] top={"_cmdmove","_cmdrotate","_cmdscale","_cmdmirror","_cmdskew"};
+                string[] side={"_stackMove","_stackRotate","_stackScale","_stackMirror","_stackSkew"};
+                bool[] expected={true,false,true,true,false};
+                for(int i=0;i<top.Length;i++)
+                {
+                    Assert.AreEqual(expected[i],Field<SecondaryButton>(form,top[i]).Enabled,top[i]);
+                    Assert.AreEqual(expected[i],Field<SecondaryButton>(panel,side[i]).Enabled,side[i]);
+                }
+                var source=collection.GetSnapshot().Single();
+                Assert.IsTrue(collection.TryGetVersion(source.Id,out var version));
+                long revision=collection.Revision;
+                var baseline=ObjectPlacementAdapter.Read(source);
+                var request=new GeometricTransformRequest(revision,version,baseline,
+                    TransformParametersSnapshot.Scale(200,50,6,false),TransformApplyTarget.Original);
+                Assert.IsTrue(objects.TryGetGeometricPreview(request,out var candidate,out var error),error);
+                var original=objects.CaptureGeometricSource(revision,version);
+                Assert.AreEqual(source.Id,candidate.Items[0].Id);
+                Assert.AreEqual(baseline.Width.Value*2,candidate.Items[0].Placement.Width.Value,1e-8);
+                var view=new CanvasViewport();
+                var renderer=CanvasSceneRenderer.CreateScreenPreview();
+                using(var bitmap=new Bitmap(800,600))
+                using(var graphics=Graphics.FromImage(bitmap))
+                {
+                    // 同一画布渲染器绘制候选和原稿，实际记录的边界比例与输入一致。
+                    var a=new CanvasRenderFrame(original,view,bitmap.Size,null);
+                    var b=new CanvasRenderFrame(candidate,view,bitmap.Size,null);
+                    renderer.Draw(graphics,a,SystemFonts.DefaultFont);
+                    renderer.Draw(graphics,b,SystemFonts.DefaultFont);
+                    Assert.IsTrue(a.TryGetDisplayBounds(source.Id,out var before));
+                    Assert.IsTrue(b.TryGetDisplayBounds(source.Id,out var after));
+                    Assert.AreEqual(before.Width*2,after.Width,0.01);
+                }
+                Assert.AreEqual(revision,collection.Revision);
+                Assert.IsTrue(collection.IsCurrent(version));
+                var invalid=new GeometricTransformRequest(revision,version,baseline,
+                    TransformParametersSnapshot.Skew(true,30,4),TransformApplyTarget.Original);
+                Assert.IsFalse(objects.TryGetGeometricPreview(invalid,out candidate,out error));
+                Assert.IsNull(candidate);
+                Assert.IsTrue(objects.TrySelect(null));
+                for(int i=0;i<top.Length;i++)
+                {
+                    Assert.IsFalse(Field<SecondaryButton>(form,top[i]).Enabled);
+                    Assert.IsFalse(Field<SecondaryButton>(panel,side[i]).Enabled);
+                }
             }
         }
 

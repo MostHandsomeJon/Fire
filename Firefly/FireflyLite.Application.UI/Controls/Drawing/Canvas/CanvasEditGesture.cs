@@ -125,6 +125,25 @@ namespace FireflyLite.Application.UI.Controls
             return ObjectPlacementAdapter.Resize(original,8-dragged,w,h);
         }
 
+        /// <summary>查询对象原稿是否具备指定变换表达；具体输入仍须经候选校验。</summary>
+        internal static bool SupportsTransform(IGeometryObject original,TransformKind kind)
+        {
+            if(original==null||!original.Visible)return false;
+            // 入口只反映对象能力，不以默认零参数是否可提交来决定可用状态。
+            switch(kind)
+            {
+                case TransformKind.Move:return true;
+                case TransformKind.Rotate:return CanRotate(original.ObjectType);
+                case TransformKind.Scale:return ObjectPlacementAdapter.Read(original).CanResize;
+                case TransformKind.Mirror:
+                case TransformKind.Skew:
+                    return original is LineObject||original is CurveObject||
+                        (original is PolygonObject polygon&&!polygon.IsRegular)||
+                        (kind==TransformKind.Mirror&&original is RectangleObject);
+                default:return false;
+            }
+        }
+
         /// <summary>从当前正式原稿生成公共参数变换候选，不修改输入对象或集合。</summary>
         /// <param name="original">与请求版本一致的独立原稿。</param>
         /// <param name="request">已绑定的不可变几何变换意图。</param>
@@ -140,6 +159,8 @@ namespace FireflyLite.Application.UI.Controls
                 state.CanResize!=baseline.CanResize||state.AspectForced!=baseline.AspectForced)
                 throw new ArgumentException("几何变换基线与正式原稿不一致。");
             var p=request.Parameters;
+            if(!SupportsTransform(original,p.Kind))
+                throw new NotSupportedException("当前对象尚不支持此几何变换。");
             p.ResolveReference(state,out var pivot);
             IGeometryObject candidate;
             // 2、共享鼠标编辑已使用的位置和旋转适配器，保持原稿表达及对象身份。

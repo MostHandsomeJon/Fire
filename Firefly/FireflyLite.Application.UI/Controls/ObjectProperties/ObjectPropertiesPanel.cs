@@ -53,8 +53,18 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>由宿主统一维护两处变换入口的可用状态。</summary>
         public void SetReferenceTransformAvailable(bool available)
         {
-            _stackMove.Enabled = _stackRotate.Enabled = _stackScale.Enabled =
-                _stackMirror.Enabled = _stackSkew.Enabled = available;
+            SetReferenceTransformAvailable(kind=>available);
+        }
+
+        /// <summary>按每种变换能力设置右侧入口，与顶部工具栏使用同一宿主判定。</summary>
+        public void SetReferenceTransformAvailable(Func<TransformKind,bool> available)
+        {
+            if(available==null)throw new ArgumentNullException(nameof(available));
+            _stackMove.Enabled=available(TransformKind.Move);
+            _stackRotate.Enabled=available(TransformKind.Rotate);
+            _stackScale.Enabled=available(TransformKind.Scale);
+            _stackMirror.Enabled=available(TransformKind.Mirror);
+            _stackSkew.Enabled=available(TransformKind.Skew);
         }
 
         /// <summary>初始化属性分组及显示事件；运行时默认没有选中对象。</summary>
