@@ -863,7 +863,8 @@ namespace FireflyLite.Tests.ObjectProperties
                     Assert.IsFalse(Field<SecondaryButton>(control,"applyToCopy").Enabled);
                     Invoke(control,"Submit",TransformApplyTarget.Copy);
                     Assert.AreEqual(revision,collection.Revision);
-                    control.SelectKind(TransformKind.Mirror);
+                    // 矩形镜像已接入；倾斜仍不能用轴对齐矩形伪装。
+                    control.SelectKind(TransformKind.Skew);
                     Assert.IsFalse(Field<PrimaryButton>(control,"apply").Enabled);
                     control.SelectKind(TransformKind.Move);
                     Invoke(control,"Submit",TransformApplyTarget.Original);

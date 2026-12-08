@@ -160,11 +160,68 @@ namespace FireflyLite.Application.UI.Controls
                     candidate=ObjectPlacementAdapter.Resize(original,p.AnchorIndex,
                         state.Width.Value*p.PercentX/100,state.Height.Value*p.PercentY/100);
                     break;
-                default:throw new NotSupportedException("当前阶段仅支持原对象移动、旋转和缩放。");
+                case TransformKind.Mirror:
+                    candidate=MapAffineShape(original,PreviewTransform2D.Mirror(p.FlipLeftRight,pivot.Value),
+                        true,p.FlipLeftRight);
+                    break;
+                case TransformKind.Skew:
+                    if(Math.Abs(p.AngleDegrees)<1e-9)throw new ArgumentException("倾斜角度没有变化。");
+                    candidate=MapAffineShape(original,PreviewTransform2D.Skew(p.AlongX,p.AngleDegrees,pivot.Value),
+                        false,false);
+                    break;
+                default:throw new NotSupportedException("未知公共几何变换类型。");
             }
             // 3、与画布正式编辑使用同一校验，失败不产生正式变更。
             ValidatePlacement(candidate);
             return candidate;
+        }
+
+        /// <summary>
+        /// 生成可由现有原稿准确表达的二维镜像或倾斜候选。
+        /// 不改变对象类型，不用轴对齐外框代替倾斜轮廓，也不改正式对象。
+        /// </summary>
+        /// <param name="original">独立原稿。</param>
+        /// <param name="transform">已经解析绝对基准的仿射映射。</param>
+        /// <param name="mirror">是否为镜像；否则为倾斜。</param>
+        /// <param name="flipLeftRight">镜像时为左右方向，否则为上下方向。</param>
+        /// <returns>同身份的独立原稿候选。</returns>
+        private static IGeometryObject MapAffineShape(IGeometryObject original,PreviewTransform2D transform,
+            bool mirror,bool flipLeftRight)
+        {
+            var copy=original.CloneForEdit();
+            // 1、直线和自由顶点原稿可精确表达任意受支持的非奇异仿射变换。
+            //    保留原始端点、顶点及曲线控制点顺序，不重排或采样替代。
+            switch(copy)
+            {
+                case LineObject line:
+                    line.SetEndpoints(transform.Map(line.Start),transform.Map(line.End),line.Z);
+                    break;
+                case PolygonObject polygon when !polygon.IsRegular:
+                    polygon.SetVertices(polygon.Vertices.Select(transform.Map),polygon.Z);
+                    break;
+                case CurveObject curve:
+                    curve.SetSegments(curve.Segments.Select(segment=>new BezierSegment(
+                        transform.Map(segment.P0),transform.Map(segment.P1),
+                        transform.Map(segment.P2),transform.Map(segment.P3))),curve.Z);
+                    break;
+                case RectangleObject rectangle when mirror:
+                    // 2、轴向镜像保持矩形类型及宽高；左下角从映射后的两个对角重算。
+                    var a=transform.Map(new PlanarPoint(rectangle.X,rectangle.Y));
+                    var b=transform.Map(new PlanarPoint(rectangle.X+rectangle.Width,rectangle.Y+rectangle.Height));
+                    double tl=rectangle.TopLeftRoundness,tr=rectangle.TopRightRoundness;
+                    double br=rectangle.BottomRightRoundness,bl=rectangle.BottomLeftRoundness;
+                    rectangle.SetBounds(Math.Min(a.X,b.X),Math.Min(a.Y,b.Y),rectangle.Z,
+                        rectangle.Width,rectangle.Height);
+                    // 圆角属于具体角点，必须随反射交换而不是保留原角标签。
+                    if(flipLeftRight)rectangle.SetRoundness(tr,tl,bl,br);
+                    else rectangle.SetRoundness(bl,br,tr,tl);
+                    break;
+                default:
+                    // 3、不将规则多边形转为自由多边形，不将矩形倾斜结果伪装成矩形；
+                    //    不修改尚缺少相应变换表达的文字、条码、图片等对象。
+                    throw new NotSupportedException(mirror?"当前对象尚不支持无损镜像。":"当前对象尚不支持无损倾斜。");
+            }
+            return copy;
         }
 
         /// <summary>共享相对移动逻辑，保留高度和对象原稿类型。</summary>

@@ -225,6 +225,115 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>左右及上下镜像保持矩形类型、尺寸和身份，圆角随真实角点交换。</summary>
+        [TestMethod]
+        public void Coordinator_GeometricMirrorRectanglePreservesCornerIdentity()
+        {
+            var items=new ObjectCollection();
+            var rectangle=new RectangleObject(2,3,0,20,10);
+            rectangle.SetRoundness(1,2,3,4);
+            items.Add(rectangle);
+            using(var list=new ObjectListControl())
+            using(var panel=new ObjectPropertiesPanel())
+            using(var c=new ObjectListCoordinator(items,list,panel))
+            {
+                Assert.IsTrue(c.TrySelect(rectangle.Id));
+                Assert.IsTrue(items.TryGetVersion(rectangle.Id,out var version));
+                var before=ObjectPlacementAdapter.Read(items.GetSnapshot()[0]);
+                var horizontal=new GeometricTransformRequest(items.Revision,version,before,
+                    TransformParametersSnapshot.Mirror(true,6),TransformApplyTarget.Original);
+                Assert.IsTrue(c.CanPreviewGeometricTransform(horizontal,out _));
+                Assert.AreEqual(1L,items.Revision);
+                Assert.IsTrue(c.TryApplyGeometricTransform(horizontal));
+                var after=(RectangleObject)items.GetSnapshot()[0];
+                Assert.AreEqual(-18d,after.X,1e-8);
+                Assert.AreEqual(3d,after.Y,1e-8);
+                Assert.AreEqual(20d,after.Width);
+                Assert.AreEqual(10d,after.Height);
+                Assert.AreEqual(2d,after.TopLeftRoundness);
+                Assert.AreEqual(1d,after.TopRightRoundness);
+                Assert.AreEqual(4d,after.BottomRightRoundness);
+                Assert.AreEqual(3d,after.BottomLeftRoundness);
+                Assert.AreEqual(rectangle.Id,after.Id);
+                Assert.IsTrue(items.TryGetVersion(rectangle.Id,out version));
+                var vertical=new GeometricTransformRequest(items.Revision,version,ObjectPlacementAdapter.Read(after),
+                    TransformParametersSnapshot.Mirror(false,6),TransformApplyTarget.Original);
+                Assert.IsTrue(c.TryApplyGeometricTransform(vertical));
+                after=(RectangleObject)items.GetSnapshot()[0];
+                Assert.AreEqual(-7d,after.Y,1e-8);
+                Assert.AreEqual(3d,after.TopLeftRoundness);
+                Assert.AreEqual(4d,after.TopRightRoundness);
+                Assert.AreEqual(1d,after.BottomRightRoundness);
+                Assert.AreEqual(2d,after.BottomLeftRoundness);
+                Assert.IsTrue(c.TryUndo());
+                Assert.AreEqual(3d,((RectangleObject)items.GetSnapshot()[0]).Y,1e-8);
+                Assert.IsTrue(c.TryRedo());
+                Assert.AreEqual(-7d,((RectangleObject)items.GetSnapshot()[0]).Y,1e-8);
+            }
+        }
+
+        /// <summary>倾斜映射线段端点及贝塞尔控制点，保留类型与顺序，支持 X/Y 两轴。</summary>
+        [TestMethod]
+        public void Coordinator_GeometricSkewLineAndCurvePreservesOriginalExpression()
+        {
+            var items=new ObjectCollection();
+            var line=new LineObject(new PlanarPoint(2,3),new PlanarPoint(6,7),0);
+            var curve=new CurveObject(new PlanarPoint(0,0),new PlanarPoint(1,2),
+                new PlanarPoint(3,4),new PlanarPoint(5,6),0);
+            items.Add(line);items.Add(curve);
+            using(var list=new ObjectListControl())
+            using(var panel=new ObjectPropertiesPanel())
+            using(var c=new ObjectListCoordinator(items,list,panel))
+            {
+                Assert.IsTrue(c.TrySelect(line.Id));
+                Assert.IsTrue(items.TryGetVersion(line.Id,out var version));
+                var x=new GeometricTransformRequest(items.Revision,version,ObjectPlacementAdapter.Read(line),
+                    TransformParametersSnapshot.Skew(true,45,6),TransformApplyTarget.Original);
+                Assert.IsTrue(c.TryApplyGeometricTransform(x));
+                var moved=(LineObject)items.GetSnapshot()[0];
+                Assert.AreEqual(2d,moved.Start.X,1e-8);
+                Assert.AreEqual(3d,moved.Start.Y,1e-8);
+                Assert.AreEqual(10d,moved.End.X,1e-8);
+                Assert.AreEqual(7d,moved.End.Y,1e-8);
+                Assert.IsTrue(c.TrySelect(curve.Id));
+                Assert.IsTrue(items.TryGetVersion(curve.Id,out version));
+                var y=new GeometricTransformRequest(items.Revision,version,ObjectPlacementAdapter.Read(curve),
+                    TransformParametersSnapshot.Skew(false,45,4),TransformApplyTarget.Original);
+                Assert.IsTrue(c.TryApplyGeometricTransform(y));
+                var shaped=(CurveObject)items.GetSnapshot()[1];
+                Assert.AreEqual(curve.Id,shaped.Id);
+                Assert.AreEqual(curve.P0,shaped.P0);
+                Assert.AreEqual(3d,shaped.P1.Y,1e-8);
+                Assert.AreEqual(7d,shaped.P2.Y,1e-8);
+                Assert.AreEqual(11d,shaped.P3.Y,1e-8);
+                Assert.AreEqual(4L,items.Revision);
+            }
+        }
+
+        /// <summary>不支持的变换不得修改对象类型、原稿、集合修订及版本。</summary>
+        [TestMethod]
+        public void Coordinator_GeometricSkewRectangleRejectedWithoutMutation()
+        {
+            var items=new ObjectCollection();
+            var rectangle=new RectangleObject(2,3,0,20,10);
+            items.Add(rectangle);
+            using(var list=new ObjectListControl())
+            using(var panel=new ObjectPropertiesPanel())
+            using(var c=new ObjectListCoordinator(items,list,panel))
+            {
+                Assert.IsTrue(c.TrySelect(rectangle.Id));
+                Assert.IsTrue(items.TryGetVersion(rectangle.Id,out var version));
+                var request=new GeometricTransformRequest(items.Revision,version,ObjectPlacementAdapter.Read(rectangle),
+                    TransformParametersSnapshot.Skew(true,30,4),TransformApplyTarget.Original);
+                Assert.IsFalse(c.CanPreviewGeometricTransform(request,out var error));
+                Assert.IsFalse(string.IsNullOrEmpty(error));
+                Assert.IsFalse(c.TryApplyGeometricTransform(request));
+                Assert.AreEqual(1L,items.Revision);
+                Assert.IsTrue(items.IsCurrent(version));
+                Assert.IsInstanceOfType(items.GetSnapshot()[0],typeof(RectangleObject));
+            }
+        }
+
         [TestMethod]
         public void Coordinator_LineEndpointEditPreservesOtherEndpointAndIdentity()
         {
