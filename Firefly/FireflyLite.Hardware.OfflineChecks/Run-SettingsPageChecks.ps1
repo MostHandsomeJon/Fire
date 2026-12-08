@@ -116,9 +116,66 @@ try {
     Assert-Check (-not $summary.Visible) 'Previous summary still visible after resource switch.'
     Save-Page $page 'offline-empty-resource'
     'PASS SettingsPageOfflineDisplay' | Set-Content -LiteralPath (Join-Path $results 'page-checks.log') -Encoding UTF8
+
+    # 9、以真正的人工内参 DTO 进入页面编辑态，而不只注入摘要文本。
+    # 不设置矩阵、畸变或设备参数；不创建 Presenter 或编辑会话。
+    $page.SetEditMode($true, $false)
+    $save = Get-Field $page '_saveButton'
+    $cancel = Get-Field $page '_cancelButton'
+    Assert-Check ($save.Visible -and -not $save.Enabled -and $cancel.Enabled -and -not $tree.Enabled) 'Initial edit command state differs.'
+
+    $intrinsic = New-Object FireflyLite.Model.Devices.CameraIntrinsicConfig
+    $intrinsic.Brand = 'Fixture'
+    $intrinsic.CameraType = 'Unknown'
+    $intrinsic.Cameras = New-Object 'System.Collections.Generic.List[FireflyLite.Model.Devices.CameraIntrinsicUnit]'
+    $first = New-Object FireflyLite.Model.Devices.CameraIntrinsicUnit
+    $first.Name = 'Original name'
+    $intrinsic.Cameras.Add($first)
+    $draftContent = New-Object FireflyLite.Application.Settings.DeviceSettings.ViewModels.ResourceContent
+    $draftContent.Data = $intrinsic
+    $page.ShowResourceContentFromDraft($draftContent)
+    Assert-Check ($summary.Visible -and $summary.ReadOnly -and $summary.Text.Contains('未知成像类型') -and $summary.Text.Contains('Original name')) 'Unknown layout did not remain read-only.'
+    $slot = ''
+    $model = $null
+    Assert-Check (-not $page.TryCollectActiveResource([ref]$slot, [ref]$model)) 'Unknown layout produced a collected model.'
+    Assert-Check ($slot -ceq 'Intrinsic' -and $null -eq $model) 'Unexpected collected slot or model.'
+    Save-Page $page 'offline-editor-unknown'
+
+    # 10、固定长度控件无法表达的额外条目必须保留；同时确认只读摘要不触发草稿事件。
+    $intrinsic.CameraType = 'Stereo'
+    foreach ($name in @('Second entry', 'Extra entry')) {
+        $unit = New-Object FireflyLite.Model.Devices.CameraIntrinsicUnit
+        $unit.Name = $name
+        $intrinsic.Cameras.Add($unit)
+    }
+    $page.ShowResourceContentFromDraft($draftContent)
+    Assert-Check ($summary.Visible -and $summary.ReadOnly -and $summary.Text.Contains('额外条目') -and $summary.Text.Contains('Extra entry')) 'Extra entry not displayed in restricted editor.'
+    $slot = ''
+    $model = $null
+    Assert-Check (-not $page.TryCollectActiveResource([ref]$slot, [ref]$model)) 'Restricted editor produced a collected model.'
+    Assert-Check ($intrinsic.Cameras.Count -eq 3 -and $intrinsic.Cameras[0].Name -ceq 'Original name' -and $intrinsic.Cameras[2].Name -ceq 'Extra entry') 'Source entry identity changed.'
+    $script:offlineDraftEvents = 0
+    $handler = [System.EventHandler]{ param($sender, $eventArgs) $script:offlineDraftEvents++ }
+    $page.add_DraftChanged($handler)
+    try {
+        $previousText = $summary.Text
+        $summary.Text = $previousText + [Environment]::NewLine + '人工展示变化'
+        Assert-Check ($script:offlineDraftEvents -eq 0) 'Read-only summary generated a draft event.'
+        $summary.Text = $previousText
+    }
+    finally { $page.remove_DraftChanged($handler) }
+    Save-Page $page 'offline-editor-extra'
+
+    # 11、退出编辑并切换空资源后，恢复浏览命令与树状态；不执行任何保存。
+    $page.SetEditMode($false, $false)
+    $page.ShowResourceContent($empty)
+    Assert-Check ($tree.Enabled -and -not $save.Enabled -and -not $cancel.Enabled -and -not $summary.Visible) 'Browse state was not restored.'
+    Save-Page $page 'offline-editor-exit'
+    'PASS SettingsPageOfflineEditorRestriction' | Set-Content -LiteralPath (Join-Path $results 'editor-checks.log') -Encoding UTF8
+
 }
 finally {
-    # 9、只释放测试窗体及其控件；不触发业务保存、连接或关闭设备。
+    # 12、只释放测试窗体及其控件；不触发业务保存、连接或关闭设备。
     if ($null -ne $page) { $page.Dispose() }
     $form.Dispose()
 }
