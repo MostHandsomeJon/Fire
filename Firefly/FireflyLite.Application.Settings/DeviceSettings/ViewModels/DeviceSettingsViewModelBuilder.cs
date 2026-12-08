@@ -29,46 +29,89 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
 
         #region 列表与详情
 
-        /// <summary>
-        /// 生成设备列表：先相机，再振镜，顺序与 DeviceConfig.json 一致。
-        /// </summary>
-        /// <param name="assembly">装配结果。</param>
-        /// <returns>设备列表项。</returns>
+        /// <summary>从统一离线装配清单生成现有设备列表，保留装配顺序。</summary>
+        /// <param name="assembly">已读取的离线装配结果。</param>
+        /// <returns>相机在前、振镜在后的列表项；不推断在线状态。</returns>
         public static List<DeviceListItem> BuildDeviceList(DeviceAssembly assembly)
         {
-            List<DeviceListItem> items = new List<DeviceListItem>();
+            return BuildDeviceListFromInventory(OfflineDeviceInventory.FromAssembly(assembly));
+        }
 
-            // 1、相机：名称取设备文件里的 Name，读不出来时退回 Key。副标题是“品牌 · 单双目”。
-            for (int i = 0; i < assembly.Cameras.Count; i++)
+        /// <summary>将只读资源快照转换为 Settings 的列表视图模型。</summary>
+        /// <param name="inventory">统一离线设备清单。</param>
+        /// <returns>供当前界面绑定的独立列表。</returns>
+        /// <exception cref="ArgumentNullException">清单为空。</exception>
+        public static List<DeviceListItem> BuildDeviceListFromInventory(OfflineDeviceInventory inventory)
+        {
+            if (inventory == null) throw new ArgumentNullException(nameof(inventory));
+
+            // 1、保持原始类别及装配索引，不使用业务 Key 合并或排序。
+            // 2、仅转换展示字段；未知启用状态不默认置为 false。
+            return inventory.Items.Select(item => new DeviceListItem
             {
-                CameraAssembly camera = assembly.Cameras[i];
-                items.Add(new DeviceListItem
-                {
-                    Id = "C" + i,
-                    Key = camera.Key,
-                    Name = camera.Device != null && !string.IsNullOrWhiteSpace(camera.Device.Name) ? camera.Device.Name : camera.Key,
-                    Kind = DeviceKind.Camera,
-                    Subtitle = CameraSubtitle(camera.Device),
-                    IssueCount = CountIssues(assembly, camera.Key)
-                });
-            }
+                Id = NavigationId(item),
+                Key = item.Key,
+                Name = string.IsNullOrWhiteSpace(item.Name) ? item.Key : item.Name,
+                Kind = item.Kind == OfflineDeviceKind.Camera ? DeviceKind.Camera : DeviceKind.Galvo,
+                Subtitle = item.Kind == OfflineDeviceKind.Camera
+                    ? (item.HasDeviceFile ? OrDash(item.Brand) + " · " + CameraTypeText(item.CameraType) : "相机")
+                    : "振镜",
+                ConfiguredEnabled = item.ConfiguredEnabled,
+                HasDeviceFile = item.HasDeviceFile,
+                HasDuplicateKey = item.HasDuplicateKey,
+                // 问题按原始 Key 关联，不为无身份的条目猜测问题归属。
+                IssueCount = item.KeyIssues.Count
+            }).ToList();
+        }
 
-            // 2、振镜。
-            for (int i = 0; i < assembly.Galvos.Count; i++)
-            {
-                GalvoAssembly galvo = assembly.Galvos[i];
-                items.Add(new DeviceListItem
-                {
-                    Id = "G" + i,
-                    Key = galvo.Key,
-                    Name = galvo.Device != null && !string.IsNullOrWhiteSpace(galvo.Device.Name) ? galvo.Device.Name : galvo.Key,
-                    Kind = DeviceKind.Galvo,
-                    Subtitle = "振镜",
-                    IssueCount = CountIssues(assembly, galvo.Key)
-                });
-            }
+        /// <summary>生成现有设备树节点的离线状态文案。</summary>
+        /// <param name="item">当前列表项。</param>
+        /// <returns>名称、配置状态和诊断提示；不表示在线状态。</returns>
+        public static string BuildDeviceCaption(DeviceListItem item)
+        {
+            if (item == null) throw new ArgumentNullException(nameof(item));
 
-            return items;
+            // 1、沿用名称及原有问题数展示；缺少名称时使用占位。
+            string caption = OrDash(item.Name);
+            if (item.IssueCount > 0)
+                caption += "（" + item.IssueCount.ToString(CultureInfo.InvariantCulture) + "）";
+
+            // 2、配置文件缺失、未知启用意愿及禁用分别展示。
+            if (!item.HasDeviceFile) caption += " · 配置缺失";
+            else if (!item.ConfiguredEnabled.HasValue) caption += " · 配置状态未知";
+            else if (!item.ConfiguredEnabled.Value) caption += " · 配置禁用";
+            else caption += " · 配置启用";
+
+            // 3、重复身份独立提示，不把共享诊断解释为该行独有的问题。
+            if (item.HasDuplicateKey) caption += " · 重复 Key";
+            return caption;
+        }
+
+        /// <summary>刷新后恢复唯一且类别一致的离线设备身份；身份不确定时回到装配概览。</summary>
+        /// <param name="items">本次刷新后的设备列表。</param>
+        /// <param name="previousId">刷新前的界面行标识。</param>
+        /// <param name="previous">刷新前的设备列表项；首次加载时为空。</param>
+        /// <returns>新的行标识或装配概览标识。</returns>
+        public static string ResolveReloadSelection(IList<DeviceListItem> items, string previousId,
+            DeviceListItem previous)
+        {
+            if (items == null) throw new ArgumentNullException(nameof(items));
+
+            // 1、空清单或原先选中概览时继续展示概览；首次加载保留原有首项行为。
+            if (items.Count == 0 || previousId == AssemblyViewData.NavigationId)
+                return AssemblyViewData.NavigationId;
+            if (previous == null && string.IsNullOrEmpty(previousId)) return items[0].Id;
+
+            // 2、刷新前身份已经不明确时，不用旧索引或第一条同名记录替代。
+            if (previous == null || previous.Id != previousId || previous.HasDuplicateKey
+                || string.IsNullOrWhiteSpace(previous.Key))
+                return AssemblyViewData.NavigationId;
+
+            // 3、刷新后仍须全局唯一且类别一致；索引变化不影响唯一 Key 的恢复。
+            var matches = items.Where(item => string.Equals(item.Key, previous.Key,
+                StringComparison.Ordinal)).Take(2).ToArray();
+            return matches.Length == 1 && !matches[0].HasDuplicateKey && matches[0].Kind == previous.Kind
+                ? matches[0].Id : AssemblyViewData.NavigationId;
         }
 
         /// <summary>
