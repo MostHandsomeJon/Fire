@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Forms;
@@ -13,10 +14,13 @@ namespace FireflyLite.Application.Main.Views
     public partial class MainView : FireflyPage, IMainView
     {
         /// <summary>
-        /// 右侧控制栏目标宽度。设计器里 SplitterDistance 是绝对像素，
-        /// 嵌进 Shell 后需按此宽度重算，避免右侧被挤窄。
+        /// 96 DPI 下右侧控制栏目标逻辑宽度，与设计器 1920 - 1480 - 4 = 436 的基线一致。
+        /// 运行时只按实际分割容器和当前 DPI 换算，不沿用页面的固定像素宽度。
         /// </summary>
-        private const int SidePanelWidth = 420;
+        private const int SidePanelLogicalWidth = 436;
+
+        /// <summary>防止分割距离改变引起的嵌套布局再次修改同一分割容器。</summary>
+        private bool _adjustingSideSplit;
 
         /// <summary>程序同步列表时忽略控件选择通知。</summary>
         private bool _updatingProjectChoices;
@@ -50,9 +54,15 @@ namespace FireflyLite.Application.Main.Views
         {
             InitializeComponent();
 
-            // 加载与缩放后重算分割条，保证右侧约 SidePanelWidth。
-            Load += delegate { ApplySideSplit(); };
-            SizeChanged += delegate { ApplySideSplit(); };
+            // 仅运行时调整分割容器；设计器保留原布局参数，避免设计宿主加载时改写静态尺寸。
+            if (LicenseManager.UsageMode != LicenseUsageMode.Designtime && !DesignMode)
+            {
+                Load += OnSideSplitLayoutChanged;
+                // 监听实际 Dock 分割容器而不是外层页面，避免读取尚未完成布局的旧宽度。
+                _split.SizeChanged += OnSideSplitLayoutChanged;
+                _split.DpiChangedAfterParent += OnSideSplitLayoutChanged;
+                ApplySideSplit();
+            }
             // 按钮只转成「意图事件」，不在视图里做任何业务判断。
             newProjectButton.Click += (s, e) => NewProjectRequested?.Invoke(this, e);
             // 主界面不再提供保存入口；工程编辑窗口统一管理文件保存。
@@ -256,32 +266,50 @@ namespace FireflyLite.Application.Main.Views
                 if (button != null) button.TextChanged -= OnProjectPresentationChanged;
         }
 
-        /// <summary>
-        /// 按当前宽度把分割条调到「右侧约 SidePanelWidth」，并夹在 Panel1/Panel2 的 MinSize 之间。
-        /// </summary>
+        /// <summary>加载、实际分割容器尺寸或父级 DPI 变化后同步右栏布局。</summary>
+        /// <param name="sender">触发更新的页面或分割容器。</param>
+        /// <param name="e">布局或 DPI 变化通知。</param>
+        private void OnSideSplitLayoutChanged(object sender, EventArgs e)
+        {
+            // 事件仅触发布局计算，不读取工程数据，也不发送业务操作。
+            ApplySideSplit();
+        }
+
+        /// <summary>根据客户区、当前 DPI 及 WinForms 已缩放的两侧最小尺寸计算分割距离。</summary>
+        /// <param name="width">分割容器客户区设备像素宽度。</param>
+        /// <param name="splitterWidth">当前分隔条设备像素宽度。</param>
+        /// <param name="leftMinimum">左侧实际最小设备像素宽度。</param>
+        /// <param name="rightMinimum">右侧实际最小设备像素宽度。</param>
+        /// <param name="dpi">当前分割容器 DPI。</param>
+        /// <returns>有效分割距离；尺寸不足时返回 -1，等待下一次布局。</returns>
+        private static int CalculateSideSplitDistance(int width, int splitterWidth,
+            int leftMinimum, int rightMinimum, int dpi)
+        {
+            // 1、最小尺寸已经由 WinForms 管理，不重复进行 DPI 换算。
+            int maximum = width - splitterWidth - rightMinimum;
+            if (width <= 0 || maximum < leftMinimum) return -1;
+
+            // 2、只对设计基准逻辑宽度换算一次，再在合法范围内优先满足目标右栏宽度。
+            int rightTarget = (int)Math.Round(SidePanelLogicalWidth * (dpi > 0 ? dpi : 96) / 96d);
+            return Math.Max(leftMinimum, Math.Min(maximum, width - splitterWidth - rightTarget));
+        }
+
+        /// <summary>按实际容器尺寸应用合法分割距离，保留现有控件层级及工程状态。</summary>
         private void ApplySideSplit()
         {
-            if (_split == null || _split.Width <= 0)
-               {
-                 return;
-               }
+            if (_adjustingSideSplit || IsDisposed || Disposing || _split == null ||
+                _split.IsDisposed || _split.Disposing || _split.Panel1Collapsed || _split.Panel2Collapsed)
+                return;
 
-            // 左侧宽度 = 总宽 - 右侧目标宽 - 分隔条宽。
-            int distance = _split.Width - SidePanelWidth - _split.SplitterWidth;
-            int min = _split.Panel1MinSize;
-            int max = _split.Width - _split.Panel2MinSize - _split.SplitterWidth;
-            if (distance < min)
-                {
-                    distance = min;
-                }
-            if (distance > max)
-               {
-                 distance = max;
-               }
-            if (distance > 0 && _split.SplitterDistance != distance)
-               {
-                 _split.SplitterDistance = distance;
-               }
+            // 1、暂时布局不足以容纳两个面板时不写入非法 SplitterDistance。
+            int distance = CalculateSideSplitDistance(_split.ClientSize.Width, _split.SplitterWidth,
+                _split.Panel1MinSize, _split.Panel2MinSize, _split.DeviceDpi);
+            if (distance < 0 || _split.SplitterDistance == distance) return;
+
+            // 2、仅在距离确实变化时更新，并防止事件重入；不强制重绘或触发消息循环。
+            _adjustingSideSplit = true;
+            try { _split.SplitterDistance = distance; }
+            finally { _adjustingSideSplit = false; }
         }
 
         /// <summary>

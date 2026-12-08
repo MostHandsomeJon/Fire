@@ -11,6 +11,13 @@
             if (disposing && (components != null))
             {
                 DetachProjectPresentation();
+                // 解除运行时布局通知，避免释放过程中再次调整分割距离。
+                this.Load -= OnSideSplitLayoutChanged;
+                if (this._split != null)
+                {
+                    this._split.SizeChanged -= OnSideSplitLayoutChanged;
+                    this._split.DpiChangedAfterParent -= OnSideSplitLayoutChanged;
+                }
                 components.Dispose();
                 components = null;
                 _projectTips = null;
@@ -155,16 +162,18 @@
             // 
             // _split.Panel1
             // 
-            this._split.Panel1.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
+            this._split.Panel1.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
             this._split.Panel1.Controls.Add(this.previewWorkspace);
             this._split.Panel1MinSize = 360;
             // 
             // _split.Panel2
             // 
-            this._split.Panel2.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(42)))), ((int)(((byte)(44)))), ((int)(((byte)(70)))));
+            this._split.Panel2.BackColor = FireflyLite.Application.UI.Theming.FireflyTheme.ContentBack;
             this._split.Panel2.Controls.Add(this._sideLayout);
             this._split.Panel2MinSize = 360;
             this._split.Size = new System.Drawing.Size(1920, 957);
+            // 设计基线右栏宽度 436 = 1920 - 1480 - 4，与运行时逻辑尺寸一致。
+            this._split.SplitterWidth = 4;
             this._split.SplitterDistance = 1480;
             this._split.TabIndex = 0;
             // 
@@ -955,7 +964,7 @@
             this._devicePanel.Size = new System.Drawing.Size(430, 364);
             this._devicePanel.TabIndex = 5;
             this._devicePanel.Title = "设备控制中心";
-            this._devicePanel.TitleFont = new System.Drawing.Font("Microsoft YaHei UI", 11F, System.Drawing.FontStyle.Bold);
+            this._devicePanel.TitleFont = FireflyLite.Application.UI.Theming.FireflyTheme.SectionTitleFont;
             // 
             // deviceActionsLayout
             // 
@@ -1789,7 +1798,7 @@
             this.sectionPanel1.Size = new System.Drawing.Size(430, 306);
             this.sectionPanel1.TabIndex = 7;
             this.sectionPanel1.Title = "相机拍照预览";
-            this.sectionPanel1.TitleFont = new System.Drawing.Font("Microsoft YaHei UI", 11F, System.Drawing.FontStyle.Bold);
+            this.sectionPanel1.TitleFont = FireflyLite.Application.UI.Theming.FireflyTheme.SectionTitleFont;
             // 
             // _empty
             // 

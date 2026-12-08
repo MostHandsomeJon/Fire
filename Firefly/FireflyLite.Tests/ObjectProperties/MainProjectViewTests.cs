@@ -209,6 +209,75 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>主界面分割容器按逻辑宽度计算 DPI、合法最小尺寸与不足空间的回退。</summary>
+        [TestMethod]
+        public void MainProject_SideSplitLogicalWidthAndDpiBounds()
+        {
+            // 1、使用正式布局计算入口，模拟 96、120、144、192 DPI 的纯尺寸输入。
+            var calculate = typeof(MainView).GetMethod("CalculateSideSplitDistance",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(calculate);
+            foreach (var pair in new[] { new[] { 96, 1480 }, new[] { 120, 1371 },
+                new[] { 144, 1262 }, new[] { 192, 1044 } })
+            {
+                Assert.AreEqual(pair[1], (int)calculate.Invoke(null,
+                    new object[] { 1920, 4, 360, 360, pair[0] }));
+            }
+
+            // 2、狭窄窗口必须保证合法左侧最小值；右侧最小值更大时以实际约束优先。
+            Assert.AreEqual(360, (int)calculate.Invoke(null, new object[] { 740, 4, 360, 360, 96 }));
+            Assert.AreEqual(1416, (int)calculate.Invoke(null, new object[] { 1920, 4, 360, 500, 96 }));
+            // 3、临时不足空间不能产生非法分割距离；不写入布局并等待下一次尺寸通知。
+            Assert.AreEqual(-1, (int)calculate.Invoke(null, new object[] { 720, 4, 360, 360, 96 }));
+            Assert.AreEqual(-1, (int)calculate.Invoke(null, new object[] { 0, 4, 360, 360, 96 }));
+        }
+
+        /// <summary>实际 MainView 缩放后保持合法右栏、工程分区控件及统一标题字体。</summary>
+        [TestMethod]
+        public void MainProject_ActualSideLayoutResizePreservesThemeAndState()
+        {
+            using (var view = new MainView())
+            {
+                var split = Field<SplitContainer>(view, "_split");
+                var project = Field<SectionPanel>(view, "_projectPanel");
+                var device = Field<SectionPanel>(view, "_devicePanel");
+                var camera = Field<SectionPanel>(view, "sectionPanel1");
+                var summary = Field<TableLayoutPanel>(view, "tableLayoutPanel1");
+                var actions = Field<TableLayoutPanel>(view, "_projectActions");
+                var status = Field<Label>(view, "projectStatusValue");
+                Assert.AreEqual(FireflyTheme.ContentBack, split.Panel1.BackColor);
+                Assert.AreEqual(FireflyTheme.ContentBack, split.Panel2.BackColor);
+                Assert.AreSame(FireflyTheme.SectionTitleFont, project.TitleFont);
+                Assert.AreSame(project.TitleFont, device.TitleFont);
+                Assert.AreSame(project.TitleFont, camera.TitleFont);
+
+                // 1、仅设置普通离线摘要，尺寸变化不得重新创建控件或修改正式工程数据。
+                view.SetProject("布局测试", "材质", "颜色", "—", 2);
+                view.SetProjectStatus("工程已加载", false, false);
+                foreach (int width in new[] { 1920, 1280, 1600, 1920 })
+                {
+                    view.Size = new System.Drawing.Size(width, 900);
+                    view.PerformLayout();
+                    split.PerformLayout();
+                    int available = split.ClientSize.Width - split.SplitterWidth;
+                    int target = (int)Math.Round(436 * split.DeviceDpi / 96d);
+                    Assert.IsTrue(available >= split.Panel1MinSize + split.Panel2MinSize);
+                    int expected = Math.Max(split.Panel1MinSize,
+                        Math.Min(available - split.Panel2MinSize, available - target));
+                    Assert.AreEqual(expected, split.SplitterDistance);
+
+                    // 2、状态行与等宽操作行仍属于原摘要布局，状态不能覆盖按钮行。
+                    Assert.AreSame(project.ContentPanel, summary.Parent);
+                    Assert.AreSame(summary, status.Parent);
+                    Assert.AreSame(summary, actions.Parent);
+                    Assert.IsTrue(summary.GetRow(status) < summary.GetRow(actions));
+                    Assert.AreEqual("布局测试", Field<Label>(view, "projectNameValue").Text);
+                    Assert.AreEqual("工程已加载", status.Text);
+                    Assert.IsTrue(Field<Control>(view, "_editProjectButton").Enabled);
+                }
+            }
+        }
+
         /// <summary>真实普通工程按钮等宽分组、紧凑显示保留文字和提示，不触发业务意图。</summary>
         [TestMethod]
         public void MainProject_EqualActionLayoutAndCompactText()
