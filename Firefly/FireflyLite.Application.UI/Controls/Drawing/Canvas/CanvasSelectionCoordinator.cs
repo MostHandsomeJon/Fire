@@ -8,15 +8,28 @@ namespace FireflyLite.Application.UI.Controls
         private readonly DrawingCanvasControl _canvas;
         private readonly ObjectListCoordinator _objects;
         private bool _disposed;
+        /// <summary>同一委托用于注册和释放，避免错误解除其他连接。</summary>
+        private readonly Func<bool> _draftActive;
 
         /// <summary>建立单一选择联动，加载当前正式快照。</summary>
         public CanvasSelectionCoordinator(DrawingCanvasControl canvas, ObjectListCoordinator objects)
         {
             _canvas = canvas ?? throw new ArgumentNullException(nameof(canvas));
             _objects = objects ?? throw new ArgumentNullException(nameof(objects));
+            _draftActive=()=>_canvas.HasPendingCanvasEdit;
             _canvas.Acquire(this);
-            try { Reload(); }
-            catch { _canvas.Release(this); throw; }
+            try
+            {
+                // 先安装互斥保护，再读取正式快照；失败时释放已取得的连接。
+                _objects.AttachCanvasDraftGuard(_draftActive);
+                Reload();
+            }
+            catch
+            {
+                _objects.DetachCanvasDraftGuard(_draftActive);
+                _canvas.Release(this);
+                throw;
+            }
             _canvas.SelectionRequested += OnRequested;
             _canvas.EditRequested += OnEditRequested;
             _canvas.CreateObjectRequested += OnCreateObject;
@@ -43,6 +56,7 @@ namespace FireflyLite.Application.UI.Controls
             _objects.SelectionChanged -= OnSelected;
             _objects.ViewRefreshed -= OnRefreshed;
             _objects.Disposed -= OnDisposed;
+            _objects.DetachCanvasDraftGuard(_draftActive);
             _canvas.Release(this);
         }
 

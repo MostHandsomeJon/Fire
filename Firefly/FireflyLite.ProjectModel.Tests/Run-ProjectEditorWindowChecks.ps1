@@ -66,6 +66,8 @@ $reviewed = @(
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_CanvasGridLevelsAndLabelBounds',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_CanvasPointerCoordinatesClearOutsideView',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_CanvasEditStatusAndKeyboardGuard',
+    'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_CanvasListAndPropertiesMutualDraftGuard',
+    'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_CanvasListSelectionVisibilityAndHistory',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_ReferenceTransformPreviewNeverCommits',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_GeometricOriginalModeSubmitsFrozenParameters',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_GeometricCopyDialogCancelAndCommit',

@@ -18,6 +18,31 @@ namespace FireflyLite.Application.UI.Controls
         private long _displayedRevision;
         private bool _disposed;
 
+        /// <summary>当前二维画布协调器提供的草稿状态；不拥有画布生命周期。</summary>
+        private Func<bool> _canvasDraftActive;
+
+        /// <summary>注册唯一画布草稿保护，并让原属性提交使用同一判断。</summary>
+        internal void AttachCanvasDraftGuard(Func<bool> active)
+        {
+            EnsureAlive();
+            if(active==null)throw new ArgumentNullException(nameof(active));
+            if(_canvasDraftActive!=null)throw new InvalidOperationException("对象协调器已有画布草稿保护。");
+            _canvasDraftActive=active;
+            Properties.CanvasDraftActive=active;
+        }
+
+        /// <summary>仅当前连接可以移除保护，支持先释放任一宿主。</summary>
+        internal void DetachCanvasDraftGuard(Func<bool> active)
+        {
+            if(!ReferenceEquals(_canvasDraftActive,active))return;
+            _canvasDraftActive=null;
+            Properties.CanvasDraftActive=null;
+        }
+
+        /// <summary>普通列表操作不能隐式放弃画布草稿，明确取消后才允许重试。</summary>
+        private bool AllowCanvasReplacement() => _canvasDraftActive?.Invoke()!=true||
+            Reject("存在未确认画布草稿，请先应用或取消画布编辑。");
+
         /// <summary>当前列表提示是否来自属性绑定器，而非独立列表操作。</summary>
         private bool _propertyErrorActive;
 
@@ -92,6 +117,12 @@ namespace FireflyLite.Application.UI.Controls
         {
             EnsureAlive();
             if (!CheckRevision()) return false;
+            if(!AllowCanvasReplacement())
+            {
+                // 原生列表先产生选择请求；拒绝时必须恢复正式身份。
+                _list.ConfirmSelection(SelectedId);
+                return false;
+            }
             return SelectCore(id, discardPending);
         }
 
@@ -100,6 +131,7 @@ namespace FireflyLite.Application.UI.Controls
         public bool TryRefresh(bool discardPending = false)
         {
             EnsureAlive();
+            if(!AllowCanvasReplacement())return false;
             Guid? old = SelectedId;
             Guid? next = old.HasValue && _collection.TryGetVersion(old.Value, out var stamp) ? old : null;
             if (!Properties.TryBind(next, discardPending))
@@ -113,7 +145,7 @@ namespace FireflyLite.Application.UI.Controls
         public bool TryAdd(GeometryObjectType type, bool discardPending = false)
         {
             EnsureAlive();
-            if (!CheckRevision() || !AllowReplacement(discardPending)) return false;
+            if (!CheckRevision() || !AllowCanvasReplacement() || !AllowReplacement(discardPending)) return false;
             if (!ObjectFactory.SupportedTypes.Contains(type)) return Reject("不支持该对象类型。");
             var item = ObjectFactory.Create(type);
             var old = SelectedId;
@@ -129,7 +161,7 @@ namespace FireflyLite.Application.UI.Controls
         private bool TryReplay(bool redo)
         {
             EnsureAlive();
-            if(!CheckRevision()||!AllowReplacement(false))return false;
+            if(!CheckRevision()||!AllowCanvasReplacement()||!AllowReplacement(false))return false;
             var old=SelectedId;
             if(!(redo?_collection.TryRedo():_collection.TryUndo()))return false;
             var affected=_collection.LastChange.ObjectId;
@@ -180,7 +212,8 @@ namespace FireflyLite.Application.UI.Controls
         public bool CanUseGeometricTransform(TransformKind kind)
         {
             EnsureAlive();
-            if(_displayedRevision!=_collection.Revision||Properties.HasPendingEdits||!SelectedId.HasValue)return false;
+            if(_displayedRevision!=_collection.Revision||_canvasDraftActive?.Invoke()==true||
+                Properties.HasPendingEdits||!SelectedId.HasValue)return false;
             var item=_collection.GetSnapshot().FirstOrDefault(x=>x.Id==SelectedId.Value);
             return CanvasEditCandidate.SupportsTransform(item,kind);
         }
@@ -269,6 +302,8 @@ namespace FireflyLite.Application.UI.Controls
             if(request==null)throw new ArgumentNullException(nameof(request));
             if(_displayedRevision!=_collection.Revision||request.Revision!=_collection.Revision)
                 throw new InvalidOperationException("几何变换请求已过期，请重新打开变换。");
+            if(_canvasDraftActive?.Invoke()==true)
+                throw new InvalidOperationException("存在未确认画布草稿，请先应用或取消画布编辑。");
             if(Properties.HasPendingEdits)
                 throw new InvalidOperationException("存在未应用属性，请先处理草稿。");
             if(SelectedId!=request.Version.ObjectId||!_collection.IsCurrent(request.Version))
@@ -282,7 +317,7 @@ namespace FireflyLite.Application.UI.Controls
         public bool TryDuplicate(bool discardPending = false)
         {
             EnsureAlive();
-            if (!CheckRevision() || !RequireSelection() || !AllowReplacement(discardPending)) return false;
+            if (!CheckRevision() || !AllowCanvasReplacement() || !RequireSelection() || !AllowReplacement(discardPending)) return false;
             var old = SelectedId;
             Guid id = _collection.Duplicate(old.Value);
             FinishMutation(old, id);
@@ -299,7 +334,7 @@ namespace FireflyLite.Application.UI.Controls
             if (!confirmed) return false;
             if (expected == null || SelectedId != expected.ObjectId || !_collection.IsCurrent(expected))
                 return Reject("待删除对象或版本已变化，请重新确认。");
-            if (!CheckRevision() || !RequireSelection() || !AllowReplacement(discardPending)) return false;
+            if (!CheckRevision() || !AllowCanvasReplacement() || !RequireSelection() || !AllowReplacement(discardPending)) return false;
             var old = SelectedId;
             if (!_collection.Remove(old.Value)) return Reject("对象已不存在。");
             // 删除后清除选择，不隐式选择可能无法装入的其他对象。
@@ -311,7 +346,7 @@ namespace FireflyLite.Application.UI.Controls
         public bool TryMove(int index)
         {
             EnsureAlive();
-            if (!CheckRevision() || !RequireSelection()) return false;
+            if (!CheckRevision() || !AllowCanvasReplacement() || !RequireSelection()) return false;
             if (index < 0 || index >= _collection.Count) return Reject("目标位置超出列表范围。");
             if (!_collection.Move(SelectedId.Value, index)) return true;
             ReloadRows();
@@ -323,7 +358,7 @@ namespace FireflyLite.Application.UI.Controls
         public bool TryToggleVisibility()
         {
             EnsureAlive();
-            if (!CheckRevision() || !RequireSelection() || !AllowReplacement(false)) return false;
+            if (!CheckRevision() || !AllowCanvasReplacement() || !RequireSelection() || !AllowReplacement(false)) return false;
             var edit = _collection.BeginEdit(SelectedId.Value);
             edit.Draft.SetVisible(!edit.Draft.Visible);
             if (!_collection.TryApply(edit)) return Reject("对象版本冲突。");
@@ -343,6 +378,9 @@ namespace FireflyLite.Application.UI.Controls
             Properties.ObjectEditCommitted -= OnPropertyCommitted;
             Properties.EditRejected -= OnPropertyRejected;
             Properties.ErrorCleared -= OnPropertyErrorCleared;
+            // 解除委托引用，防止已经关闭的画布继续参与属性提交。
+            _canvasDraftActive=null;
+            Properties.CanvasDraftActive=null;
             Properties.Dispose();
             _list.ReleaseCoordinator(this);
             Disposed?.Invoke(this, EventArgs.Empty);
@@ -359,6 +397,8 @@ namespace FireflyLite.Application.UI.Controls
         private void OnActionRequested(object sender, ObjectListActionEventArgs e)
         {
             if (e.ObjectId != SelectedId) { Reject("列表选择已变化。"); return; }
+            // 在删除确认等操作前拦截，避免不必要的对话框和隐式草稿丢失。
+            if(!AllowCanvasReplacement())return;
             switch (e.Action)
             {
                 case ObjectListAction.Add: if (e.Type.HasValue) TryAdd(e.Type.Value); break;

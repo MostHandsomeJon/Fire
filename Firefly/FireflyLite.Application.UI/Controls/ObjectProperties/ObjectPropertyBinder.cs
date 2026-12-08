@@ -29,6 +29,9 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>是否已经解除事件。</summary>
         private bool _disposed;
 
+        /// <summary>由当前对象协调器注入的普通二维画布草稿状态；独立属性栏可为空。</summary>
+        internal Func<bool> CanvasDraftActive { get; set; }
+
         /// <summary>当前专属控件输入基线，仅用于选择保护。</summary>
         private PropertyInputSnapshot _specificInput;
 
@@ -640,6 +643,13 @@ namespace FireflyLite.Application.UI.Controls
         /// <returns>成功时为 true。</returns>
         private bool Commit(IGeometryObject candidate, ObjectPropertySections section = ObjectPropertySections.Specific)
         {
+            // 属性输入允许暂存，但正式提交不能隐式刷新并丢弃未确认的画布草稿。
+            // 必须在替换会话 Draft 前拒绝，保留两处输入及原对象版本。
+            if(CanvasDraftActive?.Invoke()==true)
+            {
+                Reject("存在未确认画布草稿，请先应用或取消画布编辑。");
+                return false;
+            }
             var before = _session.BaseVersion;
             _session.ReplaceDraft(candidate);
             if (!_collection.TryApply(_session))

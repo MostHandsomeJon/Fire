@@ -1327,6 +1327,120 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>画布草稿与列表、属性提交互斥；拒绝时保留身份、版本、原稿和输入。</summary>
+        [TestMethod]
+        public void Editor_CanvasListAndPropertiesMutualDraftGuard()
+        {
+            using(var form=new ProjectEditorForm(message=>false))
+            {
+                form.Show();
+                var canvas=Field<DrawingCanvasControl>(form,"drawingCanvas");
+                var list=Field<ObjectListControl>(form,"objectList");
+                var panel=Field<ObjectPropertiesPanel>(form,"propertiesPanel");
+                var objects=Field<ObjectListCoordinator>(form,"_objects");
+                var collection=Field<ObjectCollection>(form,"_collection");
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Point));
+                var first=objects.SelectedId.Value;
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Rectangle));
+                var selected=objects.SelectedId.Value;
+                Assert.IsTrue(collection.TryGetVersion(selected,out var version));
+                long revision=collection.Revision;
+                string original=panel.ObjectName;
+                var gesture=Field<CanvasEditGesture>(canvas,"_gesture");
+                gesture.Begin(CanvasEditTool.Point,revision,null,new PlanarPoint(2,3));
+                Assert.IsTrue(gesture.Finish(new PlanarPoint(2,3)));
+                Invoke(canvas,"RefreshPendingConfirmation");
+                var pending=gesture.Pending;
+                // 1、列表和历史入口均不能以刷新正式场景的方式放弃画布草稿。
+                Assert.IsFalse(objects.TrySelect(first));
+                Assert.IsFalse(objects.TrySelect(null,true));
+                Assert.IsFalse(objects.TryAdd(GeometryObjectType.Circle));
+                Assert.IsFalse(objects.TryDuplicate());
+                Assert.IsFalse(objects.TryMove(0));
+                Assert.IsFalse(objects.TryToggleVisibility());
+                Assert.IsFalse(objects.TryRemove(version,true));
+                Assert.IsFalse(objects.TryUndo());
+                Assert.IsFalse(objects.TryRefresh());
+                Assert.IsFalse(objects.CanUseGeometricTransform(TransformKind.Move));
+                Assert.AreEqual(selected,list.SelectedId.Value);
+                Assert.AreEqual(selected,canvas.SelectedId.Value);
+                Assert.AreEqual(selected,objects.Properties.ObjectId.Value);
+                Assert.AreSame(pending,gesture.Pending);
+                Assert.AreEqual(revision,collection.Revision);
+                // 2、双草稿不能互相覆盖；属性可单独取消，再确认原画布草稿。
+                panel.ObjectName="未确认名称";
+                Invoke(objects.Properties,"OnBasicApply",null,EventArgs.Empty);
+                Assert.AreEqual("未确认名称",panel.ObjectName);
+                Assert.IsTrue(objects.Properties.HasPendingEdits);
+                Assert.AreEqual(original,list.GetRows().Single(x=>x.Id==selected).Name);
+                Invoke(canvas,"ApplyGesture");
+                Assert.AreSame(pending,gesture.Pending);
+                Assert.AreEqual(revision,collection.Revision);
+                Assert.IsTrue(collection.IsCurrent(version));
+                Invoke(objects.Properties,"OnBasicCancel",null,EventArgs.Empty);
+                Assert.IsFalse(objects.Properties.HasPendingEdits);
+                Assert.AreEqual(original,panel.ObjectName);
+                Invoke(canvas,"ApplyGesture");
+                Assert.IsFalse(canvas.HasPendingCanvasEdit);
+                Assert.AreEqual(revision+1,collection.Revision);
+                Assert.AreEqual(3,collection.Count);
+                Assert.AreEqual(objects.SelectedId,canvas.SelectedId);
+                Assert.AreEqual(objects.SelectedId,list.SelectedId);
+                Assert.AreEqual(objects.SelectedId,objects.Properties.ObjectId);
+            }
+        }
+
+        /// <summary>隐藏、删除与历史恢复后，三方使用当前正式身份及修订号，不保留旧选中提示。</summary>
+        [TestMethod]
+        public void Editor_CanvasListSelectionVisibilityAndHistory()
+        {
+            using(var form=new ProjectEditorForm(message=>false))
+            {
+                form.Show();
+                var objects=Field<ObjectListCoordinator>(form,"_objects");
+                var collection=Field<ObjectCollection>(form,"_collection");
+                var list=Field<ObjectListControl>(form,"objectList");
+                var canvas=Field<DrawingCanvasControl>(form,"drawingCanvas");
+                var status=Field<Label>(canvas,"_editStatus");
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Rectangle));
+                var a=objects.SelectedId.Value;
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Circle));
+                var b=objects.SelectedId.Value;
+                Action<Guid?> same=id=>
+                {
+                    Assert.AreEqual(id,objects.SelectedId);
+                    Assert.AreEqual(id,list.SelectedId);
+                    Assert.AreEqual(id,canvas.SelectedId);
+                    Assert.AreEqual(id,objects.Properties.ObjectId);
+                    Assert.AreEqual(collection.Revision,canvas.SceneRevision.Value);
+                };
+                // 1、从画布发起选择，再从列表协调入口切回；两处共享同一属性会话。
+                Invoke(canvas,"RequestSelection",(Guid?)a);
+                same(a);
+                Assert.IsTrue(objects.TrySelect(b));
+                same(b);
+                Assert.IsTrue(objects.TryToggleVisibility());
+                same(b);
+                Assert.IsTrue(status.Text.Contains("（隐藏）"));
+                Assert.IsFalse(objects.CanUseGeometricTransform(TransformKind.Move));
+                Assert.IsTrue(objects.TryUndo());
+                same(b);
+                Assert.IsFalse(status.Text.Contains("（隐藏）"));
+                Assert.IsTrue(collection.TryGetVersion(b,out var version));
+                // 2、删除清空选择；撤销恢复原身份但重新分配版本，重做再次清空。
+                Assert.IsTrue(objects.TryRemove(version,true));
+                same(null);
+                Assert.IsTrue(status.Text.Contains("未选中对象"));
+                Assert.IsTrue(objects.TryUndo());
+                same(b);
+                Assert.IsFalse(collection.IsCurrent(version));
+                Assert.IsTrue(objects.TryRedo());
+                same(null);
+                Assert.AreEqual(1,collection.Count);
+                Assert.IsTrue(status.Text.Contains("对象 1"));
+            }
+        }
+
         /// <summary>五种公共参数页能够切换并生成独立参考预览，禁止提交原稿或副本。</summary>
         [TestMethod]
         public void Editor_ReferenceTransformPreviewNeverCommits()
