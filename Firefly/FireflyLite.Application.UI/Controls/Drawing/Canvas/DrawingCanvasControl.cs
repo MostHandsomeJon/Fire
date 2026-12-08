@@ -17,12 +17,19 @@ namespace FireflyLite.Application.UI.Controls
     {
         #region 字段与属性
 
+        /// <summary>独立二维视图坐标状态，不属于正式对象属性。</summary>
         private readonly CanvasViewport _view = new CanvasViewport();
+        /// <summary>运行时事件及临时引用已经释放，防止重复清理。</summary>
+        private bool _runtimeReleased;
         /// <summary>独立屏幕对象渲染分发器。</summary>
         private CanvasSceneRenderer _renderer;
+        /// <summary>协调器最近发布的只读场景。</summary>
         private CanvasScene _scene;
+        /// <summary>最近完成的正式绘制帧，用于屏幕命中。</summary>
         private CanvasRenderFrame _lastDisplay;
+        /// <summary>由协调器确认的选择身份。</summary>
         private Guid? _selected;
+        /// <summary>本次鼠标捕获是否用于纯视图平移。</summary>
         private bool _panning;
         /// <summary>独立视图平移模式不占用绘制工具或正式选择。</summary>
         private bool _panMode;
@@ -69,9 +76,13 @@ namespace FireflyLite.Application.UI.Controls
         public bool IsPanMode => _panMode;
         /// <summary>批量恢复显示配置期间抑制复选框的中间状态通知。</summary>
         private bool _updatingDisplaySettings;
+        /// <summary>请求宿主确认候选；画布不直接写入正式集合。</summary>
         public event EventHandler<CanvasEditRequest> EditRequested;
+        /// <summary>草稿状态变化后通知宿主更新操作可用性。</summary>
         public event EventHandler EditDraftChanged;
+        /// <summary>请求撤销已确认的普通编辑。</summary>
         public event EventHandler UndoRequested;
+        /// <summary>请求重做已撤销的普通编辑。</summary>
         public event EventHandler RedoRequested;
 
         internal void SetHistoryAvailability(bool undo,bool redo)
@@ -155,30 +166,12 @@ namespace FireflyLite.Application.UI.Controls
             _surface.Paint += PaintScene;
             _surface.MouseDown += OnMouseDown;
             _surface.MouseMove += OnMouseMove;
-            _surface.MouseLeave += (sender, args) =>
-            {
-                // 捕获期间保留当前手势反馈；普通悬停离开画布后恢复默认光标。
-                if (!_panning && _gesture.Phase != CanvasEditPhase.Dragging)
-                    _surface.Cursor = Cursors.Default;
-                // 离开客户区时不保留上一次鼠标坐标；拖动状态及原稿不受影响。
-                ClearPointerCoordinates();
-            };
+            _surface.MouseLeave += OnSurfaceMouseLeave;
             _surface.MouseUp += OnMouseUp;
-            _surface.MouseCaptureChanged += (sender, args) =>
-            {
-                if(!_surface.Capture){EndPan();if(_gesture.Phase==CanvasEditPhase.Dragging)CancelGesture();}
-            };
-            _surface.MouseWheel += (sender, args) => Zoom(Math.Pow(1.2, args.Delta / 120.0), args.Location);
+            _surface.MouseCaptureChanged += OnSurfaceCaptureChanged;
+            _surface.MouseWheel += OnSurfaceMouseWheel;
             _surface.KeyDown += OnCanvasKeyDown;
-            _surface.Resize += (sender, args) =>
-            {
-                // 已确认拖动结束的草稿保存在世界坐标中，尺寸变化只重新显示。
-                // 拖动期间客户区坐标基准发生变化，必须结束尚未完成的手势。
-                if(_gesture.Phase==CanvasEditPhase.Dragging)CancelGesture();
-                EndPan();
-                _lastDisplay=null;
-                _surface.Invalidate();
-            };
+            _surface.Resize += OnSurfaceResize;
             _panView.Click += (sender, args) => SetPanMode(!_panMode);
             _zoomIn.Click += (sender, args) => Zoom(1.25, CenterPixel());
             _zoomOut.Click += (sender, args) => Zoom(0.8, CenterPixel());
@@ -288,6 +281,78 @@ namespace FireflyLite.Application.UI.Controls
         #endregion
 
         #region 私有方法
+
+        /// <summary>离开客户区时清除鼠标坐标，捕获中的手势保持原状态。</summary>
+        private void OnSurfaceMouseLeave(object sender,EventArgs e)
+        {
+            if(_runtimeReleased||Disposing||IsDisposed)return;
+            // 普通悬停恢复光标，捕获中的拖动不改变反馈。
+            if(!_panning&&_gesture.Phase!=CanvasEditPhase.Dragging)_surface.Cursor=Cursors.Default;
+            ClearPointerCoordinates();
+        }
+
+        /// <summary>捕获意外丢失时结束未完成的拖动，不提交候选。</summary>
+        private void OnSurfaceCaptureChanged(object sender,EventArgs e)
+        {
+            if(_runtimeReleased||Disposing||IsDisposed||_surface.Capture)return;
+            EndPan();
+            if(_gesture.Phase==CanvasEditPhase.Dragging)CancelGesture();
+        }
+
+        /// <summary>复用已有缩放逻辑及草稿保护。</summary>
+        private void OnSurfaceMouseWheel(object sender,MouseEventArgs e)
+        {
+            if(_runtimeReleased||Disposing||IsDisposed)return;
+            Zoom(Math.Pow(1.2,e.Delta/120.0),e.Location);
+        }
+
+        /// <summary>客户区变化使旧命中帧失效；已结束拖动的草稿仍使用原世界坐标。</summary>
+        private void OnSurfaceResize(object sender,EventArgs e)
+        {
+            if(_runtimeReleased||Disposing||IsDisposed)return;
+            // 1、客户区基准已变，结束未完成的拖动；待确认草稿不受影响。
+            if(_gesture.Phase==CanvasEditPhase.Dragging)CancelGesture();
+            EndPan();
+            // 2、下次绘制重新建立正式命中帧。
+            _lastDisplay=null;
+            _surface.Invalidate();
+        }
+
+        /// <summary>销毁前解除运行时事件及临时引用，不向宿主发送编辑通知。</summary>
+        private void ReleaseRuntimeState()
+        {
+            if(_runtimeReleased)return;
+            _runtimeReleased=true;
+            // 1、先解除可能在销毁及捕获释放时触发的回调。
+            if(_surface!=null)
+            {
+                _surface.Paint-=PaintScene;
+                _surface.MouseDown-=OnMouseDown;
+                _surface.MouseMove-=OnMouseMove;
+                _surface.MouseLeave-=OnSurfaceMouseLeave;
+                _surface.MouseUp-=OnMouseUp;
+                _surface.MouseCaptureChanged-=OnSurfaceCaptureChanged;
+                _surface.MouseWheel-=OnSurfaceMouseWheel;
+                _surface.KeyDown-=OnCanvasKeyDown;
+                _surface.Resize-=OnSurfaceResize;
+            }
+            if(_grid!=null)_grid.CheckedChanged-=OnDisplayOptionChanged;
+            if(_axes!=null)_axes.CheckedChanged-=OnDisplayOptionChanged;
+            // 2、只清理本地临时状态，不调用会通知宿主的 CancelGesture。
+            //    正式集合、外部资源解析器及共享字体仍由各自宿主管理。
+            _gesture.Cancel();
+            _panning=false;
+            _panMode=false;
+            _panButton=MouseButtons.None;
+            _editReference=null;
+            _handleOffsetX=_handleOffsetY=0;
+            _lastDisplay=null;
+            _scene=null;
+            _selected=null;
+            _renderer=null;
+            // 3、最后释放捕获；协调器由 Disposed 事件解除连接。
+            if(_surface!=null&&!_surface.IsDisposed&&_surface.Capture)_surface.Capture=false;
+        }
 
         /// <summary>左键请求当前屏幕显示区域选择；中键仅平移视图。</summary>
         private void OnMouseDown(object sender, MouseEventArgs e)

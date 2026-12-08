@@ -5,8 +5,11 @@ namespace FireflyLite.Application.UI.Controls
     /// <summary>把参考画布接到已有对象列表协调器；不创建第二套编辑会话。</summary>
     public sealed class CanvasSelectionCoordinator : IDisposable
     {
+        /// <summary>非拥有的二维显示控件。</summary>
         private readonly DrawingCanvasControl _canvas;
+        /// <summary>非拥有的正式对象协调器。</summary>
         private readonly ObjectListCoordinator _objects;
+        /// <summary>任一宿主先关闭时保证重复释放安全。</summary>
         private bool _disposed;
         /// <summary>同一委托用于注册和释放，避免错误解除其他连接。</summary>
         private readonly Func<bool> _draftActive;
@@ -46,16 +49,18 @@ namespace FireflyLite.Application.UI.Controls
         {
             if (_disposed) return;
             _disposed = true;
+            // 1、先解除输入请求，防止释放过程中产生新的编辑操作。
             _canvas.SelectionRequested -= OnRequested;
             _canvas.EditRequested -= OnEditRequested;
             _canvas.CreateObjectRequested -= OnCreateObject;
             _canvas.UndoRequested -= OnUndo;
             _canvas.RedoRequested -= OnRedo;
-            if(!_canvas.IsDisposed)_canvas.SetHistoryAvailability(false,false);
+            if(!_canvas.IsDisposed&&!_canvas.Disposing)_canvas.SetHistoryAvailability(false,false);
             _canvas.Disposed -= OnDisposed;
             _objects.SelectionChanged -= OnSelected;
             _objects.ViewRefreshed -= OnRefreshed;
             _objects.Disposed -= OnDisposed;
+            // 2、解除同一草稿保护委托和独占身份，不销毁两个宿主。
             _objects.DetachCanvasDraftGuard(_draftActive);
             _canvas.Release(this);
         }

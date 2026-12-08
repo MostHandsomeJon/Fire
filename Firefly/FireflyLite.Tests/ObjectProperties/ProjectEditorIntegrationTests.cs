@@ -1627,6 +1627,51 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>画布先释放时清理临时状态且不发送编辑通知；剩余宿主能够重新连接。</summary>
+        [TestMethod]
+        public void Editor_CanvasDisposeClearsLocalStateAndGuard()
+        {
+            using(var list=new ObjectListControl())
+            using(var panel=new ObjectPropertiesPanel())
+            using(var canvas=new DrawingCanvasControl())
+            using(var objects=new ObjectListCoordinator(new ObjectCollection(),list,panel))
+            using(var bridge=new CanvasSelectionCoordinator(canvas,objects))
+            {
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Rectangle));
+                var original=objects.SelectedId;
+                var gesture=Field<CanvasEditGesture>(canvas,"_gesture");
+                long revision=canvas.SceneRevision.Value;
+                gesture.Begin(CanvasEditTool.Line,revision,null,new PlanarPoint(0,0));
+                Assert.IsTrue(gesture.Finish(new PlanarPoint(10,10)));
+                Invoke(canvas,"RefreshPendingConfirmation");
+                int changes=0,requests=0;
+                canvas.EditDraftChanged+=(sender,args)=>changes++;
+                canvas.EditRequested+=(sender,args)=>requests++;
+                Assert.IsFalse(objects.TrySelect(null));
+                // 1、销毁不走正式编辑或草稿通知路径；清除本地场景与手势引用。
+                canvas.Dispose();
+                canvas.Dispose();
+                Assert.AreEqual(0,changes);
+                Assert.AreEqual(0,requests);
+                Assert.IsFalse(canvas.HasPendingCanvasEdit);
+                Assert.IsNull(canvas.SceneRevision);
+                Assert.IsNull(canvas.SelectedId);
+                Assert.IsTrue(Field<bool>(canvas,"_runtimeReleased"));
+                Assert.AreEqual(original,objects.SelectedId);
+                Assert.AreEqual(revision,objects.CaptureCanvasScene().Revision);
+                // 2、Disposed 自动解除草稿保护；使用原对象协调器连接另一画布。
+                Assert.IsTrue(objects.TrySelect(null));
+                using(var next=new DrawingCanvasControl())
+                using(var nextBridge=new CanvasSelectionCoordinator(next,objects))
+                {
+                    bridge.Dispose();
+                    Assert.IsTrue(objects.TrySelect(original));
+                    Assert.AreEqual(original,next.SelectedId);
+                    Assert.AreEqual(revision,next.SceneRevision.Value);
+                }
+            }
+        }
+
         /// <summary>五种公共参数页能够切换并生成独立参考预览，禁止提交原稿或副本。</summary>
         [TestMethod]
         public void Editor_ReferenceTransformPreviewNeverCommits()

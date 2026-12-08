@@ -51,10 +51,12 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>只读手势状态、当前选择及对象数量，保留完整辅助访问提示。</summary>
         private Label _editStatus;
 
+        /// <summary>先解除运行时状态，再销毁提示组件及设计器子控件。</summary>
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
+                ReleaseRuntimeState();
                 if (_position != null) _position.TextChanged -= OnStatusTextChanged;
                 if (_scale != null) _scale.TextChanged -= OnStatusTextChanged;
                 if (_hint != null) _hint.TextChanged -= OnStatusTextChanged;
