@@ -3,7 +3,8 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 [assembly: AssemblyTitle("FireflyLite.Hardware.Galvo.Base")]
-[assembly: AssemblyDescription("振镜设备基类模块，基于金橙子EzCAD3 SDK")]
+// 描述程序集的公共层职责，不将特定厂商名称或兼容能力写入模块身份。
+[assembly: AssemblyDescription("振镜公共层：公共契约与数据描述")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("")]
 [assembly: AssemblyProduct("FireflyLite.Hardware.Galvo.Base")]
