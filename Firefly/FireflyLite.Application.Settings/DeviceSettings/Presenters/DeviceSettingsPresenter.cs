@@ -84,6 +84,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Presenters
             // 1、绑定浏览、编辑、增删与草稿变更事件。
             View.RefreshRequested += OnRefreshRequested;
             View.DeviceSelected += OnDeviceSelected;
+            View.ResourceChanging += OnResourceChanging;
             View.ResourceSelected += OnResourceSelected;
             View.IssueActivated += OnIssueActivated;
             View.EditRequested += OnEditRequested;
@@ -184,15 +185,41 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Presenters
             ShowSelectedDevice();
         }
 
-        /// <summary>
-        /// 用户选中资源行：浏览模式直接显示；编辑模式先刷草稿再显示。
-        /// </summary>
-        private void OnResourceSelected(object sender, ItemEventArgs e)
+        /// <summary>切换资源之前检查旧页草稿；失败时保留原页面身份。</summary>
+        /// <param name="sender">发出通知的视图。</param>
+        /// <param name="e">包含旧、新页签标识及取消状态的导航请求。</param>
+        private void OnResourceChanging(object sender, ResourceChangingEventArgs e)
         {
-            // 1、编辑中：先把当前页写回草稿，再切到新 slot。
-            if (_edit != null)
+            if (_edit == null || e.Cancel) return;
+
+            // 1、仅在旧页签身份一致时继续原有离线草稿处理。
+            if (!string.Equals(e.PreviousId, View.ActiveResourceSlot, StringComparison.Ordinal)
+                || !string.Equals(e.PreviousId, _selectedResourceId, StringComparison.Ordinal))
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            // 2、旧资源检查失败时取消导航，不显示另一个资源，不丢弃原页面。
+            try
             {
                 FlushActiveToDraft();
+            }
+            catch (Exception ex)
+            {
+                e.Cancel = true;
+                View.ShowValidationError(e.PreviousId, null, ex.Message);
+            }
+        }
+
+        /// <summary>资源页签已切换；只协调目标内容展示，不再次收集旧页。</summary>
+        /// <param name="sender">发出通知的视图。</param>
+        /// <param name="e">已经选中的目标资源标识。</param>
+        private void OnResourceSelected(object sender, ItemEventArgs e)
+        {
+            // 1、旧页的处理已在切换前完成；此处只展示目标资源。
+            if (_edit != null)
+            {
                 _selectedResourceId = e.Id;
                 ShowDraftResource(e.Id);
                 RefreshCanSave();
