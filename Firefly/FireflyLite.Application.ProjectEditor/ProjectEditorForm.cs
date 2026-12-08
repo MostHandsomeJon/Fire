@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Drawing;
 using System.ComponentModel;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Controls;
@@ -92,6 +93,13 @@ namespace FireflyLite.Application.ProjectEditor
         /// <summary>当前关闭请求正在通知订阅者或等待确认，阻止重复进入关闭流程。</summary>
         private bool _checkingClose;
 
+        /// <summary>普通工程信息的运行时公共滚动宿主，随原页签释放。</summary>
+        private FlatScrollHost _projectInfoScroll;
+        private FlatScrollHost _workpieceInfoScroll;
+
+        /// <summary>描述行自适应保护，避免调整滚动视口时触发嵌套测量。</summary>
+        private bool _measuringDescription;
+
         /// <summary>当前窗口是否仍允许读取其编辑状态；释放开始即停止访问子控件和协调器。</summary>
         private bool CanReadEditorState => !_released && !Disposing && !IsDisposed;
 
@@ -178,7 +186,7 @@ namespace FireflyLite.Application.ProjectEditor
             // 设计器始终保留完整普通工程布局；旧独立入口在运行时隐藏会话专属控件。
             if (_session == null)
             {
-                _infoTabs.Visible = false;
+                _informationSection.Visible = false;
                 rootLayout.RowStyles[2].Height = 0;
                 _applyProjectButton.Visible = false;
                 _saveAsButton.Visible = false;
@@ -194,6 +202,7 @@ namespace FireflyLite.Application.ProjectEditor
                     _presenter.BeginEdit();
                     ConfigureSessionToolbar();
                     ConfigureProjectInfoPanel();
+                    ConfigureInformationLayout();
                 }
                 InitializeEditorControls();
             }
@@ -216,7 +225,92 @@ namespace FireflyLite.Application.ProjectEditor
         {
             base.OnDpiChanged(e);
             if (LicenseManager.UsageMode != LicenseUsageMode.Designtime && !DesignMode)
+            {
                 UpdateEditorColumns();
+                UpdateInformationHeight();
+                UpdateDescriptionHeight();
+            }
+        }
+
+        /// <summary>接入公共滚动宿主及折叠事件，保持 Designer 原有输入与页签实例。</summary>
+        private void ConfigureInformationLayout()
+        {
+            // 1、只有真实会话窗口才接入滚动宿主；不在设计器中改写静态控件树。
+            _projectInfoScroll = FlatScrollHost.Adopt(projectInfoPage, _projectInfoPanel);
+            _workpieceInfoScroll = FlatScrollHost.Adopt(workpieceInfoPage, workpieceInfoPanel);
+            _projectDescriptionInput.SizeChanged += OnDescriptionLayoutChanged;
+            _informationSection.CollapsedChanged += OnInformationCollapsedChanged;
+            RefreshInformationFeedback();
+
+            // 2、默认收起非核心信息，标题保留名称。展开后原输入、选择及草稿不变。
+            _informationSection.Collapsed = true;
+            UpdateInformationHeight();
+        }
+
+        /// <summary>公共分区折叠变化只调整外层行高，不提交或取消任何内容。</summary>
+        /// <param name="sender">工程基础信息分区。</param>
+        /// <param name="e">折叠状态变化。</param>
+        private void OnInformationCollapsedChanged(object sender, EventArgs e)
+        {
+            UpdateInformationHeight();
+            if (!_informationSection.Collapsed)
+            {
+                _projectInfoScroll?.UpdateScroll();
+                _workpieceInfoScroll?.UpdateScroll();
+                UpdateDescriptionHeight();
+            }
+        }
+
+        /// <summary>将公共分区的折叠状态同步至 TableLayoutPanel 固定行，优先保留中央工作区。</summary>
+        private void UpdateInformationHeight()
+        {
+            if (_session == null || _released || IsDisposed || Disposing || _informationSection == null) return;
+            // 按当前逻辑尺寸调整标题和行高，折叠状态不依赖 Dock 布局中的临时高度。
+            _informationSection.HeaderHeight = EditorPixels(32);
+            int height = _informationSection.Collapsed
+                ? _informationSection.HeaderHeight + _informationSection.Padding.Vertical
+                : EditorPixels(192);
+            rootLayout.RowStyles[2].Height = height + _informationSection.Margin.Vertical;
+            rootLayout.PerformLayout();
+        }
+
+        /// <summary>描述输入宽度变化后同步公共滚动内容的实际高度。</summary>
+        /// <param name="sender">原公共输入框。</param>
+        /// <param name="e">尺寸变化通知。</param>
+        private void OnDescriptionLayoutChanged(object sender, EventArgs e)
+        {
+            UpdateDescriptionHeight();
+        }
+
+        /// <summary>多行描述按实际文字布局扩展行高，由公共滚动条承载，不截断文档内容。</summary>
+        private void UpdateDescriptionHeight()
+        {
+            if (_measuringDescription || _released || IsDisposed || Disposing ||
+                _projectInfoScroll == null || _projectDescriptionInput.Width <= 12) return;
+            _measuringDescription = true;
+            try
+            {
+                // 1、以原生输入宽度及字体估算换行；保留最少两行，并限制单次布局高度。
+                // 超长文字仍保留原生键盘和光标导航，原文不作裁剪。
+                var measured = TextRenderer.MeasureText(_projectDescriptionInput.Text + " ",
+                    _projectDescriptionInput.Font, new Size(_projectDescriptionInput.Width - 8, 100000),
+                    TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix);
+                int height = Math.Max(EditorPixels(56), Math.Min(EditorPixels(1200), measured.Height + EditorPixels(12)));
+                if (Math.Abs(_projectInfoPanel.RowStyles[2].Height - height) < 1) return;
+                // 2、滚动宿主按固定行高之和测量，不创建第二个描述输入框。
+                _projectInfoPanel.RowStyles[2].Height = height;
+                _projectInfoScroll.UpdateScroll();
+            }
+            finally { _measuringDescription = false; }
+        }
+
+        /// <summary>校验失败时展开对应公共页签并显示原始输入。</summary>
+        /// <param name="pageIndex">工程信息为 0，工件信息为 1。</param>
+        private void ShowInformationPage(int pageIndex)
+        {
+            _informationSection.Collapsed = false;
+            _infoTabs.SelectedIndex = pageIndex;
+            UpdateInformationHeight();
         }
 
         /// <summary>将 96 DPI 逻辑宽度转换为当前编辑区设备像素。</summary>
@@ -234,12 +328,12 @@ namespace FireflyLite.Application.ProjectEditor
             if (width <= 0) return;
 
             // 1、普通宽度沿用接近现有的比例，但侧栏设逻辑尺寸上限。
-            int left = Math.Max(EditorPixels(250), Math.Min(EditorPixels(350), (int)Math.Round(width * 0.26d)));
-            int right = Math.Max(EditorPixels(360), Math.Min(EditorPixels(440), (int)Math.Round(width * 0.31d)));
+            int left = Math.Max(EditorPixels(240), Math.Min(EditorPixels(300), (int)Math.Round(width * 0.21d)));
+            int right = Math.Max(EditorPixels(320), Math.Min(EditorPixels(390), (int)Math.Round(width * 0.28d)));
 
             // 2、窄窗优先预留画布空间。极窄的临时布局允许侧栏降到参考最小值以下，
             //    避免绝对列宽总和超过客户区；正式窗体仍使用 Designer 的最小尺寸约束。
-            int center = Math.Min(EditorPixels(320), Math.Max(1, width / 3));
+            int center = Math.Min(EditorPixels(420), Math.Max(1, width / 3));
             int budget = Math.Max(0, width - center);
             if (left + right > budget)
             {
@@ -350,7 +444,7 @@ namespace FireflyLite.Application.ProjectEditor
             _saveAsButton.Click += OnSaveAsProject;
             // 当前正式工程尚无视觉配置存储契约，避免用户误认为独立示例已经随工程保存。
             visionButton.Enabled = false;
-            notice.Text = "工程会话｜保存后可继续编辑；视觉配置尚未接入。";
+            notice.Text = "保存后可继续编辑；视觉流程配置尚未接入。";
         }
 
         /// <summary>建立工程级基础信息区；沿用共享主题，不改变原三栏编辑布局。</summary>
@@ -386,6 +480,9 @@ namespace FireflyLite.Application.ProjectEditor
             informationTips.SetToolTip(_projectIdInput, _projectIdInput.Text);
             informationTips.SetToolTip(_projectPathInput, _projectPathInput.Text);
             informationTips.SetToolTip(workpieceReferenceInput, workpieceReferenceInput.Text);
+            // 折叠时仍显示当前草稿名称；正式名称及文件以原保存事务为准。
+            _informationSection.Title = "工程基础信息 · " +
+                (string.IsNullOrWhiteSpace(_projectNameInput.Text) ? "未填写名称" : _projectNameInput.Text.Trim());
 
             // 2、每个字段独立反馈；保持原始文字，未知尺寸仍为空。
             SetInformationFeedback(_projectNameInput, projectNameLabel, "工程名称",
@@ -415,7 +512,7 @@ namespace FireflyLite.Application.ProjectEditor
         private void FocusFirstInvalidDimension()
         {
             if (_workpieceInputs == null) return;
-            _infoTabs.SelectedIndex = 1;
+            ShowInformationPage(1);
             for (int i = 3; i < _workpieceInputs.Length; i++)
             {
                 if (TryReadDescriptionDimension(_workpieceInputs[i].Text, out var ignored)) continue;
@@ -475,6 +572,7 @@ namespace FireflyLite.Application.ProjectEditor
         {
             if (!CanReadEditorState || _applied || _presenter == null) return;
             RefreshInformationFeedback();
+            UpdateDescriptionHeight();
             if (string.IsNullOrWhiteSpace(_projectNameInput.Text))
             {
                 UpdateErrorStatus("工程名称不能为空。");
@@ -515,7 +613,7 @@ namespace FireflyLite.Application.ProjectEditor
                 if (_projectNameInput != null && string.IsNullOrWhiteSpace(_projectNameInput.Text))
                 {
                     UpdateErrorStatus("工程名称不能为空。");
-                    if (_infoTabs != null) _infoTabs.SelectedIndex = 0;
+                    if (_infoTabs != null) ShowInformationPage(0);
                     _projectNameInput.Focus();
                     return false;
                 }
@@ -712,6 +810,8 @@ namespace FireflyLite.Application.ProjectEditor
             _released = true;
             ProjectSaved = null;
             if (editorLayout != null) editorLayout.SizeChanged -= OnEditorLayoutSizeChanged;
+            if (_informationSection != null) _informationSection.CollapsedChanged -= OnInformationCollapsedChanged;
+            if (_projectDescriptionInput != null) _projectDescriptionInput.SizeChanged -= OnDescriptionLayoutChanged;
             foreach (var label in new[] { notice, sessionStatus, actionStatus })
                 if (label != null) label.TextChanged -= OnStatusTextChanged;
             // 先解除工程级输入通知，再结束草稿；允许部分初始化失败时安全释放。
@@ -928,8 +1028,6 @@ namespace FireflyLite.Application.ProjectEditor
             string selection = _objects != null && _objects.SelectedId.HasValue ? "已选中对象" : "未选择对象";
             string pending = HasPendingEdits ? "  |  存在未应用编辑" : string.Empty;
             sessionStatus.Text = "对象：" + _collection.Count +
-                "  |  正式修订：" + _collection.Revision +
-                "  |  撤销：" + _collection.UndoCount + " / 重做：" + _collection.RedoCount +
                 "  |  " + selection +
                 "  |  " + (_session == null
                     ? (HasUnsavedWork ? "存在未保存内容" : "临时空工程")

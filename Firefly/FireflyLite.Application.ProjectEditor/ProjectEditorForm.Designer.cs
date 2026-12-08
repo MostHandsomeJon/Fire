@@ -3,6 +3,7 @@ using System.Windows.Forms;
 using FireflyLite.Application.UI.Controls;
 using FireflyLite.Application.UI.Theming;
 using FireflyLite.Application.UI.ControlStyle;
+using SectionPanel = FireflyLite.Application.UI.ControlStyle.Panel.SectionPanel;
 
 namespace FireflyLite.Application.ProjectEditor
 {
@@ -23,6 +24,11 @@ namespace FireflyLite.Application.ProjectEditor
         private SecondaryButton _saveAsButton;
         /// <summary>工程及工件普通描述页签及其布局容器。</summary>
         private PageTabControl _infoTabs;
+        /// <summary>复用公共折叠分区及三栏标题容器，原编辑控件不替换。</summary>
+        private SectionPanel _informationSection;
+        private SectionPanel _objectSection;
+        private SectionPanel _canvasSection;
+        private SectionPanel _propertySection;
         private TabPage projectInfoPage;
         private TabPage workpieceInfoPage;
         private TableLayoutPanel _projectInfoPanel;
@@ -82,6 +88,10 @@ namespace FireflyLite.Application.ProjectEditor
             this._applyProjectButton = new PrimaryButton();
             this._saveAsButton = new SecondaryButton();
             this._infoTabs = new PageTabControl();
+            this._informationSection = new SectionPanel();
+            this._objectSection = new SectionPanel();
+            this._canvasSection = new SectionPanel();
+            this._propertySection = new SectionPanel();
             this.projectInfoPage = new TabPage();
             this.workpieceInfoPage = new TabPage();
             this._projectInfoPanel = new TableLayoutPanel();
@@ -127,13 +137,13 @@ namespace FireflyLite.Application.ProjectEditor
             this.rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             this.rootLayout.RowCount = 5;
             this.rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            this.rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
+            this.rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
             this.rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 192F));
             this.rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            this.rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 62F));
+            this.rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48F));
             this.rootLayout.Controls.Add(this.toolbar, 0, 0);
             this.rootLayout.Controls.Add(this.notice, 0, 1);
-            this.rootLayout.Controls.Add(this._infoTabs, 0, 2);
+            this.rootLayout.Controls.Add(this._informationSection, 0, 2);
             this.rootLayout.Controls.Add(this.editorLayout, 0, 3);
             this.rootLayout.Controls.Add(this.statusLayout, 0, 4);
             // 工程普通工具栏沿用共享主题；不复制公共主题色值。
@@ -144,21 +154,22 @@ namespace FireflyLite.Application.ProjectEditor
             this.toolbar.AutoSize = true;
             this.toolbar.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             this.visionButton.Name = "visionButton";
-            this.visionButton.Text = "视觉流程配置（离线示例）";
+            this.visionButton.Text = "视觉流程配置";
             this.visionButton.AutoSize = true;
             this.visionButton.FlatStyle = FlatStyle.Flat;
             this.visionButton.BackColor = FireflyTheme.PrimaryButton;
             this.visionButton.ForeColor = FireflyTheme.Text;
             this.visionButton.UseVisualStyleBackColor = false;
-            this.toolbar.Controls.Add(this.visionButton);
             this.discardButton.Name = "discardButton";
-            this.discardButton.Text = "放弃未应用属性";
+            this.discardButton.Text = "放弃未应用编辑";
             this.discardButton.AutoSize = true;
             this.discardButton.FlatStyle = FlatStyle.Flat;
             this.discardButton.BackColor = FireflyTheme.PrimaryButton;
             this.discardButton.ForeColor = FireflyTheme.Text;
             this.discardButton.UseVisualStyleBackColor = false;
-            this.toolbar.Controls.Add(this.discardButton);
+            this.discardButton.Dock = DockStyle.Bottom;
+            this.discardButton.MinimumSize = new Size(0, 30);
+            this.discardButton.AccessibleDescription = "放弃尚未应用的对象属性及画布输入，保留正式对象";
             this.editorCloseButton.Name = "editorCloseButton";
             this.editorCloseButton.Text = "关闭窗口";
             this.editorCloseButton.AutoSize = true;
@@ -177,7 +188,18 @@ namespace FireflyLite.Application.ProjectEditor
             this._saveAsButton.BackColor = FireflyTheme.PrimaryButton;
             this.toolbar.Controls.Add(this._saveAsButton);
             this.toolbar.Controls.Add(this.editorCloseButton);
-            // 工程描述区完整放在设计器，禁止运行时再拼接控件树。
+            this.toolbar.Controls.Add(this.visionButton);
+            // 复用已有公共折叠分区及 Tab；设计器默认展开供编辑，运行时按需折叠。
+            this._informationSection.Name = "_informationSection";
+            this._informationSection.Title = "工程基础信息";
+            this._informationSection.TitleFont = FireflyTheme.SectionTitleFont;
+            this._informationSection.HeaderHeight = 32;
+            this._informationSection.Collapsible = true;
+            this._informationSection.ContentPadding = new Padding(2);
+            this._informationSection.Margin = new Padding(6, 0, 6, 4);
+            this._informationSection.Dock = DockStyle.Fill;
+            this._informationSection.ContentPanel.Controls.Add(this._infoTabs);
+            // 工程描述区完整放在设计器，运行时仅接入公共滚动宿主。
             this._infoTabs.Name = "projectInformationTabs";
             this._infoTabs.Dock = DockStyle.Fill;
             this.projectInfoPage.Name = "projectInfoPage";
@@ -205,7 +227,7 @@ namespace FireflyLite.Application.ProjectEditor
             this._projectInfoPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
             this._projectInfoPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
             this._projectInfoPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
-            this._projectInfoPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            this._projectInfoPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 56F));
             this.workpieceInfoPanel.Name = "workpieceInfoPanel";
             this.workpieceInfoPanel.Dock = DockStyle.Fill;
             this.workpieceInfoPanel.BackColor = FireflyTheme.ContentBack;
@@ -285,7 +307,10 @@ namespace FireflyLite.Application.ProjectEditor
             this._projectDescriptionInput.AccessibleDescription = "可选多行说明";
             this._projectDescriptionInput.Margin = new Padding(3, 3, 8, 3);
             this._projectDescriptionInput.Multiline = true;
-            this._projectDescriptionInput.ScrollBars = ScrollBars.Vertical;
+            // 原生白色滚动条不再显示；多行原生输入保留键盘光标滚动，
+            // 运行时公共 FlatScrollHost 承载整页，并随描述长度扩展对应行。
+            this._projectDescriptionInput.ScrollBars = ScrollBars.None;
+            this._projectDescriptionInput.WordWrap = true;
             this._projectDescriptionInput.Text = "";
             this._projectDescriptionInput.ReadOnly = false;
             this._projectDescriptionInput.TabStop = true;
@@ -432,9 +457,9 @@ namespace FireflyLite.Application.ProjectEditor
             this.editorLayout.RowCount = 1;
             // 设计时保留可视化三栏；两侧以参考宽度排版，中央使用剩余空间。
             // 运行时只调整列宽，不改变子控件身份、父级或业务数据。
-            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 320F));
+            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 280F));
             this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 420F));
+            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 380F));
             this.editorLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             this.objectList.Name = "objectList";
             this.objectList.Dock = DockStyle.Fill;
@@ -442,9 +467,38 @@ namespace FireflyLite.Application.ProjectEditor
             this.drawingCanvas.Dock = DockStyle.Fill;
             this.propertiesPanel.Name = "propertiesPanel";
             this.propertiesPanel.Dock = DockStyle.Fill;
-            this.editorLayout.Controls.Add(this.objectList, 0, 0);
-            this.editorLayout.Controls.Add(this.drawingCanvas, 1, 0);
-            this.editorLayout.Controls.Add(this.propertiesPanel, 2, 0);
+            // 三栏使用统一公共 SectionPanel，保留原对象列表、画布及属性控件实例。
+            this._objectSection.Name = "_objectSection";
+            this._objectSection.Title = "对象列表";
+            this._objectSection.TitleFont = FireflyTheme.SectionTitleFont;
+            this._objectSection.HeaderHeight = 30;
+            this._objectSection.IconKind = SectionIconKind.None;
+            this._objectSection.ContentPadding = new Padding(2);
+            this._objectSection.Margin = new Padding(6, 0, 3, 3);
+            this._objectSection.Dock = DockStyle.Fill;
+            this._objectSection.ContentPanel.Controls.Add(this.objectList);
+            this._canvasSection.Name = "_canvasSection";
+            this._canvasSection.Title = "二维画布";
+            this._canvasSection.TitleFont = FireflyTheme.SectionTitleFont;
+            this._canvasSection.HeaderHeight = 30;
+            this._canvasSection.IconKind = SectionIconKind.None;
+            this._canvasSection.ContentPadding = new Padding(2);
+            this._canvasSection.Margin = new Padding(3, 0, 3, 3);
+            this._canvasSection.Dock = DockStyle.Fill;
+            this._canvasSection.ContentPanel.Controls.Add(this.drawingCanvas);
+            this._propertySection.Name = "_propertySection";
+            this._propertySection.Title = "对象属性";
+            this._propertySection.TitleFont = FireflyTheme.SectionTitleFont;
+            this._propertySection.HeaderHeight = 30;
+            this._propertySection.IconKind = SectionIconKind.None;
+            this._propertySection.ContentPadding = new Padding(2);
+            this._propertySection.Margin = new Padding(3, 0, 6, 3);
+            this._propertySection.Dock = DockStyle.Fill;
+            this._propertySection.ContentPanel.Controls.Add(this.propertiesPanel);
+            this._propertySection.ContentPanel.Controls.Add(this.discardButton);
+            this.editorLayout.Controls.Add(this._objectSection, 0, 0);
+            this.editorLayout.Controls.Add(this._canvasSection, 1, 0);
+            this.editorLayout.Controls.Add(this._propertySection, 2, 0);
 
             this.statusLayout.Name = "statusLayout";
             this.statusLayout.BackColor = FireflyTheme.ContentBack;
@@ -483,7 +537,11 @@ namespace FireflyLite.Application.ProjectEditor
             // 复用无边框基类内容容器，保留标题栏拖动、缩放、最小化和关闭行为。
             this.ContentHost.Controls.Add(this.rootLayout);
             this.TitleBarHeight = 40;
-            this.TitleBar.Font = new Font("Microsoft YaHei UI", 12F, FontStyle.Regular);
+            // 复用基类标题按钮；40 像素标题栏不能沿用默认 72 像素按钮高度。
+            this.minButton.Size = new Size(44, 40);
+            this.maxButton.Size = new Size(44, 40);
+            this.closeButton.Size = new Size(44, 40);
+            this.TitleBar.Font = FireflyTheme.SectionTitleFont;
             this.ShowLanguageButton = false;
             this.LogLifecycle = false;
             this.FormBorderStyle = FormBorderStyle.None;

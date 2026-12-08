@@ -1,9 +1,11 @@
 using System;
 using System.Reflection;
+using System.Linq;
 using System.Drawing;
 using FireflyLite.Application.UI.Theming;
 using FireflyLite.Application.UI.Forms;
 using FireflyLite.Application.UI.ControlStyle;
+using SectionPanel = FireflyLite.Application.UI.ControlStyle.Panel.SectionPanel;
 using System.Windows.Forms;
 using FireflyLite.Application.ProjectEditor;
 using FireflyLite.Application.UI.Controls;
@@ -342,9 +344,15 @@ namespace FireflyLite.Tests.ObjectProperties
                 var canvas = Field<DrawingCanvasControl>(form, "drawingCanvas");
                 var panel = Field<ObjectPropertiesPanel>(form, "propertiesPanel");
                 Assert.AreEqual(3, layout.ColumnCount);
-                Assert.AreEqual(0, layout.GetColumn(list));
-                Assert.AreEqual(1, layout.GetColumn(canvas));
-                Assert.AreEqual(2, layout.GetColumn(panel));
+                var listSection = Field<SectionPanel>(form, "_objectSection");
+                var canvasSection = Field<SectionPanel>(form, "_canvasSection");
+                var propertySection = Field<SectionPanel>(form, "_propertySection");
+                Assert.AreEqual(0, layout.GetColumn(listSection));
+                Assert.AreEqual(1, layout.GetColumn(canvasSection));
+                Assert.AreEqual(2, layout.GetColumn(propertySection));
+                Assert.AreSame(listSection.ContentPanel, list.Parent);
+                Assert.AreSame(canvasSection.ContentPanel, canvas.Parent);
+                Assert.AreSame(propertySection.ContentPanel, panel.Parent);
                 Assert.AreEqual(0, list.ObjectCount);
                 Assert.AreEqual(0L, canvas.SceneRevision.Value);
                 Assert.IsFalse(form.HasUnsavedWork);
@@ -389,6 +397,10 @@ namespace FireflyLite.Tests.ObjectProperties
                 var canvas = Field<DrawingCanvasControl>(form, "drawingCanvas");
                 var properties = Field<ObjectPropertiesPanel>(form, "propertiesPanel");
                 var status = Field<TableLayoutPanel>(form, "statusLayout");
+                var infoSection = Field<SectionPanel>(form, "_informationSection");
+                var listSection = Field<SectionPanel>(form, "_objectSection");
+                var canvasSection = Field<SectionPanel>(form, "_canvasSection");
+                var propertySection = Field<SectionPanel>(form, "_propertySection");
                 var original = session.Current;
                 var baseline = Field<ObjectCollection>(form, "_collection");
                 // 1、在同一真实窗口内反复调整大小，不重建控件或修改文档。
@@ -403,16 +415,16 @@ namespace FireflyLite.Tests.ObjectProperties
                     editor.PerformLayout();
                     tabs.PerformLayout();
                     Assert.AreEqual(5, root.RowCount);
-                    Assert.AreEqual(2, root.GetRow(tabs));
+                    Assert.AreEqual(2, root.GetRow(infoSection));
                     Assert.AreEqual(3, root.GetRow(editor));
                     Assert.AreEqual(4, root.GetRow(status));
-                    Assert.IsTrue(tabs.Bottom <= editor.Top, "信息区遮挡编辑区");
+                    Assert.IsTrue(infoSection.Bottom <= editor.Top, "信息区遮挡编辑区");
                     Assert.IsTrue(editor.Bottom <= status.Top, "编辑区遮挡状态栏");
-                    Assert.IsTrue(list.Right <= canvas.Left, "对象列表遮挡画布");
-                    Assert.IsTrue(canvas.Right <= properties.Left, "画布遮挡属性区");
+                    Assert.IsTrue(listSection.Right <= canvasSection.Left, "对象列表遮挡画布");
+                    Assert.IsTrue(canvasSection.Right <= propertySection.Left, "画布遮挡属性区");
                     Assert.IsTrue(canvas.Width >= 200 && canvas.Height >= 120,
                         "普通画布空间不足：" + canvas.Size);
-                    Assert.IsTrue(editor.ClientRectangle.Contains(canvas.Bounds));
+                    Assert.IsTrue(editor.ClientRectangle.Contains(canvasSection.Bounds));
                     Assert.AreSame(baseline, Field<ObjectCollection>(form, "_collection"));
                     Assert.AreSame(original, session.Current);
                     Assert.IsFalse(form.HasEditorChanges);
@@ -454,17 +466,20 @@ namespace FireflyLite.Tests.ObjectProperties
                     int left = editor.GetColumnWidths()[0];
                     int right = editor.GetColumnWidths()[2];
                     double scale = editor.DeviceDpi / 96d;
-                    Assert.IsTrue(left <= Math.Round(350 * scale) + 2, "列表列超过上限：" + left);
-                    Assert.IsTrue(right <= Math.Round(440 * scale) + 2, "属性列超过上限：" + right);
+                    Assert.IsTrue(left <= Math.Round(300 * scale) + 2, "列表列超过上限：" + left);
+                    Assert.IsTrue(right <= Math.Round(390 * scale) + 2, "属性列超过上限：" + right);
                     Assert.IsTrue(expandedCanvas > initialCanvas, "放大编辑区应扩展中央画布");
                 }
                 finally { root.ResumeLayout(true); }
 
                 form.ClientSize = new Size(1100, 620);
                 editor.PerformLayout();
-                Assert.IsTrue(list.Right <= canvas.Left);
-                Assert.IsTrue(canvas.Right <= properties.Left);
-                Assert.IsTrue(editor.ClientRectangle.Contains(canvas.Bounds));
+                var listSection = Field<SectionPanel>(form, "_objectSection");
+                var canvasSection = Field<SectionPanel>(form, "_canvasSection");
+                var propertySection = Field<SectionPanel>(form, "_propertySection");
+                Assert.IsTrue(listSection.Right <= canvasSection.Left);
+                Assert.IsTrue(canvasSection.Right <= propertySection.Left);
+                Assert.IsTrue(editor.ClientRectangle.Contains(canvasSection.Bounds));
                 Assert.AreEqual("待保存的名称", name.Text);
                 Assert.AreSame(original, session.Current);
                 Assert.AreSame(canvas, Field<DrawingCanvasControl>(form, "drawingCanvas"));
@@ -616,6 +631,7 @@ namespace FireflyLite.Tests.ObjectProperties
                 form.Show();
                 var tabs = Field<TabControl>(form, "_infoTabs");
                 var info = Field<TableLayoutPanel>(form, "_projectInfoPanel");
+                Field<SectionPanel>(form, "_informationSection").Collapsed = false;
                 form.ClientSize = new Size(1100, 620);
                 form.PerformLayout();
                 Field<TableLayoutPanel>(form, "rootLayout").PerformLayout();
@@ -646,7 +662,8 @@ namespace FireflyLite.Tests.ObjectProperties
                 var fields = Field<TextBox[]>(form, "_workpieceInputs");
                 var page = tabs.TabPages[1];
                 page.PerformLayout();
-                var layout = (TableLayoutPanel)page.Controls[0];
+                Assert.IsInstanceOfType(page.Controls[0], typeof(FlatScrollHost));
+                var layout = Field<TableLayoutPanel>(form, "workpieceInfoPanel");
                 layout.PerformLayout();
                 foreach (var input in fields)
                 {
@@ -657,6 +674,61 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.IsFalse(form.HasEditorChanges);
                 Assert.IsFalse(form.HasPendingEdits);
                 Assert.IsFalse(session.HasDraftChanges);
+            }
+        }
+
+        /// <summary>真实工程窗口使用公共折叠区、三栏分区及扁平滚动宿主，缩放不丢失输入。</summary>
+        [TestMethod]
+        public void Editor_CompactInformationUsesSharedSectionsAndScroll()
+        {
+            using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("紧凑布局"))
+            using (var form = new ProjectEditorForm(session, message => false))
+            {
+                form.Show();
+                var info = Field<SectionPanel>(form, "_informationSection");
+                var root = Field<TableLayoutPanel>(form, "rootLayout");
+                var canvas = Field<DrawingCanvasControl>(form, "drawingCanvas");
+                var tabs = Field<PageTabControl>(form, "_infoTabs");
+                var description = Field<TextBox>(form, "_projectDescriptionInput");
+                var original = session.Current;
+
+                // 1、默认折叠，实际窗口标题及三个公共分区可用。
+                Assert.IsTrue(info.Collapsible && info.Collapsed);
+                Assert.IsTrue(info.Title.Contains("紧凑布局"));
+                Assert.AreSame(info.ContentPanel, tabs.Parent);
+                Assert.AreEqual(FireflyTheme.SectionTitleFont, info.TitleFont);
+                int collapsedHeight = canvas.Height;
+                Assert.IsTrue(collapsedHeight > 120);
+
+                // 2、展开并输入长描述，实际 Tab 页使用公共滚动宿主；禁止原生白色滚动条。
+                info.Collapsed = false;
+                tabs.SelectedIndex = 0;
+                root.PerformLayout();
+                Assert.IsTrue(canvas.Height < collapsedHeight);
+                Assert.IsInstanceOfType(tabs.TabPages[0].Controls[0], typeof(FlatScrollHost));
+                Assert.IsInstanceOfType(tabs.TabPages[1].Controls[0], typeof(FlatScrollHost));
+                Assert.AreEqual(ScrollBars.None, description.ScrollBars);
+                description.Text = string.Join(Environment.NewLine, new string[20].Select((_, i) => "普通描述 " + i));
+                var scroll = Field<FlatScrollHost>(form, "_projectInfoScroll");
+                scroll.UpdateScroll();
+                var bar = (VerticalScrollBar)typeof(FlatScrollHost).GetField("_bar", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(scroll);
+                Assert.IsTrue(bar.Visible, "长描述应显示公共纵向滚动条");
+                Assert.IsTrue(bar.MaximumValue > 0);
+                string draftText = description.Text;
+
+                // 3、折叠及恢复不得替换输入实例、提交草稿或修改正式快照。
+                info.Collapsed = true;
+                Assert.IsTrue(canvas.Height >= collapsedHeight - 2);
+                info.Collapsed = false;
+                Assert.AreSame(description, Field<TextBox>(form, "_projectDescriptionInput"));
+                Assert.AreEqual(draftText, description.Text);
+                Assert.AreSame(original, session.Current);
+                Assert.IsTrue(form.HasUnsavedWork);
+
+                // 4、标题按钮实际边界完整位于公共标题栏中，避免 72 高按钮被 40 高标题裁切。
+                var chrome = (Control)typeof(FireflyForm).GetField("titleButtonHost", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(form);
+                foreach (Control button in chrome.Controls)
+                    if (button.Visible) Assert.IsTrue(chrome.ClientRectangle.Contains(button.Bounds), button.Name);
             }
         }
 
