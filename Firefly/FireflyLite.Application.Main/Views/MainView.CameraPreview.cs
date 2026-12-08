@@ -27,6 +27,8 @@ namespace FireflyLite.Application.Main.Views
         /// </summary>
         public void SetLatestFrame(Image brightness, Image depth, Image height, DateTime capturedAt)
         {
+            // 1、迟到的离线预览通知不再创建图片副本，也不接管调用方原图。
+            if (IsDisposed || Disposing || _frames == null) return;
             var sources = new[] { brightness, depth, height };
             var next = new Image[sources.Length];
             try
@@ -45,16 +47,34 @@ namespace FireflyLite.Application.Main.Views
                 throw;
             }
 
+            // 2、先替换本次预览副本，再更新控件；即使展示异常也释放上一批副本。
             Image[] previous = _frames;
             _frames = next;
             _capturedAt = capturedAt;
-            SelectImage(_selected);
-            DisposeFrames(previous);
+            try { SelectImage(_selected); }
+            finally { DisposeFrames(previous); }
         }
 
-        private void OnCameraPreviewDisposed(object sender, EventArgs e)
+        /// <summary>在子控件释放前解除预览事件、清除图片引用并释放页面拥有的副本。</summary>
+        private void ReleaseCameraPreview()
         {
-            DisposeFrames(_frames);
+            // 1、先撤销当前缓存所有权，使重复释放和迟到更新都成为无操作。
+            Image[] previous = _frames;
+            if (previous == null) return;
+            _frames = null;
+            _capturedAt = null;
+
+            // 2、解除原有控件事件，避免后续事件读取已经失效的图片数组。
+            foreach (var tab in CameraTabs)
+                if (tab != null) tab.Click -= OnCameraTabClicked;
+            if (_expand != null) _expand.Click -= OnExpandCameraImage;
+
+            // 3、先清除控件对副本的引用，再释放资源；不释放调用者传入的原始图片。
+            try
+            {
+                if (_image != null && !_image.IsDisposed) _image.Image = null;
+            }
+            finally { DisposeFrames(previous); }
         }
 
         private static IconButton CreateButton(string text, int width)
@@ -71,6 +91,8 @@ namespace FireflyLite.Application.Main.Views
 
         private void SelectImage(int index)
         {
+            // 无效事件索引或已释放缓存不能进入图像数组访问。
+            if (_frames == null || IsDisposed || Disposing || index < 0 || index >= _frames.Length) return;
             var tabs = CameraTabs;
             _selected = index;
             for (int i = 0; i < tabs.Length; i++)
@@ -91,6 +113,8 @@ namespace FireflyLite.Application.Main.Views
 
         private void ShowLargeImage()
         {
+            // 释放后的迟到交互不再读取预览控件。
+            if (_frames == null || IsDisposed || Disposing) return;
             Image frame = _image.Image;
             if (frame == null)
             {

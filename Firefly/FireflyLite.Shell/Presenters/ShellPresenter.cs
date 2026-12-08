@@ -34,6 +34,12 @@ namespace FireflyLite.Shell.Presenters
         /// </summary>
         private string _runStatusKey = TextKey.RunStatusIdle;
 
+        /// <summary>防止重复启动及重复订阅语言服务。</summary>
+        private bool _started;
+
+        /// <summary>视图释放后拒绝迟到通知，包括已经排入 UI 队列的刷新。</summary>
+        private volatile bool _viewDisposed;
+
         /// <summary>
         /// 页面列表和语言服务由容器注入。语言切换后重刷标题与状态。
         /// </summary>
@@ -52,7 +58,8 @@ namespace FireflyLite.Shell.Presenters
 
             _pages = pages;
             _language = language;
-            _language.LanguageChanged += OnLanguageChanged;
+            // 先登记视图生命周期；实际语言订阅由 Start 统一建立。
+            View.BindDisposed(OnViewDisposed);
         }
 
         /// <summary>
@@ -60,6 +67,12 @@ namespace FireflyLite.Shell.Presenters
         /// </summary>
         public override void Start()
         {
+            // 1、已释放视图不得重新启动；重复启动不得建立第二份事件订阅。
+            if (_viewDisposed || _started) return;
+            _started = true;
+            _language.LanguageChanged += OnLanguageChanged;
+
+            // 2、保持现有首次启动标题及首页装载顺序。
             ApplyRunStatus();
             if (_pages.Count > 0)
             {
@@ -78,7 +91,7 @@ namespace FireflyLite.Shell.Presenters
         /// <param name="statusKey">语言包键。</param>
         public void SetRunStatusKey(string statusKey)
         {
-            if (string.IsNullOrEmpty(statusKey))
+            if (_viewDisposed || string.IsNullOrEmpty(statusKey))
             {
                 return;
             }
@@ -92,7 +105,20 @@ namespace FireflyLite.Shell.Presenters
         /// </summary>
         private void OnLanguageChanged(object sender, EventArgs e)
         {
+            // 第一层保护：已结束的视图不再接收新的 UI 派发。
+            if (_viewDisposed) return;
             View.RunOnUi(RefreshChrome);
+        }
+
+        /// <summary>主窗口释放时解除语言服务订阅，禁止后续状态发布。</summary>
+        /// <param name="sender">已释放的主窗口视图。</param>
+        /// <param name="e">释放通知。</param>
+        private void OnViewDisposed(object sender, EventArgs e)
+        {
+            // 先使迟到通知失效，再对称解除订阅；重复释放不重复执行。
+            if (_viewDisposed) return;
+            _viewDisposed = true;
+            if (_started) _language.LanguageChanged -= OnLanguageChanged;
         }
 
         /// <summary>
@@ -100,6 +126,8 @@ namespace FireflyLite.Shell.Presenters
         /// </summary>
         private void RefreshChrome()
         {
+            // 第二层保护：派发时有效但执行时窗口已释放的回调也必须失效。
+            if (_viewDisposed) return;
             ApplyRunStatus();
             View.SetTitle(string.IsNullOrEmpty(_currentPage) ? ProductTitle() : TitleOf(_currentPage));
         }

@@ -45,6 +45,7 @@ $reviewed = @(
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_ActualSideLayoutResizePreservesThemeAndState',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_ShortViewportRetainsScrollableCameraArea',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_OfflineCameraPreviewSurvivesResize',
+    'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_DisposedPreviewRejectsLateFrames',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_EqualActionLayoutAndCompactText',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_FormalSummaryNamePathAndMissingValues',
     'FireflyLite.Tests.ObjectProperties.MainProjectViewTests.MainProject_StatusFeedbackAndActionAvailability',

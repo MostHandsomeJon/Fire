@@ -364,6 +364,34 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>主界面释放后拒绝迟到离线预览，且不释放调用者拥有的原始图片。</summary>
+        [TestMethod]
+        public void MainProject_DisposedPreviewRejectsLateFrames()
+        {
+            using (var view = new MainView())
+            using (var source = new System.Drawing.Bitmap(64, 48))
+            {
+                // 1、页面只持有原始图片的副本；保留原图片以验证所有权隔离。
+                view.SetLatestFrame(source, null, null, DateTime.Now);
+                var picture = Field<PictureBox>(view, "_image");
+                Assert.IsNotNull(picture.Image);
+                Assert.AreNotSame(source, picture.Image);
+                var frames = typeof(MainView).GetField("_frames", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.IsNotNull(frames);
+
+                // 2、释放页面应撤销缓存所有权；重复释放不再访问已释放控件。
+                view.Dispose();
+                Assert.IsNull(frames.GetValue(view));
+                view.Dispose();
+
+                // 3、迟到通知应被忽略，不重新分配缓存或处置调用者的原始位图。
+                view.SetLatestFrame(source, source, null, DateTime.Now);
+                Assert.IsNull(frames.GetValue(view));
+                Assert.AreEqual(64, source.Width);
+                Assert.AreEqual(48, source.Height);
+            }
+        }
+
         /// <summary>真实普通工程按钮等宽分组、紧凑显示保留文字和提示，不触发业务意图。</summary>
         [TestMethod]
         public void MainProject_EqualActionLayoutAndCompactText()

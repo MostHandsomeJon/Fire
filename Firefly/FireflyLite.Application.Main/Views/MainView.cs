@@ -87,8 +87,7 @@ namespace FireflyLite.Application.Main.Views
             foreach (var tab in CameraTabs)
                 tab.Click += OnCameraTabClicked;
             _expand.Click += OnExpandCameraImage;
-            Disposed += OnCameraPreviewDisposed;
-            // 初次创建页面也走相同空列表展示，不等待 Presenter 启动才更新占位文字。
+             // 初次创建页面也走相同空列表展示，不等待 Presenter 启动才更新占位文字。
             SetProjectChoices(new KeyValuePair<string, string>[0], null);
             SetProject(null, "—", "—", "—", 0);
             SetProjectStatus("暂未加载工程", false, false);

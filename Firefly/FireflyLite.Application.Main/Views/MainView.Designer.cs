@@ -10,6 +10,8 @@
         {
             if (disposing && (components != null))
             {
+                // 先释放预览拥有的离线图片，再由基类释放子控件。
+                ReleaseCameraPreview();
                 DetachProjectPresentation();
                 // 解除运行时布局通知，避免释放过程中再次调整分割距离。
                 this.Load -= OnSideSplitLayoutChanged;

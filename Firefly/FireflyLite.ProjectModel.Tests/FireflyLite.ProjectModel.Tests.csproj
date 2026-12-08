@@ -86,6 +86,13 @@
     <Compile Include="..\FireflyLite.Application.UI\Mvp\IView.cs"><Link>Host\IView.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\Mvp\Presenter.cs"><Link>Host\Presenter.cs</Link></Compile>
     <Compile Include="IntegrationMainProjectSwitchTests.cs" />
+    <!-- 只链接真实 Shell Presenter 与被动契约，不引用或启动 Shell 程序。 -->
+    <Compile Include="..\FireflyLite.Shell\Presenters\ShellPresenter.cs"><Link>Host\ShellPresenter.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Shell\Views\IShellView.cs"><Link>Host\IShellView.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Mvp\IAppPage.cs"><Link>Host\IAppPage.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Language\ILanguageService.cs"><Link>Host\ILanguageService.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\Language\TextKey.cs"><Link>Host\TextKey.cs</Link></Compile>
+    <Compile Include="IntegrationShellLifecycleTests.cs" />
     <None Include="packages.config" />
   </ItemGroup>
   <Target Name="EnsureProjectTestPackages" BeforeTargets="PrepareForBuild">
