@@ -90,7 +90,10 @@ $reviewed = @(
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_CloseGuardRejectsNestedRequest',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_OwnerCloseSubscriberFailureKeepsDraftAndAllowsRetry',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_ConservativeUnsavedState',
-    'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_DisposeReleasesCoordinator'
+    'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_DisposeReleasesCoordinator',
+    'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_ClipboardSnapshotPasteAndHistory',
+    'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_ClipboardDraftAndWindowIsolation',
+    'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_ClipboardImageRetainsAbandonedRedoAsset'
 )
 if ($expected.Count -ne $reviewed.Count -or (Compare-Object $reviewed $expected)) { throw 'Editor test allowlist changed; review required.' }
 Write-Host "Project editor window expected tests: $($expected.Count)"

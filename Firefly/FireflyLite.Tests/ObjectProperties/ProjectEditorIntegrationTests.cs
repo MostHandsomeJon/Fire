@@ -2467,6 +2467,131 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>顶部复制不写历史，重复粘贴冻结快照并生成独立身份。</summary>
+        [TestMethod]
+        public void Editor_ClipboardSnapshotPasteAndHistory()
+        {
+            using (var form = new ProjectEditorForm(message => false))
+            {
+                form.Show();
+                var objects = Field<ObjectListCoordinator>(form, "_objects");
+                var collection = Field<ObjectCollection>(form, "_collection");
+                var copy = Field<SecondaryButton>(form, "_cmdcopy");
+                var paste = Field<SecondaryButton>(form, "_cmdpaste");
+                var canvas = Field<DrawingCanvasControl>(form, "drawingCanvas");
+                Assert.IsFalse(copy.Enabled || paste.Enabled);
+                Assert.IsFalse(objects.TryPasteClipboard());
+
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Rectangle));
+                var source = objects.SelectedId.Value;
+                long revision = collection.Revision;
+                int undo = collection.UndoCount;
+                Assert.IsTrue(copy.Enabled);
+                copy.PerformClick();
+                Assert.IsTrue(paste.Enabled);
+                Assert.AreEqual(revision, collection.Revision);
+                Assert.AreEqual(undo, collection.UndoCount);
+
+                // 源对象后续变化不影响已冻结的快照；清除选择后仍可粘贴。
+                Assert.IsTrue(objects.TryToggleVisibility());
+                Assert.IsTrue(objects.TrySelect(null));
+                Assert.IsFalse(copy.Enabled);
+                Assert.IsTrue(paste.Enabled);
+                paste.PerformClick();
+                var first = objects.SelectedId.Value;
+                paste.PerformClick();
+                var second = objects.SelectedId.Value;
+                Assert.AreNotEqual(source, first);
+                Assert.AreNotEqual(first, second);
+                Assert.AreNotEqual(source, second);
+                Assert.AreEqual(3, collection.Count);
+                Assert.IsFalse(collection.GetSnapshot().Single(x => x.Id == source).Visible);
+                Assert.IsTrue(collection.GetSnapshot().Single(x => x.Id == first).Visible);
+                Assert.IsTrue(collection.GetSnapshot().Single(x => x.Id == second).Visible);
+                Assert.AreEqual(second, canvas.SelectedId.Value);
+
+                Assert.IsTrue(objects.TryUndo());
+                Assert.AreEqual(2, collection.Count);
+                Assert.IsTrue(objects.TryRedo());
+                Assert.AreEqual(second, objects.SelectedId.Value);
+                Assert.AreEqual(second, canvas.SelectedId.Value);
+                Assert.AreEqual(3, collection.Count);
+            }
+        }
+
+        /// <summary>剪贴板命令拒绝画布草稿；关闭后不泄漏到其他窗口。</summary>
+        [TestMethod]
+        public void Editor_ClipboardDraftAndWindowIsolation()
+        {
+            var form = new ProjectEditorForm(message => false);
+            var objects = Field<ObjectListCoordinator>(form, "_objects");
+            try
+            {
+                form.Show();
+                var canvas = Field<DrawingCanvasControl>(form, "drawingCanvas");
+                var gesture = Field<CanvasEditGesture>(canvas, "_gesture");
+                var collection = Field<ObjectCollection>(form, "_collection");
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Point));
+                Assert.IsTrue(objects.TryCopySelection());
+                long revision = collection.Revision;
+                gesture.Begin(CanvasEditTool.Line, revision, null, new PlanarPoint(0, 0));
+                Assert.IsTrue(gesture.Finish(new PlanarPoint(10, 10)));
+                Invoke(canvas, "RefreshPendingConfirmation");
+                Assert.IsFalse(Field<SecondaryButton>(form, "_cmdcopy").Enabled);
+                Assert.IsFalse(Field<SecondaryButton>(form, "_cmdpaste").Enabled);
+                Assert.IsFalse(objects.TryCopySelection());
+                Assert.IsFalse(objects.TryPasteClipboard());
+                Assert.IsTrue(canvas.HasPendingCanvasEdit);
+                Assert.AreEqual(revision, collection.Revision);
+
+                using (var other = new ProjectEditorForm(message => false))
+                {
+                    var otherObjects = Field<ObjectListCoordinator>(other, "_objects");
+                    Assert.IsFalse(otherObjects.CanPasteClipboard);
+                    Assert.IsFalse(otherObjects.TryPasteClipboard());
+                }
+            }
+            finally { form.Dispose(); }
+            Assert.IsFalse(objects.CanPasteClipboard);
+            Assert.IsFalse(objects.CanCopySelection);
+            Assert.IsNull(objects.ClipboardImageAsset);
+            Assert.ThrowsException<ObjectDisposedException>(() => objects.TryPasteClipboard());
+        }
+
+        /// <summary>图片快照持有准确资产版本，即使源编辑历史被剪除仍可粘贴。</summary>
+        [TestMethod]
+        public void Editor_ClipboardImageRetainsAbandonedRedoAsset()
+        {
+            using (var form = new ProjectEditorForm(message => false))
+            {
+                var objects = Field<ObjectListCoordinator>(form, "_objects");
+                var collection = Field<ObjectCollection>(form, "_collection");
+                var store = Field<ImageAssetStore>(form, "_imageAssets");
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Image));
+                var id = objects.SelectedId.Value;
+                var asset = new ImageAssetReference(Guid.NewGuid(), Guid.NewGuid(), "clipboard.png", ImageAssetFormat.Png);
+                // 本例只验证资产生命周期，不把任意字节视为有效图片解码证据。
+                Assert.AreEqual(ImagePreviewStatus.Ready, store.Register(asset, new byte[] { 1, 2, 3 }));
+                var edit = collection.BeginEdit(id);
+                ((ImageObject)edit.Draft).ReplaceAsset(asset);
+                Assert.IsTrue(collection.TryApply(edit));
+                Assert.IsTrue(objects.TryRefresh(true));
+                Assert.IsTrue(objects.TryCopySelection());
+                Assert.IsTrue(objects.TryUndo());
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Point));
+                Assert.IsFalse(objects.CanRedo);
+                Assert.AreEqual(ImagePreviewStatus.Ready, store.TryOpen(asset, out var retained));
+                retained.Dispose();
+
+                // 原始对象已不引用该版本；粘贴仍恢复冻结版本，且生成新身份。
+                Assert.IsTrue(objects.TryPasteClipboard());
+                var pasted = (ImageObject)collection.GetSnapshot().Single(x => x.Id == objects.SelectedId.Value);
+                Assert.AreNotEqual(id, pasted.Id);
+                Assert.AreEqual(asset.ResourceId, pasted.Asset.ResourceId);
+                Assert.AreEqual(asset.ContentVersion, pasted.Asset.ContentVersion);
+            }
+        }
+
         /// <summary>释放窗口先解绑协调器，重复释放不再接受编辑。</summary>
         [TestMethod]
         public void Editor_DisposeReleasesCoordinator()

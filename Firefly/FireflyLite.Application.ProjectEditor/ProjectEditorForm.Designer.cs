@@ -211,7 +211,7 @@ namespace FireflyLite.Application.ProjectEditor
             this._cmdcopy.IconAboveText = true;
             this._cmdcopy.AutoSize = true;
             this._cmdcopy.Enabled = false;
-            this._cmdcopy.AccessibleDescription = "尚未接入完整编辑事务";
+            this._cmdcopy.AccessibleDescription = "复制选中对象到本窗口剪贴板（Ctrl+C）";
             this._cmdcopy.Margin = new Padding(2);
             this._commandBar.Controls.Add(this._cmdcopy);
             this._cmdpaste.Name = "_cmdpaste";
@@ -221,7 +221,7 @@ namespace FireflyLite.Application.ProjectEditor
             this._cmdpaste.IconAboveText = true;
             this._cmdpaste.AutoSize = true;
             this._cmdpaste.Enabled = false;
-            this._cmdpaste.AccessibleDescription = "尚未接入完整编辑事务";
+            this._cmdpaste.AccessibleDescription = "粘贴独立对象（Ctrl+V）";
             this._cmdpaste.Margin = new Padding(2);
             this._commandBar.Controls.Add(this._cmdpaste);
             this._cmdmove.Name = "_cmdmove";

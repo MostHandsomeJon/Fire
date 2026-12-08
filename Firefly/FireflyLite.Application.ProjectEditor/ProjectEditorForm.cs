@@ -536,6 +536,7 @@ namespace FireflyLite.Application.ProjectEditor
             _objects.RemoveRequested += OnRemoveRequested;
             _objects.SelectionChanged += OnSelectionChanged;
             _objects.ViewRefreshed += OnViewRefreshed;
+            _objects.ClipboardChanged += OnClipboardChanged;
             drawingCanvas.EditDraftChanged += OnCanvasDraftChanged;
             if (_session != null) drawingCanvas.DisplaySettingsChanged += OnDisplaySettingsChanged;
             _objects.EditRejected += OnEditRejected;
@@ -551,6 +552,8 @@ namespace FireflyLite.Application.ProjectEditor
             discardButton.Click += OnDiscardDraft;
             editorCloseButton.Click += OnCloseRequested;
             // 全宽历史工具沿用同一协调器；未接入的编辑事务保持禁用，不以视觉按钮冒充功能。
+            _cmdcopy.Click += OnClipboardCommand;
+            _cmdpaste.Click += OnClipboardCommand;
             _cmdundo.Click += OnCommandHistory;
             _cmdredo.Click += OnCommandHistory;
             _cmdmove.Click += OnReferenceTransformCommand;
@@ -977,6 +980,9 @@ namespace FireflyLite.Application.ProjectEditor
             if (_released) return;
             _released = true;
             ProjectSaved = null;
+            // 顶部剪贴板入口只在运行时接入；部分初始化失败也可安全解绑。
+            if (_cmdcopy != null) _cmdcopy.Click -= OnClipboardCommand;
+            if (_cmdpaste != null) _cmdpaste.Click -= OnClipboardCommand;
             if (propertiesPanel != null) propertiesPanel.ReferenceTransformRequested -= OpenReferenceTransform;
             foreach (var button in new[] { _cmdmove, _cmdrotate, _cmdscale, _cmdmirror, _cmdskew })
                 if (button != null) button.Click -= OnReferenceTransformCommand;
@@ -1005,6 +1011,7 @@ namespace FireflyLite.Application.ProjectEditor
                 _objects.RemoveRequested -= OnRemoveRequested;
                 _objects.SelectionChanged -= OnSelectionChanged;
                 _objects.ViewRefreshed -= OnViewRefreshed;
+                _objects.ClipboardChanged -= OnClipboardChanged;
                 drawingCanvas.EditDraftChanged -= OnCanvasDraftChanged;
                 _objects.EditRejected -= OnEditRejected;
                 _objects.Properties.EditRejected -= OnEditRejected;
@@ -1137,9 +1144,9 @@ namespace FireflyLite.Application.ProjectEditor
         private void OnViewRefreshed(object sender,EventArgs e)
         {
             if(_released||_objects==null)return;
-            // 正式集合、两条历史栈和当前暂存资源都必须保留。
+            // 正式集合、两条历史栈、当前暂存资源和剪贴板图片版本都必须保留。
             _imageAssets.PruneUnreferenced(_collection.GetReferencedImageAssets()
-                .Concat(new[]{_stagedImageAsset,_objects.Properties.CurrentImageAsset}));
+                .Concat(new[]{_stagedImageAsset,_objects.Properties.CurrentImageAsset,_objects.ClipboardImageAsset}));
             UpdateStatus(null);
         }
         private void OnCanvasDraftChanged(object sender,EventArgs e) => UpdateStatus(null);
@@ -1191,6 +1198,59 @@ namespace FireflyLite.Application.ProjectEditor
         private void UpdateStatus(string message)
         {
             RefreshStatus(message, false);
+        }
+
+        /// <summary>剪贴板快照变化不修改正式集合，但需更新按钮及释放旧快照独占图片。</summary>
+        private void OnClipboardChanged(object sender, EventArgs e)
+        {
+            if (!CanReadEditorState) return;
+            OnViewRefreshed(sender, e);
+        }
+
+        /// <summary>顶部按钮与对象快捷键共用的入口，遵守窗口及草稿生命周期。</summary>
+        private void OnClipboardCommand(object sender, EventArgs e)
+        {
+            // 1、保存或关闭期间不接受新编辑；不绕过协调器的版本保护。
+            if (!CanReadEditorState || _applied || _saving || _checkingClose || _objects == null) return;
+            if (ReferenceEquals(sender, _cmdcopy))
+            {
+                if (_objects.TryCopySelection()) UpdateStatus("已复制对象。");
+            }
+            else if (ReferenceEquals(sender, _cmdpaste))
+            {
+                if (_objects.TryPasteClipboard()) UpdateStatus("已粘贴独立对象。");
+            }
+        }
+
+        /// <summary>仅在普通非文字输入区域接管对象复制粘贴快捷键。</summary>
+        /// <param name="msg">原始窗口消息。</param>
+        /// <param name="keyData">完整按键和修饰键。</param>
+        /// <returns>对象命令已处理为 true；其他情况保留原生控件行为。</returns>
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            // 1、精确匹配组合键；文字框、下拉输入和数字输入继续处理系统剪贴板。
+            bool copy = keyData == (Keys.Control | Keys.C);
+            bool paste = keyData == (Keys.Control | Keys.V);
+            if ((!copy && !paste) || !CanReadEditorState || _objects == null || IsTextClipboardFocus())
+                return base.ProcessCmdKey(ref msg, keyData);
+
+            // 2、无选择或草稿阻塞时也消费对象快捷键，禁止误触其他编辑路径。
+            OnClipboardCommand(copy ? _cmdcopy : _cmdpaste, EventArgs.Empty);
+            return true;
+        }
+
+        /// <summary>沿焦点控件的实际父链识别原生文本编辑区域。</summary>
+        private bool IsTextClipboardFocus()
+        {
+            // 只沿包含焦点的分支查找，兼容嵌套公共控件内的原生编辑器。
+            Control current = this;
+            while (current != null)
+            {
+                if (current is TextBoxBase || current is ComboBox || current is UpDownBase || current is DataGridView)
+                    return true;
+                current = current.Controls.Cast<Control>().FirstOrDefault(child => child.ContainsFocus);
+            }
+            return false;
         }
 
         /// <summary>全宽工具栏历史请求沿用对象协调器及当前草稿保护。</summary>
@@ -1431,6 +1491,9 @@ namespace FireflyLite.Application.ProjectEditor
             bool historyAllowed = CanReadEditorState && !_applied && _objects != null && !HasPendingEdits;
             _cmdundo.Enabled = historyAllowed && _objects.CanUndo;
             _cmdredo.Enabled = historyAllowed && _objects.CanRedo;
+            // 剪贴板查询与历史共用草稿保护；粘贴不依赖当前是否有选择。
+            _cmdcopy.Enabled = historyAllowed && _objects.CanCopySelection;
+            _cmdpaste.Enabled = historyAllowed && _objects.CanPasteClipboard;
             // 顶部及右侧使用同一对象能力判定；入口禁用不能替代事务版本检查。
             Func<TransformKind,bool> available=kind=>historyAllowed&&_objects.CanUseGeometricTransform(kind);
             _cmdmove.Enabled=available(TransformKind.Move);

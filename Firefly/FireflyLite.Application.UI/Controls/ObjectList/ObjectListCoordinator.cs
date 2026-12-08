@@ -18,6 +18,9 @@ namespace FireflyLite.Application.UI.Controls
         private long _displayedRevision;
         private bool _disposed;
 
+        /// <summary>本协调器独占的对象剪贴板快照；不持有正式对象引用。</summary>
+        private IGeometryObject _clipboard;
+
         /// <summary>当前二维画布协调器提供的草稿状态；不拥有画布生命周期。</summary>
         private Func<bool> _canvasDraftActive;
 
@@ -54,6 +57,19 @@ namespace FireflyLite.Application.UI.Controls
         public bool CanUndo => !_disposed&&_collection.CanUndo;
         public bool CanRedo => !_disposed&&_collection.CanRedo;
 
+        /// <summary>当前是否具备复制条件；仅查询，不改变草稿或选择。</summary>
+        public bool CanCopySelection => CanUseClipboard && SelectedId.HasValue;
+
+        /// <summary>当前是否存在可粘贴的快照；允许未选择对象时粘贴。</summary>
+        public bool CanPasteClipboard => CanUseClipboard && _clipboard != null;
+
+        /// <summary>剪贴板持有的图片引用，供窗口资源清理时保护其准确版本。</summary>
+        public ImageAssetReference ClipboardImageAsset => (_clipboard as ImageObject)?.Asset;
+
+        /// <summary>与编辑事务一致的只读状态检查，不发出拒绝事件。</summary>
+        private bool CanUseClipboard => !_disposed && _displayedRevision == _collection.Revision &&
+            _canvasDraftActive?.Invoke() != true && !Properties.HasPendingEdits;
+
         /// <summary>最近一次拒绝原因。</summary>
         public string LastError { get; private set; }
 
@@ -68,6 +84,9 @@ namespace FireflyLite.Application.UI.Controls
 
         /// <summary>正式列表快照刷新（含外部显式刷新）后通知显示消费者。</summary>
         public event EventHandler ViewRefreshed;
+
+        /// <summary>复制成功后更新宿主按钮及资源引用；不是正式集合变更。</summary>
+        public event EventHandler ClipboardChanged;
 
         /// <summary>协调器解除后通知显示消费者释放连接。</summary>
         public event EventHandler Disposed;
@@ -313,6 +332,43 @@ namespace FireflyLite.Application.UI.Controls
             return CanvasEditCandidate.Edit(edit.Draft,request);
         }
 
+        /// <summary>将当前正式选中对象的独立快照放入本窗口剪贴板。</summary>
+        /// <returns>快照捕获成功为 true；拒绝时保留之前的剪贴板。</returns>
+        public bool TryCopySelection()
+        {
+            EnsureAlive();
+            // 1、只复制已确认原稿，不替用户应用或丢弃待确认属性和画布草稿。
+            if (!CheckRevision() || !AllowCanvasReplacement() || !RequireSelection() || !AllowReplacement(false)) return false;
+            var snapshot = _collection.GetSnapshot().FirstOrDefault(item => item.Id == SelectedId.Value);
+            if (snapshot == null) return Reject("选中对象已不存在。");
+
+            // 2、集合快照已经是独立副本；复制不写集合、不增加版本或历史。
+            _clipboard = snapshot;
+            _propertyErrorActive = false;
+            LastError = null;
+            _list.SetStatus(null);
+            ClipboardChanged?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+
+        /// <summary>从剪贴板创建独立身份的对象，追加到当前列表并同步选择。</summary>
+        /// <returns>正式添加成功为 true；每次粘贴产生一次可撤销记录。</returns>
+        public bool TryPasteClipboard()
+        {
+            EnsureAlive();
+            // 1、粘贴不要求已有选择，但仍必须通过正式编辑事务的草稿及修订保护。
+            if (!CheckRevision() || !AllowCanvasReplacement() || !AllowReplacement(false)) return false;
+            if (_clipboard == null) return Reject("对象剪贴板为空。");
+
+            // 2、从冻结的源快照生成新身份，而不是从当前选择或现存原对象复制。
+            // 集合 Add 统一校验、独立复制、记录历史，后续使用原有三方通知流程。
+            var old = SelectedId;
+            var item = _clipboard.Duplicate();
+            _collection.Add(item);
+            FinishMutation(old, item.Id);
+            return true;
+        }
+
         /// <summary>复制选中对象；由集合生成新身份，保留源原稿。</summary>
         public bool TryDuplicate(bool discardPending = false)
         {
@@ -371,6 +427,9 @@ namespace FireflyLite.Application.UI.Controls
         {
             if (_disposed) return;
             _disposed = true;
+            // 剪贴板和订阅者均限定于当前窗口，不跨协调器保留。
+            _clipboard = null;
+            ClipboardChanged = null;
             _list.SelectionRequested -= OnSelectionRequested;
             _list.ActionRequested -= OnActionRequested;
             _list.Disposed -= OnViewDisposed;
