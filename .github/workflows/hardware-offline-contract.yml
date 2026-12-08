@@ -296,6 +296,12 @@ jobs:
             if (-not (Test-Path -LiteralPath (Join-Path $directory 'FireflyLite.Vision.dll') -PathType Leaf)) {
               throw 'Formal Vision DLL missing from test output.'
             }
+            # 相机资料类库必须来自正式项目构建；不加载任何真实设备驱动。
+            foreach ($name in @('Base', 'Kwm', 'Rvb')) {
+              if (-not (Test-Path -LiteralPath (Join-Path $directory "FireflyLite.Hardware.Camera.$name.dll") -PathType Leaf)) {
+                throw "Formal offline camera description DLL missing: $name"
+              }
+            }
           }
           $exe = Join-Path $directory 'FireflyLite.Hardware.OfflineChecks.exe'
           if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Offline checks executable missing.' }
@@ -323,6 +329,9 @@ jobs:
           $visionLines = @($log | Where-Object { $_ -match '^VISION_ASSEMBLY: ' })
           if ($visionLines.Count -ne 1 -or $visionLines[0] -cne "VISION_ASSEMBLY: $expectedVisionAssembly") {
             throw 'Unexpected Vision assembly origin.'
+          }
+          if (@($log | Where-Object { $_ -ceq 'CAMERA_OFFLINE_MODULES: 3' }).Count -ne 1) {
+            throw 'Offline camera module description check missing.'
           }
           if ($exit -ne 0 -or $actual.Count -ne $expected.Count -or $log -notcontains 'HW-01d: 15/15') {
             throw 'Offline contract checks failed or count differs.'
