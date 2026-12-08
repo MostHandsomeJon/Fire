@@ -342,6 +342,12 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         }
 
         /// <summary>
+        /// 离线配置摘要，仅供浏览态显示；不参与控件数据收集或配置序列化。
+        /// 未提供时为空。
+        /// </summary>
+        public string OfflineSummary { get; set; }
+
+        /// <summary>
         /// 内容小节，按显示顺序排列。
         /// </summary>
         public List<ContentSection> Sections
