@@ -297,6 +297,8 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
             try
             {
                 // 2、清空后先放全局装配节点，再按相机/振镜分组。
+                // 长名称及多厂家配置文案可能超出树宽，允许查看完整只读节点文字。
+                _tree.ShowNodeToolTips = true;
                 _tree.BeginUpdate();
                 _tree.Nodes.Clear();
                 var assemblyNode = new TreeNode("全局装配")
@@ -316,7 +318,8 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
                     // 统一使用视图模型的离线文案，不在控件中推断设备连接状态。
                     string caption = DeviceSettingsViewModelBuilder.BuildDeviceCaption(item);
 
-                    TreeNode node = new TreeNode(caption) { Tag = item };
+                    // 提示复用完整节点文案，避免截断后丢失配置身份或诊断。
+                    TreeNode node = new TreeNode(caption) { Tag = item, ToolTipText = caption };
                     // 沿用现有错误色，仅强调配置诊断或明确的重复身份。
                     if (item.IssueCount > 0 || item.HasDuplicateKey || !item.HasDeviceFile)
                     {
