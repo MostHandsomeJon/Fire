@@ -29,6 +29,60 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Services
             return result;
         }
 
+        /// <summary>
+        /// 比较两个普通离线文档的回读快照，生成与 Apply 覆盖规则一致的值变化补丁。
+        /// 不推断用户操作意图，不访问文件或设备，也不修改输入。
+        /// </summary>
+        /// <param name="baseline">初始回读快照。</param>
+        /// <param name="current">当前回读快照。</param>
+        /// <returns>仅包含新增或值变化的属性；完全相同时为空对象。</returns>
+        /// <exception cref="ArgumentNullException">任一快照为空引用。</exception>
+        /// <exception cref="InvalidOperationException">存在不能由覆盖补丁表达的属性删除。</exception>
+        internal static JObject BuildValuePatch(JObject baseline, JObject current)
+        {
+            if (baseline == null) throw new ArgumentNullException(nameof(baseline));
+            if (current == null) throw new ArgumentNullException(nameof(current));
+            return CompareObjects(baseline, current);
+        }
+
+        /// <summary>逐层比较对象属性，保持精确名称和明确值语义。</summary>
+        /// <param name="baseline">本层初始对象。</param>
+        /// <param name="current">本层当前对象。</param>
+        /// <returns>本层值变化的独立补丁对象。</returns>
+        private static JObject CompareObjects(JObject baseline, JObject current)
+        {
+            // 1、覆盖补丁不支持删除属性；缺失不能解释成显式 null。
+            // 发现删除时拒绝生成不完整补丁，由调用方另行处理。
+            foreach (JProperty oldProperty in baseline.Properties())
+            {
+                if (current.Property(oldProperty.Name, StringComparison.Ordinal) == null)
+                    throw new InvalidOperationException("属性删除不能由覆盖补丁表达：" + oldProperty.Path);
+            }
+
+            // 2、逐项比较当前快照。相同 Token 不提交，避免未变化的默认值覆盖原文档。
+            var patch = new JObject();
+            foreach (JProperty property in current.Properties())
+            {
+                JProperty previous = baseline.Property(property.Name, StringComparison.Ordinal);
+                if (previous != null && JToken.DeepEquals(previous.Value, property.Value))
+                    continue;
+
+                // 3、同为对象时递归，只提交变化叶节点；不重复提交完整对象。
+                if (previous?.Value is JObject oldObject && property.Value is JObject newObject)
+                {
+                    JObject nested = CompareObjects(oldObject, newObject);
+                    if (nested.HasValues)
+                        patch.Add(property.Name, nested);
+                    continue;
+                }
+
+                // 4、新属性、显式 null、类型变化及已变化数组均复制为独立 Token。
+                // 数组不做索引匹配；此补丁不能保证保留数组元素的未知扩展字段。
+                patch.Add(property.Name, property.Value.DeepClone());
+            }
+            return patch;
+        }
+
         /// <summary>在目标副本中逐层覆盖补丁显式包含的属性。</summary>
         /// <param name="target">待修改的独立对象副本。</param>
         /// <param name="patch">只读使用的补丁对象。</param>
