@@ -272,6 +272,14 @@ try {
     Assert-Check ($group.Nodes[1].Text.Contains('[fixture-b]') -and $group.Nodes[2].Text.Contains('[fixture-c]') -and $group.Nodes[4].Text.Contains('配置缺失')) 'Camera captions lost source identity or missing state.'
     Assert-Check ($group.Nodes[0].ForeColor.ToArgb() -eq $group.Nodes[3].ForeColor.ToArgb() -and $group.Nodes[0].ForeColor.ToArgb() -eq $group.Nodes[4].ForeColor.ToArgb() -and $group.Nodes[0].ForeColor.ToArgb() -ne $group.Nodes[1].ForeColor.ToArgb()) 'Existing diagnostic color is not preserved.'
 
+    # HW-M04a：直接检查真实树节点的厂家/成像声明及完整文字提示。
+    Assert-Check ($tree.ShowNodeToolTips) 'Full device caption tooltips are disabled.'
+    $expectedCaptions = @('KWM · 单目', 'RVBUST · 单目', 'RVBUST · 双目', 'Fixture · Unknown', '配置缺失')
+    for ($i = 0; $i -lt $expectedCaptions.Count; $i++) {
+        $node = $group.Nodes[$i]
+        Assert-Check ($node.Text.Contains($expectedCaptions[$i]) -and $node.ToolTipText -ceq $node.Text) "Camera caption or tooltip differs: $i"
+    }
+
     # 2、通过正式详情构建器获取摘要，仅传递展示文本，不绑定任何可编辑设备对象。
     foreach ($index in @(3, 2, 1, 0)) {
         $id = "C$index"
