@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using FireflyLite.Model.Devices;
+using FireflyLite.Hardware.Camera.Base;
 
 namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
 {
@@ -725,17 +726,10 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         /// <returns>供现有资源区域展示的文本。</returns>
         public static string BuildCameraOfflineSummary(CameraDeviceFile device)
         {
-            if (device == null) return "设备配置缺失";
-            var profile = CameraConfigurationProfile.FromDevice(device);
-            // 使用公共描述的识别结果，原始品牌和类型仍由原控件显示。
-            string schema = profile.CaptureSchema == CameraCaptureSchema.Unknown
-                ? "未知配置格式" : profile.CaptureSchema.ToString();
-            string layout = profile.ImagingLayout == CameraImagingLayout.Unknown
-                ? "未知成像类型" : CameraTypeText(profile.CameraType);
-            return "离线配置描述 · " + schema + " · " + layout
-                + Environment.NewLine + "内参预期单元数："
-                + (profile.ExpectedIntrinsicUnitCount?.ToString(CultureInfo.InvariantCulture) ?? "未知")
-                + "（仅描述配置结构）";
+            // 1、Model 提供原始声明的格式描述；Camera.Base 统一生成离线资料文本。
+            // 2、不引用厂家程序集，不根据资料摘要选择设备实现或推断运行状态。
+            return OfflineCameraConfigurationText.Describe(
+                device == null ? null : CameraConfigurationProfile.FromDevice(device));
         }
 
         /// <summary>
