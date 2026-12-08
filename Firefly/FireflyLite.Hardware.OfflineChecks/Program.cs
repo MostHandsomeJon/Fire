@@ -328,6 +328,8 @@ namespace FireflyLite.Hardware.OfflineChecks
             IntrinsicInventoryMissingEntries();
             IntrinsicInventoryPreservesIdentity();
             SettingsIssueNavigationIdentity();
+            SettingsInventoryListProjection();
+            SettingsReloadSelectionIdentity();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -880,6 +882,107 @@ namespace FireflyLite.Hardware.OfflineChecks
                 "Same-category duplicate navigated to a device");
             Require(DeviceSettingsViewModelBuilder.BuildIssues(new DeviceAssembly()).Count == 0,
                 "Empty assembly generated diagnostics");
+        }
+
+        /// <summary>
+        /// HW-06b：核对设备列表投影、配置状态及现有树节点文案。
+        /// 使用无实际运行参数的人工装配，不创建窗体或设备。
+        /// </summary>
+        private static void SettingsInventoryListProjection()
+        {
+            var assembly = new DeviceAssembly();
+            assembly.Cameras.Add(new CameraAssembly
+            {
+                Key = "shared", Device = new CameraDeviceFile
+                { Key = "shared", Name = "Fixture A", Brand = "KWM", CameraType = "Mono", Enabled = false }
+            });
+            assembly.Cameras.Add(new CameraAssembly { Key = "missing" });
+            assembly.Cameras.Add(new CameraAssembly
+            {
+                Key = "other", Device = new CameraDeviceFile
+                { Key = "other", Brand = "RVBUST", CameraType = "Stereo", Enabled = true }
+            });
+            assembly.Galvos.Add(new GalvoAssembly { Key = "shared" });
+            assembly.Issues.Add(new AssemblyIssue("shared", AssemblyResourceType.Device, null, "Key", "fixture"));
+            assembly.Issues.Add(new AssemblyIssue(null, AssemblyResourceType.DeviceConfig, null, "Key", "global"));
+
+            // 1、保留类别、索引、重复身份及原始 Key，不合并列表项。
+            var inventory = OfflineDeviceInventory.FromAssembly(assembly);
+            var items = DeviceSettingsViewModelBuilder.BuildDeviceListFromInventory(inventory);
+            Require(items.Count == 4 && items[0].Id == "C0" && items[1].Id == "C1"
+                && items[2].Id == "C2" && items[3].Id == "G0", "Settings list order changed");
+            Require(items[0].HasDuplicateKey && items[3].HasDuplicateKey
+                && items[0].IssueCount == 1 && items[3].IssueCount == 1, "Shared identity diagnostics lost");
+            Require(items[0].Subtitle == "KWM · 单目" && items[2].Subtitle == "RVBUST · 双目"
+                && items[3].Kind == DeviceKind.Galvo, "Configured description lost");
+
+            // 2、禁用、启用和缺失分别表达，设备状态不解释为在线状态。
+            Require(items[0].ConfiguredEnabled == false && items[0].HasDeviceFile
+                && items[2].ConfiguredEnabled == true && items[2].HasDeviceFile
+                && items[1].ConfiguredEnabled == null && !items[1].HasDeviceFile,
+                "Configured state collapsed");
+            Require(items[1].Name == "missing" && items[2].Name == "other", "Name fallback changed");
+            Require(DeviceSettingsViewModelBuilder.BuildDeviceCaption(items[0]).Contains("配置禁用")
+                && DeviceSettingsViewModelBuilder.BuildDeviceCaption(items[0]).Contains("重复 Key")
+                && DeviceSettingsViewModelBuilder.BuildDeviceCaption(items[1]).Contains("配置缺失")
+                && DeviceSettingsViewModelBuilder.BuildDeviceCaption(items[2]).Contains("配置启用"),
+                "Offline caption missing");
+            Require(DeviceSettingsViewModelBuilder.BuildDeviceCaption(new DeviceListItem { HasDeviceFile = true })
+                .Contains("配置状态未知"), "Unknown configuration state lost");
+
+            // 3、重新投影只读清单时不受源配置修改影响；正式列表入口仍使用同一转换逻辑。
+            Require(DeviceSettingsViewModelBuilder.BuildDeviceList(assembly)[0].Id == items[0].Id,
+                "List entry point diverged");
+            assembly.Cameras[0].Device.Name = "changed";
+            Require(DeviceSettingsViewModelBuilder.BuildDeviceListFromInventory(inventory)[0].Name == "Fixture A",
+                "Inventory projection follows mutable source");
+            Throws<ArgumentNullException>(() => DeviceSettingsViewModelBuilder.BuildDeviceListFromInventory(null));
+            Throws<ArgumentNullException>(() => DeviceSettingsViewModelBuilder.BuildDeviceCaption(null));
+        }
+
+        /// <summary>验证刷新后仅恢复唯一且类别一致的配置身份，歧义时返回概览。</summary>
+        private static void SettingsReloadSelectionIdentity()
+        {
+            var oldAssembly = new DeviceAssembly();
+            oldAssembly.Cameras.Add(new CameraAssembly { Key = "selected" });
+            var previous = DeviceSettingsViewModelBuilder.BuildDeviceList(oldAssembly)[0];
+            var next = new DeviceAssembly();
+            next.Cameras.Add(new CameraAssembly { Key = "another" });
+            next.Cameras.Add(new CameraAssembly { Key = "selected" });
+            var items = DeviceSettingsViewModelBuilder.BuildDeviceList(next);
+            const string overview = AssemblyViewData.NavigationId;
+
+            // 1、首次打开、概览保留、列表重新排序。
+            Require(DeviceSettingsViewModelBuilder.ResolveReloadSelection(items, null, null) == "C0"
+                && DeviceSettingsViewModelBuilder.ResolveReloadSelection(items, overview, previous) == overview
+                && DeviceSettingsViewModelBuilder.ResolveReloadSelection(items, "C0", previous) == "C1",
+                "Refresh selection compatibility changed");
+
+            // 2、新装配出现重复身份，不允许沿用旧行索引。
+            next.Galvos.Add(new GalvoAssembly { Key = "selected" });
+            Require(DeviceSettingsViewModelBuilder.ResolveReloadSelection(
+                DeviceSettingsViewModelBuilder.BuildDeviceList(next), "C0", previous) == overview,
+                "Ambiguous new identity restored");
+            next.Galvos.Clear();
+            oldAssembly.Cameras.Add(new CameraAssembly { Key = "selected" });
+            var oldDuplicate = DeviceSettingsViewModelBuilder.BuildDeviceList(oldAssembly)[0];
+            Require(DeviceSettingsViewModelBuilder.ResolveReloadSelection(items, "C0", oldDuplicate) == overview,
+                "Ambiguous old identity restored");
+
+            // 3、同名跨类别、大小写变化、删除、无历史身份或空清单均不猜测定位。
+            next.Cameras.Clear();
+            next.Galvos.Add(new GalvoAssembly { Key = "selected" });
+            Require(DeviceSettingsViewModelBuilder.ResolveReloadSelection(
+                DeviceSettingsViewModelBuilder.BuildDeviceList(next), "C0", previous) == overview,
+                "Identity moved across categories");
+            next.Galvos.Clear();
+            next.Cameras.Add(new CameraAssembly { Key = "Selected" });
+            Require(DeviceSettingsViewModelBuilder.ResolveReloadSelection(
+                DeviceSettingsViewModelBuilder.BuildDeviceList(next), "C0", previous) == overview,
+                "Case mismatch restored");
+            Require(DeviceSettingsViewModelBuilder.ResolveReloadSelection(items, "C9", null) == overview
+                && DeviceSettingsViewModelBuilder.ResolveReloadSelection(new List<DeviceListItem>(), "C0", previous) == overview,
+                "Missing previous identity restored");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
