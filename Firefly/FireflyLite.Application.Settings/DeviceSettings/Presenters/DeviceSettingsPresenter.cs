@@ -124,27 +124,26 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Presenters
             {
                 _assembly = null;
                 _detail = null;
+                _selectedId = AssemblyViewData.NavigationId;
+                _selectedResourceId = null;
                 View.ShowLoadFailed(ex.Message);
                 return;
             }
 
-            // 2、重建列表与问题；尽量保留原先选中行。
+            // 2、先保留旧清单中的选中身份，再替换装配结果。
+            // 行索引只在一次装配内有效，不能用于跨刷新猜测重复设备。
+            DeviceListItem previous = _assembly == null || string.IsNullOrEmpty(_selectedId)
+                ? null
+                : DeviceSettingsViewModelBuilder.BuildDeviceList(_assembly)
+                    .FirstOrDefault(item => item.Id == _selectedId);
             _assembly = assembly;
             List<DeviceListItem> items = DeviceSettingsViewModelBuilder.BuildDeviceList(assembly);
             View.ShowIssues(DeviceSettingsViewModelBuilder.BuildIssues(assembly));
-
-            if (items.Count == 0)
+            _selectedId = DeviceSettingsViewModelBuilder.ResolveReloadSelection(items, _selectedId, previous);
+            if (_selectedId == AssemblyViewData.NavigationId)
             {
-                _selectedId = AssemblyViewData.NavigationId;
+                // 身份无法恢复时回到概览，不保留其他设备的资源页签。
                 _selectedResourceId = null;
-            }
-            else if (_selectedId != AssemblyViewData.NavigationId)
-            {
-                var matches = items.Where(item => _detail != null && item.Key == _detail.Key).ToList();
-                var selected = matches.FirstOrDefault(item => item.Id == _selectedId)
-                    ?? matches.FirstOrDefault()
-                    ?? items[0];
-                _selectedId = selected.Id;
             }
 
             // 3、刷新列表并显示当前选中内容。
