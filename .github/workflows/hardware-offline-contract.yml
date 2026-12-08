@@ -75,11 +75,10 @@ jobs:
             throw 'Galvo Base declared project reference boundary changed; review required.'
           }
 
-          # 保留现有界面框架依赖作为已知技术债；新增显式引用须重新审查。
-          # 允许后续删除不再需要的引用，不将现有依赖数量固化为架构目标。
-          $reviewed = @('Microsoft.Xaml.Behaviors', 'PresentationCore', 'PresentationFramework', 'Prism', 'Prism.Wpf',
-            'System', 'System.Configuration', 'System.Core', 'System.Xaml', 'System.Xml.Linq',
-            'System.Data.DataSetExtensions', 'Microsoft.CSharp', 'System.Data', 'System.Net.Http', 'System.Xml', 'WindowsBase')
+          # 已移除旧 WPF 表现层声明；Prism.Core 是现有源码依赖，暂列为待迁移例外。
+          # 不允许旧框架引用重新进入公共层。
+          $reviewed = @('Prism', 'System', 'System.Configuration', 'System.Core', 'System.Xml.Linq',
+            'System.Data.DataSetExtensions', 'Microsoft.CSharp', 'System.Data', 'System.Net.Http', 'System.Xml')
           foreach ($reference in $project.SelectNodes("//*[local-name()='Reference']")) {
             $name = ($reference.GetAttribute('Include') -split ',')[0]
             if ($reviewed -cnotcontains $name) {
@@ -89,11 +88,34 @@ jobs:
 
           # 仅核对现存包的身份，不执行包还原或对包内部实现作出判断。
           [xml]$packages = Get-Content -LiteralPath (Join-Path $root 'packages.config') -Raw
-          $reviewedPackages = @('Microsoft.Xaml.Behaviors.Wpf', 'Prism.Core', 'Prism.Wpf')
+          $reviewedPackages = @('Prism.Core')
           foreach ($package in $packages.SelectNodes("//*[local-name()='package']")) {
             $name = $package.GetAttribute('id')
             if ($reviewedPackages -cnotcontains $name) {
               throw "Unreviewed Galvo Base declared package: $name"
+            }
+          }
+      - name: Inspect solution legacy presentation reference exceptions
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 全解决方案显式引用审查：只允许两个已知旧项目例外，不向新框架传播。
+          $solution = Get-Content -LiteralPath 'Firefly/FireflyLite.sln' -Raw
+          $entries = [regex]::Matches($solution, '(?m)^Project\("[^"]+"\) = "[^"]+", "([^"]+\.csproj)"')
+          if ($entries.Count -eq 0) { throw 'Solution project inventory empty.' }
+          $legacy = @('Prism', 'Prism.Core', 'Prism.Wpf', 'Microsoft.Xaml.Behaviors', 'Microsoft.Xaml.Behaviors.Wpf',
+            'PresentationCore', 'PresentationFramework', 'WindowsBase', 'System.Xaml')
+          foreach ($entry in $entries) {
+            $relative = $entry.Groups[1].Value
+            [xml]$project = Get-Content -LiteralPath (Join-Path 'Firefly' $relative) -Raw
+            $name = [IO.Path]::GetFileNameWithoutExtension($relative)
+            foreach ($reference in $project.SelectNodes("//*[local-name()='Reference' or local-name()='PackageReference']")) {
+              $referenceName = ($reference.GetAttribute('Include') -split ',')[0]
+              if ($legacy -cnotcontains $referenceName) { continue }
+              # 公共层只允许当前源码仍依赖的 Core；厂家项目仍是待审查例外。
+              if ($name -ceq 'FireflyLite.Hardware.Galvo.Base' -and $referenceName -cin @('Prism', 'Prism.Core')) { continue }
+              if ($name -ceq 'FireflyLite.Hardware.Galvo.Ezcad3') { continue }
+              throw "Legacy presentation reference requires review: $name / $referenceName"
             }
           }
       # 两种模式都使用既有 Newtonsoft.Json，仅做离线 JSON 检查。
