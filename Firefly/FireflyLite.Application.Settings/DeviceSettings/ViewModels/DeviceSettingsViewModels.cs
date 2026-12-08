@@ -80,6 +80,15 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         /// <summary>是否取得设备配置对象；不表示该对象已通过校验。</summary>
         public bool HasDeviceFile { get; set; }
 
+        /// <summary>设备文件声明的原始 Key，仅用于配置浏览；文件缺失时为空。</summary>
+        public string FileKey { get; set; }
+
+        /// <summary>装配项与已读取文件的 Key 是否存在精确文本差异；不判断实际设备状态。</summary>
+        public bool HasFileKeyMismatch { get; set; }
+
+        /// <summary>装配项是否缺少非空身份；行号仍只属于本次展示清单。</summary>
+        public bool HasMissingKey => string.IsNullOrWhiteSpace(Key);
+
         /// <summary>非空 Key 在本次装配中是否重复，包含跨类别重复。</summary>
         public bool HasDuplicateKey { get; set; }
 
