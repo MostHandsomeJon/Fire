@@ -18,6 +18,50 @@ namespace FireflyLite.Tests.ObjectProperties
 
         #region 测试方法
 
+        /// <summary>悬停与点击共享控制点命中；悬停不修改对象或创建编辑草稿。</summary>
+        [TestMethod]
+        public void CanvasHover_UsesCurrentDisplayAndExistingHandlesWithoutEdits()
+        {
+            using (var canvas = new DrawingCanvasControl())
+            {
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var type = typeof(DrawingCanvasControl);
+                var surface = (Control)type.GetField("_surface", flags).GetValue(canvas);
+                surface.ClientSize = ViewSize;
+                var view = (CanvasViewport)type.GetField("_view", flags).GetValue(canvas);
+                var items = new ObjectCollection();
+                var rectangle = new RectangleObject(0, 0, 0, 20, 20);
+                items.Add(rectangle);
+                canvas.LoadScene(CanvasScene.Capture(items), rectangle.Id);
+                long revision = items.Revision;
+                int events = 0;
+                canvas.EditDraftChanged += (sender, args) => events++;
+                var resolve = type.GetMethod("ResolveIdleCursor", flags);
+                Func<PointF, Cursor> cursor = point => (Cursor)resolve.Invoke(canvas, new object[] { point });
+
+                // 1、从实际屏幕渲染获得同一帧，验证尺寸控制点优先于普通对象命中。
+                using (var bitmap = new Bitmap(surface.ClientSize.Width, surface.ClientSize.Height))
+                using (var graphics = Graphics.FromImage(bitmap))
+                    type.GetMethod("PaintScene", flags).Invoke(canvas, new object[]
+                    {
+                        surface, new PaintEventArgs(graphics, surface.ClientRectangle)
+                    });
+                var center = view.ToScreen(10, 10, surface.ClientSize);
+                var handle = view.ToScreen(20, 20, surface.ClientSize);
+                Assert.AreEqual(Cursors.SizeAll, cursor(center));
+                Assert.AreEqual(Cursors.SizeNESW, cursor(handle));
+                Assert.AreEqual(Cursors.Default, cursor(new PointF(-1, -1)));
+
+                // 2、视口改变而未重绘时，不允许用旧显示记录提示移动。
+                view.Pan(40, 0);
+                Assert.AreEqual(Cursors.Default, cursor(center));
+                Assert.AreEqual(revision, items.Revision);
+                Assert.AreEqual(rectangle.Id, canvas.SelectedId.Value);
+                Assert.AreEqual(0, events);
+                Assert.IsFalse(canvas.HasPendingCanvasEdit);
+            }
+        }
+
         /// <summary>世界 Y 向上，屏幕 Y 向下，正反转换一致。</summary>
         [TestMethod]
         public void Viewport_CoordinatesRoundTrip()

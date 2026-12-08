@@ -135,6 +135,12 @@ namespace FireflyLite.Application.UI.Controls
             _surface.Paint += PaintScene;
             _surface.MouseDown += OnMouseDown;
             _surface.MouseMove += OnMouseMove;
+            _surface.MouseLeave += (sender, args) =>
+            {
+                // 捕获期间保留当前手势反馈；普通悬停离开画布后恢复默认光标。
+                if (!_panning && _gesture.Phase != CanvasEditPhase.Dragging)
+                    _surface.Cursor = Cursors.Default;
+            };
             _surface.MouseUp += OnMouseUp;
             _surface.MouseCaptureChanged += (sender, args) =>
             {
@@ -229,6 +235,9 @@ namespace FireflyLite.Application.UI.Controls
             if(_selected!=id)CancelGesture();
             _selected = id;
             _lastDisplay=null;
+            // 正式选择变化后，旧对象的悬停反馈不得残留。
+            if (!_panning && _gesture.Phase != CanvasEditPhase.Dragging)
+                _surface.Cursor = Cursors.Default;
             _surface.Invalidate();
         }
 
@@ -273,12 +282,10 @@ namespace FireflyLite.Application.UI.Controls
                 if(_scene==null)return;
                 if(CurrentTool!=CanvasEditTool.Select){BeginGesture(e.Location, CurrentTool);return;}
                 // 已选中对象的原有尺寸/端点控制点优先于普通命中；不暴露内部模式。
-                var selected = _scene.Items.FirstOrDefault(x => x.Id == _selected && x.Visible);
-                if (selected != null)
+                if (TryHitEditHandle(e.Location, out var handleTool))
                 {
-                    foreach (var tool in new[] { CanvasEditTool.LineStart, CanvasEditTool.LineEnd, CanvasEditTool.Resize })
-                        if (TryEditHandle(selected, tool, out var handle) && Near(e.Location, handle))
-                        { BeginGesture(e.Location, tool); return; }
+                    BeginGesture(e.Location, handleTool);
+                    return;
                 }
                 if(_lastDisplay==null||!_lastDisplay.Matches(_scene,_view,_surface.ClientSize,_selected))
                     _surface.Refresh();
@@ -306,8 +313,54 @@ namespace FireflyLite.Application.UI.Controls
             {
                 if(TryGestureWorld(e.Location,out var world)){_gesture.Update(world);_surface.Invalidate();}
             }
+            // 只在非捕获、非拖动时更新悬停反馈，不覆盖中键平移或活动手势的光标。
+            if (!_panning && _gesture.Phase != CanvasEditPhase.Dragging)
+                _surface.Cursor = ResolveIdleCursor(e.Location);
             _view.ToWorld(e.Location, _surface.ClientSize, out double x, out double y);
             _position.Text = string.Format("X: {0:F3}   Y: {1:F3} mm", x, y);
+        }
+
+        /// <summary>根据当前有效屏幕记录确定悬停光标，不刷新场景、不创建草稿。</summary>
+        /// <param name="screen">画布客户区像素坐标。</param>
+        /// <returns>与当前真实可用交互一致的系统光标。</returns>
+        private Cursor ResolveIdleCursor(PointF screen)
+        {
+            // 1、待确认草稿、无场景及客户区外不显示可编辑反馈。
+            if (_panning || _gesture.Phase != CanvasEditPhase.Idle || _scene == null ||
+                !new RectangleF(PointF.Empty, _surface.ClientSize).Contains(screen))
+                return Cursors.Default;
+            if (CurrentTool != CanvasEditTool.Select) return Cursors.Cross;
+
+            // 2、与按下事件共享控制点优先级和命中容差，不展示尚未接入的控制点。
+            if (TryHitEditHandle(screen, out var tool))
+                return tool == CanvasEditTool.Resize ? Cursors.SizeNESW : Cursors.Cross;
+
+            // 3、仅使用当前场景、视图、尺寸和选择一致的已完成显示帧。
+            //    鼠标悬停不强制同步重绘，过期帧不能产生错误的移动提示。
+            if (_lastDisplay == null || !_lastDisplay.Matches(_scene, _view, _surface.ClientSize, _selected))
+                return Cursors.Default;
+            var hit = _lastDisplay.HitTestDisplay(screen);
+            if (!hit.HasValue) return Cursors.Default;
+            return hit == _selected ? Cursors.SizeAll : Cursors.Hand;
+        }
+
+        /// <summary>按既有控制点优先级解析命中，供悬停和按下两处共用。</summary>
+        /// <param name="screen">画布客户区像素坐标。</param>
+        /// <param name="tool">命中的既有编辑手势。</param>
+        /// <returns>存在可操作控制点时为 true。</returns>
+        private bool TryHitEditHandle(PointF screen, out CanvasEditTool tool)
+        {
+            tool = CanvasEditTool.Select;
+            var selected = _scene?.Items.FirstOrDefault(item => item.Id == _selected && item.Visible);
+            if (selected == null) return false;
+            // 端点优先，随后才检查当前单个尺寸控制点，与原按下逻辑一致。
+            foreach (var candidate in new[] { CanvasEditTool.LineStart, CanvasEditTool.LineEnd, CanvasEditTool.Resize })
+            {
+                if (!TryEditHandle(selected, candidate, out var handle) || !Near(screen, handle)) continue;
+                tool = candidate;
+                return true;
+            }
+            return false;
         }
 
         private CanvasEditTool CurrentTool => _acceptedTool;
@@ -591,6 +644,9 @@ namespace FireflyLite.Application.UI.Controls
         {
             _scale.Text = string.Format("{0:G4} px/mm", _view.Scale);
             _position.Text = "X: —   Y: — mm";
+            // 视口变化使原屏幕命中记录失效，等待下一次绘制及悬停。
+            if (!_panning && _gesture.Phase != CanvasEditPhase.Dragging)
+                _surface.Cursor = Cursors.Default;
             _surface.Invalidate();
         }
 
