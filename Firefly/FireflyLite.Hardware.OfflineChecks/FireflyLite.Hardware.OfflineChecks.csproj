@@ -27,6 +27,8 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <!-- HW-05a：链接现有纯内存配置内容检查器，不引用整个 Business 项目。 -->
+    <Compile Include="..\FireflyLite.Business\Devices\CaptureContentValidator.cs" />
     <!-- 显式白名单：仅登记字典、进程内事件、普通 DTO；不使用通配符。 -->
     <Compile Include="..\FireflyLite.Hardware\Management\IDeviceRegistry.cs" />
     <Compile Include="..\FireflyLite.Hardware\Management\DeviceRegistry.cs" />
