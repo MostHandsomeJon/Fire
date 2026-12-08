@@ -48,6 +48,8 @@ namespace FireflyLite.Application.UI.Controls
         private Label _position;
         private Label _scale;
         private Label _hint;
+        /// <summary>只读手势状态、当前选择及对象数量，保留完整辅助访问提示。</summary>
+        private Label _editStatus;
 
         protected override void Dispose(bool disposing)
         {
@@ -56,6 +58,7 @@ namespace FireflyLite.Application.UI.Controls
                 if (_position != null) _position.TextChanged -= OnStatusTextChanged;
                 if (_scale != null) _scale.TextChanged -= OnStatusTextChanged;
                 if (_hint != null) _hint.TextChanged -= OnStatusTextChanged;
+                if (_editStatus != null) _editStatus.TextChanged -= OnStatusTextChanged;
                 if (components != null) { components.Dispose(); components = null; }
                 _statusTips = null;
             }
@@ -104,6 +107,7 @@ namespace FireflyLite.Application.UI.Controls
             this._position = new Label();
             this._scale = new Label();
             this._hint = new Label();
+            this._editStatus = new Label();
             this.SuspendLayout();
             this._layout.SuspendLayout();
             // 使用公共内容区背景，避免独立画布外壳与主界面产生配色差异。
@@ -117,7 +121,7 @@ namespace FireflyLite.Application.UI.Controls
             this._layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
             this._layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             this._layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            this._layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
+            this._layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52F));
             this._layout.Controls.Add(this._viewTools, 0, 0);
             this._layout.Controls.Add(this._hint, 0, 1);
             this._layout.Controls.Add(this._drawingBody, 0, 2);
@@ -355,10 +359,23 @@ namespace FireflyLite.Application.UI.Controls
             this._footer.Name = "_footer";
             this._footer.Margin = Padding.Empty;
             this._footer.ColumnCount = 2;
-            this._footer.RowCount = 1;
+            this._footer.RowCount = 2;
             this._footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 68F));
             this._footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32F));
-            this._footer.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            this._footer.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+            this._footer.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+            // 第一行提供完整编辑状态；第二行保留原坐标、比例的独立列宽和提示。
+            this._editStatus.Name="_editStatus";
+            this._editStatus.AccessibleName="画布编辑状态及对象选择";
+            this._editStatus.AutoSize=false;
+            this._editStatus.AutoEllipsis=true;
+            this._editStatus.Dock=DockStyle.Fill;
+            this._editStatus.TextAlign=ContentAlignment.MiddleLeft;
+            this._editStatus.Margin=new Padding(5,0,5,0);
+            this._editStatus.ForeColor=FireflyTheme.Text;
+            this._editStatus.TabStop=false;
+            this._footer.Controls.Add(this._editStatus,0,0);
+            this._footer.SetColumnSpan(this._editStatus,2);
             this._position.Name = "_position";
             this._position.AutoSize = false;
             this._position.AutoEllipsis = true;
@@ -377,8 +394,8 @@ namespace FireflyLite.Application.UI.Controls
             this._scale.ForeColor = FireflyTheme.MutedText;
             this._scale.AccessibleName = "参考视图比例";
             this._scale.TabStop = false;
-            this._footer.Controls.Add(this._position, 0, 0);
-            this._footer.Controls.Add(this._scale, 1, 0);
+            this._footer.Controls.Add(this._position, 0, 1);
+            this._footer.Controls.Add(this._scale, 1, 1);
             // 外壳字体和颜色由主题统一提供；保留画布绘制表面的独立背景及对比度。
             this.BackColor = FireflyTheme.ContentBack;
             this.ForeColor = FireflyTheme.Text;

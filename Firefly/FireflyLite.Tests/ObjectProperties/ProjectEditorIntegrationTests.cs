@@ -1261,6 +1261,72 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>真实画布底部状态跟随新建草稿及快捷键；非法候选不触发提交事件。</summary>
+        [TestMethod]
+        public void Editor_CanvasEditStatusAndKeyboardGuard()
+        {
+            using(var form=new ProjectEditorForm(message=>false))
+            {
+                form.Show();
+                var canvas=Field<DrawingCanvasControl>(form,"drawingCanvas");
+                var objects=Field<ObjectListCoordinator>(form,"_objects");
+                var collection=Field<ObjectCollection>(form,"_collection");
+                var surface=Field<Control>(canvas,"_surface");
+                var gesture=Field<CanvasEditGesture>(canvas,"_gesture");
+                var status=Field<Label>(canvas,"_editStatus");
+                var apply=Field<Button>(canvas,"_applyGesture");
+                var cancel=Field<Button>(canvas,"_cancelGesture");
+                var footer=Field<TableLayoutPanel>(canvas,"_footer");
+                Action<Keys> key=code=>
+                {
+                    var args=new KeyEventArgs(code);
+                    Invoke(canvas,"OnCanvasKeyDown",surface,args);
+                    Assert.IsTrue(args.Handled&&args.SuppressKeyPress);
+                };
+                Assert.IsTrue(status.Text.Contains("空闲")&&status.Text.Contains("未选中对象"));
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Rectangle));
+                Assert.IsTrue(status.Text.Contains("矩形")&&status.Text.Contains("对象 1"));
+                Assert.AreEqual(2,footer.GetColumnSpan(status));
+                Assert.AreEqual(status.Text,status.AccessibleDescription);
+                long revision=collection.Revision;
+                // 1、零高度矩形虽有非零拖动位移，但不是合法新建候选。
+                gesture.Begin(CanvasEditTool.Rectangle,revision,null,new PlanarPoint(0,0));
+                Assert.IsTrue(gesture.Finish(new PlanarPoint(10,0)));
+                Assert.IsFalse((bool)typeof(DrawingCanvasControl).GetMethod("RefreshPendingConfirmation",
+                    BindingFlags.Instance|BindingFlags.NonPublic).Invoke(canvas,null));
+                Assert.IsFalse(apply.Enabled);
+                Assert.IsTrue(cancel.Enabled);
+                Assert.IsTrue(status.Text.Contains("无效草稿"));
+                int submitted=0;
+                canvas.EditRequested+=(sender,args)=>submitted++;
+                key(Keys.Enter);
+                Assert.AreEqual(0,submitted);
+                Assert.AreEqual(revision,collection.Revision);
+                key(Keys.Escape);
+                Assert.IsFalse(canvas.HasPendingCanvasEdit);
+                Assert.IsFalse(apply.Enabled||cancel.Enabled);
+                Assert.IsTrue(status.Text.Contains("空闲"));
+                // 2、合法新建与 Enter 共用正式提交路径；一次成功产生一次集合修订。
+                gesture.Begin(CanvasEditTool.Point,revision,null,new PlanarPoint(2,3));
+                Assert.IsTrue(gesture.Finish(new PlanarPoint(2,3)));
+                Invoke(canvas,"RefreshPendingConfirmation");
+                Assert.IsTrue(apply.Enabled&&cancel.Enabled);
+                Assert.IsTrue(status.Text.Contains("待确认"));
+                key(Keys.Enter);
+                Assert.AreEqual(1,submitted);
+                Assert.AreEqual(revision+1,collection.Revision);
+                Assert.IsTrue(status.Text.Contains("点")&&status.Text.Contains("对象 2"));
+                Assert.IsFalse(canvas.HasPendingCanvasEdit);
+                key(Keys.Control|Keys.Z);
+                Assert.AreEqual(1,collection.Count);
+                key(Keys.Control|Keys.Y);
+                Assert.AreEqual(2,collection.Count);
+                Assert.IsTrue(objects.TrySelect(null));
+                Assert.IsTrue(status.Text.Contains("未选中对象"));
+                Assert.AreEqual(status.Text,status.AccessibleDescription);
+            }
+        }
+
         /// <summary>五种公共参数页能够切换并生成独立参考预览，禁止提交原稿或副本。</summary>
         [TestMethod]
         public void Editor_ReferenceTransformPreviewNeverCommits()

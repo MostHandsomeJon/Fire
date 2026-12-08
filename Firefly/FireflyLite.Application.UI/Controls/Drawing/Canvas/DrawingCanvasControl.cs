@@ -145,6 +145,7 @@ namespace FireflyLite.Application.UI.Controls
             _position.TextChanged += OnStatusTextChanged;
             _scale.TextChanged += OnStatusTextChanged;
             _hint.TextChanged += OnStatusTextChanged;
+            _editStatus.TextChanged += OnStatusTextChanged;
             OnStatusTextChanged(_hint, EventArgs.Empty);
             BuildEditTools();
             // 短窗口通过公共扁平纵向滚动条访问完整绘制栏，不出现原生白色滚动条。
@@ -167,20 +168,7 @@ namespace FireflyLite.Application.UI.Controls
                 if(!_surface.Capture){EndPan();if(_gesture.Phase==CanvasEditPhase.Dragging)CancelGesture();}
             };
             _surface.MouseWheel += (sender, args) => Zoom(Math.Pow(1.2, args.Delta / 120.0), args.Location);
-            _surface.KeyDown += (sender, args) =>
-            {
-                if(args.Control&&args.KeyCode==Keys.Z){RequestHistory(args.Shift);args.Handled=true;args.SuppressKeyPress=true;}
-                else if(args.Control&&args.KeyCode==Keys.Y){RequestHistory(true);args.Handled=true;args.SuppressKeyPress=true;}
-                else if(args.KeyCode==Keys.Escape)
-                {
-                    // 先结束编辑草稿或视图平移；退出平移模式不得顺带清空对象选择。
-                    if(_gesture.Phase!=CanvasEditPhase.Idle)CancelGesture();
-                    else if(_panning||_panMode){EndPan();SetPanMode(false);}
-                    else RequestSelection(null);
-                    args.Handled=true;args.SuppressKeyPress=true;
-                }
-                else if(args.KeyCode==Keys.Enter&&_gesture.Phase==CanvasEditPhase.AwaitingConfirmation){ApplyGesture();args.Handled=true;args.SuppressKeyPress=true;}
-            };
+            _surface.KeyDown += OnCanvasKeyDown;
             _surface.Resize += (sender, args) =>
             {
                 // 已确认拖动结束的草稿保存在世界坐标中，尺寸变化只重新显示。
@@ -256,14 +244,19 @@ namespace FireflyLite.Application.UI.Controls
             CancelGesture();
             _scene = scene ?? throw new ArgumentNullException(nameof(scene));
             ConfirmSelection(selected);
+            // 同一对象更新名称或显示状态也需要重新同步底部状态。
+            RefreshEditStatus();
         }
 
         /// <summary>由统一协调器确认正式选择，包括从列表选择的隐藏对象。</summary>
         public void ConfirmSelection(Guid? id)
         {
-            if(_selected!=id)CancelGesture();
+            bool changed=_selected!=id;
+            if(changed)CancelGesture();
             _selected = id;
             _lastDisplay=null;
+            if(changed&&!HasPendingCanvasEdit)_hint.Text=IdleHint();
+            RefreshEditStatus();
             // 正式选择变化后，旧对象的悬停反馈不得残留。
             if (!_panning && _gesture.Phase != CanvasEditPhase.Dragging)
                 _surface.Cursor = Cursors.Default;
@@ -459,9 +452,8 @@ namespace FireflyLite.Application.UI.Controls
             _drawrectangle.SelectedAppearance = tool == CanvasEditTool.Rectangle;
             _drawcircle.SelectedAppearance = tool == CanvasEditTool.Circle;
             _drawellipse.SelectedAppearance = tool == CanvasEditTool.Ellipse;
-            _hint.Text = tool == CanvasEditTool.Select
-                ? "选择｜拖动选中对象或控制点；中键平移"
-                : "绘制｜拖动或单击后应用 / Enter，Esc 取消";
+            _hint.Text=IdleHint();
+            RefreshEditStatus();
             _surface.Invalidate();
         }
 
@@ -521,7 +513,12 @@ namespace FireflyLite.Application.UI.Controls
             }
             _gesture.Begin(tool,_scene.Revision,_editReference?.Version,world);
             _surface.Capture=true;_surface.Cursor=resizing||rotating?EditHandleCursor(tool):Cursors.Cross;
-            _cancelGesture.Enabled=true;_surface.Invalidate();
+            // 拖动阶段只允许取消，不允许尚未确认的请求进入正式集合。
+            _applyGesture.Enabled=false;
+            _cancelGesture.Enabled=true;
+            _hint.Text="编辑中：释放鼠标后确认，Esc 取消。";
+            RefreshEditStatus();
+            _surface.Invalidate();
             UpdateHistoryButtons();
             EditDraftChanged?.Invoke(this,EventArgs.Empty);
         }
@@ -544,10 +541,8 @@ namespace FireflyLite.Application.UI.Controls
             if(!TryGestureWorld(e.Location,out var point)||!_gesture.Finish(point)){CancelGesture();return;}
             if(_surface.Capture)_surface.Capture=false;
             _surface.Cursor=Cursors.Default;
-            // 非法候选仍允许取消，不允许作为有效对象应用。
-            bool valid = _gesture.Pending.Version == null || TryBuildGesturePreview(out _, out _);
-            _applyGesture.Enabled=valid;
-            _hint.Text=valid?"草稿待确认：应用 / Enter，取消 / Esc。":"编辑候选无效，请取消后重新拖动。";
+            // 新建与修改均先校验独立候选，非法草稿保留取消入口。
+            RefreshPendingConfirmation();
             _surface.Invalidate();
         }
 
@@ -555,16 +550,17 @@ namespace FireflyLite.Application.UI.Controls
         {
             if(_gesture.Phase!=CanvasEditPhase.AwaitingConfirmation)return;
             var request=_gesture.Pending;
-            // Enter 与按钮共用拦截，不能绕过非法预览的校验。
-            if(request.Version!=null&&!TryBuildGesturePreview(out _,out var error))
-            {
-                _hint.Text=error;
-                return;
-            }
+            // Enter 与按钮复用同一候选校验；禁止通过快捷键绕过禁用状态。
+            if(!RefreshPendingConfirmation())return;
             EditRequested?.Invoke(this,request);
-            // 宿主成功提交会刷新场景；失败不修改正式集合。
-            if(request.Accepted)CancelGesture();
+            // 宿主成功提交会同步刷新场景；失败保留原草稿，允许排除冲突后重试。
+            if(request.Accepted)
+            {
+                CancelGesture();
+                _hint.Text="编辑已应用。";
+            }
             else _hint.Text="编辑未应用，请检查对象版本、尺寸和未应用属性。";
+            RefreshEditStatus();
         }
 
         private void CancelGesture()
@@ -576,10 +572,11 @@ namespace FireflyLite.Application.UI.Controls
             _applyGesture.Enabled=false;_cancelGesture.Enabled=false;
             if(!_panning&&_surface.Capture)_surface.Capture=false;
             UpdateHistoryButtons();
+            RefreshEditStatus();
             if(active)
             {
-                if(!_panning)_surface.Cursor=Cursors.Default;
-                _hint.Text="草稿已结束；正式对象由应用操作更新。";
+                if(!_panning)_surface.Cursor=_panMode?Cursors.SizeAll:Cursors.Default;
+                _hint.Text="草稿已结束。"+IdleHint();
                 _surface.Invalidate();
                 EditDraftChanged?.Invoke(this,EventArgs.Empty);
             }
@@ -704,9 +701,8 @@ namespace FireflyLite.Application.UI.Controls
             _panMode=enabled;
             _panView.SelectedAppearance=enabled;
             _surface.Cursor=enabled?Cursors.SizeAll:Cursors.Default;
-            _hint.Text=enabled?"平移视图｜左键拖动；再次点击或 Esc 退出。":
-                (_acceptedTool==CanvasEditTool.Select?"选择｜拖动选中对象或控制点；中键平移":
-                "绘制｜拖动或单击后应用 / Enter，Esc 取消");
+            _hint.Text=IdleHint();
+            RefreshEditStatus();
             _surface.Invalidate();
         }
 
@@ -719,6 +715,7 @@ namespace FireflyLite.Application.UI.Controls
             _lastMouse=location;
             _surface.Capture=true;
             _surface.Cursor=Cursors.SizeAll;
+            RefreshEditStatus();
         }
 
         /// <summary>结束捕获而不修改绘制工具、选中对象及对象历史。</summary>
@@ -729,6 +726,7 @@ namespace FireflyLite.Application.UI.Controls
             _panButton=MouseButtons.None;
             if (_surface.Capture) _surface.Capture = false;
             _surface.Cursor = _panMode?Cursors.SizeAll:Cursors.Default;
+            RefreshEditStatus();
         }
 
         private void RequestSelection(Guid? id) =>
@@ -757,12 +755,100 @@ namespace FireflyLite.Application.UI.Controls
             catch (ArgumentOutOfRangeException) { /* 保留上一合法视图。 */ }
         }
 
+        /// <summary>空闲提示由当前视图模式及绘制工具决定，不携带旧对象的校验错误。</summary>
+        private string IdleHint()
+        {
+            if(_panMode)return "平移视图｜左键拖动；再次点击或 Esc 退出。";
+            return _acceptedTool==CanvasEditTool.Select?
+                "选择｜拖动选中对象或控制点；中键平移":
+                "绘制｜拖动或单击后应用 / Enter，Esc 取消";
+        }
+
+        /// <summary>统一快捷键路由，仅由画布表面接收，不拦截其他属性输入控件。</summary>
+        private void OnCanvasKeyDown(object sender,KeyEventArgs args)
+        {
+            // 1、历史与按钮共用保护；Enter 只提交待确认的有效候选。
+            if(args.Control&&args.KeyCode==Keys.Z)RequestHistory(args.Shift);
+            else if(args.Control&&args.KeyCode==Keys.Y)RequestHistory(true);
+            else if(args.KeyCode==Keys.Enter&&_gesture.Phase==CanvasEditPhase.AwaitingConfirmation)ApplyGesture();
+            else if(args.KeyCode==Keys.Escape)
+            {
+                // 2、Esc 优先结束草稿，其次退出视图平移，最后才请求取消选择。
+                if(HasPendingCanvasEdit)CancelGesture();
+                else if(_panning||_panMode){EndPan();SetPanMode(false);}
+                else RequestSelection(null);
+            }
+            else return;
+            args.Handled=true;
+            args.SuppressKeyPress=true;
+        }
+
+        /// <summary>从当前正式场景验证待确认的新建或修改请求，不发布任何编辑事件。</summary>
+        private bool TryValidatePending(out string error)
+        {
+            error=null;
+            var request=_gesture.Pending;
+            if(_gesture.Phase!=CanvasEditPhase.AwaitingConfirmation||request==null||
+                _scene==null||request.Revision!=_scene.Revision)
+            {
+                error="画布草稿已过期，请取消后重新编辑。";
+                return false;
+            }
+            try
+            {
+                // 新建候选与正式提交采用相同创建和位置校验；修改复用当前原稿候选。
+                if(request.Version==null)
+                {
+                    var candidate=CanvasEditCandidate.Create(request);
+                    CanvasEditCandidate.ValidatePlacement(candidate);
+                    return true;
+                }
+                return TryBuildGesturePreview(out _,out error);
+            }
+            catch(ArgumentException ex){error=ex.Message;}
+            catch(NotSupportedException ex){error=ex.Message;}
+            return false;
+        }
+
+        /// <summary>待确认状态统一控制按钮、完整错误文字和底部状态，不改变正式原稿。</summary>
+        private bool RefreshPendingConfirmation()
+        {
+            bool valid=TryValidatePending(out var error);
+            _applyGesture.Enabled=valid;
+            _cancelGesture.Enabled=HasPendingCanvasEdit;
+            _hint.Text=valid?"草稿待确认：应用 / Enter，取消 / Esc。":
+                "编辑候选无效："+(error??"请取消后重新拖动。");
+            RefreshEditStatus();
+            return valid;
+        }
+
+        /// <summary>底部状态只读取当前手势与正式选择快照；不读取可变属性草稿。</summary>
+        private void RefreshEditStatus()
+        {
+            if(_editStatus==null||IsDisposed||Disposing)return;
+            // 1、状态来源为现有手势阶段及应用按钮，不增加第二套编辑状态机。
+            string phase;
+            switch(_gesture.Phase)
+            {
+                case CanvasEditPhase.Dragging:phase="编辑中";break;
+                case CanvasEditPhase.AwaitingConfirmation:
+                    phase=_applyGesture.Enabled?"待确认":"无效草稿";break;
+                default:phase=_panning?"平移中":_panMode?"平移模式":"空闲";break;
+            }
+            // 2、使用当前场景快照中的名称与类别；隐藏选择明确标识，清空后不残留旧信息。
+            var item=_scene?.Items.FirstOrDefault(x=>x.Id==_selected);
+            string selection=item==null?"未选中对象":
+                ObjectPropertyProfiles.CaptionFor(item.Type)+" · "+item.Name+(item.Visible?"":"（隐藏）");
+            int total=_scene?.Items.Count??0;
+            _editStatus.Text=phase+" | "+selection+" | 对象 "+total;
+        }
+
         /// <summary>将已有状态原文同步到完整提示及辅助访问描述，不参与布局或编辑。</summary>
         private void OnStatusTextChanged(object sender, EventArgs e)
         {
             if (_statusTips == null || IsDisposed || Disposing || !(sender is Label label)) return;
             if (!ReferenceEquals(label, _position) && !ReferenceEquals(label, _scale) &&
-                !ReferenceEquals(label, _hint)) return;
+                !ReferenceEquals(label, _hint) && !ReferenceEquals(label,_editStatus)) return;
             // 省略号只影响视觉展示，完整文字保持原样且不跨窗口共享。
             _statusTips.SetToolTip(label, label.Text);
             label.AccessibleDescription = label.Text;
