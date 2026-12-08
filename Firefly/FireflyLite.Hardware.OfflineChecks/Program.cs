@@ -8,7 +8,7 @@ using FireflyLite.Hardware.Services;
 namespace FireflyLite.Hardware.OfflineChecks
 {
     /// <summary>
-    /// HW-01d：使用普通内存对象验证公共登记、通知及数据模型。
+    /// HW-01d / HW-02b：使用普通内存对象验证公共登记、通知及数据模型。
     /// 不创建任何设备实例，不引用厂家程序集，不访问网络或外设。
     /// </summary>
     internal static class Program
@@ -97,6 +97,35 @@ namespace FireflyLite.Hardware.OfflineChecks
             Require(!registry.UnregisterDevice("a"), "Second removal succeeded");
             Require(snapshot.Count == 1 && snapshot[0] == original, "Snapshot changed");
             Require(registry.GetAllDevices<string>().Count == 0, "Removal not reflected");
+
+            // HW-02b：单独验证键的原始文本及引用所有权，不增加顶层检查数量。
+            RegistryIdentityAndOwnership();
+        }
+
+        /// <summary>
+        /// HW-02b：大小写不同、带空格的键保持独立；同一引用可以有多个登记键。
+        /// 仅刻画旧字典行为，不把多键别名作为新业务规则。
+        /// </summary>
+        private static void RegistryIdentityAndOwnership()
+        {
+            var registry = new DeviceRegistry();
+            var first = new ProgramMarker();
+            var second = new ProgramMarker();
+            // 1、以不同大小写及带首尾空格的原始键登记纯内存标记。
+            registry.RegisterDevice("sample", first);
+            registry.RegisterDevice("Sample", second);
+            registry.RegisterDevice(" sample ", first);
+            // 2、查询必须精确匹配，不能自动改写或归一化键。
+            Require(ReferenceEquals(first, registry.GetDevice<ProgramMarker>("sample")), "Lowercase key lost");
+            Require(ReferenceEquals(second, registry.GetDevice<ProgramMarker>("Sample")), "Case distinction lost");
+            Require(ReferenceEquals(first, registry.GetDevice<ProgramMarker>(" sample ")), "Raw key changed");
+            Require(registry.GetDevice<object>("SAMPLE") == null, "Unexpected case normalization");
+            Require(registry.GetAllDevices<ProgramMarker>().Count == 3, "Alias entries unexpectedly collapsed");
+            // 3、移除一个键只解除对应关联，另一个引用仍然存在，标记对象不被释放。
+            Require(registry.UnregisterDevice("sample"), "Removal failed");
+            Require(ReferenceEquals(first, registry.GetDevice<ProgramMarker>(" sample ")) && !first.Disposed,
+                "Alias or ownership changed");
+            Require(ReferenceEquals(second, registry.GetDevice<ProgramMarker>("Sample")), "Unrelated entry removed");
         }
 
         /// <summary>并发登记同一普通对象键，仅一个写入成功。</summary>
@@ -126,6 +155,16 @@ namespace FireflyLite.Hardware.OfflineChecks
             manager.RegisterDevice("a", first);
             manager.RegisterDevice("a", second);
             Require(ReferenceEquals(second, manager.GetDevice<object>("a")), "Replacement changed");
+
+            // HW-02b：覆盖时仍保持旧引用的所有权归属，且不影响不同键。
+            var oldMarker = new ProgramMarker();
+            var newMarker = new ProgramMarker();
+            manager.RegisterDevice("sample", oldMarker);
+            manager.RegisterDevice("Sample", oldMarker);
+            manager.RegisterDevice("sample", newMarker);
+            Require(ReferenceEquals(newMarker, manager.GetDevice<ProgramMarker>("sample")), "Replacement lost");
+            Require(ReferenceEquals(oldMarker, manager.GetDevice<ProgramMarker>("Sample")), "Unrelated key overwritten");
+            Require(!oldMarker.Disposed && !newMarker.Disposed, "Registration changed ownership");
         }
 
         /// <summary>记录旧服务接受空白键、拒绝空字符串及空实例的行为。</summary>
@@ -142,6 +181,12 @@ namespace FireflyLite.Hardware.OfflineChecks
             Throws<ArgumentNullException>(() => manager.RegisterDevice("a", null));
             manager.RegisterDevice(" ", new object());
             Require(manager.ContainsDevice(" "), "Legacy whitespace behavior changed");
+
+            // HW-02b：非空键按原始文本保存，大小写和空格差异不会被隐式归一化。
+            var marker = new ProgramMarker();
+            manager.RegisterDevice(" raw ", marker);
+            Require(ReferenceEquals(marker, manager.GetDevice<ProgramMarker>(" raw ")), "Raw key lost");
+            Require(!manager.ContainsDevice("raw") && !manager.ContainsDevice(" RAW "), "Unexpected key normalization");
         }
 
         /// <summary>移除仅影响登记，不释放对象；重复删除应为无操作。</summary>
@@ -163,6 +208,19 @@ namespace FireflyLite.Hardware.OfflineChecks
             var manager = new DeviceManagerService();
             registry.RegisterDevice("a", new object());
             Require(!manager.ContainsDevice("a"), "Storage relationship changed");
+
+            // HW-02b：反向登记及同名键的不同引用同样保持独立。
+            var registryMarker = new ProgramMarker();
+            var managerMarker = new ProgramMarker();
+            registry.RegisterDevice("shared", registryMarker);
+            manager.RegisterDevice("shared", managerMarker);
+            manager.RegisterDevice("manager-only", managerMarker);
+            Require(registry.GetDevice<object>("manager-only") == null, "Manager write leaked into registry");
+            Require(ReferenceEquals(registryMarker, registry.GetDevice<ProgramMarker>("shared")), "Registry entry overwritten");
+            Require(ReferenceEquals(managerMarker, manager.GetDevice<ProgramMarker>("shared")), "Manager entry overwritten");
+            manager.RemoveDevice("shared");
+            Require(ReferenceEquals(registryMarker, registry.GetDevice<ProgramMarker>("shared")), "Manager removal leaked");
+            Require(!registryMarker.Disposed && !managerMarker.Disposed, "Storage unexpectedly owns markers");
         }
 
         /// <summary>相等委托去重，取消订阅后不再参与下一次发布。</summary>
