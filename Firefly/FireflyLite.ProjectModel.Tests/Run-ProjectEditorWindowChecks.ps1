@@ -45,6 +45,7 @@ $reviewed = @(
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_InitialLayoutAndSession',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_UsesSharedWindowAndDesignerControls',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_SessionLayoutResizeKeepsThreeColumns',
+    'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_RenderOfflineReviewEvidence',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_InfoTabsUseThemeAndKeepInputsReachable',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_CompactInformationUsesSharedSectionsAndScroll',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_ResponsiveColumnsPrioritizeCanvasAndRetainDraft',
@@ -121,8 +122,15 @@ try {
     }
 
     # 4、执行一次性测试程序集并保留 TRX；逐个核对测试标识与通过状态。
-    & $runner $assembly '/Platform:x64' "/ResultsDirectory:$run" '/Logger:trx;LogFileName=project-editor-window.trx'
-    $exitCode = $LASTEXITCODE
+    # 仅本次真实离线窗体回归提供独立证据目录；不截取桌面或其他应用。
+    $evidence = Join-Path $run 'ui-review'
+    $previousEvidence = $env:FIREFLY_OFFLINE_UI_EVIDENCE_DIR
+    try {
+        $env:FIREFLY_OFFLINE_UI_EVIDENCE_DIR = $evidence
+        & $runner $assembly '/Platform:x64' "/ResultsDirectory:$run" '/Logger:trx;LogFileName=project-editor-window.trx'
+        $exitCode = $LASTEXITCODE
+    }
+    finally { $env:FIREFLY_OFFLINE_UI_EVIDENCE_DIR = $previousEvidence }
     if (-not (Test-Path -LiteralPath $trx -PathType Leaf)) { throw "TRX missing; VSTest exit code: $exitCode" }
     [xml]$report = Get-Content -LiteralPath $trx -Raw
     $definitions = @{}
@@ -150,6 +158,18 @@ try {
         $failed | ForEach-Object { Write-Host $_ }
         throw "Project editor window regression failed; VSTest exit code: $exitCode"
     }
+    # 5、测试通过后必须存在本次六个固定场景的实际非空 PNG 和尺寸记录。
+    $frames = @('01-empty','02-rectangle-basic','03-rectangle-transform','04-rectangle-specific','05-text-specific','06-compact-workpiece')
+    foreach ($frame in $frames) {
+        $png = Join-Path $evidence ($frame + '.png')
+        if (-not (Test-Path -LiteralPath $png -PathType Leaf) -or (Get-Item -LiteralPath $png).Length -le 8) {
+            throw "Missing offline UI review PNG: $frame"
+        }
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $evidence 'render-metadata.txt') -PathType Leaf)) {
+        throw 'Offline UI review metadata missing.'
+    }
+    Write-Host "Offline UI review PNG evidence: $($frames.Count) / $($frames.Count)"
     Write-Host "Project editor window regression passed: $($actual.Count) / $($expected.Count)"
 }
 finally {

@@ -385,6 +385,90 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>在正式普通编辑窗内逐页生成可供人工评审的真实控件渲染证据，不启动 Shell。</summary>
+        [TestMethod]
+        public void Editor_RenderOfflineReviewEvidence()
+        {
+            using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("界面验收示例"))
+            using (var form = new ProjectEditorForm(session, message => false))
+            {
+                form.ShowInTaskbar = false;
+                form.Show();
+                form.ClientSize = new Size(1360, 800);
+                var original = session.Current;
+                var coordinator = Field<ObjectListCoordinator>(form, "_objects");
+                var panel = Field<ObjectPropertiesPanel>(form, "propertiesPanel");
+                var information = Field<SectionPanel>(form, "_informationSection");
+                var infoTabs = Field<PageTabControl>(form, "_infoTabs");
+                var directory = Environment.GetEnvironmentVariable("FIREFLY_OFFLINE_UI_EVIDENCE_DIR");
+
+                // 1、空选择和折叠信息区：实际窗体、公共标题、工具栏和三栏均进入渲染。
+                CaptureReviewFrame(form, directory, "01-empty");
+                Assert.IsTrue(information.Collapsed);
+                Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Rectangle));
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.Basic));
+                CaptureReviewFrame(form, directory, "02-rectangle-basic");
+
+                // 2、复用原位置尺寸及专属属性页，记录实际显示结果，不应用任何参数。
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.PositionAndSize));
+                CaptureReviewFrame(form, directory, "03-rectangle-transform");
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.Specific));
+                CaptureReviewFrame(form, directory, "04-rectangle-specific");
+                Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Text));
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.Specific));
+                CaptureReviewFrame(form, directory, "05-text-specific");
+
+                // 3、缩至既有最小参考尺寸，展开工件信息，验证真实页签和画布仍有显示空间。
+                form.ClientSize = new Size(1100, 620);
+                information.Collapsed = false;
+                infoTabs.SelectedIndex = 1;
+                CaptureReviewFrame(form, directory, "06-compact-workpiece");
+                Assert.AreSame(original, session.Current);
+                Assert.IsTrue(form.HasUnsavedWork);
+            }
+        }
+
+        /// <summary>将真实 WinForms 控件树绘制为 PNG，并记录实际尺寸与 DPI；不是屏幕抓图。</summary>
+        /// <param name="form">已显示的普通工程编辑窗口。</param>
+        /// <param name="directory">可选证据目录，由独立离线回归脚本提供。</param>
+        /// <param name="name">固定的验收场景文件名。</param>
+        private static void CaptureReviewFrame(ProjectEditorForm form, string directory, string name)
+        {
+            // 1、先完成现有容器布局并核对各主要区域边界，避免只输出空白位图。
+            form.PerformLayout();
+            var root = Field<TableLayoutPanel>(form, "rootLayout");
+            var editor = Field<TableLayoutPanel>(form, "editorLayout");
+            var left = Field<SectionPanel>(form, "_objectSection");
+            var center = Field<SectionPanel>(form, "_canvasSection");
+            var right = Field<SectionPanel>(form, "_propertySection");
+            root.PerformLayout();
+            editor.PerformLayout();
+            form.Refresh();
+            Assert.IsTrue(left.Right <= center.Left && center.Right <= right.Left, name);
+            Assert.IsTrue(center.Width > 100 && center.Height > 80, name);
+
+            // 2、本地普通测试也绘制真实控件；只有显式提供目录时才保留 PNG。
+            // DrawToBitmap 不等同桌面截图，原生子控件、弹出窗及遮挡效果仍需人工验收。
+            using (var bitmap = new Bitmap(form.Width, form.Height))
+            {
+                form.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
+                var colors = new System.Collections.Generic.HashSet<int>();
+                for (int y = 0; y < bitmap.Height; y += Math.Max(1, bitmap.Height / 24))
+                    for (int x = 0; x < bitmap.Width; x += Math.Max(1, bitmap.Width / 24))
+                        colors.Add(bitmap.GetPixel(x, y).ToArgb());
+                Assert.IsTrue(colors.Count >= 3, "渲染结果疑似空白：" + name);
+                if (!string.IsNullOrWhiteSpace(directory))
+                {
+                    System.IO.Directory.CreateDirectory(directory);
+                    bitmap.Save(System.IO.Path.Combine(directory, name + ".png"),
+                        System.Drawing.Imaging.ImageFormat.Png);
+                    System.IO.File.AppendAllText(System.IO.Path.Combine(directory, "render-metadata.txt"),
+                        name + " | window=" + form.Size + " | client=" + form.ClientSize +
+                        " | dpi=" + form.DeviceDpi + " | DrawToBitmap" + Environment.NewLine);
+                }
+            }
+        }
+
         /// <summary>实际普通工程编辑窗口在最小、默认及较大尺寸间切换，验证区域互不覆盖。</summary>
         [TestMethod]
         public void Editor_SessionLayoutResizeKeepsThreeColumns()

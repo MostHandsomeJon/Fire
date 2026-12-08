@@ -748,13 +748,28 @@ namespace FireflyLite.Tests.ObjectProperties
                 panel.BasicCancelRequested += (sender, args) => cancelled++;
                 Assert.IsTrue(card.Collapsible);
                 Assert.AreSame(card.ContentPanel, body.Parent);
+                int expandedHeight = card.Height;
                 card.Collapsed = true;
                 Assert.IsFalse(body.Visible);
                 panel.ConfigureOfflineBasicEditing(false);
                 Assert.IsTrue(card.Collapsed);
                 card.Collapsed = false;
-                Assert.AreEqual(146, card.Height);
+                // UI-R04 的操作行已移出卡片，恢复高度应等于实际正文预算，而非旧版固定 146。
+                int required = card.HeaderHeight + card.Padding.Vertical +
+                    card.ContentPanel.Padding.Vertical + body.Padding.Vertical;
+                foreach (RowStyle row in body.RowStyles)
+                {
+                    Assert.AreEqual(SizeType.Absolute, row.SizeType);
+                    required += (int)Math.Ceiling(row.Height);
+                }
+                Assert.AreEqual(3, body.RowStyles.Count);
+                Assert.AreEqual(required, card.Height);
+                Assert.AreEqual(expandedHeight, card.Height, "切换编辑模式不能改变正文高度");
                 Assert.IsTrue(body.Visible);
+                body.PerformLayout();
+                foreach (Control input in body.Controls)
+                    if (input.Visible) Assert.IsTrue(body.ClientRectangle.Contains(input.Bounds), input.Name);
+                Assert.IsFalse(Field<TableLayoutPanel>(panel, "_basicActions").Visible);
                 Assert.AreEqual("暂存草稿", panel.ObjectName);
                 Assert.AreEqual(0, applied);
                 Assert.AreEqual(0, cancelled);

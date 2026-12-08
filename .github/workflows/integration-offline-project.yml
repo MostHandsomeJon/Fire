@@ -97,6 +97,15 @@ jobs:
           name: project-editor-window-trx
           path: project-editor-window-results/**/*.trx
           if-no-files-found: warn
+      - name: Upload offline editor visual review
+        if: always() && github.ref == 'refs/heads/integration/firefly-project-ui-int063'
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-editor-ui-review
+          path: |
+            project-editor-window-results/**/ui-review/*.png
+            project-editor-window-results/**/ui-review/render-metadata.txt
+          if-no-files-found: warn
       - name: Upload common UI TRX
         if: always()
         uses: actions/upload-artifact@v4
