@@ -40,6 +40,12 @@ namespace FireflyLite.Application.UI.Controls
 
         /// <summary>基本信息页共用的滚动宿主；底部操作行始终独立。</summary>
         private FlatScrollHost _basicScrollHost;
+        private FlatScrollHost _positionScrollHost;
+        private FlatScrollHost _stackScrollHost;
+        private bool _stackedOfflineLayout;
+        private bool _updatingStackLayout;
+        private bool _offlineBasicEditing;
+        private ObjectPropertySections _stackSelected;
 
         /// <summary>初始化属性分组及显示事件；运行时默认没有选中对象。</summary>
         public ObjectPropertiesPanel()
@@ -68,12 +74,94 @@ namespace FireflyLite.Application.UI.Controls
                 // 仅运行时接入单编辑器页；设计器仍编辑原始控件布局，避免序列化父级被改写。
                 _basicScrollHost = FlatScrollHost.AdoptFixed(_basicViewport, _basicCard);
                 UpdateBasicContentLayout();
-                FlatScrollHost.AdoptFixed(_transformTab, _position);
+                _positionScrollHost = FlatScrollHost.AdoptFixed(_transformTab, _position);
                 _specificScrollHost = FlatScrollHost.AdoptFixed(_specificViewport, _specificBody);
                 ConfigureSpecificEditing(true, false);
                 _nameBox.Text = string.Empty;
                 ApplyProfile();
             }
+        }
+
+        /// <summary>一次性启用普通工程连续属性布局，不重建原有编辑器和绑定器。</summary>
+        public void UseStackedOfflineLayout()
+        {
+            if (_stackedOfflineLayout || _positionScrollHost == null || IsDisposed || Disposing) return;
+            // 1、迁移现有视口和操作区，继续使用原编辑器、事件及公共滚动条。
+            _stackedOfflineLayout = true;
+            _stackPosition.Controls.Add(_positionScrollHost);
+            _stackSpecific.Controls.Add(_specificViewport);
+            _stackSpecific.Controls.Add(_specificCancel);
+            _stackSpecific.Controls.Add(_stackSpecificTitle);
+            _stackBasic.Controls.Add(_basicViewport);
+            _stackBasic.Controls.Add(_basicActions);
+            _stackScrollHost = FlatScrollHost.AdoptFixed(_stackViewport, _stackBody);
+            // 2、自然高度变化时统一重新测量，避免切换对象后残留旧滚动范围。
+            _position.SizeChanged += OnStackContentSizeChanged;
+            _basicCard.SizeChanged += OnStackContentSizeChanged;
+            _specificBody.SizeChanged += OnStackContentSizeChanged;
+            ApplyProfile();
+        }
+
+        /// <summary>当前是否使用普通工程连续属性布局。</summary>
+        [Browsable(false)]
+        public bool UsesStackedOfflineLayout => _stackedOfflineLayout;
+
+        /// <summary>内容尺寸变化只刷新布局，不产生对象编辑。</summary>
+        private void OnStackContentSizeChanged(object sender, EventArgs e)
+        {
+            UpdateStackedLayout();
+        }
+
+        /// <summary>释放连续布局拥有的事件；控件由原属性栏负责释放。</summary>
+        private void DetachStackedLayout()
+        {
+            if (!_stackedOfflineLayout) return;
+            _position.SizeChanged -= OnStackContentSizeChanged;
+            _basicCard.SizeChanged -= OnStackContentSizeChanged;
+            _specificBody.SizeChanged -= OnStackContentSizeChanged;
+        }
+
+        /// <summary>按当前对象能力和原控件实际高度分配连续属性区域。</summary>
+        private void UpdateStackedLayout()
+        {
+            if (!_stackedOfflineLayout || _updatingStackLayout || IsDisposed || Disposing) return;
+            _updatingStackLayout = true;
+            try
+            {
+                // 1、能力来自对象描述，不使用隐藏父级传递的 Visible 判断。
+                bool position = _profile != null && _profile.Has(ObjectPropertySections.PositionAndSize);
+                bool specific = _profile != null && _profile.Has(ObjectPropertySections.Specific);
+                bool basic = _profile != null && _profile.Has(ObjectPropertySections.Basic);
+                int[] heights = {
+                    position ? _position.Height : 0,
+                    position ? _stackTransformTitle.Height + 38 : 0,
+                    specific ? _stackSpecificTitle.Height + _specificBody.Height + _specificCancel.Height : 0,
+                    basic ? _basicCard.Height + (_offlineBasicEditing ? _basicActions.Height : 0) : 0
+                };
+                // 2、外层负责连续纵向滚动；原有内层视口保留字段宽度保护。
+                _stackBody.SuspendLayout();
+                try
+                {
+                    _stackPosition.Visible = position;
+                    _stackTransform.Visible = position;
+                    _stackSpecific.Visible = specific;
+                    _stackBasic.Visible = basic;
+                    int total = 0;
+                    for (int i = 0; i < heights.Length; i++)
+                    {
+                        _stackBody.RowStyles[i].Height = heights[i];
+                        total += heights[i];
+                    }
+                    _stackSpecificTitle.Text = (_profile == null ? string.Empty : _profile.TypeCaption) + "属性";
+                    int minimum = Math.Max(position ? _position.MinimumSize.Width : 0,
+                        Math.Max(specific ? _specificBody.MinimumSize.Width : 0, basic ? _basicCard.MinimumSize.Width : 0));
+                    _stackBody.MinimumSize = new System.Drawing.Size(minimum, 0);
+                    _stackBody.Height = Math.Max(1, total);
+                }
+                finally { _stackBody.ResumeLayout(true); }
+                _stackScrollHost?.UpdateScroll();
+            }
+            finally { _updatingStackLayout = false; }
         }
 
         /// <summary>
@@ -247,6 +335,15 @@ namespace FireflyLite.Application.UI.Controls
             }
 
             _tabControl.SelectedTab = PageOf(section);
+            if (_stackedOfflineLayout)
+            {
+                _stackSelected = section;
+                // 原 SelectSection 接口在连续布局中定位分组，而非隐藏其他分组。
+                Control target = section == ObjectPropertySections.PositionAndSize ? _stackPosition :
+                    section == ObjectPropertySections.Specific ? _stackSpecific :
+                    section == ObjectPropertySections.Basic ? _stackBasic : null;
+                if (target != null) _stackScrollHost?.ScrollToContentChild(target);
+            }
             return true;
         }
 
@@ -258,6 +355,7 @@ namespace FireflyLite.Application.UI.Controls
         {
             get
             {
+                if (_stackedOfflineLayout) return _stackSelected;
                 foreach (KeyValuePair<ObjectPropertySections, TabPage> pair in _sectionTabs)
                 {
                     if (ReferenceEquals(pair.Value, _tabControl.SelectedTab))
@@ -281,6 +379,7 @@ namespace FireflyLite.Application.UI.Controls
         public void ConfigureOfflineBasicEditing(bool enabled)
         {
             // 1、只切换显式编辑模式所需的原有操作；旧模式不占用空白底栏。
+            _offlineBasicEditing = enabled;
             _basicActions.Visible = enabled;
             _basicApplyButton.Visible = enabled;
             _basicCancelButton.Visible = enabled;
@@ -311,6 +410,7 @@ namespace FireflyLite.Application.UI.Controls
                 if (style.SizeType == SizeType.Absolute) height += (int)Math.Ceiling(style.Height);
             _basicCard.ExpandedHeight = height;
             _basicScrollHost?.UpdateScroll();
+            UpdateStackedLayout();
         }
 
         /// <summary>复用现有矩形圆角控件。</summary>
@@ -359,6 +459,7 @@ namespace FireflyLite.Application.UI.Controls
 
             // 3、隐藏页签不会强制显示；再次进入时宿主按当前内容重新同步。
             _specificScrollHost?.UpdateScroll();
+            UpdateStackedLayout();
         }
 
         /// <summary>直线、曲线、多边形及螺旋线专属属性表。</summary>
@@ -474,9 +575,11 @@ namespace FireflyLite.Application.UI.Controls
             }
 
             // 3、依据正式能力切换空状态，不能以输入框中的暂存名称判断选择。
-            _tabControl.Visible = profile != null;
+            _tabControl.Visible = profile != null && !_stackedOfflineLayout;
+            _stackViewport.Visible = profile != null && _stackedOfflineLayout;
             _emptyState.Visible = profile == null;
             if (profile == null) _emptyState.BringToFront();
+            else if (_stackedOfflineLayout) _stackViewport.BringToFront();
 
             // 4、类型标签。没有对象或没有类型文字时不显示。
             string caption = profile == null ? string.Empty : profile.TypeCaption;
@@ -488,6 +591,14 @@ namespace FireflyLite.Application.UI.Controls
             if (profile != null)
             {
                 _position.HasSize = profile.HasSize;
+            }
+            if (_stackedOfflineLayout)
+            {
+                // 对象能力变化后从位置区开始，后续调用可定位其他分组。
+                _stackSelected = profile == null ? ObjectPropertySections.None :
+                    profile.Has(ObjectPropertySections.PositionAndSize) ? ObjectPropertySections.PositionAndSize : ObjectPropertySections.Basic;
+                UpdateStackedLayout();
+                if (profile != null) _stackScrollHost?.ScrollToContentChild(_stackPosition);
             }
         }
 

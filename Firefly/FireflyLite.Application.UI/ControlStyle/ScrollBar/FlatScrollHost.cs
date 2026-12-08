@@ -139,6 +139,17 @@ namespace FireflyLite.Application.UI.ControlStyle
             Sync();
         }
 
+        /// <summary>将直接内容子区定位到纵向视口起点，受现有滚动范围约束。</summary>
+        /// <param name="child">当前滚动内容的直接子控件。</param>
+        public void ScrollToContentChild(Control child)
+        {
+            if (child == null || _content == null || !ReferenceEquals(child.Parent, _content) ||
+                IsDisposed || Disposing) return;
+            // 先刷新范围，再限制滚动值；不改变横向偏移。
+            Sync();
+            _bar.Value = Math.Max(_bar.Minimum, Math.Min(_bar.MaximumValue, child.Top));
+        }
+
         /// <summary>
         /// 内容实际需要的高度。表格布局按每一行的行高相加，避免被当前可视高度卡住。
         /// </summary>

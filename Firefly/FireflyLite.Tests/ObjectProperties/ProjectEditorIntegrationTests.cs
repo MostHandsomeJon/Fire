@@ -500,7 +500,7 @@ namespace FireflyLite.Tests.ObjectProperties
                     root.PerformLayout();
                     editor.PerformLayout();
                     tabs.PerformLayout();
-                    Assert.AreEqual(5, root.RowCount);
+                    Assert.AreEqual(6, root.RowCount);
                     Assert.AreEqual(2, root.GetRow(infoSection));
                     Assert.AreEqual(3, root.GetRow(Field<ResponsiveToolPanel>(form, "_commandBar")));
                     Assert.AreEqual(4, root.GetRow(editor));
@@ -695,7 +695,8 @@ namespace FireflyLite.Tests.ObjectProperties
                 var coordinator = Field<ObjectListCoordinator>(form, "_objects");
                 Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Rectangle));
                 Assert.IsTrue(panel.SelectSection(ObjectPropertySections.Specific));
-                var page = Field<TabPage>(panel, "_specificTab");
+                var page = Field<Panel>(panel, "_stackSpecific");
+                Assert.IsTrue(panel.UsesStackedOfflineLayout);
                 var viewport = Field<Panel>(panel, "_specificViewport");
                 var body = Field<Panel>(panel, "_specificBody");
                 var cancel = Field<Button>(panel, "_specificCancel");
@@ -730,6 +731,55 @@ namespace FireflyLite.Tests.ObjectProperties
                 panel.ConfigureSpecificEditing(true, false);
                 Assert.AreEqual(rectangle.Height, body.Height);
                 Assert.IsTrue(cancel.Enabled);
+            }
+        }
+
+        /// <summary>实际工程连续属性区保留原编辑器、滚动顺序与草稿身份。</summary>
+        [TestMethod]
+        public void Editor_StackedPropertiesPreserveOriginalEditorsAndDraft()
+        {
+            using (var form = new ProjectEditorForm(message => false))
+            {
+                form.Show();
+                var panel = Field<ObjectPropertiesPanel>(form, "propertiesPanel");
+                var objects = Field<ObjectListCoordinator>(form, "_objects");
+                var collection = Field<ObjectCollection>(form, "_collection");
+                Assert.IsTrue(panel.UsesStackedOfflineLayout);
+                var viewport = Field<Panel>(panel, "_stackViewport");
+                var body = Field<TableLayoutPanel>(panel, "_stackBody");
+                var position = Field<Panel>(panel, "_stackPosition");
+                var transform = Field<Panel>(panel, "_stackTransform");
+                var specific = Field<Panel>(panel, "_stackSpecific");
+                var basic = Field<Panel>(panel, "_stackBasic");
+                var scroll = Field<FlatScrollHost>(panel, "_stackScrollHost");
+                Assert.IsFalse(viewport.Visible);
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Text));
+                // 1、实际对象原编辑器连续排列，不再依赖页签互斥显示。
+                body.PerformLayout();
+                Assert.IsTrue(viewport.Visible);
+                Assert.IsFalse(Field<PageTabControl>(panel, "_tabControl").Visible);
+                Assert.IsTrue(position.Visible && transform.Visible && specific.Visible && basic.Visible);
+                Assert.IsTrue(position.Bottom <= transform.Top && transform.Bottom <= specific.Top &&
+                    specific.Bottom <= basic.Top);
+                Assert.AreSame(panel.PositionPanel, Field<PositionAndDimensionsControl>(panel, "_position"));
+                Assert.AreSame(Field<Panel>(panel, "_specificBody"), panel.TextPanel.Parent);
+                Assert.IsTrue(panel.TextPanel.Visible);
+                Assert.AreEqual("文字属性", Field<Label>(panel, "_stackSpecificTitle").Text);
+                Assert.AreSame(viewport, scroll.Parent);
+                foreach (Control command in Field<ResponsiveToolPanel>(panel, "_stackTransformTools").Controls)
+                    Assert.IsFalse(command.Enabled, "尚未接入的变换事务不得显示为可用");
+                // 2、定位其他分区不隐式提交或丢弃输入。
+                var name = Field<TextBox>(panel, "_nameBox");
+                var revision = collection.Revision;
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.Basic));
+                name.Text += " 待应用";
+                Assert.IsTrue(form.HasPendingEdits);
+                Assert.IsTrue(panel.SelectSection(ObjectPropertySections.Specific));
+                Assert.IsTrue(form.HasPendingEdits);
+                Assert.AreEqual(revision, collection.Revision);
+                Assert.IsTrue(objects.TrySelect(null, true));
+                Assert.IsFalse(viewport.Visible);
+                Assert.IsFalse(form.HasPendingEdits);
             }
         }
 

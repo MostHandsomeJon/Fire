@@ -216,6 +216,8 @@ namespace FireflyLite.Application.ProjectEditor
                     ConfigureProjectInfoPanel();
                     ConfigureInformationLayout();
                 }
+                // 工程窗口按参考图排列连续属性；独立公共属性控件默认保持页签模式。
+                propertiesPanel.UseStackedOfflineLayout();
                 InitializeEditorControls();
             }
             catch

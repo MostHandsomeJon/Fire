@@ -35,20 +35,39 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
-        /// <summary>画布使用紧凑公共选择框，保留全部原工具顺序和初始选择。</summary>
+        /// <summary>固定绘制栏复用公共按钮，按真实点击验证初始选择和图标高亮。</summary>
         [TestMethod]
         public void Canvas_UsesSharedSelectionControl()
         {
-            using (var canvas = new DrawingCanvasControl())
+            using (var form = new Form { ClientSize = new Size(650, 550), ShowInTaskbar = false })
+            using (var canvas = new DrawingCanvasControl { Dock = DockStyle.Fill })
             {
-                var field = typeof(DrawingCanvasControl).GetField("_editTool", BindingFlags.Instance | BindingFlags.NonPublic);
-                var combo = (DarkComboBox)field.GetValue(canvas);
-                Assert.AreEqual(10, combo.Items.Count);
-                Assert.AreEqual(0, combo.SelectedIndex);
-                Assert.AreEqual("选择", combo.SelectedItem);
-                Assert.AreEqual("直线终点", combo.Items[9]);
-                Assert.AreEqual(FireflyTheme.PrimaryButton, combo.BackColor);
-                Assert.AreEqual(ComboBoxStyle.DropDownList, combo.DropDownStyle);
+                form.Controls.Add(canvas);
+                form.Show();
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var type = typeof(DrawingCanvasControl);
+                Assert.IsNull(type.GetField("_editTool", flags));
+                var rail = (ResponsiveToolPanel)type.GetField("_drawingRail", flags).GetValue(canvas);
+                var names = new[] { "选择", "点", "直线", "曲线", "矩形", "圆", "椭圆", "多边形", "文字", "条码", "图片" };
+                Assert.AreEqual(names.Length, rail.Controls.Count);
+                Assert.AreEqual(FlowDirection.TopDown, rail.FlowDirection);
+                for (int i = 0; i < names.Length; i++)
+                {
+                    Assert.IsInstanceOfType(rail.Controls[i], typeof(SecondaryButton));
+                    Assert.AreEqual(names[i], rail.Controls[i].AccessibleName);
+                    Assert.AreNotEqual(ButtonIconKind.None, ((SecondaryButton)rail.Controls[i]).ToolbarIcon);
+                }
+                // 原测试的初始选择契约保留，另外验证真实按钮点击和选中外观。
+                var select = (SecondaryButton)rail.Controls[0];
+                var line = (SecondaryButton)rail.Controls[2];
+                Assert.AreEqual(CanvasEditTool.Select, canvas.ActiveDrawingTool);
+                Assert.IsTrue(select.SelectedAppearance);
+                line.PerformClick();
+                Assert.AreEqual(CanvasEditTool.Line, canvas.ActiveDrawingTool);
+                Assert.IsTrue(line.SelectedAppearance);
+                Assert.IsFalse(select.SelectedAppearance);
+                select.PerformClick();
+                Assert.AreEqual(CanvasEditTool.Select, canvas.ActiveDrawingTool);
             }
         }
 
