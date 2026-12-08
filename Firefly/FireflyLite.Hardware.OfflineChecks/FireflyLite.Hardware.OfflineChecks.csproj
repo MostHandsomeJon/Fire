@@ -32,6 +32,10 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <!-- HW-07c：仅链接视觉端口定义、注册及静态文档检查，不链接执行器。 -->
+    <Compile Include="..\FireflyLite.Vision\Operators\OperatorDefinition.cs" />
+    <Compile Include="..\FireflyLite.Vision\Operators\OperatorRegistry.cs" />
+    <Compile Include="..\FireflyLite.Vision\Workflow\WorkflowValidator.cs" />
     <!-- HW-06d2：只链接无文件 I/O 的 JSON 覆盖工具。 -->
     <Compile Include="..\FireflyLite.Application.Settings\DeviceSettings\Services\JsonDraftOverlay.cs" />
     <Compile Include="..\FireflyLite.Application.Settings\DeviceSettings\Services\OfflineDocumentEditBaseline.cs" />
@@ -60,6 +64,7 @@
     <Compile Include="..\FireflyLite.Model\Devices\CameraConfigurationProfile.cs" />
     <Compile Include="..\FireflyLite.Model\Devices\OfflineCameraSample.cs" />
     <Compile Include="..\FireflyLite.Model\Project\OfflineResourceFileDescription.cs" />
+    <Compile Include="..\FireflyLite.Model\Vision\VisionWorkflow.cs" />
     <Compile Include="..\FireflyLite.Model\Devices\GalvoDeviceFile.cs" />
     <Compile Include="..\FireflyLite.Model\Devices\CameraCaptureConfig.cs" />
     <Compile Include="..\FireflyLite.Model\Devices\CameraCalibrationConfig.cs" />
