@@ -358,6 +358,7 @@ namespace FireflyLite.Hardware.OfflineChecks
             OfflineResourceDeclarationIsolation();
             OfflineCameraModuleDescriptions();
             OfflineCameraModuleCatalogBrowsing();
+            MultiCameraOfflineDisplay();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -1745,6 +1746,85 @@ namespace FireflyLite.Hardware.OfflineChecks
             Require(typeof(OfflineCameraModuleCatalog).Assembly == typeof(OfflineCameraModuleDescription).Assembly
                 && typeof(OfflineCameraExampleRow).Assembly == typeof(OfflineCameraModuleDescription).Assembly,
                 "Camera browse types outside public description assembly");
+        }
+
+        /// <summary>
+        /// HW-C05：核对多份人工相机资料在现有 Settings 列表中的独立展示。
+        /// 仅检查名称、配置身份和只读摘要，不创建真实设备或访问外部资源。
+        /// </summary>
+        private static void MultiCameraOfflineDisplay()
+        {
+            var catalog = new OfflineCameraModuleCatalog(new[]
+            {
+                KwmOfflineModule.Describe(), RvbOfflineModule.Describe()
+            });
+            var assembly = new DeviceAssembly();
+
+            // 1、以已有资料示例构造仅含文本身份的人工记录；三行故意使用相同显示名称。
+            for (int i = 0; i < catalog.Rows.Count; i++)
+            {
+                var example = catalog.Rows[i].Example;
+                string key = "fixture-" + i;
+                assembly.Cameras.Add(new CameraAssembly
+                {
+                    Key = key,
+                    Device = new CameraDeviceFile
+                    {
+                        Key = key, Name = "同名资料", Brand = example.Brand,
+                        CameraType = example.CameraType
+                    }
+                });
+            }
+
+            // 2、保留重复 Key、未知声明、缺失文件及原始诊断，不能只展示正常条目。
+            assembly.Cameras.Add(new CameraAssembly
+            {
+                Key = "fixture-0",
+                Device = new CameraDeviceFile
+                {
+                    Key = "fixture-0", Name = "同名资料", Brand = "Fixture", CameraType = "Unknown"
+                }
+            });
+            assembly.Cameras.Add(new CameraAssembly { Key = "missing" });
+            assembly.Issues.Add(new AssemblyIssue("fixture-0", AssemblyResourceType.Device, null, "Key", "duplicate fixture"));
+            assembly.Issues.Add(new AssemblyIssue("missing", AssemblyResourceType.Device, null, "Key", "missing fixture"));
+
+            var inventory = OfflineDeviceInventory.FromAssembly(assembly);
+            var items = DeviceSettingsViewModelBuilder.BuildDeviceListFromInventory(inventory);
+            Require(items.Count == 5 && items[0].Id == "C0" && items[3].Id == "C3"
+                && items[0].HasDuplicateKey && items[3].HasDuplicateKey
+                && !items[1].HasDuplicateKey && !items[2].HasDuplicateKey,
+                "Multiple camera display rows lost their identities");
+            Require(items[0].Subtitle == "KWM · 单目" && items[1].Subtitle == "RVBUST · 单目"
+                && items[2].Subtitle == "RVBUST · 双目" && items[3].Subtitle == "Fixture · Unknown",
+                "Original configuration descriptions were not preserved");
+            var first = DeviceSettingsViewModelBuilder.BuildDeviceCaption(items[0]);
+            var second = DeviceSettingsViewModelBuilder.BuildDeviceCaption(items[1]);
+            var fourth = DeviceSettingsViewModelBuilder.BuildDeviceCaption(items[3]);
+            Require(first.Contains("[fixture-0]") && first.Contains("[C0]")
+                && second.Contains("[fixture-1]") && !second.Contains("[C1]")
+                && fourth.Contains("[fixture-0]") && fourth.Contains("[C3]") && first != fourth,
+                "Same-name or duplicate-key captions are indistinguishable");
+            Require(DeviceSettingsViewModelBuilder.BuildDeviceCaption(items[4]).Contains("配置缺失")
+                && !items[4].HasDeviceFile && items[4].ConfiguredEnabled == null,
+                "Missing document display changed");
+
+            // 3、原始详情按行定位；相同 Key 不应将后一个文档的摘要替换为第一个。
+            var detail = DeviceSettingsViewModelBuilder.BuildDetail(assembly, "C3");
+            var content = detail.Resources.Find(x => x.Id == "Device").Content;
+            Require(ReferenceEquals(content.Data, assembly.Cameras[3].Device)
+                && content.OfflineSummary.Contains("未知配置格式")
+                && content.OfflineSummary.Contains("未知成像类型"),
+                "Duplicate identity resolved to wrong document display");
+            var issues = DeviceSettingsViewModelBuilder.BuildIssues(assembly);
+            Require(issues.Count == 2 && issues[0].DeviceId == null && issues[1].DeviceId == "C4",
+                "Ambiguous or missing document diagnostics lost");
+
+            // 4、清单快照仍独立于原始可变记录；展示不修改配置。
+            assembly.Cameras[0].Device.Name = "changed";
+            Require(DeviceSettingsViewModelBuilder.BuildDeviceListFromInventory(inventory)[0].Name == "同名资料"
+                && assembly.Cameras[1].Device.Name == "同名资料",
+                "Offline list shares mutable source");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
