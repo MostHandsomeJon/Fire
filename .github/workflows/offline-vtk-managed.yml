@@ -21,10 +21,21 @@ jobs:
         run: |
           msbuild Firefly/FireflyLite.OfflineVtkViewer.Checks/FireflyLite.OfflineVtkViewer.Checks.csproj /t:Rebuild /p:Configuration=Release /p:Platform=x64 /nologo
           if ($LASTEXITCODE -ne 0) { throw 'Managed checks build failed.' }
-      - name: Execute nine fixed managed checks
+      - name: Execute twelve fixed managed checks
         shell: powershell
         run: |
           $output = & ./Firefly/FireflyLite.OfflineVtkViewer.Checks/bin/x64/Release/FireflyLite.OfflineVtkViewer.Checks.exe
           $exitCode = $LASTEXITCODE
           $output | Write-Host
-          if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 9 -or $output -notcontains 'Offline VTK managed checks: 9 / 9') { throw 'Managed checks failed.' }
+          if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 12 -or $output -notcontains 'Offline VTK managed checks: 12 / 12') { throw 'Managed checks failed.' }
+      - name: Audit real project declarations against intentionally empty directory
+        shell: powershell
+        run: |
+          $directory = Join-Path $env:RUNNER_TEMP ('vtk-empty-' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $directory | Out-Null
+          try {
+            $output = & ./Firefly/FireflyLite.OfflineVtkViewer.Checks/bin/x64/Release/FireflyLite.OfflineVtkViewer.Checks.exe --audit-sdk Firefly/FireflyLite.OfflineVtkViewer.Standalone/FireflyLite.OfflineVtkViewer.Standalone.csproj $directory
+            $exitCode = $LASTEXITCODE
+            $output | Write-Host
+            if ($exitCode -ne 1 -or @($output | Where-Object { $_ -match '^MISSING Kitware\.' }).Count -ne 2 -or $output -notcontains 'Metadata only; runtime, native dependencies and rendering NOT verified.') { throw 'SDK absence was not reported correctly.' }
+          } finally { Remove-Item -LiteralPath $directory -Force }

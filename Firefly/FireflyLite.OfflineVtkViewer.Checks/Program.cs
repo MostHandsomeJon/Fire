@@ -1,12 +1,23 @@
 using System;
+using System.IO;
+using System.Reflection;
 using FireflyLite.OfflineVtkViewer;
 
 internal static class Program
 {
-    /// <summary>固定的九组托管状态检查；不加载 VTK 或设备程序集。</summary>
-    private static int Main()
+    /// <summary>默认运行十二组固定检查；另提供只读的程序集身份审查入口。</summary>
+    private static int Main(string[] args)
     {
-        var cases = new Action[] { Coalescing, ReentrantRequest, Failures, Percentiles, BoundedSamples, Stop, DiagnosticsDirty, CleanupOrder, CleanupExceptions };
+        if (args.Length != 0)
+        {
+            if (args.Length != 3 || args[0] != "--audit-sdk")
+            {
+                Console.Error.WriteLine("Invalid audit arguments.");
+                return 2;
+            }
+            return AuditSdk(args[1], args[2]);
+        }
+        var cases = new Action[] { Coalescing, ReentrantRequest, Failures, Percentiles, BoundedSamples, Stop, DiagnosticsDirty, CleanupOrder, CleanupExceptions, SdkDeclarations, SdkIdentityComparison, SdkFileInspection };
         int passed = 0;
         foreach (var test in cases)
         {
@@ -15,6 +26,29 @@ internal static class Program
         }
         Console.WriteLine("Offline VTK managed checks: " + passed + " / " + cases.Length);
         return passed == cases.Length ? 0 : 1;
+    }
+
+    /// <summary>输出各文件审查结果；元数据匹配仍不代表原生 SDK 可以运行。</summary>
+    private static int AuditSdk(string projectPath, string directory)
+    {
+        try
+        {
+            var declarations = SdkMetadataAudit.ReadDeclarations(projectPath);
+            bool allMatch = true;
+            foreach (var declaration in declarations)
+            {
+                var result = SdkMetadataAudit.Inspect(directory, declaration);
+                Console.WriteLine(result.Status + " " + result.FileName + " | " + result.Detail);
+                allMatch &= result.Matches;
+            }
+            Console.WriteLine("Metadata only; runtime, native dependencies and rendering NOT verified.");
+            return allMatch ? 0 : 1;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("Audit failed: " + ex.Message);
+            return 2;
+        }
     }
 
     /// <summary>断言辅助，不静默吞掉检查失败。</summary>
@@ -113,6 +147,64 @@ internal static class Program
         Require(order == "abcd", "all steps");
         Require(result != null && result.InnerExceptions.Count == 2 &&
             ReferenceEquals(result.InnerExceptions[0], first) && ReferenceEquals(result.InnerExceptions[1], second), "original errors");
+    }
+
+    /// <summary>用普通 XML 测试声明解析、重复拒绝及架构检查，不执行项目。</summary>
+    private static void SdkDeclarations()
+    {
+        string path = Path.GetTempFileName();
+        string first = "<Reference Include=\"Kitware.VTK, Version=5.8.0.607, Culture=neutral, PublicKeyToken=995c7fb9db2c1b44, processorArchitecture=AMD64\"/>";
+        string second = "<Reference Include=\"Kitware.mummy.Runtime, Version=1.0.2.599, Culture=neutral, PublicKeyToken=995c7fb9db2c1b44, processorArchitecture=AMD64\"/>";
+        try
+        {
+            File.WriteAllText(path, "<Project xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\"><ItemGroup>" + first + second + "</ItemGroup></Project>");
+            var result = SdkMetadataAudit.ReadDeclarations(path);
+            Require(result.Length == 2 && result[0].Version == new Version(5, 8, 0, 607) &&
+                result[1].ProcessorArchitecture == ProcessorArchitecture.Amd64, "declared identity");
+            File.WriteAllText(path, "<Project>" + first + first + second + "</Project>");
+            try { SdkMetadataAudit.ReadDeclarations(path); throw new InvalidOperationException("duplicate accepted"); }
+            catch (InvalidDataException) { }
+            File.WriteAllText(path, "<Project>" + first.Replace("processorArchitecture=AMD64", "processorArchitecture=invalid") + second + "</Project>");
+            try { SdkMetadataAudit.ReadDeclarations(path); throw new InvalidOperationException("invalid architecture accepted"); }
+            catch (Exception ex) when (ex is InvalidDataException || ex is FileLoadException || ex is ArgumentException) { }
+        }
+        finally { File.Delete(path); }
+    }
+
+    /// <summary>检查名称、版本、区域、标识及架构五类差异，使用人工元数据。</summary>
+    private static void SdkIdentityComparison()
+    {
+        var expected = new AssemblyName("Example, Version=1.2.3.4, Culture=neutral, PublicKeyToken=995c7fb9db2c1b44")
+            { ProcessorArchitecture = ProcessorArchitecture.Amd64 };
+        var same = new AssemblyName(expected.FullName) { ProcessorArchitecture = ProcessorArchitecture.Amd64 };
+        Require(SdkMetadataAudit.Compare(expected, same).Length == 0, "same identity");
+        var different = new AssemblyName("Other, Version=2.0.0.0, Culture=en-US, PublicKeyToken=null")
+            { ProcessorArchitecture = ProcessorArchitecture.X86 };
+        var differences = SdkMetadataAudit.Compare(expected, different);
+        Require(string.Join(",", differences) == "Name,Version,Culture,PublicKeyToken,ProcessorArchitecture", "all mismatches");
+    }
+
+    /// <summary>检查缺失、非程序集、实际普通程序集不匹配及匹配；不需要厂家文件。</summary>
+    private static void SdkFileInspection()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "offline-vtk-audit-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var expected = new AssemblyName("Example, Version=1.2.3.4, Culture=neutral, PublicKeyToken=null")
+            { ProcessorArchitecture = ProcessorArchitecture.Amd64 };
+        string path = Path.Combine(directory, expected.Name + ".dll");
+        try
+        {
+            Require(SdkMetadataAudit.Inspect(directory, expected).Status == "MISSING", "missing");
+            File.WriteAllText(path, "not an assembly");
+            Require(SdkMetadataAudit.Inspect(directory, expected).Status == "INVALID_IMAGE", "invalid image");
+            string ownAssembly = typeof(Program).Assembly.Location;
+            File.Copy(ownAssembly, path, true);
+            Require(SdkMetadataAudit.Inspect(directory, expected).Status == "MISMATCH", "wrong identity");
+            var actual = AssemblyName.GetAssemblyName(ownAssembly);
+            File.Copy(ownAssembly, Path.Combine(directory, actual.Name + ".dll"));
+            Require(SdkMetadataAudit.Inspect(directory, actual).Matches, "matching metadata");
+        }
+        finally { Directory.Delete(directory, true); }
     }
 
     /// <summary>释放时取消待处理请求，并忽略迟到回调。</summary>

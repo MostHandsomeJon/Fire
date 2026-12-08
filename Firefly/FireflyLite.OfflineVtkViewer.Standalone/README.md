@@ -26,3 +26,6 @@
 
 ## 第三轮：诊断降频与清理异常保护
 前置基线 6086888 的 Offline VTK managed #1 及 Integration #135 均通过。新增独立 250 ms 诊断刷新，在统计改变时才生成显示文字；排序工作区复用，不在每个主动 Render 后生成摘要。ResourceCleanup 顺序执行全部清理步骤，保留并汇总普通托管异常；旧模型及自有 Renderer 清理前撤销字段所有权，普通清理错误停止浏览入口并记录 Trace。候选未尝试加入场景时不调用 RemoveActor。新增三组托管测试，固定 CI 总数为九组。该机制不保证能够捕获 AccessViolationException、原生进程崩溃或释放失败后的实际图形状态；这些仍需真实 SDK 隔离运行验证。未接入正式解决方案，未新增设备、定位或加工逻辑。
+
+## 第四轮：独立依赖元数据审查
+前置基线 dd15864 的 Offline VTK managed #2 和 Integration #136 均 completed / success。Checks 项目新增只读 SdkMetadataAudit，从独立浏览 csproj 读取两项显式程序集声明，使用 .NET Framework AssemblyName.GetAssemblyName 检查既有文件的名称、版本、区域、公钥标识和声明架构，不加载 SDK 执行代码，也不下载或分发任何组件。结果区分 MATCH、MISMATCH、MISSING、INVALID_IMAGE、READ_ERROR；匹配仅表示托管元数据相符，不验证强名称签名、PE 全部属性、API 兼容性、传递依赖或原生运行行为。新增三组托管测试，CI 总数十二组，另外针对真实项目声明与人工空目录验证缺失报告。参考 Microsoft Learn: https://learn.microsoft.com/en-us/dotnet/api/system.reflection.assemblyname.getassemblyname?view=netframework-4.8.1 。本轮未修改正式主界面、设备、加工或实际渲染实现；真实 SDK 不在仓库中，原生构建和运行仍未验收。
