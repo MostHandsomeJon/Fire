@@ -342,6 +342,7 @@ namespace FireflyLite.Hardware.OfflineChecks
             JsonDraftBaselineDeletionBoundary();
             OfflineDocumentBindingIdentity();
             OfflineDocumentCandidateIsolation();
+            OfflineSampleResourceIdentity();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -1348,6 +1349,48 @@ namespace FireflyLite.Hardware.OfflineChecks
             Throws<InvalidOperationException>(() => editor.BuildCandidate(binding, "fixture", incomplete));
             Require(editor.IsBound && JToken.DeepEquals(editor.BuildCandidate(binding, "fixture", baselineCopy), originalCopy),
                 "Failed operation corrupted active snapshot");
+        }
+
+        /// <summary>
+        /// HW-07a：验证离线资源标识与样本标识独立，关联查询只处理人工元数据。
+        /// 不读取图像、点云、资源文件或执行视觉算子。
+        /// </summary>
+        private static void OfflineSampleResourceIdentity()
+        {
+            var first = new OfflineCameraSample("one", "fixture",
+                OfflineCameraSampleOrigin.Synthetic, OfflineCameraSampleKind.Image,
+                OfflineCameraView.Unknown, 2, 2, resourceId: "resource");
+            var second = new OfflineCameraSample("two", "fixture",
+                OfflineCameraSampleOrigin.Synthetic, OfflineCameraSampleKind.Image,
+                OfflineCameraView.Unknown, 2, 2, resourceId: "resource");
+            var different = new OfflineCameraSample("three", null,
+                OfflineCameraSampleOrigin.Imported, OfflineCameraSampleKind.Image,
+                OfflineCameraView.Unknown, 2, 2, resourceId: "Resource");
+            var absent = new OfflineCameraSample("four", null,
+                OfflineCameraSampleOrigin.Synthetic, OfflineCameraSampleKind.Image,
+                OfflineCameraView.Unknown, 2, 2);
+            var set = new OfflineCameraSampleSet("fixture", new[] { first, different, absent, second });
+
+            // 1、资源标识不是唯一的样本标识；同一资源的描述全部保留并维持原顺序。
+            var matches = set.FindByResourceId("resource");
+            Require(matches.Count == 2 && ReferenceEquals(matches[0], first)
+                && ReferenceEquals(matches[1], second), "Resource association lost sample identities");
+            Require(ReferenceEquals(set.FindById("two"), second)
+                && set.FindById("resource") == null, "Resource ID confused with sample ID");
+
+            // 2、只做精确文本匹配，不补全未声明资源、不推断路径或归一化名称。
+            Require(set.FindByResourceId("Resource").Count == 1
+                && ReferenceEquals(set.FindByResourceId("Resource")[0], different)
+                && set.FindByResourceId(" resource ").Count == 0
+                && set.FindByResourceId("missing").Count == 0
+                && set.FindByResourceId("fixture").Count == 0, "Resource identity normalized or inferred");
+            Throws<ArgumentException>(() => set.FindByResourceId(null));
+            Throws<ArgumentException>(() => set.FindByResourceId(" "));
+            Throws<NotSupportedException>(() => ((IList<OfflineCameraSample>)matches).Clear());
+
+            // 3、查询不改变清单及未知资源状态。
+            Require(set.Samples.Count == 4 && ReferenceEquals(set.Samples[2], absent)
+                && absent.ResourceId == null, "Resource query changed source inventory");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
