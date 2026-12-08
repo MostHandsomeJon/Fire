@@ -351,6 +351,8 @@ namespace FireflyLite.Hardware.OfflineChecks
             VisionPortDeclarationBoundary();
             VisionPortDiagnosticIdentity();
             OfflineResourceBrowseAssociation();
+            VerifyVisionAssemblyBoundary();
+            OfflineResourceDeclarationIsolation();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -606,7 +608,9 @@ namespace FireflyLite.Hardware.OfflineChecks
                 typeof(OfflineDeviceInventoryItem), typeof(DeviceAssembly),
                 typeof(OfflineIntrinsicInventory), typeof(OfflineIntrinsicInventoryItem), typeof(IntrinsicDisplaySlot),
                 typeof(OfflineResourceFileDescription), typeof(OfflineResourceFileKind), typeof(OfflineResourceFileStatus),
-                typeof(OfflineResourceBrowseRow), typeof(OfflineResourceAssociationState)
+                typeof(OfflineResourceBrowseRow), typeof(OfflineResourceAssociationState),
+                typeof(VisionDataType), typeof(VisionWorkflow), typeof(VisionOperatorNode),
+                typeof(VisionExecutionConnection), typeof(VisionPortReference), typeof(VisionDataBinding)
             };
             var owner = typeof(CameraConfigurationProfile).Assembly;
 #if FORMAL_MODEL
@@ -1591,6 +1595,56 @@ namespace FireflyLite.Hardware.OfflineChecks
             Throws<ArgumentNullException>(() => OfflineResourceBrowseRow.Build(samples, null));
             Throws<ArgumentException>(() => OfflineResourceBrowseRow.Build(samples,
                 new OfflineResourceFileDescription[] { null }));
+        }
+
+        /// <summary>HW-07e：确认静态视觉声明与检查器来自本次模式指定的程序集。</summary>
+        private static void VerifyVisionAssemblyBoundary()
+        {
+            // 1、仅检查公开类型身份，不创建执行器、不扫描设备程序集。
+            Type[] types = { typeof(VisionPortDefinition), typeof(OperatorDefinition),
+                typeof(OperatorRegistry), typeof(WorkflowValidator), typeof(VisionParameterDefinition),
+                typeof(VisionParameterType), typeof(VisionParameterChoice) };
+            var owner = typeof(WorkflowValidator).Assembly;
+#if FORMAL_MODEL
+            // 2a、正式模式必须使用真实 Vision DLL，且不能重复编译进测试程序集。
+            Require(owner.GetName().Name == "FireflyLite.Vision"
+                && owner != typeof(Program).Assembly, "Formal Vision assembly not referenced");
+#else
+            // 2b、源码模式仍仅链接审查过的声明及静态文档检查。
+            Require(owner == typeof(Program).Assembly, "Linked Vision source assembly changed");
+#endif
+            // 3、确认声明、注册和静态检查器均来自同一程序集。
+            foreach (Type type in types)
+                Require(type.IsPublic && type.Assembly == owner,
+                    "Public Vision boundary changed: " + type.FullName);
+            Console.WriteLine("VISION_ASSEMBLY: " + owner.GetName().Name);
+        }
+
+        /// <summary>验证浏览声明与逻辑端口身份独立，不将相同文本或枚举值解释为数据连接。</summary>
+        private static void OfflineResourceDeclarationIsolation()
+        {
+            // 1、人工资料使用相同文本标识，但各自描述不同的离线概念。
+            var sample = new OfflineCameraSample("fixture", null, OfflineCameraSampleOrigin.Synthetic,
+                OfflineCameraSampleKind.Height, OfflineCameraView.Unknown, 1, 1,
+                resourceId: "fixture");
+            var set = new OfflineCameraSampleSet("fixture", new[] { sample });
+            var file = new OfflineResourceFileDescription("fixture", OfflineResourceFileKind.Depth,
+                declaredFormat: "example", status: OfflineResourceFileStatus.ReportedMissing);
+            var row = OfflineResourceBrowseRow.Build(set, new[] { file })[0];
+
+            // 2、文本身份唯一不等于类别匹配或文件存在；保留不同声明供人工复核。
+            Require(row.AssociationState == OfflineResourceAssociationState.Unique
+                && row.Sample.Kind == OfflineCameraSampleKind.Height
+                && row.UniqueDescription.Kind == OfflineResourceFileKind.Depth
+                && row.UniqueDescription.Status == OfflineResourceFileStatus.ReportedMissing,
+                "Browsing association rewrote independent metadata");
+
+            // 3、独立的普通文本端口即使同名，也不被浏览结果修改或自动写入文档。
+            var port = new VisionPortDefinition("fixture", "Fixture", VisionDataType.Text);
+            var document = new VisionWorkflow();
+            Require(port.Key == row.Sample.SampleId && port.DataType == VisionDataType.Text
+                && document.Nodes.Count == 0 && document.DataBindings.Count == 0
+                && document.Outputs.Count == 0, "Independent metadata altered port or document");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
