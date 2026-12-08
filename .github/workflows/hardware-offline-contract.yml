@@ -8,22 +8,71 @@ permissions:
 jobs:
   contract:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: linked-source
+            formal: 'false'
+          - mode: formal-model
+            formal: 'true'
+    env:
+      CHECK_MODE: ${{ matrix.mode }}
+      USE_FORMAL_MODEL: ${{ matrix.formal }}
     steps:
       - uses: actions/checkout@v4
       - uses: microsoft/setup-msbuild@v2
-      - name: Build reviewed offline source subset
+      - name: Inspect model project reference boundary
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          # 独立测试项目仅包含经审查的内存对象相关源码，不启动 Shell 或访问真实设备。
-          msbuild Firefly/FireflyLite.Hardware.OfflineChecks/FireflyLite.Hardware.OfflineChecks.csproj /t:Rebuild /p:Configuration=Release /p:Platform=x64 /nologo
+          # 仅检查项目文件中的显式依赖与编译项；不加载或执行设备程序集。
+          [xml]$model = Get-Content -LiteralPath 'Firefly/FireflyLite.Model/FireflyLite.Model.csproj' -Raw
+          if ($model.SelectNodes("//*[local-name()='ProjectReference']").Count -ne 0) {
+            throw 'Model must not introduce reverse project references.'
+          }
+          $allowed = @('System', 'Newtonsoft.Json', 'System.Core', 'System.IO.Compression', 'System.Xml.Linq', 'System.Data.DataSetExtensions', 'Microsoft.CSharp', 'System.Data', 'System.Net.Http', 'System.Xml')
+          foreach ($reference in $model.SelectNodes("//*[local-name()='Reference']")) {
+            $name = ($reference.GetAttribute('Include') -split ',')[0]
+            if ($allowed -cnotcontains $name) { throw "Unreviewed Model assembly reference: $name" }
+          }
+          $sources = @($model.SelectNodes("//*[local-name()='Compile']") | ForEach-Object { $_.GetAttribute('Include') })
+          foreach ($source in @('Devices\CameraConfigurationProfile.cs', 'Devices\OfflineCameraSample.cs', 'Devices\OfflineDeviceInventory.cs')) {
+            if (@($sources | Where-Object { $_ -ceq $source }).Count -ne 1) {
+              throw "Missing or duplicated public model source: $source"
+            }
+          }
+      - uses: NuGet/setup-nuget@v2
+        if: matrix.formal == 'true'
+      - name: Restore formal Model dependencies
+        if: matrix.formal == 'true'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          nuget restore Firefly/FireflyLite.Model/packages.config -PackagesDirectory Firefly/packages -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw 'Model NuGet restore failed.' }
+      - name: Build reviewed offline contract project
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 两种模式各自构建，正式模式仅追加 Model 项目引用；不启动 Shell 或访问真实设备。
+          msbuild Firefly/FireflyLite.Hardware.OfflineChecks/FireflyLite.Hardware.OfflineChecks.csproj /t:Rebuild /p:Configuration=Release /p:Platform=x64 /p:UseFormalModel=$env:USE_FORMAL_MODEL /nologo
           if ($LASTEXITCODE -ne 0) { throw 'Offline contract build failed.' }
       - name: Run fixed contract checks and verify count
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = 'Firefly/FireflyLite.Hardware.OfflineChecks/bin/x64/Release/FireflyLite.Hardware.OfflineChecks.exe'
+          $directory = 'Firefly/FireflyLite.Hardware.OfflineChecks/bin/x64/Release'
+          $expectedAssembly = 'FireflyLite.Hardware.OfflineChecks'
+          if ($env:USE_FORMAL_MODEL -eq 'true') {
+            $directory = Join-Path $directory 'FormalModel'
+            $expectedAssembly = 'FireflyLite.Model'
+            if (-not (Test-Path -LiteralPath (Join-Path $directory 'FireflyLite.Model.dll') -PathType Leaf)) {
+              throw 'Formal Model DLL missing from test output.'
+            }
+          }
+          $exe = Join-Path $directory 'FireflyLite.Hardware.OfflineChecks.exe'
           if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Offline checks executable missing.' }
           New-Item -ItemType Directory -Path hardware-offline-results -Force | Out-Null
           # 保留真实输出；非零退出或检查数量不符均使 CI 失败。
@@ -40,6 +89,11 @@ jobs:
             'ModelDefaults', 'ModelReportedValues'
           )
           $actual = @($log | Where-Object { $_ -match '^PASS ' } | ForEach-Object { $_.Substring(5) })
+          # 确认运行的实际程序集来源，防止两种模式都误跑同一套源码输出。
+          $assemblyLines = @($log | Where-Object { $_ -match '^MODEL_ASSEMBLY: ' })
+          if ($assemblyLines.Count -ne 1 -or $assemblyLines[0] -cne "MODEL_ASSEMBLY: $expectedAssembly") {
+            throw 'Unexpected model assembly origin.'
+          }
           if ($exit -ne 0 -or $actual.Count -ne $expected.Count -or $log -notcontains 'HW-01d: 15/15') {
             throw 'Offline contract checks failed or count differs.'
           }
@@ -51,6 +105,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: hardware-offline-contract-results
+          name: hardware-offline-contract-results-${{ matrix.mode }}
           path: hardware-offline-results/
           if-no-files-found: warn
