@@ -55,6 +55,7 @@
   <ItemGroup Condition="'$(UseFormalModel)' != 'true'">
     <!-- 相机模块仅含离线资料说明，不包含实际驱动。 -->
     <Compile Include="..\FireflyLite.Hardware.Camera.Base\OfflineCameraModuleDescription.cs" />
+    <Compile Include="..\FireflyLite.Hardware.Camera.Base\OfflineCameraConfigurationText.cs" />
     <Compile Include="..\FireflyLite.Hardware.Camera.Kwm\KwmOfflineModule.cs" />
     <Compile Include="..\FireflyLite.Hardware.Camera.Rvb\RvbOfflineModule.cs" />
     <!-- HW-07c：仅链接视觉端口定义、注册及静态文档检查，不链接执行器。 -->
