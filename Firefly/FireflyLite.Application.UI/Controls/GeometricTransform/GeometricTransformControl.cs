@@ -94,22 +94,32 @@ namespace FireflyLite.Application.UI.Controls
             var draft = _referenceBaseline ?? throw new InvalidOperationException("未配置参考预览。");
             if (ActiveParameters.HasInvalidInput) throw new ArgumentException("参数尚未输入完整。");
             if (!LivePreview) return draft;
-            // 九宫格、相对中心及强制等比约束沿用现有显示模型。
-            switch (ActiveParameters)
+            // 参考预览与后续正式请求共用冻结参数及基准解析规则。
+            return CaptureParameters().ResolveReference(draft.Baseline, out _);
+        }
+
+        /// <summary>读取当前页的合法数值并冻结，不改变输入、页签或对象状态。</summary>
+        /// <returns>与控件生命周期无关的不可变参数快照。</returns>
+        public TransformParametersSnapshot CaptureParameters()
+        {
+            var page=ActiveParameters;
+            if(page.HasInvalidInput)throw new ArgumentException("参数尚未输入完整。");
+            // 五类页面仅在这里读取控件值，宿主不再自行拼装参数。
+            switch(page)
             {
                 case MoveControl move:
-                    return draft.Move((double)move.DeltaX, (double)move.DeltaY);
+                    return TransformParametersSnapshot.Move((double)move.DeltaX,(double)move.DeltaY);
                 case RotateControl rotate:
-                    var center = new PlanarPoint((double)rotate.CenterX, (double)rotate.CenterY);
-                    if (rotate.RelativeToCenter) center = draft.ResolveRelativeCenter(center);
-                    return draft.Rotate((double)rotate.Angle, center);
+                    return TransformParametersSnapshot.Rotate((double)rotate.Angle,
+                        new PlanarPoint((double)rotate.CenterX,(double)rotate.CenterY),rotate.RelativeToCenter);
                 case ScaleControl scale:
-                    return draft.Scale((double)scale.PercentX, (double)scale.PercentY, draft.GetPivot((int)scale.Pivot));
+                    return TransformParametersSnapshot.Scale((double)scale.PercentX,(double)scale.PercentY,
+                        (int)scale.Pivot,scale.LockRatio);
                 case MirrorControl mirror:
-                    return draft.Mirror(mirror.FlipLeftRight, draft.GetPivot((int)mirror.Pivot));
+                    return TransformParametersSnapshot.Mirror(mirror.FlipLeftRight,(int)mirror.Pivot);
                 case SkewControl skew:
-                    return draft.Skew(skew.AlongX, (double)skew.Angle, draft.GetPivot((int)skew.Pivot));
-                default: throw new NotSupportedException("未知参考预览类型。");
+                    return TransformParametersSnapshot.Skew(skew.AlongX,(double)skew.Angle,(int)skew.Pivot);
+                default:throw new NotSupportedException("未知几何变换参数页。");
             }
         }
 
@@ -274,7 +284,11 @@ namespace FireflyLite.Application.UI.Controls
             // 3、只发一次，目标由按钮决定。对象怎么变换、复制不复制，由编辑器决定。
             if (ApplyRequested != null)
             {
-                ApplyRequested(this, new TransformApplyEventArgs(target));
+                // 输入已收下，冻结当前页数值；事件处理方无需再次读取活动控件。
+                TransformParametersSnapshot parameters;
+                try { parameters=CaptureParameters(); }
+                catch(ArgumentException) { return; }
+                ApplyRequested(this, new TransformApplyEventArgs(target, parameters));
             }
         }
 

@@ -163,6 +163,7 @@
       <SubType>UserControl</SubType>
     </Compile>
     <Compile Include="Controls\GeometricTransform\TransformApplyEventArgs.cs" />
+    <Compile Include="Controls\GeometricTransform\GeometricTransformRequest.cs" />
     <Compile Include="Controls\GeometricTransform\TransformApplyTarget.cs" />
     <Compile Include="Controls\GeometricTransform\TransformKind.cs" />
     <Compile Include="Controls\Hatch\HatchBackgroundEditorForm.cs">

@@ -18,6 +18,108 @@ namespace FireflyLite.Tests.ObjectProperties
 
         #region 测试方法
 
+        /// <summary>五类冻结参数使用统一绝对基准，参考预览与已有变换语义一致。</summary>
+        [TestMethod]
+        public void GeometricRequest_ResolvesAllFiveKindsFromSameBaseline()
+        {
+            var item=new RectangleObject(10,20,0,40,10);
+            var items=new ObjectCollection();
+            items.Add(item);
+            Assert.IsTrue(items.TryGetVersion(item.Id,out var version));
+            var baseline=ObjectPlacementAdapter.Read(item);
+            var draft=new DisplayTransformDraft(baseline);
+            var center=new PlanarPoint(30,25);
+            var input=new[]{
+                TransformParametersSnapshot.Move(5,8),
+                TransformParametersSnapshot.Rotate(90,new PlanarPoint(2,-3),true),
+                TransformParametersSnapshot.Scale(200,50,6,false),
+                TransformParametersSnapshot.Mirror(true,2),
+                TransformParametersSnapshot.Skew(false,30,4)};
+            var expected=new[]{
+                draft.Move(5,8),
+                draft.Rotate(90,new PlanarPoint(32,22)),
+                draft.Scale(200,50,draft.GetPivot(6)),
+                draft.Mirror(true,draft.GetPivot(2)),
+                draft.Skew(false,30,center)};
+            for(int i=0;i<input.Length;i++)
+            {
+                var request=new GeometricTransformRequest(items.Revision,version,baseline,input[i],TransformApplyTarget.Copy);
+                Assert.AreSame(version,request.Version);
+                Assert.AreSame(input[i],request.Parameters);
+                Assert.AreEqual(TransformApplyTarget.Copy,request.Target);
+                Assert.AreEqual(expected[i].GetFramePoints().Count,request.ReferencePreview.GetFramePoints().Count);
+                for(int j=0;j<expected[i].GetFramePoints().Count;j++)
+                {
+                    var a=expected[i].GetFramePoints()[j];
+                    var b=request.ReferencePreview.GetFramePoints()[j];
+                    Assert.AreEqual(a.X,b.X,1e-8);
+                    Assert.AreEqual(a.Y,b.Y,1e-8);
+                }
+                Assert.AreEqual(1L,items.Revision);
+            }
+            Assert.AreEqual(new PlanarPoint(32,22),new GeometricTransformRequest(1,version,baseline,input[1],
+                TransformApplyTarget.Original).ResolvedPivot.Value);
+            Assert.IsFalse(new GeometricTransformRequest(1,version,baseline,input[0],
+                TransformApplyTarget.Original).ResolvedPivot.HasValue);
+        }
+
+        /// <summary>参数快照拒绝非法比例、倾斜及不匹配身份，不影响正式原稿。</summary>
+        [TestMethod]
+        public void GeometricRequest_RejectsInvalidParametersAndMismatchedIdentity()
+        {
+            var items=new ObjectCollection();
+            var circle=new CircleObject();
+            items.Add(circle);
+            Assert.IsTrue(items.TryGetVersion(circle.Id,out var version));
+            var baseline=ObjectPlacementAdapter.Read(circle);
+            Assert.ThrowsException<ArgumentException>(()=>TransformParametersSnapshot.Scale(100,200,4,true));
+            Assert.ThrowsException<ArgumentOutOfRangeException>(()=>TransformParametersSnapshot.Skew(true,90,4));
+            Assert.ThrowsException<ArgumentException>(()=>new GeometricTransformRequest(1,version,baseline,
+                TransformParametersSnapshot.Scale(100,200,4,false),TransformApplyTarget.Original));
+            Assert.ThrowsException<NotSupportedException>(()=>new GeometricTransformRequest(1,version,baseline,
+                TransformParametersSnapshot.Skew(true,20,4),TransformApplyTarget.Original));
+            Assert.ThrowsException<ArgumentException>(()=>new GeometricTransformRequest(1,version,
+                ObjectPlacementAdapter.Read(new RectangleObject()),TransformParametersSnapshot.Move(1,1),
+                TransformApplyTarget.Original));
+            Assert.AreEqual(1L,items.Revision);
+        }
+
+        /// <summary>公共参数页冻结后切换页签不污染快照，原有参考预览仍不发布应用。</summary>
+        [TestMethod]
+        public void GeometricControl_CapturesPageAndKeepsReferenceModeReadOnly()
+        {
+            using(var control=new GeometricTransformControl())
+            {
+                var baseline=ObjectPlacementAdapter.Read(new RectangleObject(10,20,0,40,10));
+                control.UseReferencePreview(baseline);
+                control.SelectKind(TransformKind.Move);
+                var frozen=control.CaptureParameters();
+                Assert.AreEqual(TransformKind.Move,frozen.Kind);
+                control.SelectKind(TransformKind.Scale);
+                Assert.AreEqual(TransformKind.Scale,control.CaptureParameters().Kind);
+                Assert.AreEqual(TransformKind.Move,frozen.Kind);
+                Assert.AreEqual(baseline.ObjectId,control.ReadReferencePreview().ObjectId);
+                int events=0;
+                control.ApplyRequested+=(sender,args)=>events++;
+                typeof(GeometricTransformControl).GetMethod("Submit",BindingFlags.Instance|BindingFlags.NonPublic)
+                    .Invoke(control,new object[]{TransformApplyTarget.Copy});
+                Assert.AreEqual(0,events);
+            }
+            using(var control=new GeometricTransformControl())
+            {
+                TransformApplyEventArgs received=null;
+                control.ApplyRequested+=(sender,args)=>received=args;
+                control.SelectKind(TransformKind.Move);
+                typeof(GeometricTransformControl).GetMethod("Submit",BindingFlags.Instance|BindingFlags.NonPublic)
+                    .Invoke(control,new object[]{TransformApplyTarget.Original});
+                Assert.IsNotNull(received);
+                Assert.AreEqual(TransformApplyTarget.Original,received.Target);
+                Assert.AreEqual(TransformKind.Move,received.Parameters.Kind);
+                control.SelectKind(TransformKind.Rotate);
+                Assert.AreEqual(TransformKind.Move,received.Parameters.Kind);
+            }
+        }
+
         /// <summary>悬停与点击共享控制点命中；悬停不修改对象或创建编辑草稿。</summary>
         [TestMethod]
         public void CanvasHover_UsesCurrentDisplayAndExistingHandlesWithoutEdits()
