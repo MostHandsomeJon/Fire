@@ -343,13 +343,15 @@ namespace FireflyLite.Tests.ObjectProperties
                 var list = Field<ObjectListControl>(form, "objectList");
                 var canvas = Field<DrawingCanvasControl>(form, "drawingCanvas");
                 var panel = Field<ObjectPropertiesPanel>(form, "propertiesPanel");
-                Assert.AreEqual(3, layout.ColumnCount);
+                Assert.AreEqual(5, layout.ColumnCount);
                 var listSection = Field<SectionPanel>(form, "_objectSection");
                 var canvasSection = Field<SectionPanel>(form, "_canvasSection");
                 var propertySection = Field<SectionPanel>(form, "_propertySection");
                 Assert.AreEqual(0, layout.GetColumn(listSection));
-                Assert.AreEqual(1, layout.GetColumn(canvasSection));
-                Assert.AreEqual(2, layout.GetColumn(propertySection));
+                Assert.AreEqual(1, layout.GetColumn(Field<Panel>(form, "_leftGrip")));
+                Assert.AreEqual(2, layout.GetColumn(canvasSection));
+                Assert.AreEqual(3, layout.GetColumn(Field<Panel>(form, "_rightGrip")));
+                Assert.AreEqual(4, layout.GetColumn(propertySection));
                 Assert.AreSame(listSection.ContentPanel, list.Parent);
                 Assert.AreSame(canvasSection.ContentPanel, canvas.Parent);
                 Assert.AreSame(propertySection.ContentPanel, panel.Parent);
@@ -464,7 +466,7 @@ namespace FireflyLite.Tests.ObjectProperties
                     Assert.AreEqual(1800, editor.Width);
                     int expandedCanvas = canvas.Width;
                     int left = editor.GetColumnWidths()[0];
-                    int right = editor.GetColumnWidths()[2];
+                    int right = editor.GetColumnWidths()[4];
                     double scale = editor.DeviceDpi / 96d;
                     Assert.IsTrue(left <= Math.Round(300 * scale) + 2, "列表列超过上限：" + left);
                     Assert.IsTrue(right <= Math.Round(390 * scale) + 2, "属性列超过上限：" + right);
@@ -484,8 +486,73 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreSame(original, session.Current);
                 Assert.AreSame(canvas, Field<DrawingCanvasControl>(form, "drawingCanvas"));
                 Assert.AreEqual(SizeType.Absolute, editor.ColumnStyles[0].SizeType);
-                Assert.AreEqual(SizeType.Percent, editor.ColumnStyles[1].SizeType);
-                Assert.AreEqual(SizeType.Absolute, editor.ColumnStyles[2].SizeType);
+                Assert.AreEqual(SizeType.Percent, editor.ColumnStyles[2].SizeType);
+                Assert.AreEqual(SizeType.Absolute, editor.ColumnStyles[4].SizeType);
+            }
+        }
+
+        /// <summary>真实分隔区的拖动回调、单侧重置及窄窗恢复不产生工程修改。</summary>
+        [TestMethod]
+        public void Editor_ResizeGripsPreserveIndependentWidthsAndDraft()
+        {
+            using (var session = FireflyLite.Model.Project.ProjectSession.CreateNew("拖动布局"))
+            using (var form = new ProjectEditorForm(session, message => false))
+            {
+                form.Show();
+                var root = Field<TableLayoutPanel>(form, "rootLayout");
+                var layout = Field<TableLayoutPanel>(form, "editorLayout");
+                var left = Field<Panel>(form, "_leftGrip");
+                var right = Field<Panel>(form, "_rightGrip");
+                var canvas = Field<DrawingCanvasControl>(form, "drawingCanvas");
+                var original = session.Current;
+                var name = Field<TextBox>(form, "_projectNameInput");
+                name.Text = "保留草稿";
+                root.SuspendLayout();
+                try
+                {
+                    // 1、使用真实布局宽度避开 CI 屏幕最大跟踪尺寸限制。
+                    layout.Width = 1800;
+                    layout.PerformLayout();
+                    var initial = layout.GetColumnWidths();
+
+                    // 2、调用实际已绑定的鼠标回调；坐标由真实分隔区换算。
+                    Invoke(form, "OnGripMouseDown", left, new MouseEventArgs(MouseButtons.Left, 1, 1, 10, 0));
+                    Assert.IsTrue(left.Capture);
+                    Invoke(form, "OnGripMouseMove", left, new MouseEventArgs(MouseButtons.Left, 0, 41, 10, 0));
+                    Invoke(form, "OnGripMouseUp", left, new MouseEventArgs(MouseButtons.Left, 1, 1, 10, 0));
+                    var afterLeft = layout.GetColumnWidths();
+                    Assert.IsTrue(afterLeft[0] > initial[0]);
+                    Assert.AreEqual(initial[4], afterLeft[4]);
+                    Assert.IsFalse(left.Capture);
+                    Assert.AreEqual(FireflyTheme.Divider, left.BackColor);
+
+                    Invoke(form, "OnGripMouseDown", right, new MouseEventArgs(MouseButtons.Left, 1, 1, 10, 0));
+                    Invoke(form, "OnGripMouseMove", right, new MouseEventArgs(MouseButtons.Left, 0, -39, 10, 0));
+                    Invoke(form, "OnGripMouseUp", right, new MouseEventArgs(MouseButtons.Left, 1, 1, 10, 0));
+                    var desired = layout.GetColumnWidths();
+                    Assert.AreEqual(afterLeft[0], desired[0]);
+                    Assert.IsTrue(desired[4] > afterLeft[4]);
+
+                    // 3、窄窗不覆盖中间区域；恢复宽度后还原原偏好。
+                    layout.Width = 1100;
+                    layout.PerformLayout();
+                    var narrow = layout.GetColumnWidths();
+                    Assert.IsTrue(narrow[2] >= Math.Min(420, 1100 / 3));
+                    layout.Width = 1800;
+                    layout.PerformLayout();
+                    Assert.AreEqual(desired[0], layout.GetColumnWidths()[0]);
+                    Assert.AreEqual(desired[4], layout.GetColumnWidths()[4]);
+
+                    // 4、双击恢复仅一侧，未保存输入、正式快照和画布实例不变。
+                    Invoke(form, "OnGripDoubleClick", left, EventArgs.Empty);
+                    Assert.AreEqual(initial[0], layout.GetColumnWidths()[0]);
+                    Assert.AreEqual(desired[4], layout.GetColumnWidths()[4]);
+                    Assert.AreSame(canvas, Field<DrawingCanvasControl>(form, "drawingCanvas"));
+                    Assert.AreEqual("保留草稿", name.Text);
+                    Assert.AreSame(original, session.Current);
+                    Assert.IsTrue(form.HasUnsavedWork);
+                }
+                finally { root.ResumeLayout(true); }
             }
         }
 

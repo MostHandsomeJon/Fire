@@ -52,6 +52,15 @@ namespace FireflyLite.Application.ProjectEditor
 
         /// <summary>列宽调整期间防止布局消息重入。</summary>
         private bool _adjustingEditorColumns;
+
+        /// <summary>用户选择的侧栏逻辑宽度，仅保存于本窗口；空值使用自动布局。</summary>
+        private int? _preferredLeftWidth;
+        private int? _preferredRightWidth;
+
+        /// <summary>当前拖动分隔区及起始屏幕坐标、列宽（设备像素）。</summary>
+        private Control _activeGrip;
+        private int _gripStartX;
+        private int _gripStartWidth;
         /// <summary>测试或旧入口提供的二选一关闭确认策略。</summary>
         private readonly bool _customConfirm;
         /// <summary>是否已经成功应用本次工程编辑。</summary>
@@ -176,6 +185,9 @@ namespace FireflyLite.Application.ProjectEditor
             if (LicenseManager.UsageMode == LicenseUsageMode.Designtime || DesignMode) return;
             // 仅运行时调整列宽；设计器仍可直接编辑原三栏布局。
             editorLayout.SizeChanged += OnEditorLayoutSizeChanged;
+            // 拖动事件只在运行时绑定；Designer 保留可直接选择的静态分隔区。
+            BindEditorGrip(_leftGrip);
+            BindEditorGrip(_rightGrip);
             // 运行时状态文字保留完整提示；设计器继续显示静态示例。
             foreach (var label in new[] { notice, sessionStatus, actionStatus })
             {
@@ -223,6 +235,8 @@ namespace FireflyLite.Application.ProjectEditor
         /// <summary>实际跨屏 DPI 改变后重新计算列宽，保留已有编辑内容。</summary>
         protected override void OnDpiChanged(DpiChangedEventArgs e)
         {
+            // 旧设备像素起点在跨屏后失效，先结束拖动再按逻辑偏好重算。
+            FinishGripDrag();
             base.OnDpiChanged(e);
             if (LicenseManager.UsageMode != LicenseUsageMode.Designtime && !DesignMode)
             {
@@ -319,32 +333,173 @@ namespace FireflyLite.Application.ProjectEditor
             return Math.Max(1, (int)Math.Round(logical * editorLayout.DeviceDpi / 96d));
         }
 
+        /// <summary>注册单条分隔区的纯布局交互，并提供操作提示。</summary>
+        /// <param name="grip">Designer 中已有的分隔区。</param>
+        private void BindEditorGrip(Control grip)
+        {
+            grip.MouseDown += OnGripMouseDown;
+            grip.MouseMove += OnGripMouseMove;
+            grip.MouseUp += OnGripMouseUp;
+            grip.MouseCaptureChanged += OnGripCaptureChanged;
+            grip.DoubleClick += OnGripDoubleClick;
+            informationTips.SetToolTip(grip, "左右拖动调整宽度，双击恢复自动布局");
+        }
+
+        /// <summary>解除单条分隔区的布局事件，兼容部分初始化后的释放。</summary>
+        /// <param name="grip">待解绑的分隔区。</param>
+        private void UnbindEditorGrip(Control grip)
+        {
+            if (grip == null) return;
+            grip.MouseDown -= OnGripMouseDown;
+            grip.MouseMove -= OnGripMouseMove;
+            grip.MouseUp -= OnGripMouseUp;
+            grip.MouseCaptureChanged -= OnGripCaptureChanged;
+            grip.DoubleClick -= OnGripDoubleClick;
+        }
+
+        /// <summary>记录拖动起点；使用屏幕坐标避免分隔区自身移动导致增量抖动。</summary>
+        /// <param name="sender">被拖动的分隔区。</param>
+        /// <param name="e">鼠标按下事件。</param>
+        private void OnGripMouseDown(object sender, MouseEventArgs e)
+        {
+            if (_released || e.Button != MouseButtons.Left || e.Clicks != 1 ||
+                !(sender is Control grip) || (grip != _leftGrip && grip != _rightGrip)) return;
+            FinishGripDrag();
+            // 1、记录真实已分配列宽，而不是可能因窄窗压缩而未兑现的逻辑偏好。
+            _activeGrip = grip;
+            _gripStartX = grip.PointToScreen(e.Location).X;
+            _gripStartWidth = editorLayout.GetColumnWidths()[grip == _leftGrip ? 0 : 4];
+            // 2、捕获鼠标以支持指针离开窄分隔区域后的连续拖动。
+            grip.Capture = true;
+            grip.BackColor = FireflyTheme.TabAccent;
+        }
+
+        /// <summary>根据屏幕位移更新被拖动侧的宽度偏好，另一侧偏好保持不变。</summary>
+        /// <param name="sender">捕获鼠标的分隔区。</param>
+        /// <param name="e">鼠标移动事件。</param>
+        private void OnGripMouseMove(object sender, MouseEventArgs e)
+        {
+            if (_released || _activeGrip == null || !ReferenceEquals(sender, _activeGrip) ||
+                !_activeGrip.Capture || (e.Button & MouseButtons.Left) == 0) return;
+
+            // 1、以起点为基准计算位移，左栏向右变宽，右栏向左变宽。
+            int delta = _activeGrip.PointToScreen(e.Location).X - _gripStartX;
+            bool left = _activeGrip == _leftGrip;
+            if (delta == 0) return;
+            int requested = _gripStartWidth + (left ? delta : -delta);
+            int width = EditorAvailableWidth();
+            int center = EditorCenterReserve(width);
+            int other = editorLayout.GetColumnWidths()[left ? 4 : 0];
+            int minimum = EditorPixels(left ? 240 : 320);
+            int maximum = Math.Min(EditorPixels(left ? 480 : 560), width - center - other);
+            // 2、过窄时不接受会覆盖画布的拖动；原偏好仍可在窗口放大后恢复。
+            if (maximum < minimum) return;
+            requested = Math.Max(minimum, Math.Min(maximum, requested));
+            int logical = (int)Math.Round(requested * 96d / Math.Max(1, editorLayout.DeviceDpi));
+            if (left) _preferredLeftWidth = logical;
+            else _preferredRightWidth = logical;
+            UpdateEditorColumns();
+        }
+
+        /// <summary>释放鼠标后结束拖动，不执行任何文档命令。</summary>
+        /// <param name="sender">分隔区。</param>
+        /// <param name="e">鼠标释放事件。</param>
+        private void OnGripMouseUp(object sender, MouseEventArgs e)
+        {
+            if (ReferenceEquals(sender, _activeGrip) && e.Button == MouseButtons.Left)
+                FinishGripDrag();
+        }
+
+        /// <summary>窗口切换等导致捕获丢失时，清除拖动状态及高亮。</summary>
+        /// <param name="sender">分隔区。</param>
+        /// <param name="e">捕获变化事件。</param>
+        private void OnGripCaptureChanged(object sender, EventArgs e)
+        {
+            if (ReferenceEquals(sender, _activeGrip) && !_activeGrip.Capture) FinishGripDrag();
+        }
+
+        /// <summary>双击仅恢复当前侧的自动宽度，保留另一侧用户选择。</summary>
+        /// <param name="sender">双击的分隔区。</param>
+        /// <param name="e">双击事件。</param>
+        private void OnGripDoubleClick(object sender, EventArgs e)
+        {
+            if (_released) return;
+            FinishGripDrag();
+            if (sender == _leftGrip) _preferredLeftWidth = null;
+            else if (sender == _rightGrip) _preferredRightWidth = null;
+            else return;
+            UpdateEditorColumns();
+        }
+
+        /// <summary>先清除活动身份，再解除捕获，避免捕获变化回调重入。</summary>
+        private void FinishGripDrag()
+        {
+            var grip = _activeGrip;
+            _activeGrip = null;
+            if (grip == null || grip.IsDisposed) return;
+            grip.BackColor = FireflyTheme.Divider;
+            if (grip.Capture) grip.Capture = false;
+        }
+
+        /// <summary>扣除两条 DPI 缩放分隔列，得到三个内容列的总预算。</summary>
+        /// <returns>非负设备像素宽度。</returns>
+        private int EditorAvailableWidth()
+        {
+            return Math.Max(0, editorLayout.ClientSize.Width - editorLayout.Padding.Horizontal - 2 * EditorPixels(8));
+        }
+
+        /// <summary>正常尺寸优先保留 420 逻辑像素；极窄时按剩余空间比例回退。</summary>
+        /// <param name="width">三个内容列的总预算。</param>
+        /// <returns>画布列的最小预算（未扣除边框）。</returns>
+        private int EditorCenterReserve(int width)
+        {
+            int preferred = EditorPixels(420);
+            return Math.Min(preferred, Math.Max(width / 3, width - EditorPixels(240) - EditorPixels(320)));
+        }
+
         /// <summary>在侧栏合理范围内优先给二维画布分配剩余空间。</summary>
         private void UpdateEditorColumns()
         {
             if (_adjustingEditorColumns || _released || Disposing || IsDisposed ||
-                editorLayout == null || editorLayout.ColumnStyles.Count != 3) return;
-            int width = editorLayout.ClientSize.Width - editorLayout.Padding.Horizontal;
+                editorLayout == null || editorLayout.ColumnStyles.Count != 5) return;
+            int width = EditorAvailableWidth();
             if (width <= 0) return;
 
-            // 1、普通宽度沿用接近现有的比例，但侧栏设逻辑尺寸上限。
-            int left = Math.Max(EditorPixels(240), Math.Min(EditorPixels(300), (int)Math.Round(width * 0.21d)));
-            int right = Math.Max(EditorPixels(320), Math.Min(EditorPixels(390), (int)Math.Round(width * 0.28d)));
+            // 1、默认沿用紧凑宽度；拖动后的逻辑偏好在缩放和 DPI 变化时保持。
+            int minLeft = EditorPixels(240), minRight = EditorPixels(320);
+            int left = _preferredLeftWidth.HasValue
+                ? EditorPixels(Math.Max(240, Math.Min(480, _preferredLeftWidth.Value)))
+                : Math.Max(minLeft, Math.Min(EditorPixels(300), (int)Math.Round(width * 0.21d)));
+            int right = _preferredRightWidth.HasValue
+                ? EditorPixels(Math.Max(320, Math.Min(560, _preferredRightWidth.Value)))
+                : Math.Max(minRight, Math.Min(EditorPixels(390), (int)Math.Round(width * 0.28d)));
 
-            // 2、窄窗优先预留画布空间。极窄的临时布局允许侧栏降到参考最小值以下，
-            //    避免绝对列宽总和超过客户区；正式窗体仍使用 Designer 的最小尺寸约束。
-            int center = Math.Min(EditorPixels(420), Math.Max(1, width / 3));
-            int budget = Math.Max(0, width - center);
+            // 2、优先压缩超过侧栏参考最小值的部分；仅在临时空间不足时按比例回退，
+            //    不改写用户偏好，恢复宽裕窗口后自动还原。
+            int budget = Math.Max(0, width - EditorCenterReserve(width));
             if (left + right > budget)
             {
-                left = (int)((long)budget * left / (left + right));
-                right = budget - left;
+                if (budget >= minLeft + minRight)
+                {
+                    int extra = budget - minLeft - minRight;
+                    int totalExtra = left + right - minLeft - minRight;
+                    left = minLeft + (int)((long)extra * (left - minLeft) / totalExtra);
+                    right = budget - left;
+                }
+                else
+                {
+                    left = (int)((long)budget * minLeft / (minLeft + minRight));
+                    right = budget - left;
+                }
             }
 
             var leftStyle = editorLayout.ColumnStyles[0];
-            var rightStyle = editorLayout.ColumnStyles[2];
+            var rightStyle = editorLayout.ColumnStyles[4];
+            int gripWidth = EditorPixels(8);
             if (leftStyle.SizeType == SizeType.Absolute && rightStyle.SizeType == SizeType.Absolute &&
-                Math.Abs(leftStyle.Width - left) < 0.5f && Math.Abs(rightStyle.Width - right) < 0.5f)
+                Math.Abs(leftStyle.Width - left) < 0.5f && Math.Abs(rightStyle.Width - right) < 0.5f &&
+                Math.Abs(editorLayout.ColumnStyles[1].Width - gripWidth) < 0.5f &&
+                Math.Abs(editorLayout.ColumnStyles[3].Width - gripWidth) < 0.5f)
                 return;
 
             // 3、批量更新列宽，防止两次布局导致闪烁或临时覆盖；不重新创建任何编辑器。
@@ -356,6 +511,8 @@ namespace FireflyLite.Application.ProjectEditor
                 leftStyle.Width = left;
                 rightStyle.SizeType = SizeType.Absolute;
                 rightStyle.Width = right;
+                editorLayout.ColumnStyles[1].Width = gripWidth;
+                editorLayout.ColumnStyles[3].Width = gripWidth;
             }
             finally
             {
@@ -809,6 +966,9 @@ namespace FireflyLite.Application.ProjectEditor
             if (_released) return;
             _released = true;
             ProjectSaved = null;
+            FinishGripDrag();
+            UnbindEditorGrip(_leftGrip);
+            UnbindEditorGrip(_rightGrip);
             if (editorLayout != null) editorLayout.SizeChanged -= OnEditorLayoutSizeChanged;
             if (_informationSection != null) _informationSection.CollapsedChanged -= OnInformationCollapsedChanged;
             if (_projectDescriptionInput != null) _projectDescriptionInput.SizeChanged -= OnDescriptionLayoutChanged;

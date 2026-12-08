@@ -29,6 +29,9 @@ namespace FireflyLite.Application.ProjectEditor
         private SectionPanel _objectSection;
         private SectionPanel _canvasSection;
         private SectionPanel _propertySection;
+        /// <summary>仅负责布局拖动的两个窄分隔区，复用公共主题，不承载业务。</summary>
+        private Panel _leftGrip;
+        private Panel _rightGrip;
         private TabPage projectInfoPage;
         private TabPage workpieceInfoPage;
         private TableLayoutPanel _projectInfoPanel;
@@ -92,6 +95,8 @@ namespace FireflyLite.Application.ProjectEditor
             this._objectSection = new SectionPanel();
             this._canvasSection = new SectionPanel();
             this._propertySection = new SectionPanel();
+            this._leftGrip = new Panel();
+            this._rightGrip = new Panel();
             this.projectInfoPage = new TabPage();
             this.workpieceInfoPage = new TabPage();
             this._projectInfoPanel = new TableLayoutPanel();
@@ -453,12 +458,14 @@ namespace FireflyLite.Application.ProjectEditor
             this.editorLayout.Name = "editorLayout";
             this.editorLayout.BackColor = FireflyTheme.ContentBack;
             this.editorLayout.Dock = DockStyle.Fill;
-            this.editorLayout.ColumnCount = 3;
+            this.editorLayout.ColumnCount = 5;
             this.editorLayout.RowCount = 1;
             // 设计时保留可视化三栏；两侧以参考宽度排版，中央使用剩余空间。
             // 运行时只调整列宽，不改变子控件身份、父级或业务数据。
             this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 280F));
+            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 8F));
             this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 8F));
             this.editorLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 380F));
             this.editorLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             this.objectList.Name = "objectList";
@@ -496,9 +503,26 @@ namespace FireflyLite.Application.ProjectEditor
             this._propertySection.Dock = DockStyle.Fill;
             this._propertySection.ContentPanel.Controls.Add(this.propertiesPanel);
             this._propertySection.ContentPanel.Controls.Add(this.discardButton);
+            // 分隔区域在 Designer 中独立占列，避免覆盖原对象或画布内容。
+            this._leftGrip.Name = "_leftGrip";
+            this._leftGrip.AccessibleName = "调整对象列表宽度";
+            this._leftGrip.AccessibleRole = AccessibleRole.Grip;
+            this._leftGrip.BackColor = FireflyTheme.Divider;
+            this._leftGrip.Cursor = Cursors.VSplit;
+            this._leftGrip.Dock = DockStyle.Fill;
+            this._leftGrip.Margin = new Padding(2, 2, 2, 5);
+            this._rightGrip.Name = "_rightGrip";
+            this._rightGrip.AccessibleName = "调整对象属性宽度";
+            this._rightGrip.AccessibleRole = AccessibleRole.Grip;
+            this._rightGrip.BackColor = FireflyTheme.Divider;
+            this._rightGrip.Cursor = Cursors.VSplit;
+            this._rightGrip.Dock = DockStyle.Fill;
+            this._rightGrip.Margin = new Padding(2, 2, 2, 5);
             this.editorLayout.Controls.Add(this._objectSection, 0, 0);
-            this.editorLayout.Controls.Add(this._canvasSection, 1, 0);
-            this.editorLayout.Controls.Add(this._propertySection, 2, 0);
+            this.editorLayout.Controls.Add(this._leftGrip, 1, 0);
+            this.editorLayout.Controls.Add(this._canvasSection, 2, 0);
+            this.editorLayout.Controls.Add(this._rightGrip, 3, 0);
+            this.editorLayout.Controls.Add(this._propertySection, 4, 0);
 
             this.statusLayout.Name = "statusLayout";
             this.statusLayout.BackColor = FireflyTheme.ContentBack;
