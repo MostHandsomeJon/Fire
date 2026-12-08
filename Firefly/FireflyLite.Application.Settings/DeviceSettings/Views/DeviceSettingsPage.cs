@@ -304,19 +304,12 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
                 // 3、逐台设备建节点；有问题标红并在标题后带问题数。
                 foreach (DeviceListItem item in items)
                 {
-                    string caption = item.Name;
-                    if (!string.IsNullOrEmpty(item.Subtitle))
-                    {
-                        caption = item.Name;
-                    }
-
-                    if (item.IssueCount > 0)
-                    {
-                        caption = caption + "（" + item.IssueCount + "）";
-                    }
+                    // 统一使用视图模型的离线文案，不在控件中推断设备连接状态。
+                    string caption = DeviceSettingsViewModelBuilder.BuildDeviceCaption(item);
 
                     TreeNode node = new TreeNode(caption) { Tag = item };
-                    if (item.IssueCount > 0)
+                    // 沿用现有错误色，仅强调配置诊断或明确的重复身份。
+                    if (item.IssueCount > 0 || item.HasDuplicateKey || !item.HasDeviceFile)
                     {
                         node.ForeColor = ErrorColor;
                     }
