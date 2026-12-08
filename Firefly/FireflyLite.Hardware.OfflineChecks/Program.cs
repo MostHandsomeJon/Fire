@@ -598,7 +598,8 @@ namespace FireflyLite.Hardware.OfflineChecks
                 typeof(OfflineCameraSampleOrigin), typeof(OfflineCameraSampleKind),
                 typeof(OfflineCameraView), typeof(OfflineDeviceInventory),
                 typeof(OfflineDeviceInventoryItem), typeof(DeviceAssembly),
-                typeof(OfflineIntrinsicInventory), typeof(OfflineIntrinsicInventoryItem), typeof(IntrinsicDisplaySlot)
+                typeof(OfflineIntrinsicInventory), typeof(OfflineIntrinsicInventoryItem), typeof(IntrinsicDisplaySlot),
+                typeof(OfflineResourceFileDescription), typeof(OfflineResourceFileKind), typeof(OfflineResourceFileStatus)
             };
             var owner = typeof(CameraConfigurationProfile).Assembly;
 #if FORMAL_MODEL
