@@ -340,6 +340,7 @@ namespace FireflyLite.Hardware.OfflineChecks
             SettingsInventoryListProjection();
             SettingsReloadSelectionIdentity();
             SettingsCameraOfflineSummary();
+            SharedCameraConfigurationText();
             SettingsIntrinsicOfflineSummary();
             SettingsIntrinsicEditorStructureRestriction();
             JsonDraftOverlayPreservesObjects();
@@ -1967,6 +1968,41 @@ namespace FireflyLite.Hardware.OfflineChecks
             Require(empty.Contains("0 条相机配置") && empty.Contains("0 条振镜配置")
                 && empty.Contains("装配问题 0") && !empty.Contains("装配关系正常"),
                 "Empty configuration overview inferred operational status");
+        }
+
+        /// <summary>HW-M03：核对公共资料描述和正式设置视图模型的只读文本一致性。</summary>
+        private static void SharedCameraConfigurationText()
+        {
+            // 1、使用已有厂家资料示例，验证公共格式器与 Settings 的文本完全一致。
+            var modules = new OfflineCameraModuleCatalog(new[]
+            {
+                KwmOfflineModule.Describe(), RvbOfflineModule.Describe()
+            });
+            foreach (var row in modules.Rows)
+            {
+                var profile = row.Example;
+                var device = new CameraDeviceFile
+                {
+                    Brand = profile.Brand, CameraType = profile.CameraType
+                };
+                var text = OfflineCameraConfigurationText.Describe(profile);
+                Require(text == DeviceSettingsViewModelBuilder.BuildCameraOfflineSummary(device)
+                    && text.Contains("原始声明：" + profile.Brand + " · " + profile.CameraType)
+                    && text.Contains("实际设备支持未验证"), "Shared camera configuration text diverged");
+            }
+
+            // 2、未知声明保持原样；缺失声明独立展示，不推断厂家支持。
+            var unknown = CameraConfigurationProfile.FromDeclaration(" fixture ", "Unknown");
+            var unknownText = OfflineCameraConfigurationText.Describe(unknown);
+            Require(unknownText.Contains("原始声明： fixture  · Unknown")
+                && unknownText.Contains("未知配置格式") && unknownText.Contains("未知成像类型"),
+                "Unknown camera declaration was normalized");
+            Require(OfflineCameraConfigurationText.Describe(
+                CameraConfigurationProfile.FromDeclaration(null, null)).Contains("原始声明：— · —")
+                && OfflineCameraConfigurationText.Describe(null) == "设备配置缺失",
+                "Missing camera declaration differs from missing document");
+            Require(typeof(OfflineCameraConfigurationText).Assembly == typeof(OfflineCameraModuleCatalog).Assembly,
+                "Shared description outside camera public assembly");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
