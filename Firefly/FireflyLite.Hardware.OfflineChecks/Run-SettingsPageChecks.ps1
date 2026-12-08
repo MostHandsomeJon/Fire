@@ -235,6 +235,69 @@ try {
         $page.remove_ResourceSelected($afterHandler)
     }
 
+    # HW-C06：用真实列表构建器和页面验证多相机人工资料，不加载实际设备配置。
+    $assembly = New-Object FireflyLite.Model.Devices.DeviceAssembly
+    $fixtures = @(
+        @{ Key = 'fixture-a'; Brand = 'KWM'; Layout = 'Mono' },
+        @{ Key = 'fixture-b'; Brand = 'RVBUST'; Layout = 'Mono' },
+        @{ Key = 'fixture-c'; Brand = 'RVBUST'; Layout = 'Stereo' },
+        @{ Key = 'fixture-a'; Brand = 'Fixture'; Layout = 'Unknown' }
+    )
+    foreach ($fixture in $fixtures) {
+        $camera = New-Object FireflyLite.Model.Devices.CameraAssembly
+        $camera.Key = $fixture.Key
+        $camera.Device = New-Object FireflyLite.Model.Devices.CameraDeviceFile
+        $camera.Device.Key = $fixture.Key
+        $camera.Device.Name = '同名资料'
+        $camera.Device.Brand = $fixture.Brand
+        $camera.Device.CameraType = $fixture.Layout
+        $assembly.Cameras.Add($camera)
+    }
+    $missing = New-Object FireflyLite.Model.Devices.CameraAssembly
+    $missing.Key = 'missing'
+    $assembly.Cameras.Add($missing)
+    $builder = [FireflyLite.Application.Settings.DeviceSettings.ViewModels.DeviceSettingsViewModelBuilder]
+    $multiItems = $builder::BuildDeviceList($assembly)
+    $form.ClientSize = New-Object System.Drawing.Size(1280, 800)
+    $page.ShowDevices($multiItems, 'C3')
+    $group = $tree.Nodes[1]
+    Assert-Check ($tree.Nodes.Count -eq 2 -and $group.Text -ceq '相机（5）' -and $group.Nodes.Count -eq 5) 'Multi-camera group differs.'
+    Assert-Check ($page.SelectedDeviceId -ceq 'C3' -and $tree.SelectedNode.Tag.Id -ceq 'C3') 'Duplicate row selection differs.'
+
+    # 1、核对真实树节点与原始行身份；不依靠截图或仅比较总数。
+    for ($i = 0; $i -lt 5; $i++) {
+        Assert-Check ($group.Nodes[$i].Tag.Id -ceq "C$i") "Camera row order differs: $i"
+    }
+    Assert-Check ($group.Nodes[0].Text.Contains('[fixture-a]') -and $group.Nodes[0].Text.Contains('[C0]') -and $group.Nodes[3].Text.Contains('[C3]') -and $group.Nodes[0].Text -cne $group.Nodes[3].Text) 'Duplicate camera captions differ from reviewed identity rules.'
+    Assert-Check ($group.Nodes[1].Text.Contains('[fixture-b]') -and $group.Nodes[2].Text.Contains('[fixture-c]') -and $group.Nodes[4].Text.Contains('配置缺失')) 'Camera captions lost source identity or missing state.'
+    Assert-Check ($group.Nodes[0].ForeColor.ToArgb() -eq $group.Nodes[3].ForeColor.ToArgb() -and $group.Nodes[0].ForeColor.ToArgb() -eq $group.Nodes[4].ForeColor.ToArgb() -and $group.Nodes[0].ForeColor.ToArgb() -ne $group.Nodes[1].ForeColor.ToArgb()) 'Existing diagnostic color is not preserved.'
+
+    # 2、通过正式详情构建器获取摘要，仅传递展示文本，不绑定任何可编辑设备对象。
+    foreach ($index in @(3, 2, 1, 0)) {
+        $id = "C$index"
+        $page.ShowDevices($multiItems, $id)
+        $cameraDetail = $builder::BuildDetail($assembly, $id)
+        $deviceRow = @($cameraDetail.Resources | Where-Object { $_.Id -ceq 'Device' })[0]
+        $page.ShowDevice($cameraDetail, 'Device')
+        $readOnlyContent = New-Object FireflyLite.Application.Settings.DeviceSettings.ViewModels.ResourceContent
+        $readOnlyContent.OfflineSummary = $deviceRow.Content.OfflineSummary
+        $page.ShowResourceContent($readOnlyContent)
+        Assert-Check ($page.SelectedDeviceId -ceq $id -and $page.ActiveResourceSlot -ceq 'Device' -and $summary.Visible -and $summary.ReadOnly -and $summary.Text -ceq $deviceRow.Content.OfflineSummary) "Camera summary or selection differs: $id"
+        switch ($index) {
+            3 { Assert-Check ($summary.Text.Contains('未知配置格式') -and $summary.Text.Contains('未知成像类型')) 'Unknown camera description replaced.'; Save-Page $page 'offline-multi-camera-unknown' }
+            2 { Assert-Check ($summary.Text.Contains('Rvb') -and $summary.Text.Contains('双目')) 'Stereo description missing.'; Save-Page $page 'offline-multi-camera-stereo' }
+            1 { Assert-Check ($summary.Text.Contains('Rvb') -and $summary.Text.Contains('单目')) 'Rvb mono description missing.' }
+            0 { Assert-Check ($summary.Text.Contains('Kwm') -and $summary.Text.Contains('单目')) 'Kwm mono description missing.' }
+        }
+    }
+    $page.ShowDevices($multiItems, 'C4')
+    $missingDetail = $builder::BuildDetail($assembly, 'C4')
+    $page.ShowDevice($missingDetail, 'Device')
+    $missingRow = @($missingDetail.Resources | Where-Object { $_.Id -ceq 'Device' })[0]
+    $page.ShowResourceContent($missingRow.Content)
+    Assert-Check ($page.SelectedDeviceId -ceq 'C4' -and -not $summary.Visible) 'Previous summary leaked into missing camera document.'
+    Save-Page $page 'offline-multi-camera-missing'
+    'PASS SettingsPageMultiCameraOfflineDisplay' | Set-Content -LiteralPath (Join-Path $results 'multi-camera-checks.log') -Encoding UTF8
 
 }
 finally {
