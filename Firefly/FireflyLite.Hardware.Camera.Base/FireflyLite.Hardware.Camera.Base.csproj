@@ -35,6 +35,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="OfflineCameraModuleDescription.cs" />
+    <Compile Include="OfflineCameraConfigurationText.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\FireflyLite.Model\FireflyLite.Model.csproj">
