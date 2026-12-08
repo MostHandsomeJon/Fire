@@ -173,9 +173,72 @@ try {
     Save-Page $page 'offline-editor-exit'
     'PASS SettingsPageOfflineEditorRestriction' | Set-Content -LiteralPath (Join-Path $results 'editor-checks.log') -Encoding UTF8
 
+    # 12、用两个纯文本展示页验证真实按钮导航事件时序，不创建编辑会话或保存数据。
+    $otherRow = New-Object FireflyLite.Application.Settings.DeviceSettings.ViewModels.ResourceRow
+    $otherRow.Id = 'Device'
+    $otherRow.TypeText = '设备文件'
+    $detail.Resources.Add($otherRow)
+    $page.ShowDevice($detail, 'Intrinsic')
+    $page.ShowResourceContent($content)
+    $button = Get-Field $page '_navDevice'
+    $script:resourceBefore = 0
+    $script:resourceAfter = 0
+    $script:cancelNavigation = $true
+    $script:oldIdentity = $null
+    $script:newIdentity = $null
+    $script:oldText = $null
+    $script:afterIdentity = $null
+    $script:requestOld = $null
+    $script:requestNew = $null
+    $beforeHandler = [System.EventHandler[FireflyLite.Application.Settings.DeviceSettings.Views.ResourceChangingEventArgs]]{
+        param($sender, $eventArgs)
+        $script:resourceBefore++
+        $script:oldIdentity = $sender.ActiveResourceSlot
+        $script:requestOld = $eventArgs.PreviousId
+        $script:requestNew = $eventArgs.NextId
+        $script:oldText = (Get-Field $sender '_offlineSummary').Text
+        $eventArgs.Cancel = $script:cancelNavigation
+        # 同步回调再次触发目标按钮，必须被重入保护拦截。
+        (Get-Field $sender '_navDevice').PerformClick()
+    }
+    $afterHandler = [System.EventHandler[FireflyLite.Application.Settings.DeviceSettings.Views.ItemEventArgs]]{
+        param($sender, $eventArgs)
+        $script:resourceAfter++
+        $script:afterIdentity = $sender.ActiveResourceSlot
+        $script:newIdentity = $eventArgs.Id
+        $nextContent = New-Object FireflyLite.Application.Settings.DeviceSettings.ViewModels.ResourceContent
+        $nextContent.OfflineSummary = '目标离线文本'
+        $sender.ShowResourceContent($nextContent)
+    }
+    $page.add_ResourceChanging($beforeHandler)
+    $page.add_ResourceSelected($afterHandler)
+    try {
+        # 13、取消切换保留旧选中标识和旧摘要，不发出切换完成通知。
+        $button.PerformClick()
+        Assert-Check ($script:resourceBefore -eq 1 -and $script:resourceAfter -eq 0) 'Canceled navigation emitted incorrect events.'
+        Assert-Check ($page.ActiveResourceSlot -ceq 'Intrinsic' -and $summary.Text -ceq $content.OfflineSummary) 'Canceled navigation changed the old page.'
+        Assert-Check ($script:oldIdentity -ceq 'Intrinsic' -and $script:requestOld -ceq 'Intrinsic' -and $script:requestNew -ceq 'Device' -and $script:oldText -ceq $content.OfflineSummary) 'Pre-change event did not observe the old page.'
+        Save-Page $page 'offline-navigation-canceled'
+
+        # 14、允许切换时先发生一次前置通知，再发生一次完成通知；重复点击不再通知。
+        $script:cancelNavigation = $false
+        $button.PerformClick()
+        Assert-Check ($script:resourceBefore -eq 2 -and $script:resourceAfter -eq 1) 'Accepted navigation emitted incorrect events.'
+        Assert-Check ($script:afterIdentity -ceq 'Device' -and $script:newIdentity -ceq 'Device' -and $page.ActiveResourceSlot -ceq 'Device' -and $summary.Text -ceq '目标离线文本') 'Post-change identity or content differs.'
+        $button.PerformClick()
+        Assert-Check ($script:resourceBefore -eq 2 -and $script:resourceAfter -eq 1) 'Repeated selected tab emitted navigation events.'
+        Save-Page $page 'offline-navigation-accepted'
+        'PASS SettingsPageOfflineNavigation' | Set-Content -LiteralPath (Join-Path $results 'navigation-checks.log') -Encoding UTF8
+    }
+    finally {
+        $page.remove_ResourceChanging($beforeHandler)
+        $page.remove_ResourceSelected($afterHandler)
+    }
+
+
 }
 finally {
-    # 12、只释放测试窗体及其控件；不触发业务保存、连接或关闭设备。
+    # 15、只释放测试窗体及其控件；不触发业务保存、连接或关闭设备。
     if ($null -ne $page) { $page.Dispose() }
     $form.Dispose()
 }
