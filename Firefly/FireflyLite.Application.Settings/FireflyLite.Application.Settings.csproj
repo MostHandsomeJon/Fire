@@ -219,6 +219,11 @@
       <Project>{B2C3D4E5-F6A7-8901-BCDE-F12345678901}</Project>
       <Name>FireflyLite.Core</Name>
     </ProjectReference>
+    <!-- 仅复用相机公共离线资料，不引用厂家模块。 -->
+    <ProjectReference Include="..\FireflyLite.Hardware.Camera.Base\FireflyLite.Hardware.Camera.Base.csproj">
+      <Project>{B4B98D19-1F1F-4D57-9565-AB9DD6EB4EF2}</Project>
+      <Name>FireflyLite.Hardware.Camera.Base</Name>
+    </ProjectReference>
     <ProjectReference Include="..\FireflyLite.Model\FireflyLite.Model.csproj">
       <Project>{C3D4E5F6-A7B8-9012-CDEF-123456789012}</Project>
       <Name>FireflyLite.Model</Name>
