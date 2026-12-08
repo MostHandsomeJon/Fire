@@ -988,6 +988,39 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>外部关闭订阅者异常时保留取消状态，解除防重入标记并允许用户重新确认。</summary>
+        [TestMethod]
+        public void Editor_OwnerCloseSubscriberFailureKeepsDraftAndAllowsRetry()
+        {
+            int confirmations = 0;
+            using (var form = new ProjectEditorForm(message => { confirmations++; return false; }))
+            {
+                var coordinator = Field<ObjectListCoordinator>(form, "_objects");
+                Assert.IsTrue(coordinator.TryAdd(GeometryObjectType.Text));
+
+                // 1、普通离线宿主关闭通知进入真实编辑窗体；外部订阅者异常不是放弃授权。
+                FormClosingEventHandler failed = (sender, args) =>
+                    throw new InvalidOperationException("模拟关闭订阅者异常");
+                form.FormClosing += failed;
+                var request = new FormClosingEventArgs(CloseReason.FormOwnerClosing, false);
+                var error = Assert.ThrowsException<TargetInvocationException>(
+                    () => Invoke(form, "OnFormClosing", request));
+                Assert.IsInstanceOfType(error.InnerException, typeof(InvalidOperationException));
+                Assert.IsTrue(request.Cancel);
+                Assert.IsTrue(form.HasUnsavedWork);
+                Assert.IsFalse(form.IsDisposed);
+                Assert.AreEqual(0, confirmations);
+
+                // 2、移除故障订阅者后重新请求，仍走真实未保存确认，不沿用上次异常或取消状态。
+                form.FormClosing -= failed;
+                var retry = new FormClosingEventArgs(CloseReason.FormOwnerClosing, false);
+                Invoke(form, "OnFormClosing", retry);
+                Assert.IsTrue(retry.Cancel);
+                Assert.AreEqual(1, confirmations);
+                Assert.IsTrue(form.HasUnsavedWork);
+            }
+        }
+
         /// <summary>关闭保护也包含尚未应用的输入与保守视觉草稿标记。</summary>
         [TestMethod]
         public void Editor_ConservativeUnsavedState()

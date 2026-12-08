@@ -637,6 +637,119 @@ namespace FireflyLite.Tests.ObjectProperties
             finally { Directory.Delete(directory, true); }
         }
 
+        /// <summary>真实离线 Owner 窗体退出取消时保留正式会话、未保存草稿及归档，明确放弃后正常释放。</summary>
+        [TestMethod]
+        public void MainProject_OfflineOwnerCloseCancelPreservesFormalDraft()
+        {
+            var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                using (var owner = new Form())
+                using (var view = new MainView())
+                using (var windows = new OfflineEditorWindows(owner))
+                {
+                    // 1、仅建立普通 WinForms 测试宿主与实际工程页，不创建完整 Shell 或设备服务。
+                    view.Dock = DockStyle.Fill;
+                    owner.Controls.Add(view);
+                    owner.Show();
+                    StartIsolatedPresenter(view, windows);
+                    Click(view, "newProjectButton");
+                    var editor = windows.Editor;
+                    var session = windows.Session;
+                    var name = EditorField<TextBox>(editor, "_projectNameInput");
+                    var path = Path.Combine(directory, "formal.firefly");
+                    name.Text = "正式工程";
+                    Assert.IsTrue(SaveEditor(editor, path));
+                    byte[] bytes = File.ReadAllBytes(path);
+                    name.Text = "未保存修改";
+                    Assert.AreSame(owner, editor.Owner);
+                    Assert.IsTrue(editor.HasUnsavedWork);
+
+                    // 2、使用真实 Owner.Close()，不是反射调用关闭事件；取消必须保留整个离线宿主。
+                    windows.AllowDiscard = false;
+                    owner.Close();
+                    Assert.IsFalse(owner.IsDisposed);
+                    Assert.IsFalse(view.IsDisposed);
+                    Assert.IsFalse(editor.IsDisposed);
+                    Assert.AreSame(editor, windows.Editor);
+                    Assert.AreSame(session, windows.Session);
+                    Assert.AreEqual(1, windows.DiscardConfirmations);
+                    Assert.IsTrue(session.HasActiveDraft);
+                    Assert.AreEqual("未保存修改", name.Text);
+                    Assert.AreEqual("正式工程", view.SelectedProjectPath == path
+                        ? Field<Label>(view, "projectNameValue").Text : string.Empty);
+                    CollectionAssert.AreEqual(bytes, File.ReadAllBytes(path));
+
+                    // 3、明确放弃后重新退出，子窗、主视图及正式会话均应释放，原文件不发生变化。
+                    windows.AllowDiscard = true;
+                    owner.Close();
+                    Assert.IsTrue(owner.IsDisposed);
+                    Assert.IsTrue(view.IsDisposed);
+                    Assert.IsTrue(editor.IsDisposed);
+                    Assert.IsNull(windows.Editor);
+                    Assert.AreEqual(2, windows.DiscardConfirmations);
+                    Assert.ThrowsException<ObjectDisposedException>(() => { var unused = session.Current; });
+                    CollectionAssert.AreEqual(bytes, File.ReadAllBytes(path));
+                }
+            }
+            finally { Directory.Delete(directory, true); }
+        }
+
+        /// <summary>真实离线 Owner 退出取消时保留首次保存前候选；确认放弃后释放且不产生工程文件。</summary>
+        [TestMethod]
+        public void MainProject_OfflineOwnerCloseCancelPreservesNewCandidate()
+        {
+            var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                using (var owner = new Form())
+                using (var view = new MainView())
+                using (var windows = new OfflineEditorWindows(owner))
+                {
+                    // 1、使用隔离索引路径；新候选尚未首次保存，不能进入正式列表。
+                    var index = Path.Combine(directory, "index.xml");
+                    view.Dock = DockStyle.Fill;
+                    owner.Controls.Add(view);
+                    owner.Show();
+                    StartIsolatedPresenter(view, windows, index);
+                    Click(view, "newProjectButton");
+                    var editor = windows.Editor;
+                    var candidate = windows.Session;
+                    var name = EditorField<TextBox>(editor, "_projectNameInput");
+                    name.Text = "尚未保存的候选";
+                    Assert.IsTrue(editor.HasUnsavedWork);
+                    Assert.IsNull(candidate.FilePath);
+
+                    // 2、取消 Owner 关闭必须保留真实窗口、候选草稿和空正式摘要。
+                    windows.AllowDiscard = false;
+                    owner.Close();
+                    Assert.IsFalse(owner.IsDisposed);
+                    Assert.IsFalse(view.IsDisposed);
+                    Assert.AreSame(editor, windows.Editor);
+                    Assert.AreSame(candidate, windows.Session);
+                    Assert.IsTrue(candidate.HasActiveDraft);
+                    Assert.AreEqual("尚未保存的候选", name.Text);
+                    Assert.IsNull(view.SelectedProjectPath);
+                    Assert.IsFalse(File.Exists(index));
+                    Assert.AreEqual(1, windows.DiscardConfirmations);
+
+                    // 3、明确放弃后正常释放，不调用归档保存，也不写索引。
+                    windows.AllowDiscard = true;
+                    owner.Close();
+                    Assert.IsTrue(owner.IsDisposed);
+                    Assert.IsTrue(view.IsDisposed);
+                    Assert.IsTrue(editor.IsDisposed);
+                    Assert.IsNull(windows.Editor);
+                    Assert.AreEqual(2, windows.DiscardConfirmations);
+                    Assert.ThrowsException<ObjectDisposedException>(() => { var unused = candidate.Current; });
+                    Assert.AreEqual(0, Directory.GetFiles(directory).Length);
+                }
+            }
+            finally { Directory.Delete(directory, true); }
+        }
+
         /// <summary>真实主界面与编辑窗完成保存失败恢复、另存及重启索引恢复的离线业务闭环。</summary>
         [TestMethod]
         public void MainProject_ArchiveFailureSaveAsAndIndexRestart()
@@ -775,6 +888,27 @@ namespace FireflyLite.Tests.ObjectProperties
             public ProjectSession Session { get; private set; }
             public bool AllowDiscard { get; set; }
 
+            /// <summary>可选的普通 WinForms 宿主；空值保持原有不显示窗口的测试行为。</summary>
+            private readonly Form _owner;
+
+            /// <summary>记录实际触发的放弃确认次数，检测重复确认。</summary>
+            public int DiscardConfirmations { get; private set; }
+
+            /// <summary>建立离线窗口测试替身，可选真实普通宿主。</summary>
+            /// <param name="owner">普通测试窗体，不是生产 Shell；空值不显示窗口。</param>
+            public OfflineEditorWindows(Form owner = null)
+            {
+                _owner = owner;
+            }
+
+            /// <summary>记录确认请求并返回测试指定的普通文档放弃决定。</summary>
+            /// <param name="message">编辑窗发出的确认提示。</param>
+            private bool ConfirmDiscard(string message)
+            {
+                DiscardConfirmations++;
+                return AllowDiscard;
+            }
+
             /// <summary>建立实际普通编辑窗口并转发保存、释放通知。</summary>
             public void ShowProjectEditor(ProjectSession session, Action closed, Action saved = null)
             {
@@ -783,7 +917,7 @@ namespace FireflyLite.Tests.ObjectProperties
                     Assert.AreSame(Session, session);
                     return;
                 }
-                var editor = new ProjectEditorForm(session, message => AllowDiscard);
+                var editor = new ProjectEditorForm(session, ConfirmDiscard);
                 Editor = editor;
                 Session = session;
                 editor.ProjectSaved += (sender, args) => saved?.Invoke();
@@ -793,13 +927,20 @@ namespace FireflyLite.Tests.ObjectProperties
                     Session = null;
                     closed?.Invoke();
                 };
+                // 有宿主的专项使用真实非模态 OwnedForm；既有测试继续使用不显示窗口的方式。
+                if (_owner != null) editor.Show(_owner);
             }
 
-            /// <summary>模拟窗口关闭请求，尊重真实窗体的关闭确认结果。</summary>
+            /// <summary>请求关闭普通编辑窗；真实宿主模式使用 WinForms Close，其他测试保持原模拟方式。</summary>
             public bool CloseProjectEditor()
             {
                 if (Editor == null) return true;
                 var editor = Editor;
+                if (_owner != null)
+                {
+                    editor.Close();
+                    return editor.IsDisposed;
+                }
                 var args = new FormClosingEventArgs(CloseReason.UserClosing, false);
                 typeof(ProjectEditorForm).GetMethod("OnFormClosing", BindingFlags.Instance | BindingFlags.NonPublic)
                     .Invoke(editor, new object[] { args });

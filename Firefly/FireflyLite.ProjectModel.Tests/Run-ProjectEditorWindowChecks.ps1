@@ -62,6 +62,7 @@ $reviewed = @(
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_DeleteConfirmation',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_CloseGuard',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_CloseGuardRejectsNestedRequest',
+    'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_OwnerCloseSubscriberFailureKeepsDraftAndAllowsRetry',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_ConservativeUnsavedState',
     'FireflyLite.Tests.ObjectProperties.ProjectEditorIntegrationTests.Editor_DisposeReleasesCoordinator'
 )

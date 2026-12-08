@@ -691,6 +691,13 @@ namespace FireflyLite.Application.ProjectEditor
                     UpdateStatus("已取消关闭，保留当前编辑内容。");
                 }
             }
+            catch
+            {
+                // 外部 FormClosing 订阅者、状态读取或确认逻辑发生异常时，
+                // 本次关闭不得被解释为已获得放弃授权；异常仍交给原调用方处理。
+                e.Cancel = true;
+                throw;
+            }
             finally
             {
                 // 4、取消或异常都解除本次请求标记；真正释放仍由窗体生命周期负责。
