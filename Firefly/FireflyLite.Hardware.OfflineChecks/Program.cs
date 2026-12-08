@@ -319,6 +319,7 @@ namespace FireflyLite.Hardware.OfflineChecks
             OfflineSampleInvalidArguments();
             OfflineSampleSetIsolation();
             VerifyModelAssemblyBoundary();
+            OfflineRasterElementCount();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -589,6 +590,39 @@ namespace FireflyLite.Hardware.OfflineChecks
                     "Public model boundary changed: " + type.FullName);
             }
             Console.WriteLine("MODEL_ASSEMBLY: " + owner.GetName().Name);
+        }
+
+        /// <summary>
+        /// HW-04a：使用人工构造的单通道元数据验证旧预览描述的数量语义。
+        /// 不分配实际图像缓冲区，不访问设备、SDK 或资源文件。
+        /// </summary>
+        private static void OfflineRasterElementCount()
+        {
+            // 1、旧预览结构中的亮度和深度分别为单通道数组；这里只验证逻辑元素数量。
+            var image = new OfflineCameraSample("image", null, OfflineCameraSampleOrigin.Synthetic,
+                OfflineCameraSampleKind.Image, OfflineCameraView.Unknown, 4, 3);
+            var depth = new OfflineCameraSample("depth", null, OfflineCameraSampleOrigin.Synthetic,
+                OfflineCameraSampleKind.Depth, OfflineCameraView.Unknown, 4, 3);
+            Require(image.RasterPixelCount == 12 && depth.RasterPixelCount == 12, "Raster count mismatch");
+            Require(image.MatchesSingleChannelElementCount(12) && depth.MatchesSingleChannelElementCount(12),
+                "Matching count rejected");
+            Require(!image.MatchesSingleChannelElementCount(0)
+                && !image.MatchesSingleChannelElementCount(11)
+                && !image.MatchesSingleChannelElementCount(13)
+                && !image.MatchesSingleChannelElementCount(-1), "Invalid count accepted");
+
+            // 2、使用极大尺寸的元数据检查整数溢出，不分配对应内存。
+            var large = new OfflineCameraSample("large", null, OfflineCameraSampleOrigin.Synthetic,
+                OfflineCameraSampleKind.Image, OfflineCameraView.Unknown, int.MaxValue, int.MaxValue);
+            Require(large.RasterPixelCount == (long)int.MaxValue * int.MaxValue
+                && large.MatchesSingleChannelElementCount((long)int.MaxValue * int.MaxValue),
+                "Int64 raster count overflow");
+
+            // 3、点云数量不是二维图像的像素数量，即使数值相同也不得混用。
+            var cloud = new OfflineCameraSample("cloud", null, OfflineCameraSampleOrigin.Synthetic,
+                OfflineCameraSampleKind.PointCloud, OfflineCameraView.Unknown, pointCount: 12);
+            Require(cloud.RasterPixelCount == null && !cloud.MatchesSingleChannelElementCount(12),
+                "Point count mistaken for raster count");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
