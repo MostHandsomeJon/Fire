@@ -38,4 +38,7 @@ jobs:
             $exitCode = $LASTEXITCODE
             $output | Write-Host
             if ($exitCode -ne 1 -or @($output | Where-Object { $_ -match '^MISSING Kitware\.' }).Count -ne 2 -or $output -notcontains 'Metadata only; runtime, native dependencies and rendering NOT verified.') { throw 'SDK absence was not reported correctly.' }
-          } finally { Remove-Item -LiteralPath $directory -Force }
+          } finally { Remove-Item -LiteralPath $directory -Force -ErrorAction Stop }
+          # 只有预期退出码及两条缺失报告都通过断言、临时目录清理成功后才返回成功。
+          # actions runner 的 PowerShell 包装会传播 LASTEXITCODE，不能遗留预期的非零退出码。
+          exit 0

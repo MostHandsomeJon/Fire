@@ -29,3 +29,6 @@
 
 ## 第四轮：独立依赖元数据审查
 前置基线 dd15864 的 Offline VTK managed #2 和 Integration #136 均 completed / success。Checks 项目新增只读 SdkMetadataAudit，从独立浏览 csproj 读取两项显式程序集声明，使用 .NET Framework AssemblyName.GetAssemblyName 检查既有文件的名称、版本、区域、公钥标识和声明架构，不加载 SDK 执行代码，也不下载或分发任何组件。结果区分 MATCH、MISMATCH、MISSING、INVALID_IMAGE、READ_ERROR；匹配仅表示托管元数据相符，不验证强名称签名、PE 全部属性、API 兼容性、传递依赖或原生运行行为。新增三组托管测试，CI 总数十二组，另外针对真实项目声明与人工空目录验证缺失报告。参考 Microsoft Learn: https://learn.microsoft.com/en-us/dotnet/api/system.reflection.assemblyname.getassemblyname?view=netframework-4.8.1 。本轮未修改正式主界面、设备、加工或实际渲染实现；真实 SDK 不在仓库中，原生构建和运行仍未验收。
+
+## 第五轮：离线浏览交互与 CI 误报修正
+06aeacb 对应 CI #3 的实际十二组托管测试全部通过，人工空目录审查也输出两条 MISSING 及边界说明；整个步骤由于预期非零退出码被 PowerShell runner 传播而失败。现在仅在原退出码、两项报告和临时目录清理成功之后明确返回 0，未放宽原断言。Integration #137 已通过。独立浏览窗口新增模型摘要区域，模型身份和普通操作反馈分别呈现；候选模型成功接管后才更新身份，适应视图失败单独报告；实体/线框命令按当前模式启用，重复选择不重新请求渲染。清空模型重置摘要，资源异常标记显示状态不可确认。此次未取得实际 SDK，窗口改动仍为源码级，未进行原生编译或运行验证；不接入正式主界面或任何加工设备。

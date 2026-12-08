@@ -15,7 +15,7 @@ namespace FireflyLite.OfflineVtkViewer
     {
         private readonly RenderWindowControl _view;
         private readonly Timer _refreshTimer, _diagnosticsTimer;
-        private readonly Label _status, _diagnostics;
+        private readonly Label _status, _diagnostics, _modelInfo;
         private readonly Button _open, _fit, _surface, _wire, _clear;
         private vtkRenderer _renderer;
         private bool _ownsRenderer;
@@ -25,6 +25,7 @@ namespace FireflyLite.OfflineVtkViewer
         private bool _released;
         private readonly RenderRefreshTracker _refresh = new RenderRefreshTracker();
         private bool _rendererReady;
+        private bool _wireframe;
 
         /// <summary>建立主题一致的普通浏览器窗口，延迟原生场景初始化。</summary>
         public OfflineVtkViewerForm()
@@ -39,6 +40,10 @@ namespace FireflyLite.OfflineVtkViewer
             _view = new RenderWindowControl { Dock = DockStyle.Fill };
             _status = new Label { Dock = DockStyle.Bottom, Height = 34, Text = "等待视口初始化",
                 TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+            // 模型身份与操作反馈独立：无效文件、取消选择和普通操作错误不覆盖已有模型摘要。
+            _modelInfo = new Label { Dock = DockStyle.Bottom, Height = 30, Text = "当前模型：无",
+                ForeColor = Color.FromArgb(163, 178, 201), AutoEllipsis = true,
+                TextAlign = ContentAlignment.MiddleLeft };
             _diagnostics = new Label { Dock = DockStyle.Bottom, Height = 30,
                 Text = "主动渲染统计：暂无样本", AutoEllipsis = true,
                 ForeColor = Color.FromArgb(163, 178, 201), TextAlign = ContentAlignment.MiddleLeft };
@@ -52,6 +57,7 @@ namespace FireflyLite.OfflineVtkViewer
             commands.Controls.AddRange(new Control[] { _open, _fit, _surface, _wire, _clear });
             Controls.Add(_view);
             Controls.Add(_diagnostics);
+            Controls.Add(_modelInfo);
             Controls.Add(_status);
             Controls.Add(commands);
 
@@ -165,10 +171,14 @@ namespace FireflyLite.OfflineVtkViewer
                 _reader = reader; reader = null;
                 _mapper = mapper; mapper = null;
                 _actor = actor; actor = null;
-                _renderer.ResetCamera();
+                _wireframe = false;
                 elapsed.Stop();
-                _status.Text = string.Format("{0} | {1:N0} 单元 | 读取及建立管线 {2:F1} ms",
-                    file.Name, cells, elapsed.Elapsed.TotalMilliseconds);
+                SetModelInfo(string.Format("当前模型：{0} | {1:N0} 单元 | 读取及建立管线 {2:F1} ms",
+                    file.Name, cells, elapsed.Elapsed.TotalMilliseconds));
+
+                // 4、模型已经完成接管。相机调整失败单独报告，不能错误地显示模型导入失败。
+                _status.Text = "模型已加载。";
+                TryViewAction(() => _renderer.ResetCamera(), "适应视图");
                 RequestRender();
             }
             finally
@@ -183,33 +193,68 @@ namespace FireflyLite.OfflineVtkViewer
         /// <summary>只调整相机，不修改模型数据。</summary>
         private void FitView(object sender, EventArgs e)
         {
-            if (_actor == null || _released) return;
-            _renderer.ResetCamera();
-            RequestRender();
+            TryViewAction(() => _renderer.ResetCamera(), "适应视图");
         }
 
         /// <summary>只更新持久 Actor 的表示方式。</summary>
         private void ShowSurface(object sender, EventArgs e)
         {
-            if (_actor == null || _released) return;
-            _actor.GetProperty().SetRepresentationToSurface();
-            RequestRender();
+            SetDisplayMode(false);
         }
 
         /// <summary>线框显示复用当前 Mapper 及 Reader。</summary>
         private void ShowWireframe(object sender, EventArgs e)
         {
-            if (_actor == null || _released) return;
-            _actor.GetProperty().SetRepresentationToWireframe();
-            RequestRender();
+            SetDisplayMode(true);
+        }
+
+        /// <summary>显示方式变更仅操作当前 Actor；已选择的方式不会重复触发刷新。</summary>
+        private void SetDisplayMode(bool wireframe)
+        {
+            if (_released || !_rendererReady || _actor == null || _wireframe == wireframe) return;
+            TryViewAction(() =>
+            {
+                // 原生调用成功后才更新界面选中状态。
+                if (wireframe) _actor.GetProperty().SetRepresentationToWireframe();
+                else _actor.GetProperty().SetRepresentationToSurface();
+                _wireframe = wireframe;
+                UpdateCommands();
+            }, wireframe ? "线框显示" : "实体显示");
+        }
+
+        /// <summary>统一普通浏览命令的可用性检查及操作反馈，保留当前模型摘要。</summary>
+        private void TryViewAction(Action action, string caption)
+        {
+            if (_released || !_rendererReady || _actor == null) return;
+            try
+            {
+                action();
+                _status.Text = caption + "已更新。";
+                RequestRender();
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceError(ex.ToString());
+                if (!_released) _status.Text = caption + "失败：" + ex.Message;
+            }
+        }
+
+        /// <summary>完整模型信息同时提供给视觉及辅助访问，不使用操作错误替换身份。</summary>
+        private void SetModelInfo(string text)
+        {
+            if (_released) return;
+            _modelInfo.Text = text;
+            _modelInfo.AccessibleDescription = text;
         }
 
         /// <summary>清除本窗口的模型，不重建渲染窗口。</summary>
         private void ClearModel(object sender, EventArgs e)
         {
-            if (_released) return;
+            if (_released || !_rendererReady) return;
             var error = ReleaseModel();
             if (error != null) { DisableAfterCleanupFailure(error); return; }
+            _wireframe = false;
+            SetModelInfo("当前模型：无");
             UpdateCommands();
             _status.Text = "已清除模型。";
             RequestRender();
@@ -264,7 +309,10 @@ namespace FireflyLite.OfflineVtkViewer
         {
             bool available = !_released && _rendererReady;
             _open.Enabled = available;
-            _fit.Enabled = _surface.Enabled = _wire.Enabled = _clear.Enabled = available && _actor != null;
+            bool hasModel = available && _actor != null;
+            _fit.Enabled = _clear.Enabled = hasModel;
+            _surface.Enabled = hasModel && _wireframe;
+            _wire.Enabled = hasModel && !_wireframe;
         }
 
         /// <summary>先撤销字段所有权，再清理旧管线，重复释放不会再次使用旧引用。</summary>
@@ -296,6 +344,7 @@ namespace FireflyLite.OfflineVtkViewer
             _refreshTimer.Stop();
             _diagnosticsTimer.Stop();
             _refresh.Stop();
+            SetModelInfo("当前模型：显示状态不可确认");
             _status.Text = "显示资源清理失败，请关闭离线窗口。";
             UpdateCommands();
         }
