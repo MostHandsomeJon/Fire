@@ -84,6 +84,47 @@ namespace FireflyLite.Application.UI.Controls
             _side.Resize += OnSideResize;
         }
 
+        /// <summary>连续属性区是否已启用紧凑布局；仅改变显示，不改变编辑基线。</summary>
+        private bool _compactLayout;
+
+        /// <summary>为普通二维编辑侧栏一次性压缩间距，保留原有输入控件、轴列及定位点。</summary>
+        public void UseCompactLayout()
+        {
+            if(_compactLayout||IsDisposed||Disposing)return;
+            _compactLayout=true;
+            SuspendLayout();
+            _table.SuspendLayout();
+            try
+            {
+                // 1、压缩标题及行间留白，输入框仍保留 28 像素高度；不缩小可点击区域。
+                Padding=new Padding(8,6,8,6);
+                int[] rows={26,22,30,30,30,30,4,34};
+                for(int i=0;i<rows.Length;i++)_table.RowStyles[i].Height=rows[i];
+                foreach(var input in new[]{_x,_y,_z})
+                    input.Margin=new Padding(3,0,6,2);
+                foreach(var input in new[]{_width,_height,_depth})
+                    input.Margin=new Padding(0,0,6,2);
+                foreach(var label in new[]{_xLabel,_yLabel,_zLabel})
+                    label.Margin=new Padding(0,0,0,2);
+                // 2、九宫格保持原 72×72 尺寸；整体向上移，确保名称仍在四行合并区内。
+                _anchor.Top=12;
+                CenterSide();
+                _keepRatio.Margin=new Padding(0,2,0,0);
+                _ratioLabel.Margin=new Padding(0,2,0,0);
+                _resetButton.Margin=new Padding(0,2,0,2);
+                _separator.Margin=new Padding(0,1,0,1);
+                // 3、保持操作按钮尺寸，重新计算内容高度及最小宽度，不影响草稿。
+                _applyButton.Top=_cancelButton.Top=3;
+                MinimumSize=new System.Drawing.Size(340,RequiredHeight());
+                Height=RequiredHeight();
+            }
+            finally
+            {
+                _table.ResumeLayout(true);
+                ResumeLayout(true);
+            }
+        }
+
         /// <summary>
         /// 内容需要的最小高度：各行固定高度之和加上上下边距。
         /// 窗体按字体缩放时，会把本控件的 Size 和 MinimumSize 缩小，而表格里的行高是固定像素，

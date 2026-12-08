@@ -766,8 +766,10 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.IsTrue(panel.TextPanel.Visible);
                 Assert.AreEqual("文字属性", Field<Label>(panel, "_stackSpecificTitle").Text);
                 Assert.AreSame(viewport, scroll.Parent);
-                foreach (Control command in Field<ResponsiveToolPanel>(panel, "_stackTransformTools").Controls)
-                    Assert.IsTrue(command.Enabled, "选中对象后应可打开独立参考预览");
+                // 文字当前只支持移动；入口能力与统一几何变换契约一致。
+                Assert.IsTrue(Field<SecondaryButton>(panel,"_stackMove").Enabled);
+                foreach(string name in new[]{"_stackRotate","_stackScale","_stackMirror","_stackSkew"})
+                    Assert.IsFalse(Field<SecondaryButton>(panel,name).Enabled,name);
                 // 2、定位其他分区不隐式提交或丢弃输入。
                 var name = Field<TextBox>(panel, "_nameBox");
                 var revision = collection.Revision;
@@ -779,6 +781,49 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(revision, collection.Revision);
                 Assert.IsTrue(objects.TrySelect(null, true));
                 Assert.IsFalse(viewport.Visible);
+                Assert.IsFalse(form.HasPendingEdits);
+            }
+        }
+
+        /// <summary>工程侧栏紧凑排版保留原有输入、九宫格、操作行及独立属性栏默认布局。</summary>
+        [TestMethod]
+        public void Editor_CompactBasicAndPositionPreserveInputs()
+        {
+            using(var standard=new ObjectPropertiesPanel())
+            using(var form=new ProjectEditorForm(message=>false))
+            {
+                form.Show();
+                var panel=Field<ObjectPropertiesPanel>(form,"propertiesPanel");
+                var objects=Field<ObjectListCoordinator>(form,"_objects");
+                var collection=Field<ObjectCollection>(form,"_collection");
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Rectangle));
+                var body=Field<TableLayoutPanel>(panel,"_basicBody");
+                var normal=Field<TableLayoutPanel>(standard,"_basicBody");
+                var label=Field<Label>(panel,"_nameLabel");
+                var name=Field<TextBox>(panel,"_nameBox");
+                Assert.AreEqual(3,normal.RowCount);
+                Assert.AreEqual(2,body.RowCount);
+                Assert.AreEqual(body.GetRow(label),body.GetRow(name));
+                Assert.AreEqual(1,body.GetColumn(name));
+                var position=panel.PositionPanel;
+                Assert.IsTrue(position.Height<standard.PositionPanel.Height);
+                var table=Field<TableLayoutPanel>(position,"_table");
+                var actions=Field<Panel>(position,"_actions");
+                var anchor=Field<Control>(position,"_anchor");
+                var side=Field<Panel>(position,"_side");
+                var caption=Field<Label>(position,"_anchorCaption");
+                position.PerformLayout();
+                table.PerformLayout();
+                Assert.IsTrue(actions.Bottom<=table.ClientSize.Height);
+                Assert.IsTrue(caption.Bottom<=side.ClientSize.Height);
+                Assert.AreEqual(Field<Control>(standard.PositionPanel,"_anchor").Size,anchor.Size);
+                long revision=collection.Revision;
+                name.Text+=" 草稿";
+                Assert.IsTrue(form.HasPendingEdits);
+                position.UseCompactLayout(); // 重复启用不改变输入或布局。
+                Assert.IsTrue(name.Text.EndsWith(" 草稿"));
+                Assert.AreEqual(revision,collection.Revision);
+                Assert.IsTrue(objects.TrySelect(null,true));
                 Assert.IsFalse(form.HasPendingEdits);
             }
         }

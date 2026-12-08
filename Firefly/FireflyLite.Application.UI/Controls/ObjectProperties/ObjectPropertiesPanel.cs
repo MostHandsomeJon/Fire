@@ -108,6 +108,9 @@ namespace FireflyLite.Application.UI.Controls
             if (_stackedOfflineLayout || _positionScrollHost == null || IsDisposed || Disposing) return;
             // 1、迁移现有视口和操作区，继续使用原编辑器、事件及公共滚动条。
             _stackedOfflineLayout = true;
+            // 连续侧栏使用紧凑布局；独立公共属性页维持原设计器样式。
+            _position.UseCompactLayout();
+            UseCompactBasicLayout();
             // 五个图标只转发显示请求，宿主拥有所选对象的只读快照。
             _stackMove.Click += (s, e) => ReferenceTransformRequested?.Invoke(TransformKind.Move);
             _stackRotate.Click += (s, e) => ReferenceTransformRequested?.Invoke(TransformKind.Rotate);
@@ -126,6 +129,35 @@ namespace FireflyLite.Application.UI.Controls
             _basicCard.SizeChanged += OnStackContentSizeChanged;
             _specificBody.SizeChanged += OnStackContentSizeChanged;
             ApplyProfile();
+        }
+
+        /// <summary>基本信息改为名称同行、显示选项同行的两行布局，复用输入及操作按钮。</summary>
+        private void UseCompactBasicLayout()
+        {
+            _basicBody.SuspendLayout();
+            try
+            {
+                // 1、原控件不重建、不重新绑定；先解除跨列，再移动至明确的单元格。
+                _basicBody.SetColumnSpan(_nameLabel,1);
+                _basicBody.SetColumnSpan(_nameBox,1);
+                _basicBody.SetCellPosition(_nameLabel,new TableLayoutPanelCellPosition(0,0));
+                _basicBody.SetCellPosition(_nameBox,new TableLayoutPanelCellPosition(1,0));
+                _basicBody.SetCellPosition(_showBox,new TableLayoutPanelCellPosition(0,1));
+                _basicBody.SetCellPosition(_simulateBox,new TableLayoutPanelCellPosition(1,1));
+                // 2、名称编辑区占较宽一列，原有最小宽度计算继续保护完整选项。
+                _basicBody.ColumnStyles[0].Width=35;
+                _basicBody.ColumnStyles[1].Width=65;
+                _basicBody.RowCount=2;
+                _basicBody.RowStyles.Clear();
+                _basicBody.RowStyles.Add(new RowStyle(SizeType.Absolute,32));
+                _basicBody.RowStyles.Add(new RowStyle(SizeType.Absolute,28));
+                _basicBody.Padding=new Padding(8,4,8,4);
+                _nameBox.Margin=new Padding(0,2,0,3);
+                _basicCard.HeaderHeight=28;
+            }
+            finally{_basicBody.ResumeLayout(true);}
+            // 3、沿用原折叠高度、固定底部操作区及外层滚动测量。
+            UpdateBasicContentLayout();
         }
 
         /// <summary>当前是否使用普通工程连续属性布局。</summary>
@@ -424,7 +456,16 @@ namespace FireflyLite.Application.UI.Controls
             int optionWidth = Math.Max(
                 _showBox.GetPreferredSize(System.Drawing.Size.Empty).Width + _showBox.Margin.Horizontal,
                 _simulateBox.GetPreferredSize(System.Drawing.Size.Empty).Width + _simulateBox.Margin.Horizontal);
-            int minimumWidth = Math.Max(260, 2 * optionWidth + _basicBody.Padding.Horizontal +
+            // 紧凑模式左列较窄，分别按实际列占比计算文字所需宽度。
+            int contentWidth=2*optionWidth;
+            if(_stackedOfflineLayout)
+            {
+                int left=Math.Max(_nameLabel.GetPreferredSize(System.Drawing.Size.Empty).Width,
+                    _showBox.GetPreferredSize(System.Drawing.Size.Empty).Width+_showBox.Margin.Horizontal);
+                int right=Math.Max(120,_simulateBox.GetPreferredSize(System.Drawing.Size.Empty).Width+_simulateBox.Margin.Horizontal);
+                contentWidth=(int)Math.Ceiling(Math.Max(left/0.35,right/0.65));
+            }
+            int minimumWidth = Math.Max(260, contentWidth + _basicBody.Padding.Horizontal +
                 _basicCard.Padding.Horizontal + _basicCard.ContentPanel.Padding.Horizontal);
             var minimum = new System.Drawing.Size(minimumWidth, 0);
             if (_basicCard.MinimumSize != minimum) _basicCard.MinimumSize = minimum;
