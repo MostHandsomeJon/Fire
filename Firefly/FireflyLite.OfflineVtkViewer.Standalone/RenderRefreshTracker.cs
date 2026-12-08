@@ -7,6 +7,8 @@ namespace FireflyLite.OfflineVtkViewer
     internal sealed class RenderRefreshTracker
     {
         private readonly double[] _samples = new double[120];
+        private readonly double[] _sorted = new double[120];
+        private bool _diagnosticsDirty = true;
         private int _count, _next;
         private bool _pending, _running, _stopped;
         public long Requests { get; private set; }
@@ -21,6 +23,7 @@ namespace FireflyLite.OfflineVtkViewer
         {
             if (_stopped) return false;
             Requests++;
+            _diagnosticsDirty = true;
             if (_pending) { Coalesced++; return false; }
             _pending = true;
             return true;
@@ -43,6 +46,7 @@ namespace FireflyLite.OfflineVtkViewer
                 throw new ArgumentOutOfRangeException(nameof(milliseconds));
             _running = false;
             Succeeded++;
+            _diagnosticsDirty = true;
             // 固定环形缓冲，持续运行不会因统计样本无限增长而占用内存。
             _samples[_next] = milliseconds;
             _next = (_next + 1) % _samples.Length;
@@ -55,6 +59,7 @@ namespace FireflyLite.OfflineVtkViewer
             if (!_running || _stopped) return;
             _running = false;
             Failed++;
+            _diagnosticsDirty = true;
         }
 
         /// <summary>永久停止后取消待处理请求，并忽略迟到的完成通知。</summary>
@@ -69,12 +74,22 @@ namespace FireflyLite.OfflineVtkViewer
         {
             median = p95 = 0;
             if (_count == 0) return false;
-            var sorted = new double[_count];
-            Array.Copy(_samples, sorted, _count);
-            Array.Sort(sorted);
+            // 统计使用预分配的工作区，避免每次计算都创建临时数组；不改变样本环形缓冲。
+            Array.Copy(_samples, _sorted, _count);
+            Array.Sort(_sorted, 0, _count);
             int mid = _count / 2;
-            median = _count % 2 == 0 ? sorted[mid - 1] / 2 + sorted[mid] / 2 : sorted[mid];
-            p95 = sorted[(int)Math.Ceiling(_count * .95) - 1];
+            median = _count % 2 == 0 ? _sorted[mid - 1] / 2 + _sorted[mid] / 2 : _sorted[mid];
+            p95 = _sorted[(int)Math.Ceiling(_count * .95) - 1];
+            return true;
+        }
+
+        /// <summary>仅在统计改变后生成显示快照，供低频 UI 诊断刷新使用。</summary>
+        public bool TryTakeDescription(out string description)
+        {
+            description = null;
+            if (_stopped || !_diagnosticsDirty) return false;
+            description = Describe();
+            _diagnosticsDirty = false;
             return true;
         }
 

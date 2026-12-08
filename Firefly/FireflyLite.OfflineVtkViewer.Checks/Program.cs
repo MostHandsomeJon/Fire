@@ -3,10 +3,10 @@ using FireflyLite.OfflineVtkViewer;
 
 internal static class Program
 {
-    /// <summary>固定的六组托管状态检查；不加载 VTK 或设备程序集。</summary>
+    /// <summary>固定的九组托管状态检查；不加载 VTK 或设备程序集。</summary>
     private static int Main()
     {
-        var cases = new Action[] { Coalescing, ReentrantRequest, Failures, Percentiles, BoundedSamples, Stop };
+        var cases = new Action[] { Coalescing, ReentrantRequest, Failures, Percentiles, BoundedSamples, Stop, DiagnosticsDirty, CleanupOrder, CleanupExceptions };
         int passed = 0;
         foreach (var test in cases)
         {
@@ -75,6 +75,44 @@ internal static class Program
         for (int i = 1; i <= 200; i++) Sample(t, i);
         Require(t.SampleCount == 120 && t.Succeeded == 200, "capacity");
         Require(t.TryGetStatistics(out double median, out double p95) && median == 140.5 && p95 == 194, "rolling");
+    }
+
+    /// <summary>仅状态变化生成新摘要；空闲和停止后无重复显示。</summary>
+    private static void DiagnosticsDirty()
+    {
+        var t = new RenderRefreshTracker();
+        Require(t.TryTakeDescription(out string initial) && initial.Contains("无成功耗时样本"), "initial");
+        Require(!t.TryTakeDescription(out _), "unchanged");
+        Sample(t, 6);
+        Require(t.TryTakeDescription(out string next) && next.Contains("成功 1") && next.Contains("6.00 ms"), "new sample");
+        Require(!t.TryTakeDescription(out _), "consumed");
+        t.Request(); t.Stop();
+        Require(!t.TryTakeDescription(out _), "stopped");
+    }
+
+    /// <summary>所有清理操作保持调用方提供的顺序；空操作不影响其他步骤。</summary>
+    private static void CleanupOrder()
+    {
+        string order = "";
+        var result = ResourceCleanup.Run(() => order += "a", null, () => order += "b", () => order += "c");
+        Require(result == null && order == "abc", "order");
+        Require(ResourceCleanup.Run() == null, "empty");
+    }
+
+    /// <summary>普通异常被保留且不会跳过后续清理步骤。</summary>
+    private static void CleanupExceptions()
+    {
+        string order = "";
+        var first = new InvalidOperationException("first");
+        var second = new ArgumentException("second");
+        var result = ResourceCleanup.Run(
+            () => { order += "a"; throw first; },
+            () => order += "b",
+            () => { order += "c"; throw second; },
+            () => order += "d");
+        Require(order == "abcd", "all steps");
+        Require(result != null && result.InnerExceptions.Count == 2 &&
+            ReferenceEquals(result.InnerExceptions[0], first) && ReferenceEquals(result.InnerExceptions[1], second), "original errors");
     }
 
     /// <summary>释放时取消待处理请求，并忽略迟到回调。</summary>

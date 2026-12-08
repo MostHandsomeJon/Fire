@@ -18,6 +18,9 @@
     <Compile Include="..\FireflyLite.OfflineVtkViewer.Standalone\RenderRefreshTracker.cs">
       <Link>RenderRefreshTracker.cs</Link>
     </Compile>
+    <Compile Include="..\FireflyLite.OfflineVtkViewer.Standalone\ResourceCleanup.cs">
+      <Link>ResourceCleanup.cs</Link>
+    </Compile>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
 </Project>

@@ -14,8 +14,8 @@ namespace FireflyLite.OfflineVtkViewer
     internal sealed class OfflineVtkViewerForm : Form
     {
         private readonly RenderWindowControl _view;
-        private readonly Timer _refreshTimer;
-        private readonly Label _status;
+        private readonly Timer _refreshTimer, _diagnosticsTimer;
+        private readonly Label _status, _diagnostics;
         private readonly Button _open, _fit, _surface, _wire, _clear;
         private vtkRenderer _renderer;
         private bool _ownsRenderer;
@@ -39,6 +39,9 @@ namespace FireflyLite.OfflineVtkViewer
             _view = new RenderWindowControl { Dock = DockStyle.Fill };
             _status = new Label { Dock = DockStyle.Bottom, Height = 34, Text = "等待视口初始化",
                 TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+            _diagnostics = new Label { Dock = DockStyle.Bottom, Height = 30,
+                Text = "主动渲染统计：暂无样本", AutoEllipsis = true,
+                ForeColor = Color.FromArgb(163, 178, 201), TextAlign = ContentAlignment.MiddleLeft };
             var commands = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, Padding = new Padding(5),
                 WrapContents = false, AutoScroll = true };
             _open = MakeButton("打开 STL", OpenFile);
@@ -48,12 +51,16 @@ namespace FireflyLite.OfflineVtkViewer
             _clear = MakeButton("清空", ClearModel);
             commands.Controls.AddRange(new Control[] { _open, _fit, _surface, _wire, _clear });
             Controls.Add(_view);
+            Controls.Add(_diagnostics);
             Controls.Add(_status);
             Controls.Add(commands);
 
             // 只合并本窗口主动提出的刷新请求，VTK 原生鼠标交互仍由其自身处理。
             _refreshTimer = new Timer { Interval = 16 };
             _refreshTimer.Tick += FlushRender;
+            // 诊断显示单独低频刷新，避免在每次主动 Render 后排序和构造字符串。
+            _diagnosticsTimer = new Timer { Interval = 250 };
+            _diagnosticsTimer.Tick += RefreshDiagnostics;
             Shown += InitializeRenderer;
             UpdateCommands();
         }
@@ -86,12 +93,14 @@ namespace FireflyLite.OfflineVtkViewer
                 }
                 _renderer.SetBackground(31.0 / 255, 43.0 / 255, 61.0 / 255);
                 _rendererReady = true;
+                _diagnosticsTimer.Start();
                 _status.Text = "请选择本地离线 STL 模型。";
                 RequestRender();
             }
             catch (Exception ex)
             {
                 _rendererReady = false;
+                _diagnosticsTimer.Stop();
                 _status.Text = "初始化失败：" + ex.Message;
             }
             UpdateCommands();
@@ -121,6 +130,7 @@ namespace FireflyLite.OfflineVtkViewer
             vtkSTLReader reader = null;
             vtkPolyDataMapper mapper = null;
             vtkActor actor = null;
+            bool attachAttempted = false;
             var elapsed = Stopwatch.StartNew();
             try
             {
@@ -143,8 +153,15 @@ namespace FireflyLite.OfflineVtkViewer
                 actor.GetProperty().SetRepresentationToSurface();
 
                 // 3、候选构造完成后才替换旧模型；资源所有权转交窗口。
+                attachAttempted = true;
                 _renderer.AddActor(actor);
-                ReleaseModel();
+                // 旧对象移除失败时不接受候选，关闭继续浏览入口并记录清理错误。
+                var cleanupError = ReleaseModel();
+                if (cleanupError != null)
+                {
+                    DisableAfterCleanupFailure(cleanupError);
+                    throw new InvalidOperationException("旧模型清理失败，请关闭离线窗口。", cleanupError);
+                }
                 _reader = reader; reader = null;
                 _mapper = mapper; mapper = null;
                 _actor = actor; actor = null;
@@ -157,9 +174,8 @@ namespace FireflyLite.OfflineVtkViewer
             finally
             {
                 // 未转交的候选按依赖逆序释放；正式模型由 ReleaseModel 管理。
-                if (actor != null) { _renderer.RemoveActor(actor); actor.Dispose(); }
-                mapper?.Dispose();
-                reader?.Dispose();
+                var cleanupError = ReleasePipeline(actor, mapper, reader, attachAttempted);
+                if (cleanupError != null) DisableAfterCleanupFailure(cleanupError);
                 UpdateCommands();
             }
         }
@@ -192,7 +208,8 @@ namespace FireflyLite.OfflineVtkViewer
         private void ClearModel(object sender, EventArgs e)
         {
             if (_released) return;
-            ReleaseModel();
+            var error = ReleaseModel();
+            if (error != null) { DisableAfterCleanupFailure(error); return; }
             UpdateCommands();
             _status.Text = "已清除模型。";
             RequestRender();
@@ -220,13 +237,11 @@ namespace FireflyLite.OfflineVtkViewer
                 window.Render();
                 elapsed.Stop();
                 _refresh.Complete(elapsed.Elapsed.TotalMilliseconds);
-                _status.AccessibleDescription = _refresh.Describe();
             }
             catch (Exception ex)
             {
                 _refresh.Fail();
-                _status.Text = "渲染失败：" + ex.Message;
-                _status.AccessibleDescription = _refresh.Describe();
+                if (!_released) _status.Text = "渲染失败：" + ex.Message;
             }
             finally
             {
@@ -234,6 +249,14 @@ namespace FireflyLite.OfflineVtkViewer
                 if (!_released && _rendererReady && _refresh.HasPending && !_refreshTimer.Enabled)
                     _refreshTimer.Start();
             }
+        }
+
+        /// <summary>独立低频显示最近主动调用的统计，不影响模型或渲染请求。</summary>
+        private void RefreshDiagnostics(object sender, EventArgs e)
+        {
+            if (_released || !_refresh.TryTakeDescription(out string description)) return;
+            _diagnostics.Text = description;
+            _diagnostics.AccessibleDescription = description;
         }
 
         /// <summary>仅有可用模型时允许对应浏览命令。</summary>
@@ -244,17 +267,37 @@ namespace FireflyLite.OfflineVtkViewer
             _fit.Enabled = _surface.Enabled = _wire.Enabled = _clear.Enabled = available && _actor != null;
         }
 
-        /// <summary>先移除 Actor，再依次释放其持有的显示管线。</summary>
-        private void ReleaseModel()
+        /// <summary>先撤销字段所有权，再清理旧管线，重复释放不会再次使用旧引用。</summary>
+        private AggregateException ReleaseModel()
         {
-            if (_actor != null)
-            {
-                _renderer?.RemoveActor(_actor);
-                _actor.Dispose();
-                _actor = null;
-            }
-            _mapper?.Dispose(); _mapper = null;
-            _reader?.Dispose(); _reader = null;
+            var actor = _actor; _actor = null;
+            var mapper = _mapper; _mapper = null;
+            var reader = _reader; _reader = null;
+            return ReleasePipeline(actor, mapper, reader, true);
+        }
+
+        /// <summary>按依赖逆序释放；候选未尝试加入场景时不请求移除。</summary>
+        private AggregateException ReleasePipeline(vtkActor actor, vtkPolyDataMapper mapper,
+            vtkSTLReader reader, bool attached)
+        {
+            return ResourceCleanup.Run(
+                () => { if (attached && actor != null) _renderer?.RemoveActor(actor); },
+                () => actor?.Dispose(),
+                () => mapper?.Dispose(),
+                () => reader?.Dispose());
+        }
+
+        /// <summary>普通资源清理异常后停止浏览命令，避免复用状态不明的场景。</summary>
+        private void DisableAfterCleanupFailure(AggregateException error)
+        {
+            Trace.TraceError(error.ToString());
+            if (_released) return;
+            _rendererReady = false;
+            _refreshTimer.Stop();
+            _diagnosticsTimer.Stop();
+            _refresh.Stop();
+            _status.Text = "显示资源清理失败，请关闭离线窗口。";
+            UpdateCommands();
         }
 
         /// <summary>仅在永久释放时停止刷新并解除原生资源引用。</summary>
@@ -270,19 +313,27 @@ namespace FireflyLite.OfflineVtkViewer
                 _refreshTimer.Stop();
                 _refreshTimer.Tick -= FlushRender;
                 _refreshTimer.Dispose();
-                try { ReleaseModel(); }
-                finally
+                _diagnosticsTimer.Stop();
+                _diagnosticsTimer.Tick -= RefreshDiagnostics;
+                _diagnosticsTimer.Dispose();
+                try
                 {
-                    try
+                    var modelError = ReleaseModel();
+                    if (modelError != null) Trace.TraceError(modelError.ToString());
+                    // 默认 Renderer 由宿主负责；仅清理窗口自行创建的 Renderer。
+                    var renderer = _renderer;
+                    _renderer = null;
+                    bool owned = _ownsRenderer;
+                    _ownsRenderer = false;
+                    if (owned && renderer != null)
                     {
-                        if (_ownsRenderer && _renderer != null)
-                        {
-                            _view.RenderWindow?.RemoveRenderer(_renderer);
-                            _renderer.Dispose();
-                        }
+                        var rendererError = ResourceCleanup.Run(
+                            () => _view.RenderWindow?.RemoveRenderer(renderer),
+                            () => renderer.Dispose());
+                        if (rendererError != null) Trace.TraceError(rendererError.ToString());
                     }
-                    finally { _renderer = null; base.Dispose(disposing); }
                 }
+                finally { base.Dispose(disposing); }
                 return;
             }
             base.Dispose(disposing);
