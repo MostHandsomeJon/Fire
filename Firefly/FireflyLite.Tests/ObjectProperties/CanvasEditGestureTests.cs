@@ -154,6 +154,77 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>公共移动、缩放提交共享原稿事务，固定锚点并支持历史恢复。</summary>
+        [TestMethod]
+        public void Coordinator_GeometricMoveAndScaleCommitOnceAndUndo()
+        {
+            var items=new ObjectCollection();
+            using(var list=new ObjectListControl())
+            using(var panel=new ObjectPropertiesPanel())
+            using(var c=new ObjectListCoordinator(items,list,panel))
+            {
+                Assert.IsTrue(c.TryApplyCanvasEdit(new CanvasEditRequest(CanvasEditTool.Rectangle,0,null,
+                    new PlanarPoint(2,3),new PlanarPoint(12,23))));
+                var id=c.SelectedId.Value;
+                Assert.IsTrue(items.TryGetVersion(id,out var version));
+                var move=new GeometricTransformRequest(items.Revision,version,
+                    ObjectPlacementAdapter.Read(items.GetSnapshot()[0]),TransformParametersSnapshot.Move(5,7),
+                    TransformApplyTarget.Original);
+                Assert.IsTrue(c.CanPreviewGeometricTransform(move,out _));
+                Assert.AreEqual(1L,items.Revision);
+                Assert.IsTrue(c.TryApplyGeometricTransform(move));
+                Assert.IsFalse(c.TryApplyGeometricTransform(move));
+                Assert.IsTrue(items.TryGetVersion(id,out version));
+                var baseline=ObjectPlacementAdapter.Read(items.GetSnapshot()[0]);
+                var scale=new GeometricTransformRequest(items.Revision,version,baseline,
+                    TransformParametersSnapshot.Scale(200,50,2,false),TransformApplyTarget.Original);
+                Assert.IsTrue(c.TryApplyGeometricTransform(scale));
+                var after=ObjectPlacementAdapter.Read(items.GetSnapshot()[0]);
+                Assert.AreEqual(baseline.GetAnchor(2),after.GetAnchor(2));
+                Assert.AreEqual(20d,after.Width.Value);
+                Assert.AreEqual(10d,after.Height.Value);
+                Assert.AreEqual(id,c.SelectedId.Value);
+                Assert.AreEqual(3L,items.Revision);
+                Assert.IsTrue(c.TryUndo());
+                Assert.AreEqual(10d,ObjectPlacementAdapter.Read(items.GetSnapshot()[0]).Width.Value);
+                Assert.IsTrue(c.TryRedo());
+                Assert.AreEqual(20d,ObjectPlacementAdapter.Read(items.GetSnapshot()[0]).Width.Value);
+            }
+        }
+
+        /// <summary>非自身中心旋转同时更新椭圆位置与局部角；不支持的操作不产生正式提交。</summary>
+        [TestMethod]
+        public void Coordinator_GeometricRotateExternalPivotAndRejectUnsupported()
+        {
+            var items=new ObjectCollection();
+            using(var list=new ObjectListControl())
+            using(var panel=new ObjectPropertiesPanel())
+            using(var c=new ObjectListCoordinator(items,list,panel))
+            {
+                Assert.IsTrue(c.TryApplyCanvasEdit(new CanvasEditRequest(CanvasEditTool.Ellipse,0,null,
+                    new PlanarPoint(0,0),new PlanarPoint(10,6))));
+                var id=c.SelectedId.Value;
+                Assert.IsTrue(items.TryGetVersion(id,out var version));
+                var baseline=ObjectPlacementAdapter.Read(items.GetSnapshot()[0]);
+                var rotate=new GeometricTransformRequest(items.Revision,version,baseline,
+                    TransformParametersSnapshot.Rotate(90,new PlanarPoint(0,0),false),TransformApplyTarget.Original);
+                var copy=new GeometricTransformRequest(items.Revision,version,baseline,rotate.Parameters,TransformApplyTarget.Copy);
+                Assert.IsFalse(c.CanPreviewGeometricTransform(copy,out _));
+                Assert.IsFalse(c.TryApplyGeometricTransform(copy));
+                panel.ObjectName="未应用";
+                Assert.IsFalse(c.TryApplyGeometricTransform(rotate));
+                Assert.IsTrue(c.TrySelect(id,true));
+                Assert.IsTrue(c.TryApplyGeometricTransform(rotate));
+                var ellipse=(EllipseObject)items.GetSnapshot()[0];
+                Assert.AreEqual(-3d,ellipse.Center.X,1e-8);
+                Assert.AreEqual(5d,ellipse.Center.Y,1e-8);
+                Assert.AreEqual(90d,ellipse.RotationAngle,1e-8);
+                Assert.AreEqual(5d,ellipse.RadiusX);
+                Assert.AreEqual(3d,ellipse.RadiusY);
+                Assert.AreEqual(2L,items.Revision);
+            }
+        }
+
         [TestMethod]
         public void Coordinator_LineEndpointEditPreservesOtherEndpointAndIdentity()
         {

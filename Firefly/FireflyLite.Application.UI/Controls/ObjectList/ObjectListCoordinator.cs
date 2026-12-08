@@ -176,6 +176,66 @@ namespace FireflyLite.Application.UI.Controls
             return true;
         }
 
+        /// <summary>仅验证公共变换候选，不改集合、选择、历史或状态反馈。</summary>
+        /// <param name="request">冻结的变换请求。</param>
+        /// <param name="error">不可应用的原因。</param>
+        /// <returns>当前请求可以生成正式候选时为 true。</returns>
+        public bool CanPreviewGeometricTransform(GeometricTransformRequest request,out string error)
+        {
+            EnsureAlive();
+            error=null;
+            try
+            {
+                BuildGeometricCandidate(request,out _);
+                return true;
+            }
+            catch(ArgumentException ex){error=ex.Message;}
+            catch(InvalidOperationException ex){error=ex.Message;}
+            catch(NotSupportedException ex){error=ex.Message;}
+            return false;
+        }
+
+        /// <summary>明确应用一次公共变换，复用原对象编辑会话与撤销重做记录。</summary>
+        /// <param name="request">冻结的变换请求；当前仅允许原对象目标。</param>
+        /// <returns>正式集合接受本次变换时为 true。</returns>
+        public bool TryApplyGeometricTransform(GeometricTransformRequest request)
+        {
+            EnsureAlive();
+            var old=SelectedId;
+            IGeometryObject candidate;
+            try
+            {
+                // 1、正式提交重新验证所有条件并重算候选，不复用显示层可能过期的候选。
+                candidate=BuildGeometricCandidate(request,out var edit);
+                edit.ReplaceDraft(candidate);
+                // 2、只提交一次独立会话，集合负责版本递增及历史记录。
+                if(!_collection.TryApply(edit))return Reject("几何变换版本冲突。");
+            }
+            catch(ArgumentException ex){return Reject(ex.Message);}
+            catch(InvalidOperationException ex){return Reject(ex.Message);}
+            catch(NotSupportedException ex){return Reject(ex.Message);}
+            FinishMutation(old,candidate.Id);
+            return true;
+        }
+
+        /// <summary>预检与提交共同入口：保护未应用属性、修订号、选择、版本和可见性。</summary>
+        private IGeometryObject BuildGeometricCandidate(GeometricTransformRequest request,out ObjectEditSession edit)
+        {
+            edit=null;
+            if(request==null)throw new ArgumentNullException(nameof(request));
+            if(request.Target!=TransformApplyTarget.Original)
+                throw new NotSupportedException("当前阶段尚未开放应用至副本。");
+            if(_displayedRevision!=_collection.Revision||request.Revision!=_collection.Revision)
+                throw new InvalidOperationException("几何变换请求已过期，请重新打开变换。");
+            if(Properties.HasPendingEdits)
+                throw new InvalidOperationException("存在未应用属性，请先处理草稿。");
+            if(SelectedId!=request.Version.ObjectId||!_collection.IsCurrent(request.Version))
+                throw new InvalidOperationException("几何变换对象或版本已变化。");
+            edit=_collection.BeginEdit(request.Version.ObjectId);
+            if(!edit.Draft.Visible)throw new InvalidOperationException("隐藏对象不能执行几何变换。");
+            return CanvasEditCandidate.Edit(edit.Draft,request);
+        }
+
         /// <summary>复制选中对象；由集合生成新身份，保留源原稿。</summary>
         public bool TryDuplicate(bool discardPending = false)
         {

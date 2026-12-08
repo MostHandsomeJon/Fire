@@ -55,14 +55,37 @@ namespace FireflyLite.Application.UI.Controls
         public event EventHandler PreviewStateChanged;
 
         private DisplayTransformDraft _referenceBaseline;
+        /// <summary>由正式宿主提供的只读候选校验；为空时保持原有参考预览限制。</summary>
+        private Func<TransformParametersSnapshot,bool> _canApplyOriginal;
 
         /// <summary>配置独立参考框预览，关闭原稿及副本提交入口。</summary>
         /// <param name="baseline">只读对象位置快照。</param>
         public void UseReferencePreview(PlacementSnapshot baseline)
         {
+            InitializeBaseline(baseline);
+        }
+
+        /// <summary>配置原对象编辑模式，沿用参考预览布局；副本及未支持操作不开放。</summary>
+        /// <param name="baseline">当前正式位置快照。</param>
+        /// <param name="canApply">宿主的只读候选校验。</param>
+        /// <param name="forceUniformScale">对象自身比例锁定约束。</param>
+        public void UseOriginalEditPreview(PlacementSnapshot baseline,Func<TransformParametersSnapshot,bool> canApply,
+            bool forceUniformScale=false)
+        {
+            if(canApply==null)throw new ArgumentNullException(nameof(canApply));
+            InitializeBaseline(baseline);
+            _canApplyOriginal=canApply;
+            apply.Visible=true;
+            scaleControl.ForceUniformScale=baseline.AspectForced||forceUniformScale;
+            UpdateApplyState();
+        }
+
+        /// <summary>统一建立不可变基线和旋转中心联动，不重复注册参数页事件。</summary>
+        private void InitializeBaseline(PlacementSnapshot baseline)
+        {
             if (_referenceBaseline != null) throw new InvalidOperationException("参考预览已初始化。");
             _referenceBaseline = new DisplayTransformDraft(baseline);
-            // 1、保持原参数页及事件，只在本独立预览实例隐藏提交按钮。
+            // 1、默认保持只读参考模式，正式原对象模式由宿主明确开启。
             apply.Visible = false;
             applyToCopy.Visible = false;
             preview.Checked = true;
@@ -266,7 +289,8 @@ namespace FireflyLite.Application.UI.Controls
         {
             // 1、先把正在输入的文字收成数值。收不进去就不提交。
             // 独立参考框预览禁止发布任何提交请求，即使通过代码触发旧按钮。
-            if (_referenceBaseline != null) return;
+            if (_referenceBaseline != null &&
+                (_canApplyOriginal==null||target!=TransformApplyTarget.Original)) return;
             ITransformParameters page = ActiveParameters;
             if (!page.TryAccept())
             {
@@ -288,6 +312,7 @@ namespace FireflyLite.Application.UI.Controls
                 TransformParametersSnapshot parameters;
                 try { parameters=CaptureParameters(); }
                 catch(ArgumentException) { return; }
+                if(_canApplyOriginal!=null&&!_canApplyOriginal(parameters))return;
                 ApplyRequested(this, new TransformApplyEventArgs(target, parameters));
             }
         }
@@ -297,9 +322,21 @@ namespace FireflyLite.Application.UI.Controls
         /// </summary>
         private void UpdateApplyState()
         {
-            bool enabled = _referenceBaseline == null && !ActiveParameters.HasInvalidInput;
-            apply.Enabled = enabled;
-            applyToCopy.Enabled = enabled;
+            bool enabled=!ActiveParameters.HasInvalidInput;
+            if(_referenceBaseline==null)
+            {
+                apply.Enabled=applyToCopy.Enabled=enabled;
+                return;
+            }
+            // 原对象模式的按钮以真实候选能力为准；仅参考模式和副本始终禁止。
+            bool valid=false;
+            if(enabled&&_canApplyOriginal!=null)
+            {
+                try{valid=_canApplyOriginal(CaptureParameters());}
+                catch(ArgumentException){valid=false;}
+            }
+            apply.Enabled=valid;
+            applyToCopy.Enabled=false;
         }
 
         /// <summary>

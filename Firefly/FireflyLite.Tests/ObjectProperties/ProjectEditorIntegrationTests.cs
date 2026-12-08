@@ -835,6 +835,47 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>正式原对象模式复用公共参数页及协调器，禁止副本和未接入操作。</summary>
+        [TestMethod]
+        public void Editor_GeometricOriginalModeSubmitsFrozenParameters()
+        {
+            using(var form=new ProjectEditorForm(message=>false))
+            {
+                form.Show();
+                var objects=Field<ObjectListCoordinator>(form,"_objects");
+                var collection=Field<ObjectCollection>(form,"_collection");
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Rectangle));
+                var item=collection.GetSnapshot().Single();
+                Assert.IsTrue(collection.TryGetVersion(item.Id,out var version));
+                long revision=collection.Revision;
+                var baseline=ObjectPlacementAdapter.Read(item);
+                using(var control=new GeometricTransformControl())
+                {
+                    Func<TransformParametersSnapshot,GeometricTransformRequest> build=p=>
+                        new GeometricTransformRequest(revision,version,baseline,p,TransformApplyTarget.Original);
+                    control.UseOriginalEditPreview(baseline,p=>objects.CanPreviewGeometricTransform(build(p),out _));
+                    control.SelectKind(TransformKind.Move);
+                    int accepted=0;
+                    control.ApplyRequested+=(s,e)=>{if(objects.TryApplyGeometricTransform(build(e.Parameters)))accepted++;};
+                    var move=(MoveControl)control.ActiveParameters;
+                    Field<DarkNumericUpDown>(move,"deltaXInput").Value=12m;
+                    Assert.IsTrue(Field<PrimaryButton>(control,"apply").Enabled);
+                    Assert.IsFalse(Field<SecondaryButton>(control,"applyToCopy").Enabled);
+                    Invoke(control,"Submit",TransformApplyTarget.Copy);
+                    Assert.AreEqual(revision,collection.Revision);
+                    control.SelectKind(TransformKind.Mirror);
+                    Assert.IsFalse(Field<PrimaryButton>(control,"apply").Enabled);
+                    control.SelectKind(TransformKind.Move);
+                    Invoke(control,"Submit",TransformApplyTarget.Original);
+                    Assert.AreEqual(1,accepted);
+                    Assert.AreEqual(revision+1,collection.Revision);
+                    Assert.AreEqual(baseline.MinX+12,ObjectPlacementAdapter.Read(collection.GetSnapshot().Single()).MinX,1e-8);
+                    Invoke(control,"Submit",TransformApplyTarget.Original);
+                    Assert.AreEqual(1,accepted);
+                }
+            }
+        }
+
         /// <summary>状态文字原文、空选择与校验错误反馈均独立于工程数据。</summary>
         [TestMethod]
         public void Editor_StatusFeedbackRetainsValidationAndFullText()

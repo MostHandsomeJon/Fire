@@ -116,14 +116,62 @@ namespace FireflyLite.Application.UI.Controls
             if(r.Tool==CanvasEditTool.Rotate)
                 return Rotate(original,p.GetAnchor(4),RotationDegrees(p.GetAnchor(4),r.Start,r.End));
             if(r.Tool==CanvasEditTool.Move)
-                return ObjectPlacementAdapter.MoveTo(original,6,
-                    new PlanarPoint(p.MinX+r.End.X-r.Start.X,p.MinY+r.End.Y-r.Start.Y),p.Z);
+                return MoveBy(original,r.End.X-r.Start.X,r.End.Y-r.Start.Y);
             if(!TryResizeAnchor(r.Tool,out int dragged)||!p.CanResize)
                 throw new NotSupportedException("当前对象不支持公共尺寸编辑。");
             bool locked=original is ImageObject image&&image.Display.LockAspectRatio;
             // 对侧九宫格定位点固定，提交与预览共享尺寸规则。
             ResizeDimensions(p,r.End,locked,dragged,out double w,out double h);
             return ObjectPlacementAdapter.Resize(original,8-dragged,w,h);
+        }
+
+        /// <summary>从当前正式原稿生成公共参数变换候选，不修改输入对象或集合。</summary>
+        /// <param name="original">与请求版本一致的独立原稿。</param>
+        /// <param name="request">已绑定的不可变几何变换意图。</param>
+        /// <returns>同身份、同类型、经尺寸校验的独立候选。</returns>
+        internal static IGeometryObject Edit(IGeometryObject original,GeometricTransformRequest request)
+        {
+            // 1、在实际原稿上重新解析基准，不直接相信调用方提供的同 ID 位置快照。
+            var state=ObjectPlacementAdapter.Read(original);
+            var baseline=request.ReferencePreview.Baseline;
+            if(state.ObjectId!=baseline.ObjectId||state.BoundsKind!=baseline.BoundsKind||
+                state.MinX!=baseline.MinX||state.MinY!=baseline.MinY||state.Z!=baseline.Z||
+                state.Width!=baseline.Width||state.Height!=baseline.Height||
+                state.CanResize!=baseline.CanResize||state.AspectForced!=baseline.AspectForced)
+                throw new ArgumentException("几何变换基线与正式原稿不一致。");
+            var p=request.Parameters;
+            p.ResolveReference(state,out var pivot);
+            IGeometryObject candidate;
+            // 2、共享鼠标编辑已使用的位置和旋转适配器，保持原稿表达及对象身份。
+            switch(p.Kind)
+            {
+                case TransformKind.Move:
+                    if(p.DeltaX==0&&p.DeltaY==0)throw new ArgumentException("移动位移没有变化。");
+                    candidate=MoveBy(original,p.DeltaX,p.DeltaY);
+                    break;
+                case TransformKind.Rotate:
+                    candidate=Rotate(original,pivot.Value,p.AngleDegrees);
+                    break;
+                case TransformKind.Scale:
+                    if(p.PercentX==100&&p.PercentY==100)throw new ArgumentException("缩放比例没有变化。");
+                    if(original is ImageObject image&&image.Display.LockAspectRatio&&p.PercentX!=p.PercentY)
+                        throw new ArgumentException("当前图片锁定宽高比，必须等比缩放。");
+                    if(!state.CanResize)throw new NotSupportedException("当前对象尚不支持公共缩放。");
+                    candidate=ObjectPlacementAdapter.Resize(original,p.AnchorIndex,
+                        state.Width.Value*p.PercentX/100,state.Height.Value*p.PercentY/100);
+                    break;
+                default:throw new NotSupportedException("当前阶段仅支持原对象移动、旋转和缩放。");
+            }
+            // 3、与画布正式编辑使用同一校验，失败不产生正式变更。
+            ValidatePlacement(candidate);
+            return candidate;
+        }
+
+        /// <summary>共享相对移动逻辑，保留高度和对象原稿类型。</summary>
+        private static IGeometryObject MoveBy(IGeometryObject original,double dx,double dy)
+        {
+            var p=ObjectPlacementAdapter.Read(original);
+            return ObjectPlacementAdapter.MoveTo(original,6,new PlanarPoint(p.MinX+dx,p.MinY+dy),p.Z);
         }
 
         /// <summary>仅开放具备无损旋转原稿表达的对象类型，不改变其他对象的数据格式。</summary>
@@ -151,7 +199,7 @@ namespace FireflyLite.Application.UI.Controls
         {
             if(!CanRotate(original.ObjectType))
                 throw new NotSupportedException("当前对象尚不支持持久化旋转。");
-            if(Math.Abs(degrees)<1e-9)throw new ArgumentException("旋转角度没有变化。");
+            if(Math.Abs(degrees%360)<1e-9)throw new ArgumentException("旋转角度没有变化。");
             // 1、复用已有二维旋转坐标映射，只将结果写入独立编辑候选。
             var transform=PreviewTransform2D.Rotate(degrees,pivot);
             var copy=original.CloneForEdit();
@@ -161,14 +209,17 @@ namespace FireflyLite.Application.UI.Controls
                     line.SetEndpoints(transform.Map(line.Start),transform.Map(line.End),line.Z);
                     break;
                 case EllipseObject ellipse:
-                    // 2、局部轴旋转不改变半轴、局部起始角及扫掠角。
+                    // 2、非自身中心旋转同时映射中心；保留半轴、局部起始角及扫掠角。
+                    if(!ellipse.Center.Equals(pivot))
+                        ellipse.SetGeometry(transform.Map(ellipse.Center),ellipse.Z,ellipse.RadiusX,ellipse.RadiusY);
                     ellipse.SetArc(ellipse.RotationAngle+degrees,ellipse.StartAngle,ellipse.SweepAngle);
                     break;
                 case PolygonObject polygon:
                     if(polygon.IsRegular)
                     {
                         var old=polygon.RegularSettings;
-                        polygon.SetRegular(new RegularPolygonSettings(old.Center,old.SideCount,old.Radius,
+                        var center=old.Center.Equals(pivot)?old.Center:transform.Map(old.Center);
+                        polygon.SetRegular(new RegularPolygonSettings(center,old.SideCount,old.Radius,
                             old.ReferenceCircle,old.RotationAngle+degrees),polygon.Z);
                     }
                     else polygon.SetVertices(polygon.Vertices.Select(transform.Map),polygon.Z);

@@ -1223,9 +1223,12 @@ namespace FireflyLite.Application.ProjectEditor
                 return;
             }
             var selected = _collection.GetSnapshot().FirstOrDefault(item => item.Id == _objects.SelectedId.Value);
-            if (selected == null) return;
-            // 2、弹窗仅接收不可变位置快照，无集合、会话、保存或设备接口。
-            using (var dialog = new ReferenceTransformDialog(ObjectPlacementAdapter.Read(selected), kind))
+            if (selected == null || !_collection.TryGetVersion(selected.Id,out var version)) return;
+            // 2、冻结本次选择与集合版本。弹窗只通过协调器提交，不直接修改集合。
+            var baseline=ObjectPlacementAdapter.Read(selected);
+            long revision=_collection.Revision;
+            bool forceUniform=selected is ImageObject image&&image.Display.LockAspectRatio;
+            using (var dialog = new ReferenceTransformDialog(baseline,kind,revision,version,_objects,forceUniform))
                 dialog.ShowDialog(this);
         }
 
@@ -1236,12 +1239,17 @@ namespace FireflyLite.Application.ProjectEditor
             private readonly PlacementSnapshot _baseline;
             private readonly Panel _preview;
             private readonly Label _status;
+            private readonly long _revision;
+            private readonly ObjectVersionStamp _version;
+            private readonly ObjectListCoordinator _coordinator;
 
-            /// <summary>创建只读参考预览；关闭时不发布对象编辑请求。</summary>
-            public ReferenceTransformDialog(PlacementSnapshot baseline, TransformKind kind)
+            /// <summary>创建带版本保护的原对象编辑窗口；关闭而未应用时不修改原稿。</summary>
+            public ReferenceTransformDialog(PlacementSnapshot baseline, TransformKind kind,long revision,
+                ObjectVersionStamp version,ObjectListCoordinator coordinator,bool forceUniform)
             {
                 _baseline = baseline;
-                Text = "几何变换 · 二维参考预览";
+                _revision=revision;_version=version;_coordinator=coordinator;
+                Text = "几何变换 · 二维对象编辑";
                 StartPosition = FormStartPosition.CenterParent;
                 ShowInTaskbar = false;
                 ShowLanguageButton = false;
@@ -1257,7 +1265,7 @@ namespace FireflyLite.Application.ProjectEditor
                 layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
                 layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
                 _parameters = new GeometricTransformControl { Dock = DockStyle.Fill };
-                _parameters.UseReferencePreview(baseline);
+                _parameters.UseOriginalEditPreview(baseline,parameters=>TryBuildRequest(parameters,out _,out _),forceUniform);
                 _parameters.SelectKind(kind);
                 _preview = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(30, 41, 56),
                     Margin = new Padding(6) };
@@ -1270,8 +1278,42 @@ namespace FireflyLite.Application.ProjectEditor
                 contentHost.Controls.Add(layout);
                 // 2、预览变化和视口尺寸变化仅触发绘制，不触碰工程原稿。
                 _parameters.PreviewStateChanged += OnPreviewChanged;
+                _parameters.ApplyRequested += OnTransformApply;
                 _preview.Paint += OnPreviewPaint;
                 _preview.Resize += OnPreviewChanged;
+            }
+
+            /// <summary>从冻结基线构建一次请求，并由正式协调器只读验证对象能力。</summary>
+            private bool TryBuildRequest(TransformParametersSnapshot parameters,out GeometricTransformRequest request,out string error)
+            {
+                request=null;
+                error=null;
+                try
+                {
+                    request=new GeometricTransformRequest(_revision,_version,_baseline,parameters,TransformApplyTarget.Original);
+                    return _coordinator.CanPreviewGeometricTransform(request,out error);
+                }
+                catch(ArgumentException ex){error=ex.Message;}
+                catch(InvalidOperationException ex){error=ex.Message;}
+                catch(NotSupportedException ex){error=ex.Message;}
+                return false;
+            }
+
+            /// <summary>只响应明确原对象应用；成功关闭窗口，失败保留输入与错误提示。</summary>
+            private void OnTransformApply(object sender,TransformApplyEventArgs e)
+            {
+                if(e.Target!=TransformApplyTarget.Original)return;
+                if(!TryBuildRequest(e.Parameters,out var request,out var error))
+                {
+                    _status.Text=error;
+                    return;
+                }
+                if(_coordinator.TryApplyGeometricTransform(request))
+                {
+                    DialogResult=DialogResult.OK;
+                    Close();
+                }
+                else _status.Text=_coordinator.LastError;
             }
 
             /// <summary>刷新独立参考图像。</summary>
@@ -1303,7 +1345,9 @@ namespace FireflyLite.Application.ProjectEditor
                         DrawFrame(e.Graphics, result.Select(map).ToArray(), FireflyTheme.TabAccent, false);
                     _status.Text = (_baseline.HasAnchors ? "灰色：原参考框；青色：变换参考框。" :
                         "当前对象只有参考点，尚无可用的轮廓边界。") +
-                        " 仅供显示预览，不修改对象；关闭即可退出。";
+                        (TryBuildRequest(_parameters.CaptureParameters(),out _,out var error)
+                            ? " 参考预览不修改对象；应用后提交原对象。"
+                            : " 当前不可应用："+error);
                 }
                 catch (ArgumentException ex) { _status.Text = ex.Message; }
                 catch (InvalidOperationException ex) { _status.Text = ex.Message; }
@@ -1331,7 +1375,11 @@ namespace FireflyLite.Application.ProjectEditor
             {
                 if (disposing)
                 {
-                    if (_parameters != null) _parameters.PreviewStateChanged -= OnPreviewChanged;
+                    if (_parameters != null)
+                    {
+                        _parameters.PreviewStateChanged -= OnPreviewChanged;
+                        _parameters.ApplyRequested -= OnTransformApply;
+                    }
                     if (_preview != null)
                     {
                         _preview.Paint -= OnPreviewPaint;
