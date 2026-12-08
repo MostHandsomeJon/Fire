@@ -363,6 +363,7 @@ namespace FireflyLite.Hardware.OfflineChecks
             OfflineCameraModuleCatalogBrowsing();
             MultiCameraOfflineDisplay();
             UnifiedDeviceInventoryOverview();
+            DeviceInventoryIdentityDiagnostics();
         }
 
         /// <summary>空装配是空清单；非法空条目不得被静默忽略。</summary>
@@ -2016,6 +2017,37 @@ namespace FireflyLite.Hardware.OfflineChecks
                 "Missing camera declaration differs from missing document");
             Require(typeof(OfflineCameraConfigurationText).Assembly == typeof(OfflineCameraModuleCatalog).Assembly,
                 "Shared description outside camera public assembly");
+        }
+
+        /// <summary>验证设备配置清单的缺失身份与文件声明差异，仅使用人工资料。</summary>
+        private static void DeviceInventoryIdentityDiagnostics()
+        {
+            var assembly = new DeviceAssembly();
+            assembly.Cameras.Add(new CameraAssembly { Key = " ", Device = new CameraDeviceFile { Key = "source", Name = "资料" } });
+            assembly.Cameras.Add(new CameraAssembly { Key = null, Device = new CameraDeviceFile { Key = null, Name = "资料" } });
+            assembly.Galvos.Add(new GalvoAssembly { Key = "fixture", Device = new GalvoDeviceFile { Key = "Fixture", Name = "资料" } });
+            assembly.Galvos.Add(new GalvoAssembly { Key = "missing" });
+
+            // 1、保持原始标识，按 Ordinal 描述文件声明差异；缺失文件不推断文件 Key。
+            var items = DeviceSettingsViewModelBuilder.BuildDeviceList(assembly);
+            Require(items[0].HasMissingKey && items[0].HasFileKeyMismatch && items[0].FileKey == "source"
+                && items[1].HasMissingKey && !items[1].HasFileKeyMismatch
+                && items[2].HasFileKeyMismatch && !items[2].HasMissingKey
+                && !items[3].HasFileKeyMismatch, "Configuration identity diagnostics differ");
+
+            // 2、设备树与全局装配表共享诊断文案，缺少身份的同名记录仍能区分。
+            var captions = items.Select(DeviceSettingsViewModelBuilder.BuildDeviceCaption).ToArray();
+            Require(captions[0].Contains("Key 缺失") && captions[0].Contains("[C0]")
+                && captions[0].Contains("文件 Key 不一致（source）")
+                && captions[1].Contains("[C1]") && captions[0] != captions[1]
+                && captions[2].Contains("文件 Key 不一致（Fixture）")
+                && !captions[3].Contains("文件 Key 不一致"), "Identity caption lost source declarations");
+            var overview = DeviceSettingsViewModelBuilder.BuildAssemblyView(assembly, "fixture.json");
+            Require(overview.CameraRows[0][0] == captions[0] && overview.CameraRows[1][0] == captions[1]
+                && overview.GalvoRows[0][0] == captions[2] && overview.GalvoRows[1][0] == captions[3],
+                "Overview and tree identity diagnostics diverged");
+            Require(assembly.Cameras[0].Key == " " && assembly.Galvos[0].Device.Key == "Fixture",
+                "Display modified source configuration");
         }
 
         /// <summary>普通内存测试对象，用于验证引用所有权，不代表设备。</summary>
