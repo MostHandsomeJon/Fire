@@ -186,5 +186,44 @@ namespace FireflyLite.Model.Devices
             SetId = setId;
             Samples = Array.AsReadOnly(snapshot);
         }
+
+        /// <summary>
+        /// 按原始样本 ID 查找离线描述，用于清单选中项的展示。
+        /// 不读取资源文件，也不将样本标识解释为设备标识。
+        /// </summary>
+        /// <param name="sampleId">非空样本标识；区分大小写，保留原始空格。</param>
+        /// <returns>匹配的只读描述；未找到时返回 null。</returns>
+        /// <exception cref="ArgumentException">样本标识为空或仅含空白。</exception>
+        public OfflineCameraSample FindById(string sampleId)
+        {
+            if (string.IsNullOrWhiteSpace(sampleId))
+                throw new ArgumentException("样本标识不能为空。", nameof(sampleId));
+
+            // 按与构造时去重一致的 Ordinal 规则查找，不做隐式字符串归一化。
+            return Samples.FirstOrDefault(x => string.Equals(x.SampleId, sampleId, StringComparison.Ordinal));
+        }
+
+        /// <summary>
+        /// 获取指定数据类别的离线展示清单。可选来源限制仅用于展示筛选，
+        /// 不推断实际相机能力、双目同步或资源是否存在。
+        /// </summary>
+        /// <param name="kind">样本的数据类别。</param>
+        /// <param name="view">可选成像来源；null 表示不限，Unknown 表示明确未知。</param>
+        /// <returns>按原始顺序排列的独立只读列表，无匹配时为空列表。</returns>
+        /// <exception cref="ArgumentOutOfRangeException">类别或成像来源枚举无效。</exception>
+        public IReadOnlyList<OfflineCameraSample> FilterForDisplay(OfflineCameraSampleKind kind,
+            OfflineCameraView? view = null)
+        {
+            // 1、明确拒绝非法枚举，避免将错误筛选条件误认为没有数据。
+            if (!Enum.IsDefined(typeof(OfflineCameraSampleKind), kind))
+                throw new ArgumentOutOfRangeException(nameof(kind));
+            if (view.HasValue && !Enum.IsDefined(typeof(OfflineCameraView), view.Value))
+                throw new ArgumentOutOfRangeException(nameof(view));
+
+            // 2、只筛选已有不可变描述，不合成或转换缺失的图像类型。
+            // 3、复制结果并包装为只读集合；不改变原始样本顺序及集合。
+            return Array.AsReadOnly(Samples.Where(x => x.Kind == kind
+                && (!view.HasValue || x.View == view.Value)).ToArray());
+        }
     }
 }
