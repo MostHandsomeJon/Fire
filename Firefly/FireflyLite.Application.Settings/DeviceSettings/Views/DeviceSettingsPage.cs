@@ -51,6 +51,9 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
         /// </summary>
         private ResourceRow _activeResource;
 
+        /// <summary>资源页签切换中；防止同步事件回调重复进入导航流程。</summary>
+        private bool _resourceSwitching;
+
         /// <summary>
         /// 来源完整路径。编辑会话用它打开 DeviceConfig.json。
         /// </summary>
@@ -252,6 +255,9 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
         /// 用户选中了资源表的另一行。
         /// </summary>
         public event EventHandler<ItemEventArgs> ResourceSelected;
+
+        /// <summary>资源切换前的可取消通知，旧页签及内容仍保持原状。</summary>
+        public event EventHandler<ResourceChangingEventArgs> ResourceChanging;
 
         /// <summary>
         /// 用户双击了一条问题。
@@ -748,14 +754,40 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
         /// </summary>
         private void OnResourceSelectionChanged(object sender, EventArgs e)
         {
-            // 1、绑定中忽略；同一行再点也不重复抛事件。
-            if (_binding) return;
+            // 1、绑定或同步切换中忽略；同一行不重复抛事件。
+            if (_binding || _resourceSwitching) return;
             var row = ((Button)sender).Tag as ResourceRow;
             if (row == null || row == _activeResource) return;
 
-            // 2、高亮页签并通知 Presenter。
-            SelectResource(row);
-            ResourceSelected?.Invoke(this, new ItemEventArgs(row.Id));
+            _resourceSwitching = true;
+            try
+            {
+                // 2、切换前保留旧选中身份和内容，让订阅者完成检查或拒绝导航。
+                ResourceRow previous = _activeResource;
+                var changing = new ResourceChangingEventArgs(previous?.Id, row.Id);
+                ResourceChanging?.Invoke(this, changing);
+                if (changing.Cancel || !ReferenceEquals(previous, _activeResource)
+                    || !ReferenceEquals(((Button)sender).Tag, row)) return;
+
+                // 3、更新选中及资源头期间抑制绑定引发的草稿通知。
+                bool wasBinding = _binding;
+                _binding = true;
+                try
+                {
+                    SelectResource(row);
+                }
+                finally
+                {
+                    _binding = wasBinding;
+                }
+
+                // 4、只在选中成功后通知目标内容展示；此处不执行设备操作。
+                ResourceSelected?.Invoke(this, new ItemEventArgs(row.Id));
+            }
+            finally
+            {
+                _resourceSwitching = false;
+            }
         }
 
         /// <summary>
