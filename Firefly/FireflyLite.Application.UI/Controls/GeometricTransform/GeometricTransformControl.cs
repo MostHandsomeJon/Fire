@@ -57,6 +57,8 @@ namespace FireflyLite.Application.UI.Controls
         private DisplayTransformDraft _referenceBaseline;
         /// <summary>由正式宿主提供的只读候选校验；为空时保持原有参考预览限制。</summary>
         private Func<TransformParametersSnapshot,bool> _canApplyOriginal;
+        /// <summary>副本目标的独立预检；仅正式双目标模式启用。</summary>
+        private Func<TransformParametersSnapshot,bool> _canApplyCopy;
 
         /// <summary>配置独立参考框预览，关闭原稿及副本提交入口。</summary>
         /// <param name="baseline">只读对象位置快照。</param>
@@ -73,9 +75,30 @@ namespace FireflyLite.Application.UI.Controls
             bool forceUniformScale=false)
         {
             if(canApply==null)throw new ArgumentNullException(nameof(canApply));
+            ConfigureEditPreview(baseline,canApply,null,forceUniformScale);
+        }
+
+        /// <summary>配置正式双目标编辑模式，两个按钮均由宿主真实候选能力决定。</summary>
+        /// <param name="baseline">冻结位置快照。</param>
+        /// <param name="canApply">针对指定目标的只读候选校验。</param>
+        /// <param name="forceUniformScale">对象自身等比约束。</param>
+        public void UseEditPreview(PlacementSnapshot baseline,
+            Func<TransformParametersSnapshot,TransformApplyTarget,bool> canApply,bool forceUniformScale=false)
+        {
+            if(canApply==null)throw new ArgumentNullException(nameof(canApply));
+            ConfigureEditPreview(baseline,p=>canApply(p,TransformApplyTarget.Original),
+                p=>canApply(p,TransformApplyTarget.Copy),forceUniformScale);
+        }
+
+        /// <summary>共用基线初始化，兼容原对象专用模式和双目标模式。</summary>
+        private void ConfigureEditPreview(PlacementSnapshot baseline,Func<TransformParametersSnapshot,bool> original,
+            Func<TransformParametersSnapshot,bool> copy,bool forceUniformScale)
+        {
             InitializeBaseline(baseline);
-            _canApplyOriginal=canApply;
+            _canApplyOriginal=original;
+            _canApplyCopy=copy;
             apply.Visible=true;
+            applyToCopy.Visible=copy!=null;
             scaleControl.ForceUniformScale=baseline.AspectForced||forceUniformScale;
             UpdateApplyState();
         }
@@ -289,8 +312,9 @@ namespace FireflyLite.Application.UI.Controls
         {
             // 1、先把正在输入的文字收成数值。收不进去就不提交。
             // 独立参考框预览禁止发布任何提交请求，即使通过代码触发旧按钮。
-            if (_referenceBaseline != null &&
-                (_canApplyOriginal==null||target!=TransformApplyTarget.Original)) return;
+            if(!Enum.IsDefined(typeof(TransformApplyTarget),target))return;
+            var validate=target==TransformApplyTarget.Copy?_canApplyCopy:_canApplyOriginal;
+            if(_referenceBaseline!=null&&validate==null)return;
             ITransformParameters page = ActiveParameters;
             if (!page.TryAccept())
             {
@@ -312,7 +336,8 @@ namespace FireflyLite.Application.UI.Controls
                 TransformParametersSnapshot parameters;
                 try { parameters=CaptureParameters(); }
                 catch(ArgumentException) { return; }
-                if(_canApplyOriginal!=null&&!_canApplyOriginal(parameters))return;
+                // 目标分别验证，禁止通过直接调用绕过隐藏按钮或版本校验。
+                if(validate!=null&&!validate(parameters))return;
                 ApplyRequested(this, new TransformApplyEventArgs(target, parameters));
             }
         }
@@ -328,15 +353,20 @@ namespace FireflyLite.Application.UI.Controls
                 apply.Enabled=applyToCopy.Enabled=enabled;
                 return;
             }
-            // 原对象模式的按钮以真实候选能力为准；仅参考模式和副本始终禁止。
-            bool valid=false;
-            if(enabled&&_canApplyOriginal!=null)
+            // 从同一次输入冻结快照分别检查目标；仅参考模式不会发布任何应用。
+            bool original=false,copy=false;
+            if(enabled&&(_canApplyOriginal!=null||_canApplyCopy!=null))
             {
-                try{valid=_canApplyOriginal(CaptureParameters());}
-                catch(ArgumentException){valid=false;}
+                try
+                {
+                    var parameters=CaptureParameters();
+                    original=_canApplyOriginal?.Invoke(parameters)==true;
+                    copy=_canApplyCopy?.Invoke(parameters)==true;
+                }
+                catch(ArgumentException){original=copy=false;}
             }
-            apply.Enabled=valid;
-            applyToCopy.Enabled=false;
+            apply.Enabled=original;
+            applyToCopy.Enabled=copy;
         }
 
         /// <summary>

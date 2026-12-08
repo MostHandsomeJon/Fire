@@ -147,8 +147,40 @@ namespace FireflyLite.Model.Objects
         public Guid Duplicate(Guid id)
         {
             int index = RequireIndex(id);
-            // 1、区分编辑副本与真正的新对象，确保身份不重复。
-            IGeometryObject copy = _items[index].Duplicate();
+            return InsertDuplicate(index,id,_items[index].Duplicate(),null);
+        }
+
+        /// <summary>将已经完成编辑的独立草稿作为新对象插入；一次提交、一次历史记录。</summary>
+        /// <param name="session">源对象的独立编辑会话。</param>
+        /// <param name="newId">成功时为新对象身份；拒绝时为空编号。</param>
+        /// <returns>成功创建变换副本时为 true，源对象和其版本始终不变。</returns>
+        public bool TryApplyToCopy(ObjectEditSession session,out Guid newId)
+        {
+            newId=Guid.Empty;
+            // 1、沿用会话所属集合、版本和单次提交约束，拒绝过期、跨集合及重复会话。
+            if(session==null||!ReferenceEquals(session.Owner,this)||session.IsApplied||
+                !IsCurrent(session.BaseVersion))return false;
+            int index=FindIndex(session.ObjectId);
+            if(index<0||session.Draft.Id!=session.ObjectId||
+                session.Draft.ObjectType!=_items[index].ObjectType)return false;
+            // 2、只在独立草稿上生成新身份；完成复制及校验后才进入正式插入。
+            var copy=session.Draft.Duplicate();
+            newId=InsertDuplicate(index,session.ObjectId,copy,session);
+            return true;
+        }
+
+        /// <summary>普通复制和变换副本共用唯一插入及历史发布流程。</summary>
+        /// <param name="index">源对象位置。</param>
+        /// <param name="id">源对象身份。</param>
+        /// <param name="copy">已经生成独立身份的新对象。</param>
+        /// <param name="session">变换副本的会话，普通复制时为空。</param>
+        /// <returns>正式插入的对象身份。</returns>
+        private Guid InsertDuplicate(int index,Guid id,IGeometryObject copy,ObjectEditSession session)
+        {
+            // 1、验证所有新对象身份和类型，正式列表尚未发生变化。
+            EnsureSupported(copy);
+            if(copy.ObjectType!=_items[index].ObjectType)
+                throw new ArgumentException("副本类型与源对象不一致。");
             if (copy.Id == Guid.Empty || FindIndex(copy.Id) >= 0)
             {
                 throw new InvalidOperationException("复制对象未生成独立编号。");
@@ -162,6 +194,8 @@ namespace FireflyLite.Model.Objects
             _items.Insert(index + 1, copy);
             _versions.Add(copy.Id, stamp);
             Record(new HistoryEntry {Kind=ObjectChangeKind.Duplicated,Id=copy.Id,After=copy,NewIndex=index+1});
+            // 3、发布前结束会话，避免观察者重入时再次提交；源版本无需递增。
+            session?.Accept();
             Publish(change);
             return copy.Id;
         }

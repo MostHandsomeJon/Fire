@@ -196,25 +196,34 @@ namespace FireflyLite.Application.UI.Controls
         }
 
         /// <summary>明确应用一次公共变换，复用原对象编辑会话与撤销重做记录。</summary>
-        /// <param name="request">冻结的变换请求；当前仅允许原对象目标。</param>
+        /// <param name="request">冻结的变换请求，目标为原对象或独立副本。</param>
         /// <returns>正式集合接受本次变换时为 true。</returns>
         public bool TryApplyGeometricTransform(GeometricTransformRequest request)
         {
             EnsureAlive();
             var old=SelectedId;
-            IGeometryObject candidate;
+            Guid targetId;
             try
             {
                 // 1、正式提交重新验证所有条件并重算候选，不复用显示层可能过期的候选。
-                candidate=BuildGeometricCandidate(request,out var edit);
+                var candidate=BuildGeometricCandidate(request,out var edit);
                 edit.ReplaceDraft(candidate);
-                // 2、只提交一次独立会话，集合负责版本递增及历史记录。
-                if(!_collection.TryApply(edit))return Reject("几何变换版本冲突。");
+                // 2、两个目标都只提交一次。副本路径先变换草稿，再一次性插入新对象。
+                if(request.Target==TransformApplyTarget.Copy)
+                {
+                    if(!_collection.TryApplyToCopy(edit,out targetId))return Reject("几何变换副本版本冲突。");
+                }
+                else
+                {
+                    if(!_collection.TryApply(edit))return Reject("几何变换版本冲突。");
+                    targetId=candidate.Id;
+                }
             }
             catch(ArgumentException ex){return Reject(ex.Message);}
             catch(InvalidOperationException ex){return Reject(ex.Message);}
             catch(NotSupportedException ex){return Reject(ex.Message);}
-            FinishMutation(old,candidate.Id);
+            // 3、成功后统一刷新列表、属性和画布；副本路径选中新身份。
+            FinishMutation(old,targetId);
             return true;
         }
 
@@ -223,8 +232,6 @@ namespace FireflyLite.Application.UI.Controls
         {
             edit=null;
             if(request==null)throw new ArgumentNullException(nameof(request));
-            if(request.Target!=TransformApplyTarget.Original)
-                throw new NotSupportedException("当前阶段尚未开放应用至副本。");
             if(_displayedRevision!=_collection.Revision||request.Revision!=_collection.Revision)
                 throw new InvalidOperationException("几何变换请求已过期，请重新打开变换。");
             if(Properties.HasPendingEdits)

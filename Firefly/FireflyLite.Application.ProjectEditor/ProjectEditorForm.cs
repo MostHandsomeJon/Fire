@@ -1243,7 +1243,7 @@ namespace FireflyLite.Application.ProjectEditor
             private readonly ObjectVersionStamp _version;
             private readonly ObjectListCoordinator _coordinator;
 
-            /// <summary>创建带版本保护的原对象编辑窗口；关闭而未应用时不修改原稿。</summary>
+            /// <summary>创建带版本保护的双目标编辑窗口；关闭而未应用时不修改原稿。</summary>
             public ReferenceTransformDialog(PlacementSnapshot baseline, TransformKind kind,long revision,
                 ObjectVersionStamp version,ObjectListCoordinator coordinator,bool forceUniform)
             {
@@ -1265,7 +1265,7 @@ namespace FireflyLite.Application.ProjectEditor
                 layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
                 layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
                 _parameters = new GeometricTransformControl { Dock = DockStyle.Fill };
-                _parameters.UseOriginalEditPreview(baseline,parameters=>TryBuildRequest(parameters,out _,out _),forceUniform);
+                _parameters.UseEditPreview(baseline,(parameters,target)=>TryBuildRequest(parameters,target,out _,out _),forceUniform);
                 _parameters.SelectKind(kind);
                 _preview = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(30, 41, 56),
                     Margin = new Padding(6) };
@@ -1284,13 +1284,14 @@ namespace FireflyLite.Application.ProjectEditor
             }
 
             /// <summary>从冻结基线构建一次请求，并由正式协调器只读验证对象能力。</summary>
-            private bool TryBuildRequest(TransformParametersSnapshot parameters,out GeometricTransformRequest request,out string error)
+            private bool TryBuildRequest(TransformParametersSnapshot parameters,TransformApplyTarget target,
+                out GeometricTransformRequest request,out string error)
             {
                 request=null;
                 error=null;
                 try
                 {
-                    request=new GeometricTransformRequest(_revision,_version,_baseline,parameters,TransformApplyTarget.Original);
+                    request=new GeometricTransformRequest(_revision,_version,_baseline,parameters,target);
                     return _coordinator.CanPreviewGeometricTransform(request,out error);
                 }
                 catch(ArgumentException ex){error=ex.Message;}
@@ -1299,11 +1300,10 @@ namespace FireflyLite.Application.ProjectEditor
                 return false;
             }
 
-            /// <summary>只响应明确原对象应用；成功关闭窗口，失败保留输入与错误提示。</summary>
+            /// <summary>明确应用原对象或变换副本；成功关闭窗口，失败保留输入与错误提示。</summary>
             private void OnTransformApply(object sender,TransformApplyEventArgs e)
             {
-                if(e.Target!=TransformApplyTarget.Original)return;
-                if(!TryBuildRequest(e.Parameters,out var request,out var error))
+                if(!TryBuildRequest(e.Parameters,e.Target,out var request,out var error))
                 {
                     _status.Text=error;
                     return;
@@ -1345,8 +1345,8 @@ namespace FireflyLite.Application.ProjectEditor
                         DrawFrame(e.Graphics, result.Select(map).ToArray(), FireflyTheme.TabAccent, false);
                     _status.Text = (_baseline.HasAnchors ? "灰色：原参考框；青色：变换参考框。" :
                         "当前对象只有参考点，尚无可用的轮廓边界。") +
-                        (TryBuildRequest(_parameters.CaptureParameters(),out _,out var error)
-                            ? " 参考预览不修改对象；应用后提交原对象。"
+                        (TryBuildRequest(_parameters.CaptureParameters(),TransformApplyTarget.Original,out _,out var error)
+                            ? " 参考预览不修改对象；可应用原对象或独立副本，关闭取消。"
                             : " 当前不可应用："+error);
                 }
                 catch (ArgumentException ex) { _status.Text = ex.Message; }

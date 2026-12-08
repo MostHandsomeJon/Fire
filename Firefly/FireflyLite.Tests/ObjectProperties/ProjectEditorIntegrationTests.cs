@@ -858,7 +858,8 @@ namespace FireflyLite.Tests.ObjectProperties
                     int accepted=0;
                     control.ApplyRequested+=(s,e)=>{if(objects.TryApplyGeometricTransform(build(e.Parameters)))accepted++;};
                     var move=(MoveControl)control.ActiveParameters;
-                    Field<DarkNumericUpDown>(move,"deltaXInput").Value=12m;
+                    // 数值控件的 Value 程序赋值按契约不发 ValueChanged；模拟实际文本输入。
+                    Field<TextBox>(Field<DarkNumericUpDown>(move,"deltaXInput"),"_text").Text="12";
                     Assert.IsTrue(Field<PrimaryButton>(control,"apply").Enabled);
                     Assert.IsFalse(Field<SecondaryButton>(control,"applyToCopy").Enabled);
                     Invoke(control,"Submit",TransformApplyTarget.Copy);
@@ -874,6 +875,58 @@ namespace FireflyLite.Tests.ObjectProperties
                     Invoke(control,"Submit",TransformApplyTarget.Original);
                     Assert.AreEqual(1,accepted);
                 }
+            }
+        }
+
+        /// <summary>实际参数窗口取消不提交；副本按钮一次提交并联动选择、属性和历史。</summary>
+        [TestMethod]
+        public void Editor_GeometricCopyDialogCancelAndCommit()
+        {
+            using(var form=new ProjectEditorForm(message=>false))
+            {
+                form.Show();
+                var objects=Field<ObjectListCoordinator>(form,"_objects");
+                var collection=Field<ObjectCollection>(form,"_collection");
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Rectangle));
+                var source=collection.GetSnapshot().Single();
+                Assert.IsTrue(collection.TryGetVersion(source.Id,out var version));
+                var baseline=ObjectPlacementAdapter.Read(source);
+                long revision=collection.Revision;
+                var dialogType=typeof(ProjectEditorForm).GetNestedType("ReferenceTransformDialog",BindingFlags.NonPublic);
+                Func<Form> open=()=> (Form)Activator.CreateInstance(dialogType,
+                    new object[]{baseline,TransformKind.Move,revision,version,objects,false});
+                // 1、调整输入但直接关闭：没有集合变更，也不产生新历史。
+                using(var dialog=open())
+                {
+                    var control=Field<GeometricTransformControl>(dialog,"_parameters");
+                    var input=Field<DarkNumericUpDown>((MoveControl)control.ActiveParameters,"deltaXInput");
+                    Field<TextBox>(input,"_text").Text="12";
+                    Assert.IsTrue(Field<SecondaryButton>(control,"applyToCopy").Enabled);
+                    dialog.Close();
+                }
+                Assert.AreEqual(revision,collection.Revision);
+                Assert.AreEqual(1,collection.Count);
+                // 2、重新打开同一基线，实际应用事件进入窗口和协调器，不替换为测试提交处理器。
+                using(var dialog=open())
+                {
+                    var control=Field<GeometricTransformControl>(dialog,"_parameters");
+                    var input=Field<DarkNumericUpDown>((MoveControl)control.ActiveParameters,"deltaXInput");
+                    Field<TextBox>(input,"_text").Text="12";
+                    Assert.IsTrue(Field<PrimaryButton>(control,"apply").Enabled);
+                    Assert.IsTrue(Field<SecondaryButton>(control,"applyToCopy").Enabled);
+                    Invoke(control,"Submit",TransformApplyTarget.Copy);
+                }
+                Assert.AreEqual(revision+1,collection.Revision);
+                Assert.AreEqual(2,collection.Count);
+                Assert.IsTrue(collection.IsCurrent(version));
+                var copy=collection.GetSnapshot()[1];
+                Assert.AreNotEqual(source.Id,copy.Id);
+                Assert.AreEqual(copy.Id,objects.SelectedId.Value);
+                Assert.AreEqual(baseline.MinX+12,ObjectPlacementAdapter.Read(copy).MinX,1e-8);
+                Assert.IsTrue(objects.TryUndo());
+                Assert.AreEqual(1,collection.Count);
+                Assert.IsTrue(objects.TryRedo());
+                Assert.AreEqual(copy.Id,objects.SelectedId.Value);
             }
         }
 

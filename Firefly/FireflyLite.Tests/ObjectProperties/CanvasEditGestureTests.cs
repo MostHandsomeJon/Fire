@@ -209,9 +209,10 @@ namespace FireflyLite.Tests.ObjectProperties
                 var rotate=new GeometricTransformRequest(items.Revision,version,baseline,
                     TransformParametersSnapshot.Rotate(90,new PlanarPoint(0,0),false),TransformApplyTarget.Original);
                 var copy=new GeometricTransformRequest(items.Revision,version,baseline,rotate.Parameters,TransformApplyTarget.Copy);
-                Assert.IsFalse(c.CanPreviewGeometricTransform(copy,out _));
-                Assert.IsFalse(c.TryApplyGeometricTransform(copy));
+                Assert.IsTrue(c.CanPreviewGeometricTransform(copy,out _));
+                Assert.AreEqual(1L,items.Revision);
                 panel.ObjectName="未应用";
+                Assert.IsFalse(c.TryApplyGeometricTransform(copy));
                 Assert.IsFalse(c.TryApplyGeometricTransform(rotate));
                 Assert.IsTrue(c.TrySelect(id,true));
                 Assert.IsTrue(c.TryApplyGeometricTransform(rotate));
@@ -332,6 +333,86 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.IsTrue(items.IsCurrent(version));
                 Assert.IsInstanceOfType(items.GetSnapshot()[0],typeof(RectangleObject));
             }
+        }
+
+        /// <summary>变换副本只新增一次历史，保留源版本及顺序，一次撤销和重做即可完整恢复。</summary>
+        [TestMethod]
+        public void Coordinator_GeometricCopyCommitsOnceAndKeepsSourceVersion()
+        {
+            var items=new ObjectCollection();
+            var rectangle=new RectangleObject(2,3,0,20,10);
+            var tail=new PointObject();
+            items.Add(rectangle);items.Add(tail);
+            using(var list=new ObjectListControl())
+            using(var panel=new ObjectPropertiesPanel())
+            using(var c=new ObjectListCoordinator(items,list,panel))
+            {
+                Assert.IsTrue(c.TrySelect(rectangle.Id));
+                Assert.IsTrue(items.TryGetVersion(rectangle.Id,out var version));
+                var request=new GeometricTransformRequest(items.Revision,version,ObjectPlacementAdapter.Read(rectangle),
+                    TransformParametersSnapshot.Move(5,7),TransformApplyTarget.Copy);
+                int history=items.UndoCount;
+                Assert.IsTrue(c.CanPreviewGeometricTransform(request,out _));
+                Assert.AreEqual(2,items.Count);
+                Assert.IsTrue(c.TryApplyGeometricTransform(request));
+                var id=c.SelectedId.Value;
+                Assert.AreNotEqual(rectangle.Id,id);
+                Assert.AreEqual(3,items.Count);
+                Assert.AreEqual(3L,items.Revision);
+                Assert.AreEqual(history+1,items.UndoCount);
+                Assert.AreEqual(ObjectChangeKind.Duplicated,items.LastChange.Kind);
+                Assert.AreEqual(rectangle.Id,items.LastChange.SourceObjectId.Value);
+                Assert.IsTrue(items.IsCurrent(version));
+                var rows=items.GetSnapshot();
+                Assert.AreEqual(rectangle.Id,rows[0].Id);
+                Assert.AreEqual(id,rows[1].Id);
+                Assert.AreEqual(tail.Id,rows[2].Id);
+                Assert.AreEqual(2d,((RectangleObject)rows[0]).X);
+                Assert.AreEqual(7d,((RectangleObject)rows[1]).X);
+                Assert.AreEqual(10d,((RectangleObject)rows[1]).Y);
+                Assert.IsFalse(c.TryApplyGeometricTransform(request));
+                Assert.AreEqual(3,items.Count);
+                Assert.IsTrue(c.TryUndo());
+                Assert.AreEqual(2,items.Count);
+                Assert.IsTrue(items.IsCurrent(version));
+                Assert.IsTrue(c.TryRedo());
+                Assert.AreEqual(id,c.SelectedId.Value);
+                Assert.AreEqual(7d,((RectangleObject)items.GetSnapshot()[1]).X);
+                Assert.IsTrue(items.IsCurrent(version));
+            }
+        }
+
+        /// <summary>集合副本会话拒绝跨集合、过期和重复提交，不产生中间对象。</summary>
+        [TestMethod]
+        public void Collection_ApplyToCopyProtectsSessionAndHistory()
+        {
+            var items=new ObjectCollection();
+            var other=new ObjectCollection();
+            var point=new PointObject();
+            items.Add(point);other.Add(point);
+            var stale=items.BeginEdit(point.Id);
+            var edit=items.BeginEdit(point.Id);
+            ((PointObject)edit.Draft).SetPosition(12,8,0);
+            Assert.IsFalse(other.TryApplyToCopy(edit,out var rejected));
+            Assert.AreEqual(Guid.Empty,rejected);
+            Assert.IsTrue(items.TryApplyToCopy(edit,out var id));
+            Assert.AreNotEqual(point.Id,id);
+            Assert.IsFalse(items.TryApplyToCopy(edit,out rejected));
+            Assert.IsFalse(items.TryApply(edit));
+            Assert.IsTrue(items.IsCurrent(stale.BaseVersion));
+            ((PointObject)stale.Draft).SetPosition(3,4,0);
+            Assert.IsTrue(items.TryApply(stale));
+            var old=items.BeginEdit(point.Id);
+            var changed=items.BeginEdit(point.Id);
+            ((PointObject)changed.Draft).SetPosition(6,9,0);
+            Assert.IsTrue(items.TryApply(changed));
+            int count=items.Count,history=items.UndoCount;
+            long revision=items.Revision;
+            Assert.IsFalse(items.TryApplyToCopy(old,out rejected));
+            Assert.AreEqual(Guid.Empty,rejected);
+            Assert.AreEqual(count,items.Count);
+            Assert.AreEqual(history,items.UndoCount);
+            Assert.AreEqual(revision,items.Revision);
         }
 
         [TestMethod]
