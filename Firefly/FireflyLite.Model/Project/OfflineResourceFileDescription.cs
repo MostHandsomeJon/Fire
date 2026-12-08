@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using FireflyLite.Model.Devices;
 
 namespace FireflyLite.Model.Project
 {
@@ -90,6 +93,93 @@ namespace FireflyLite.Model.Project
             SourceLabel = sourceLabel;
             DeclaredByteLength = declaredByteLength;
             Status = status;
+        }
+    }
+
+    /// <summary>离线样本与文件描述的文本身份关联状态，不是文件或内容验证结果。</summary>
+    public enum OfflineResourceAssociationState
+    {
+        /// <summary>样本没有声明非空白资源标识。</summary>
+        Undeclared,
+        /// <summary>当前浏览清单中没有相同资源标识的文件描述。</summary>
+        Unmatched,
+        /// <summary>当前浏览清单中存在唯一匹配的描述。</summary>
+        Unique,
+        /// <summary>存在多条匹配描述，不自动选择第一项。</summary>
+        Ambiguous
+    }
+
+    /// <summary>
+    /// 单条离线浏览行，保留原始样本和所有候选文件描述。
+    /// 仅用于资料展示；不代表实际文件已经读取或匹配内容已经核验。
+    /// </summary>
+    public sealed class OfflineResourceBrowseRow
+    {
+        /// <summary>所属离线样本分组标识。</summary>
+        public string SetId { get; }
+
+        /// <summary>原始不可变样本描述，包括其声明来源。</summary>
+        public OfflineCameraSample Sample { get; }
+
+        /// <summary>按原始文件清单顺序保留的只读候选描述。</summary>
+        public IReadOnlyList<OfflineResourceFileDescription> Candidates { get; }
+
+        /// <summary>仅依据声明文本及候选数量确定的浏览状态。</summary>
+        public OfflineResourceAssociationState AssociationState { get; }
+
+        /// <summary>唯一匹配的描述；缺失或存在歧义时为空，不提供默认候选。</summary>
+        public OfflineResourceFileDescription UniqueDescription =>
+            AssociationState == OfflineResourceAssociationState.Unique ? Candidates[0] : null;
+
+        /// <summary>创建独立浏览行，不修改原始样本或文件描述。</summary>
+        /// <param name="setId">原始样本分组标识。</param>
+        /// <param name="sample">原始样本描述。</param>
+        /// <param name="candidates">本次匹配的候选序列。</param>
+        private OfflineResourceBrowseRow(string setId, OfflineCameraSample sample,
+            IEnumerable<OfflineResourceFileDescription> candidates)
+        {
+            SetId = setId;
+            Sample = sample;
+
+            // 1、候选集合独立复制；候选对象本身不可变。
+            Candidates = Array.AsReadOnly(candidates.ToArray());
+
+            // 2、区分未声明与未匹配；重复候选全部保留。
+            AssociationState = string.IsNullOrWhiteSpace(sample.ResourceId)
+                ? OfflineResourceAssociationState.Undeclared
+                : Candidates.Count == 0 ? OfflineResourceAssociationState.Unmatched
+                : Candidates.Count == 1 ? OfflineResourceAssociationState.Unique
+                : OfflineResourceAssociationState.Ambiguous;
+        }
+
+        /// <summary>从同一离线浏览范围内的样本清单和文件描述创建只读展示行。</summary>
+        /// <param name="samples">原始离线样本分组。</param>
+        /// <param name="files">文件描述序列，允许重复身份但不允许空条目。</param>
+        /// <returns>与样本原始顺序一致的只读浏览行。</returns>
+        /// <exception cref="ArgumentNullException">任一输入为空引用。</exception>
+        /// <exception cref="ArgumentException">文件描述包含空条目。</exception>
+        public static IReadOnlyList<OfflineResourceBrowseRow> Build(
+            OfflineCameraSampleSet samples, IEnumerable<OfflineResourceFileDescription> files)
+        {
+            if (samples == null) throw new ArgumentNullException(nameof(samples));
+            if (files == null) throw new ArgumentNullException(nameof(files));
+
+            // 1、一次性复制并检查输入序列，避免在枚举中丢弃非法条目。
+            var snapshot = files.ToArray();
+            if (snapshot.Any(file => file == null))
+                throw new ArgumentException("文件描述包含空条目。", nameof(files));
+
+            // 2、只按原始文本标识分组，保留重复描述与输入顺序。
+            // 不依据名称、格式、类别、来源或状态推断实际资源身份。
+            var index = snapshot.ToLookup(file => file.ResourceId, StringComparer.Ordinal);
+
+            // 3、生成样本中心的只读浏览结果；未关联文件仍属于调用方原始清单。
+            // 不读取文件、不生成载荷、不将浏览状态用于设备或运行时流程。
+            return Array.AsReadOnly(samples.Samples.Select(sample =>
+                new OfflineResourceBrowseRow(samples.SetId, sample,
+                    string.IsNullOrWhiteSpace(sample.ResourceId)
+                        ? Enumerable.Empty<OfflineResourceFileDescription>()
+                        : index[sample.ResourceId])).ToArray());
         }
     }
 }
