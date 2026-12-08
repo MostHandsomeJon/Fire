@@ -33,6 +33,8 @@
     <Compile Include="RenderRefreshTracker.cs"/>
     <Compile Include="ResourceCleanup.cs"/>
     <Compile Include="OfflineVtkViewerForm.cs"/>
+    <Compile Include="OfflineVtkViewerControl.cs"/>
+    <Compile Include="OfflineMeshScene.cs"/>
   </ItemGroup>
   <Target Name="CheckLegacyVtkSdk" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="'$(Platform)' != 'x64'" Text="本离线示例仅支持 x64。"/>
