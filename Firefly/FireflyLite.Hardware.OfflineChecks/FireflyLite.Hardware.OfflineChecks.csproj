@@ -24,9 +24,16 @@
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Core" />
+    <!-- 使用现有 Model 的 Newtonsoft.Json 版本，仅验证内存 JSON。 -->
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>..\packages\Newtonsoft.Json.13.0.3\lib\net45\Newtonsoft.Json.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <!-- HW-06d2：只链接无文件 I/O 的 JSON 覆盖工具。 -->
+    <Compile Include="..\FireflyLite.Application.Settings\DeviceSettings\Services\JsonDraftOverlay.cs" />
     <!-- HW-06a：仅链接现有纯数据视图模型，不引用 WinForms、Settings 程序集或运行时设备。 -->
     <Compile Include="..\FireflyLite.Application.Settings\DeviceSettings\ViewModels\DeviceSettingsViewModels.cs" />
     <Compile Include="..\FireflyLite.Application.Settings\DeviceSettings\ViewModels\DeviceSettingsViewModelBuilder.cs" />
