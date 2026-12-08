@@ -21,6 +21,10 @@ namespace FireflyLite.Application.UI.Controls
         private CanvasRenderFrame _lastDisplay;
         private Guid? _selected;
         private bool _panning;
+        /// <summary>独立视图平移模式不占用绘制工具或正式选择。</summary>
+        private bool _panMode;
+        /// <summary>记录当前平移捕获的鼠标键，避免其他键释放结束本次拖动。</summary>
+        private MouseButtons _panButton;
         private Point _lastMouse;
         private object _owner;
         private readonly CanvasEditGesture _gesture=new CanvasEditGesture();
@@ -56,6 +60,10 @@ namespace FireflyLite.Application.UI.Controls
             }
         }
         private bool _showHistoryTools = true;
+
+        /// <summary>当前是否启用左键视图平移模式；中键平移不改变此状态。</summary>
+        [Browsable(false)]
+        public bool IsPanMode => _panMode;
         /// <summary>批量恢复显示配置期间抑制复选框的中间状态通知。</summary>
         private bool _updatingDisplaySettings;
         public event EventHandler<CanvasEditRequest> EditRequested;
@@ -159,7 +167,14 @@ namespace FireflyLite.Application.UI.Controls
             {
                 if(args.Control&&args.KeyCode==Keys.Z){RequestHistory(args.Shift);args.Handled=true;args.SuppressKeyPress=true;}
                 else if(args.Control&&args.KeyCode==Keys.Y){RequestHistory(true);args.Handled=true;args.SuppressKeyPress=true;}
-                else if(args.KeyCode==Keys.Escape){if(_gesture.Phase!=CanvasEditPhase.Idle)CancelGesture();else{EndPan();RequestSelection(null);}args.Handled=true;args.SuppressKeyPress=true;}
+                else if(args.KeyCode==Keys.Escape)
+                {
+                    // 先结束编辑草稿或视图平移；退出平移模式不得顺带清空对象选择。
+                    if(_gesture.Phase!=CanvasEditPhase.Idle)CancelGesture();
+                    else if(_panning||_panMode){EndPan();SetPanMode(false);}
+                    else RequestSelection(null);
+                    args.Handled=true;args.SuppressKeyPress=true;
+                }
                 else if(args.KeyCode==Keys.Enter&&_gesture.Phase==CanvasEditPhase.AwaitingConfirmation){ApplyGesture();args.Handled=true;args.SuppressKeyPress=true;}
             };
             _surface.Resize += (sender, args) =>
@@ -167,9 +182,11 @@ namespace FireflyLite.Application.UI.Controls
                 // 已确认拖动结束的草稿保存在世界坐标中，尺寸变化只重新显示。
                 // 拖动期间客户区坐标基准发生变化，必须结束尚未完成的手势。
                 if(_gesture.Phase==CanvasEditPhase.Dragging)CancelGesture();
+                EndPan();
                 _lastDisplay=null;
                 _surface.Invalidate();
             };
+            _panView.Click += (sender, args) => SetPanMode(!_panMode);
             _zoomIn.Click += (sender, args) => Zoom(1.25, CenterPixel());
             _zoomOut.Click += (sender, args) => Zoom(0.8, CenterPixel());
             _fit.Click += (sender, args) => FitAll();
@@ -280,10 +297,10 @@ namespace FireflyLite.Application.UI.Controls
             _surface.Focus();
             if(e.Button==MouseButtons.Right){CancelGesture();return;}
             if(_gesture.Phase!=CanvasEditPhase.Idle||_panning)return;
-            if (e.Button == MouseButtons.Middle)
+            if (e.Button == MouseButtons.Middle || (_panMode && e.Button == MouseButtons.Left))
             {
-                _panning = true; _lastMouse = e.Location; _surface.Capture = true;
-                _surface.Cursor = Cursors.SizeAll;
+                // 左键平移优先于绘制及选择；中键仍可在任何普通绘制工具下临时平移。
+                BeginPan(e.Button,e.Location);
             }
             else if (e.Button == MouseButtons.Left)
             {
@@ -315,10 +332,14 @@ namespace FireflyLite.Application.UI.Controls
         {
             if (_panning)
             {
-                try { _view.Pan(e.X - _lastMouse.X, e.Y - _lastMouse.Y); }
+                try
+                {
+                    _view.Pan(e.X - _lastMouse.X, e.Y - _lastMouse.Y);
+                    _lastDisplay=null;
+                    _surface.Invalidate();
+                }
                 catch (ArgumentOutOfRangeException) { EndPan(); }
                 _lastMouse = e.Location;
-                _surface.Invalidate();
             }
             if(_gesture.Phase==CanvasEditPhase.Dragging)
             {
@@ -337,9 +358,11 @@ namespace FireflyLite.Application.UI.Controls
         private Cursor ResolveIdleCursor(PointF screen)
         {
             // 1、待确认草稿、无场景及客户区外不显示可编辑反馈。
-            if (_panning || _gesture.Phase != CanvasEditPhase.Idle || _scene == null ||
+            if (_panning || _gesture.Phase != CanvasEditPhase.Idle ||
                 !new RectangleF(PointF.Empty, _surface.ClientSize).Contains(screen))
                 return Cursors.Default;
+            if(_panMode)return Cursors.SizeAll;
+            if(_scene==null)return Cursors.Default;
             if (CurrentTool != CanvasEditTool.Select) return Cursors.Cross;
 
             // 2、与按下事件共享控制点优先级和命中容差，不展示尚未接入的控制点。
@@ -423,6 +446,9 @@ namespace FireflyLite.Application.UI.Controls
                 _hint.Text = "请先应用或取消画布草稿，再切换工具。";
                 return;
             }
+            // 显式选择绘制工具退出独立平移，但保留原有草稿保护。
+            EndPan();
+            SetPanMode(false);
             _acceptedTool = tool;
             _drawselect.SelectedAppearance = tool == CanvasEditTool.Select;
             _drawpoint.SelectedAppearance = tool == CanvasEditTool.Point;
@@ -506,7 +532,11 @@ namespace FireflyLite.Application.UI.Controls
 
         private void OnMouseUp(object sender,MouseEventArgs e)
         {
-            if(e.Button==MouseButtons.Middle){if(_panning)EndPan();return;}
+            if(_panning)
+            {
+                if(e.Button==_panButton)EndPan();
+                return;
+            }
             if(e.Button!=MouseButtons.Left||_gesture.Phase!=CanvasEditPhase.Dragging)return;
             if(!TryGestureWorld(e.Location,out var point)||!_gesture.Finish(point)){CancelGesture();return;}
             if(_surface.Capture)_surface.Capture=false;
@@ -557,7 +587,7 @@ namespace FireflyLite.Application.UI.Controls
             if(_gesture.Phase==CanvasEditPhase.Idle)
             {
                 var selected=_scene.Items.FirstOrDefault(i=>i.Id==_selected&&i.Visible);
-                if (selected != null && CurrentTool == CanvasEditTool.Select)
+                if (selected != null && !_panMode && CurrentTool == CanvasEditTool.Select)
                     using (var brush = new SolidBrush(Color.Gold))
                         foreach (var tool in EditHandles)
                             if (TryEditHandle(selected, tool, out var handle))
@@ -662,12 +692,40 @@ namespace FireflyLite.Application.UI.Controls
 
         private static bool Near(PointF a,PointF b)=>Math.Abs(a.X-b.X)<=9&&Math.Abs(a.Y-b.Y)<=9;
 
+        /// <summary>切换纯显示模式，拒绝未确认草稿；退出后恢复原绘制工具。</summary>
+        private void SetPanMode(bool enabled)
+        {
+            if(_panMode==enabled)return;
+            if(enabled&&!AllowViewChange())return;
+            EndPan();
+            _panMode=enabled;
+            _panView.SelectedAppearance=enabled;
+            _surface.Cursor=enabled?Cursors.SizeAll:Cursors.Default;
+            _hint.Text=enabled?"平移视图｜左键拖动；再次点击或 Esc 退出。":
+                (_acceptedTool==CanvasEditTool.Select?"选择｜拖动选中对象或控制点；中键平移":
+                "绘制｜拖动或单击后应用 / Enter，Esc 取消");
+            _surface.Invalidate();
+        }
+
+        /// <summary>开始独立视图拖动，所有入口共用鼠标捕获及原有草稿保护。</summary>
+        private void BeginPan(MouseButtons button,Point location)
+        {
+            if(_panning||!AllowViewChange())return;
+            _panButton=button;
+            _panning=true;
+            _lastMouse=location;
+            _surface.Capture=true;
+            _surface.Cursor=Cursors.SizeAll;
+        }
+
+        /// <summary>结束捕获而不修改绘制工具、选中对象及对象历史。</summary>
         private void EndPan()
         {
             if(!_panning)return;
             _panning = false;
+            _panButton=MouseButtons.None;
             if (_surface.Capture) _surface.Capture = false;
-            _surface.Cursor = Cursors.Default;
+            _surface.Cursor = _panMode?Cursors.SizeAll:Cursors.Default;
         }
 
         private void RequestSelection(Guid? id) =>
@@ -677,8 +735,8 @@ namespace FireflyLite.Application.UI.Controls
 
         private bool AllowViewChange()
         {
-            if(!HasPendingCanvasEdit)return true;
-            _hint.Text="请先应用或取消画布草稿，再调整视图。";
+            if(!HasPendingCanvasEdit&&!_panning)return true;
+            _hint.Text=_panning?"请先结束当前视图拖动。":"请先应用或取消画布草稿，再调整视图。";
             return false;
         }
 
@@ -709,11 +767,12 @@ namespace FireflyLite.Application.UI.Controls
 
         private void RefreshView()
         {
+            _lastDisplay=null;
             _scale.Text = string.Format("{0:G4} px/mm", _view.Scale);
             _position.Text = "X: —   Y: — mm";
             // 视口变化使原屏幕命中记录失效，等待下一次绘制及悬停。
             if (!_panning && _gesture.Phase != CanvasEditPhase.Dragging)
-                _surface.Cursor = Cursors.Default;
+                _surface.Cursor = _panMode?Cursors.SizeAll:Cursors.Default;
             _surface.Invalidate();
         }
 

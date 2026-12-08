@@ -1078,9 +1078,9 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(0,layout.GetRow(view));
                 Assert.AreEqual(3,layout.GetRow(edit));
                 Assert.AreEqual(4,layout.GetRow(Field<TableLayoutPanel>(canvas,"_footer")));
-                Assert.AreEqual(5,view.Controls.Count);
+                Assert.AreEqual(6,view.Controls.Count);
                 Assert.AreEqual(4,edit.Controls.Count);
-                foreach(string name in new[]{"_zoomIn","_zoomOut","_fit","_reset"})
+                foreach(string name in new[]{"_panView","_zoomIn","_zoomOut","_fit","_reset"})
                 {
                     var button=Field<SecondaryButton>(canvas,name);
                     Assert.AreSame(view,button.Parent);
@@ -1107,6 +1107,76 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreSame(view,Field<ResponsiveToolPanel>(canvas,"_viewTools"));
                 Assert.AreSame(hint,Field<Label>(canvas,"_hint"));
                 Assert.IsFalse(canvas.HasPendingCanvasEdit);
+            }
+        }
+
+        /// <summary>独立平移及中键平移只改变屏幕中心；保留原选择、绘制工具和对象版本。</summary>
+        [TestMethod]
+        public void Editor_CanvasPanModePreservesSelectionAndDraft()
+        {
+            using(var form=new ProjectEditorForm(message=>false))
+            {
+                form.Show();
+                var canvas=Field<DrawingCanvasControl>(form,"drawingCanvas");
+                var objects=Field<ObjectListCoordinator>(form,"_objects");
+                var collection=Field<ObjectCollection>(form,"_collection");
+                Assert.IsTrue(objects.TryAdd(GeometryObjectType.Rectangle));
+                var id=objects.SelectedId;
+                var view=Field<CanvasViewport>(canvas,"_view");
+                var pan=Field<SecondaryButton>(canvas,"_panView");
+                var gesture=Field<CanvasEditGesture>(canvas,"_gesture");
+                var surface=Field<Control>(canvas,"_surface");
+                long revision=collection.Revision;
+                Invoke(canvas,"SelectDrawingTool",CanvasEditTool.Line);
+                view.Set(0,0,5);
+                pan.PerformClick();
+                Assert.IsTrue(canvas.IsPanMode&&pan.SelectedAppearance);
+                Invoke(canvas,"OnMouseDown",surface,new MouseEventArgs(MouseButtons.Left,1,20,20,0));
+                Invoke(canvas,"OnMouseMove",surface,new MouseEventArgs(MouseButtons.Left,0,70,45,0));
+                Invoke(canvas,"OnMouseUp",surface,new MouseEventArgs(MouseButtons.Left,1,70,45,0));
+                Assert.AreEqual(-10d,view.CenterX,1e-9);
+                Assert.AreEqual(5d,view.CenterY,1e-9);
+                Assert.IsFalse(surface.Capture);
+                Assert.AreEqual(CanvasEditTool.Line,canvas.ActiveDrawingTool);
+                Assert.IsFalse(canvas.HasPendingCanvasEdit);
+                Assert.AreEqual(id,objects.SelectedId);
+                pan.PerformClick();
+                Assert.IsFalse(canvas.IsPanMode);
+                Invoke(canvas,"OnMouseDown",surface,new MouseEventArgs(MouseButtons.Middle,1,30,30,0));
+                Invoke(canvas,"OnMouseMove",surface,new MouseEventArgs(MouseButtons.Middle,0,40,20,0));
+                Invoke(canvas,"OnMouseUp",surface,new MouseEventArgs(MouseButtons.Middle,1,40,20,0));
+                Assert.AreEqual(-12d,view.CenterX,1e-9);
+                Assert.AreEqual(3d,view.CenterY,1e-9);
+                // 待确认草稿期间平移按钮与其他视图入口均不得改变原视图。
+                gesture.Begin(CanvasEditTool.Line,revision,null,new PlanarPoint(0,0));
+                Assert.IsTrue(gesture.Finish(new PlanarPoint(2,2)));
+                var pending=gesture.Pending;
+                pan.PerformClick();
+                Assert.IsFalse(canvas.IsPanMode);
+                Assert.AreSame(pending,gesture.Pending);
+                Assert.AreEqual(-12d,view.CenterX,1e-9);
+                canvas.DiscardCanvasEdit();
+                Assert.AreEqual(revision,collection.Revision);
+                Assert.AreEqual(id,objects.SelectedId);
+            }
+        }
+
+        /// <summary>极窄视口仍保留有效适配范围；缩放上限和下限不累积中心漂移。</summary>
+        [TestMethod]
+        public void Editor_CanvasViewportNarrowFitAndZoomLimits()
+        {
+            var view=new CanvasViewport();
+            view.Fit(-20,-10,20,10,new Size(60,40));
+            Assert.AreEqual(0.75d,view.Scale,1e-9);
+            var point=new PointF(19,12);
+            var size=new Size(600,400);
+            foreach(double limit in new[]{CanvasViewport.MinimumScale,CanvasViewport.MaximumScale})
+            {
+                view.Set(1.25,-2.5,limit);
+                for(int i=0;i<20;i++)view.Zoom(limit==CanvasViewport.MinimumScale?0.8:1.25,point,size);
+                Assert.AreEqual(limit,view.Scale);
+                Assert.AreEqual(1.25d,view.CenterX);
+                Assert.AreEqual(-2.5d,view.CenterY);
             }
         }
 

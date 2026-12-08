@@ -38,6 +38,7 @@ namespace FireflyLite.Application.UI.Controls
         private SecondaryButton _cancelGesture;
         private SecondaryButton _undoButton;
         private SecondaryButton _redoButton;
+        private SecondaryButton _panView;
         private SecondaryButton _zoomIn;
         private SecondaryButton _zoomOut;
         private SecondaryButton _fit;
@@ -93,6 +94,7 @@ namespace FireflyLite.Application.UI.Controls
             this._cancelGesture = new SecondaryButton();
             this._undoButton = new SecondaryButton();
             this._redoButton = new SecondaryButton();
+            this._panView = new SecondaryButton();
             this._zoomIn = new SecondaryButton();
             this._zoomOut = new SecondaryButton();
             this._fit = new SecondaryButton();
@@ -278,6 +280,14 @@ namespace FireflyLite.Application.UI.Controls
             this._redoButton.Margin = new Padding(2);
             this._redoButton.Enabled = false;
             this._tools.Controls.Add(this._redoButton);
+            // 平移只改变视图，沿用公共四向移动图标及完整操作提示。
+            this._panView.Name = "_panView";
+            this._panView.Text = "平移视图";
+            this._panView.AccessibleName = this._panView.Text;
+            this._panView.ToolbarIcon = ButtonIconKind.Translate;
+            this._panView.AutoSize = true;
+            this._panView.Margin = new Padding(2);
+            this._viewTools.Controls.Add(this._panView);
             this._zoomIn.Name = "_zoomIn";
             this._zoomIn.Text = "放大";
             this._zoomIn.ToolbarIcon = ButtonIconKind.ZoomIn;

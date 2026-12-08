@@ -55,6 +55,8 @@ namespace FireflyLite.Application.UI.Controls
             if (!Finite(factor) || factor <= 0) throw new ArgumentOutOfRangeException(nameof(factor));
             ToWorld(pivot, size, out double x, out double y);
             double next = Math.Max(MinimumScale, Math.Min(MaximumScale, Scale * factor));
+            // 到达缩放边界时保持完整旧状态，避免重复滚动引起浮点中心漂移。
+            if(next==Scale)return;
             Set(x - (pivot.X - size.Width / 2.0) / next,
                 y + (pivot.Y - size.Height / 2.0) / next, next);
         }
@@ -66,8 +68,9 @@ namespace FireflyLite.Application.UI.Controls
                 maxX < minX || maxY < minY || size.Width <= 0 || size.Height <= 0)
                 throw new ArgumentException("视图适配范围无效。");
             double width = maxX - minX, height = maxY - minY;
-            double sx = Math.Max(1, size.Width - 80) / Math.Max(1, width);
-            double sy = Math.Max(1, size.Height - 80) / Math.Max(1, height);
+            // 正常视口保留原 40px 单侧留白；极窄视口按比例缩减，避免只剩 1px 可用范围。
+            double sx = Math.Max(1, size.Width - Math.Min(80, size.Width/2.0)) / Math.Max(1, width);
+            double sy = Math.Max(1, size.Height - Math.Min(80, size.Height/2.0)) / Math.Max(1, height);
             double scale = width == 0 && height == 0 ? 5 : Math.Min(sx, sy);
             Set(minX + width / 2, minY + height / 2, Math.Max(MinimumScale, Math.Min(MaximumScale, scale)));
         }

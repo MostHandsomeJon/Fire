@@ -66,11 +66,18 @@ namespace FireflyLite.Tests.ObjectProperties
                     Assert.AreEqual(SizeType.AutoSize, table.RowStyles[0].SizeType);
                     Assert.IsTrue(panel.WrapContents);
                     Assert.IsFalse(panel.AutoScroll);
-                    Assert.AreEqual(owner == canvas ? 9 : 10, panel.Controls.Count);
+                    Assert.AreEqual(owner == canvas ? 4 : 10, panel.Controls.Count);
                     if (owner == canvas)
                     {
                         var display = Field<ResponsiveToolPanel>(canvas, "_displayTools");
-                        Assert.AreSame(panel, display.Parent);
+                        var view=Field<ResponsiveToolPanel>(canvas,"_viewTools");
+                        Assert.AreEqual(SizeType.AutoSize,table.RowStyles[3].SizeType);
+                        Assert.AreEqual(3,table.GetRow(panel));
+                        Assert.AreEqual(0,table.GetRow(view));
+                        Assert.AreEqual(6,view.Controls.Count);
+                        Assert.AreSame(view, display.Parent);
+                        Assert.IsTrue(view.WrapContents);
+                        Assert.IsFalse(view.AutoScroll);
                         Assert.AreSame(display, Field<CheckBox>(canvas, "_grid").Parent);
                         Assert.AreSame(display, Field<CheckBox>(canvas, "_axes").Parent);
                         Assert.AreEqual(2, display.Controls.Count);
@@ -93,7 +100,7 @@ namespace FireflyLite.Tests.ObjectProperties
         [TestMethod]
         public void Canvas_NarrowLayoutKeepsToolsInsideRow()
         {
-            using (var form = new Form { ClientSize = new Size(360, 500), ShowInTaskbar = false })
+            using (var form = new Form { ClientSize = new Size(180, 500), ShowInTaskbar = false })
             using (var canvas = new DrawingCanvasControl { Dock = DockStyle.Fill })
             {
                 form.Controls.Add(canvas);
@@ -101,18 +108,26 @@ namespace FireflyLite.Tests.ObjectProperties
                 form.PerformLayout();
                 canvas.PerformLayout();
                 var table = Field<TableLayoutPanel>(canvas, "_layout");
-                var panel = Field<ResponsiveToolPanel>(canvas, "_tools");
+                var edit=Field<ResponsiveToolPanel>(canvas,"_tools");
+                var view=Field<ResponsiveToolPanel>(canvas,"_viewTools");
+                // 两个自动高度行分别检查完整子项；短编辑行不一定与较长视图行同时换行。
                 table.PerformLayout();
-                panel.PerformLayout();
-                foreach (Control child in panel.Controls)
-                    Assert.IsTrue(panel.ClientRectangle.Contains(child.Bounds), child.Name + " " + child.Bounds + " / " + panel.ClientRectangle);
-                int narrowHeight = panel.Height;
-                form.ClientSize = new Size(1000, 500);
+                foreach(var panel in new[]{edit,view})
+                {
+                    panel.PerformLayout();
+                    foreach(Control child in panel.Controls)
+                        Assert.IsTrue(panel.ClientRectangle.Contains(child.Bounds),child.Name+" "+child.Bounds+" / "+panel.ClientRectangle);
+                }
+                int narrowHeight=view.Height+edit.Height;
+                form.ClientSize=new Size(1000,500);
                 table.PerformLayout();
-                panel.PerformLayout();
-                Assert.IsTrue(panel.Height < narrowHeight);
-                foreach (Control child in panel.Controls)
-                    Assert.IsTrue(panel.ClientRectangle.Contains(child.Bounds), child.Name);
+                Assert.IsTrue(view.Height+edit.Height<narrowHeight);
+                foreach(var panel in new[]{edit,view})
+                {
+                    panel.PerformLayout();
+                    foreach(Control child in panel.Controls)
+                        Assert.IsTrue(panel.ClientRectangle.Contains(child.Bounds),child.Name);
+                }
             }
         }
 
