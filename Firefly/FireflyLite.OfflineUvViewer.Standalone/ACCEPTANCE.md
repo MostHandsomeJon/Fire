@@ -31,7 +31,9 @@
 | 主题重构回归 | e09b846 | [#8](https://github.com/MostHandsomeJon/Fire/actions/runs/48229455776) | 成功 |
 | 集成回归 | e09b846 | [#174](https://github.com/MostHandsomeJon/Fire/actions/runs/48229455676) | 成功 |
 | 布局与短周期资源 | 7ea986a | [#9](https://github.com/MostHandsomeJon/Fire/actions/runs/48229799807) | 20/20 + 5/5；0 警告、0 错误 |
-| 集成回归 | 7ea986a | [#175](https://github.com/MostHandsomeJon/Fire/actions/runs/48229800021) | 本次归档时尚未确认通过 |
+| 集成回归 | 7ea986a | [#175](https://github.com/MostHandsomeJon/Fire/actions/runs/48229800021) | 成功 |
+| 归档回归 | af9d781 | [UV #10](https://github.com/MostHandsomeJon/Fire/actions/runs/48230070265) | 成功 |
+| 集成回归 | af9d781 | [#176](https://github.com/MostHandsomeJon/Fire/actions/runs/48230070240) | 成功 |
 
 7ea986a 的 20 组托管及 5 组窗口检查已从实际日志核验。当前归档仅修改说明文档，不修改任何源码、项目文件或测试成功条件；新提交的 CI 结果仍须独立确认。
 
@@ -83,3 +85,7 @@
 ## 8. 阶段收尾判定
 
 固定合成示例独立模块的自动验收已形成可复现基线。人工桌面验收仍为开放项，记录模板见 [MANUAL_ACCEPTANCE.md](MANUAL_ACCEPTANCE.md)。不将固定示例、GDI+ 轴测显示和普通二维形状统计认定为任意 STL 曲面参数化或原生 VTK 纹理渲染成果。后续仅针对独立普通图形模块的实际验收问题调整，不通过增加演示样本冒充求解功能完成。
+
+## 9. 独立交付验证
+
+新增 CI 白名单交付目录，在 Release 构建及原有回归成功后，仅复制固定图形查看器及所需 Geometry DLL、可选构建生成的运行时配置和说明文件；从交付目录重新执行 20/20 与 5/5 两套检查。成功后归档检查日志、提交标识与 SHA-256 清单，并上传 Actions artifact。交付包保留 14 天；不发布正式生产版本、不加入正式解决方案，不含用户配置、实际模型或设备 SDK。当前新增打包步骤尚须以新 CI 实际结果确认。人工桌面验收仍未执行。
