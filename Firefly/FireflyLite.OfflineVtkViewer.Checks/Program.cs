@@ -5,7 +5,7 @@ using FireflyLite.OfflineVtkViewer;
 
 internal static class Program
 {
-    /// <summary>默认运行十八组固定检查；另提供只读的程序集身份审查入口。</summary>
+    /// <summary>默认运行十九组固定检查；另提供只读的程序集身份审查入口。</summary>
     private static int Main(string[] args)
     {
         if (args.Length != 0)
@@ -17,7 +17,7 @@ internal static class Program
             }
             return AuditSdk(args[1], args[2]);
         }
-        var cases = new Action[] { Coalescing, ReentrantRequest, Failures, Percentiles, BoundedSamples, Stop, DiagnosticsDirty, CleanupOrder, CleanupExceptions, SdkDeclarations, SdkIdentityComparison, SdkFileInspection, ModelFilePolicyAccepted, ModelFilePolicyRejected, ViewPreferencesRange, ViewPreferencesFailure, ImageViewerDetachedCopy, ImageViewerRejectsInvalidFiles };
+        var cases = new Action[] { Coalescing, ReentrantRequest, Failures, Percentiles, BoundedSamples, Stop, DiagnosticsDirty, CleanupOrder, CleanupExceptions, SdkDeclarations, SdkIdentityComparison, SdkFileInspection, ModelFilePolicyAccepted, ModelFilePolicyRejected, ViewPreferencesRange, ViewPreferencesFailure, ImageViewerDetachedCopy, ImageViewerRejectsInvalidFiles, ImageViewerInvalidPathAndCorruption };
         int passed = 0;
         foreach (var test in cases)
         {
@@ -337,6 +337,48 @@ internal static class Program
                 using (var exclusive = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                     Require(exclusive.CanWrite, "failure releases source");
             }
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    /// <summary>空路径及损坏图片不得产生可用位图，失败后不占用临时文件。</summary>
+    private static void ImageViewerInvalidPathAndCorruption()
+    {
+        foreach (string path in new[] { null, string.Empty, "   " })
+        {
+            try
+            {
+                using (var bitmap = OfflineImageViewer.LoadImage(path))
+                    throw new InvalidOperationException("invalid path accepted");
+            }
+            catch (ArgumentException ex)
+            {
+                Require(ex.ParamName == "path", "invalid path parameter");
+            }
+        }
+
+        string directory = Path.Combine(Path.GetTempPath(), "offline-corrupt-image-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string path = Path.Combine(directory, "corrupt.png");
+            // 非空但不含有效图像编码；不以空文件检查代替实际解码失败。
+            File.WriteAllText(path, "this is not an encoded image");
+            try
+            {
+                using (var bitmap = OfflineImageViewer.LoadImage(path))
+                    throw new InvalidOperationException("corrupt image accepted");
+            }
+            catch (InvalidDataException ex)
+            {
+                Require(ex.InnerException is ArgumentException, "decoder evidence");
+            }
+            catch (OutOfMemoryException)
+            {
+                // GDI+ 也可能用此异常报告无效格式；生产代码不吞掉真实内存异常。
+            }
+            using (var exclusive = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                Require(exclusive.Length > 0, "corrupt source unlocked");
         }
         finally { Directory.Delete(directory, true); }
     }

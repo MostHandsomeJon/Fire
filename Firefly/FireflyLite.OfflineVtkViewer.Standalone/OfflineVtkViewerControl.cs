@@ -381,6 +381,9 @@ namespace FireflyLite.OfflineVtkViewer
             _axes.Enabled = available && _orientation != null;
             _axes.Text = _orientation != null && _orientation.Visible ? "隐藏方向标识" : "显示方向标识";
             _projection.Text = _camera != null && _camera.Parallel ? "透视视图" : "正交视图";
+            // 动态操作名称与当前按钮文字保持一致，避免辅助访问报告旧命令。
+            _axes.AccessibleName = _axes.Text;
+            _projection.AccessibleName = _projection.Text;
         }
 
         /// <summary>普通资源清理异常后停止浏览命令，避免复用状态不明的场景。</summary>
@@ -402,49 +405,50 @@ namespace FireflyLite.OfflineVtkViewer
         {
             if (disposing && !_released)
             {
+                // 1、先标记永久释放并撤销原生引用，重复调用不再清理同一对象。
                 _released = true;
                 _rendererReady = false;
-                _refresh.Stop();
-                _pointSize.ValueChanged -= PointSizeChanged;
-                // 不主动 Finalize 或 Dispose RenderWindow；它由 WinForms 控件拥有。
-                _refreshTimer.Stop();
-                _refreshTimer.Tick -= FlushRender;
-                _refreshTimer.Dispose();
-                _diagnosticsTimer.Stop();
-                _diagnosticsTimer.Tick -= RefreshDiagnostics;
-                _diagnosticsTimer.Dispose();
+                var orientation = _orientation; _orientation = null;
+                var scene = _scene; _scene = null;
+                var renderer = _renderer; _renderer = null;
+                bool owned = _ownsRenderer; _ownsRenderer = false;
+                _camera = null;
+
                 try
                 {
-                    _camera = null;
-                    // 方向 Widget 必须早于其借用的原生交互器释放。
-                    var orientation = _orientation;
-                    _orientation = null;
-                    if (orientation != null)
-                    {
-                        orientation.Dispose();
-                        if (orientation.CleanupError != null) Trace.TraceError(orientation.CleanupError.ToString());
-                    }
-                    var scene = _scene;
-                    _scene = null;
-                    if (scene != null)
-                    {
-                        scene.Dispose();
-                        if (scene.CleanupError != null) Trace.TraceError(scene.CleanupError.ToString());
-                    }
-                    // 默认 Renderer 由宿主负责；仅清理窗口自行创建的 Renderer。
-                    var renderer = _renderer;
-                    _renderer = null;
-                    bool owned = _ownsRenderer;
-                    _ownsRenderer = false;
-                    if (owned && renderer != null)
-                    {
-                        var rendererError = ResourceCleanup.Run(
-                            () => _view.RenderWindow?.RemoveRenderer(renderer),
-                            () => renderer.Dispose());
-                        if (rendererError != null) Trace.TraceError(rendererError.ToString());
-                    }
+                    // 2、各步骤独立执行。普通托管异常不应跳过计时器、场景或后续资源。
+                    //    不主动释放 RenderWindow 或宿主默认 Renderer。
+                    var error = ResourceCleanup.Run(
+                        () => _refresh.Stop(),
+                        () => _pointSize.ValueChanged -= PointSizeChanged,
+                        () => _refreshTimer.Stop(),
+                        () => _refreshTimer.Tick -= FlushRender,
+                        () => _refreshTimer.Dispose(),
+                        () => _diagnosticsTimer.Stop(),
+                        () => _diagnosticsTimer.Tick -= RefreshDiagnostics,
+                        () => _diagnosticsTimer.Dispose(),
+                        () =>
+                        {
+                            // 方向 Widget 必须早于它借用的交互器释放。
+                            if (orientation == null) return;
+                            orientation.Dispose();
+                            if (orientation.CleanupError != null) throw orientation.CleanupError;
+                        },
+                        () =>
+                        {
+                            if (scene == null) return;
+                            scene.Dispose();
+                            if (scene.CleanupError != null) throw scene.CleanupError;
+                        },
+                        () => { if (owned && renderer != null) _view.RenderWindow?.RemoveRenderer(renderer); },
+                        () => { if (owned) renderer?.Dispose(); });
+                    if (error != null) Trace.TraceError(error.Flatten().ToString());
                 }
-                finally { base.Dispose(disposing); }
+                finally
+                {
+                    // 3、无论普通清理步骤是否失败，都交给宿主释放子控件及窗口。
+                    base.Dispose(disposing);
+                }
                 return;
             }
             base.Dispose(disposing);

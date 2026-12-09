@@ -18,7 +18,9 @@ namespace FireflyLite.OfflineVtkViewer
         /// <returns>不再依赖源流的独立位图，调用方负责释放。</returns>
         internal static Bitmap LoadImage(string path)
         {
-            // 1、明确支持格式，不能仅凭文件选择框过滤判断真实编码。
+            // 1、明确拒绝空路径及不支持的格式，不能仅凭文件选择框过滤判断真实编码。
+            if (string.IsNullOrWhiteSpace(path))
+                throw new ArgumentException("图片路径不能为空。", nameof(path));
             var extension = Path.GetExtension(path);
             Guid expected;
             switch (extension.ToLowerInvariant())
@@ -36,7 +38,7 @@ namespace FireflyLite.OfflineVtkViewer
             {
                 if (stream.Length == 0 || stream.Length > MaxFileBytes)
                     throw new InvalidDataException("请选择非空且不超过 32 MiB 的图片。");
-                using (var source = Image.FromStream(stream, false, true))
+                using (var source = DecodeImage(stream))
                 {
                     if (source.RawFormat.Guid != expected)
                         throw new InvalidDataException("图片扩展名与实际编码不一致。");
@@ -45,6 +47,18 @@ namespace FireflyLite.OfflineVtkViewer
                     // 3、复制后退出两个 using，预览期间不继续锁定源文件。
                     return new Bitmap(source);
                 }
+            }
+        }
+
+        /// <summary>将解码器明确报告的非法图像参数转换为普通文件格式错误。</summary>
+        /// <param name="stream">已经通过长度校验的源流；所有权仍由调用方负责。</param>
+        private static Image DecodeImage(Stream stream)
+        {
+            try { return Image.FromStream(stream, false, true); }
+            catch (ArgumentException ex)
+            {
+                // 保留原始异常；不将真正的内存耗尽或其他运行时错误伪装成格式错误。
+                throw new InvalidDataException("图片内容损坏或无法解码。", ex);
             }
         }
 
