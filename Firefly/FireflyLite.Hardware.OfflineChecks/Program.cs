@@ -1979,6 +1979,21 @@ namespace FireflyLite.Hardware.OfflineChecks
                 && summary.Contains("文件缺失 1") && summary.Contains("配置状态未知 0")
                 && summary.Contains("重复 Key 条目 2") && summary.Contains("装配问题 2"),
                 "Unified inventory overview counts differ");
+            // 4、异常的原始路径仍可浏览；只展示声明，不打开、不纠正任何文件。
+            var malformed = new DeviceAssembly();
+            malformed.Galvos.Add(new GalvoAssembly
+            {
+                Key = "fixture",
+                Reference = new GalvoAssemblyConfig
+                {
+                    ConfigPath = "sample/folder/document.json",
+                    CorrectionPath = "sample/invalid\u0000name.txt"
+                }
+            });
+            var malformedView = DeviceSettingsViewModelBuilder.BuildAssemblyView(malformed, "fixture.json");
+            Require(malformedView.GalvoRows[0][1] == "document.json"
+                && malformedView.GalvoRows[0][2] == malformed.Galvos[0].Reference.CorrectionPath,
+                "Malformed declared path prevents browsing or loses source text");
             var empty = DeviceSettingsViewModelBuilder.BuildAssemblyOverview(new DeviceAssembly());
             Require(empty.Contains("0 条相机配置") && empty.Contains("0 条振镜配置")
                 && empty.Contains("装配问题 0") && !empty.Contains("装配关系正常"),
@@ -2029,8 +2044,20 @@ namespace FireflyLite.Hardware.OfflineChecks
             assembly.Galvos.Add(new GalvoAssembly { Key = "fixture", Device = new GalvoDeviceFile { Key = "Fixture", Name = "资料" } });
             assembly.Galvos.Add(new GalvoAssembly { Key = "missing" });
 
-            // 1、保持原始标识，按 Ordinal 描述文件声明差异；缺失文件不推断文件 Key。
+            // 1、Model 清单持有统一诊断；缺失文件不推断文件 Key，大小写差异保留。
+            var inventory = OfflineDeviceInventory.FromAssembly(assembly);
+            Require(inventory.Items[0].HasMissingKey && inventory.Items[0].HasFileKeyMismatch
+                && inventory.Items[1].HasMissingKey && !inventory.Items[1].HasFileKeyMismatch
+                && inventory.Items[2].HasFileKeyMismatch && !inventory.Items[2].HasMissingKey
+                && !inventory.Items[3].HasFileKeyMismatch, "Model identity diagnostics differ");
+            // 2、验证已有 Settings 投影复用公共诊断，而不是重新解释原始声明。
             var items = DeviceSettingsViewModelBuilder.BuildDeviceList(assembly);
+            for (int i = 0; i < items.Count; i++)
+            {
+                Require(items[i].HasMissingKey == inventory.Items[i].HasMissingKey
+                    && items[i].HasFileKeyMismatch == inventory.Items[i].HasFileKeyMismatch,
+                    "Identity projection differs from Model");
+            }
             Require(items[0].HasMissingKey && items[0].HasFileKeyMismatch && items[0].FileKey == "source"
                 && items[1].HasMissingKey && !items[1].HasFileKeyMismatch
                 && items[2].HasFileKeyMismatch && !items[2].HasMissingKey
