@@ -40,22 +40,13 @@ namespace FireflyLite.OfflineUvViewer
             var cube = new CubePreviewControl(preview) { Dock = DockStyle.Fill, Margin = new Padding(0) };
             var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true,
                 Padding = new Padding(8, 4, 8, 4), WrapContents = true };
-            var mesh = MakeOption("三角网格", _preferences.Mesh);
-            var labels = MakeOption("区域编号", _preferences.Labels);
-            var checker = MakeOption("固定棋盘", _preferences.Checker);
-            var opposite = MakeOption("另一固定视图", _preferences.Opposite);
-            var clear = new Button { Text = "取消选中", AutoSize = true,
-                FlatStyle = FlatStyle.Flat, BackColor = FireflyTheme.SecondaryButtonBack,
-                ForeColor = FireflyTheme.ActionButtonText, UseVisualStyleBackColor = false, Enabled = false };
-            clear.FlatAppearance.BorderColor = FireflyTheme.SecondaryButtonBorder;
-            clear.FlatAppearance.MouseOverBackColor = FireflyTheme.SecondaryButtonHover;
-            clear.FlatAppearance.MouseDownBackColor = FireflyTheme.SecondaryButtonPressed;
-            var comparison = new Button { Text = "变形指标演示", AutoSize = true,
-                FlatStyle = FlatStyle.Flat, BackColor = FireflyTheme.SecondaryButtonBack,
-                ForeColor = FireflyTheme.ActionButtonText, UseVisualStyleBackColor = false };
-            comparison.FlatAppearance.BorderColor = FireflyTheme.SecondaryButtonBorder;
-            comparison.FlatAppearance.MouseOverBackColor = FireflyTheme.SecondaryButtonHover;
-            comparison.FlatAppearance.MouseDownBackColor = FireflyTheme.SecondaryButtonPressed;
+            var mesh = PreviewControlFactory.MakeOption("三角网格", _preferences.Mesh);
+            var labels = PreviewControlFactory.MakeOption("区域编号", _preferences.Labels);
+            var checker = PreviewControlFactory.MakeOption("固定棋盘", _preferences.Checker);
+            var opposite = PreviewControlFactory.MakeOption("另一固定视图", _preferences.Opposite);
+            var clear = PreviewControlFactory.MakeButton("取消选中");
+            clear.Enabled = false;
+            var comparison = PreviewControlFactory.MakeButton("变形指标演示");
             // 演示窗口只显示固定二维图形，不接收当前模型或选择数据。
             comparison.Click += (sender, args) =>
             {
@@ -65,10 +56,10 @@ namespace FireflyLite.OfflineUvViewer
                     _preferences = demo.Preferences;
                 }
             };
-            var save = MakeButton("保存显示配置");
-            var reset = MakeButton("恢复默认显示");
+            var save = PreviewControlFactory.MakeButton("保存显示配置");
+            var reset = PreviewControlFactory.MakeButton("恢复默认显示");
             toolbar.Controls.AddRange(new Control[] { mesh, labels, checker, opposite, clear, comparison, save, reset });
-            var status = MakeLabel("");
+            var status = PreviewControlFactory.MakeLabel("");
 
             // 2、窗口统一维护选择及观察状态，两块控件只消费状态或提出选择请求。
             EventHandler update = (sender, args) =>
@@ -106,13 +97,14 @@ namespace FireflyLite.OfflineUvViewer
             reset.Click += (sender, args) =>
             {
                 // 恢复默认值只更新当前窗口；不删除或覆盖磁盘配置。
-                _preferences = PreviewDisplayPreferences.Defaults();
+                var defaults = PreviewDisplayPreferences.Defaults();
+                _preferences = defaults;
                 configMessage = "已恢复默认显示，尚未保存";
-                mesh.Checked = _preferences.Mesh;
-                labels.Checked = true;
-                checker.Checked = true;
+                mesh.Checked = defaults.Mesh;
+                labels.Checked = defaults.Labels;
+                checker.Checked = defaults.Checker;
                 selection.Select(-1);
-                selection.SetOpposite(false);
+                selection.SetOpposite(defaults.Opposite);
                 update(this, EventArgs.Empty);
             };
             KeyPreview = true;
@@ -135,8 +127,8 @@ namespace FireflyLite.OfflineUvViewer
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.Controls.Add(toolbar, 0, 0);
             layout.SetColumnSpan(toolbar, 2);
-            layout.Controls.Add(MakeLabel("固定立方体（GDI+ 轴测示意）"), 0, 1);
-            layout.Controls.Add(MakeLabel("二维 UV 图集"), 1, 1);
+            layout.Controls.Add(PreviewControlFactory.MakeLabel("固定立方体（GDI+ 轴测示意）"), 0, 1);
+            layout.Controls.Add(PreviewControlFactory.MakeLabel("二维 UV 图集"), 1, 1);
             layout.Controls.Add(cube, 0, 2);
             layout.Controls.Add(atlas, 1, 2);
             layout.Controls.Add(status, 0, 3);
@@ -146,47 +138,5 @@ namespace FireflyLite.OfflineUvViewer
 
         #endregion
 
-        #region 界面辅助
-
-        /// <summary>创建公共主题的普通配置操作按钮。</summary>
-        /// <param name="text">按钮文字。</param>
-        /// <returns>独立次级按钮。</returns>
-        private static Button MakeButton(string text)
-        {
-            var button = new Button { Text = text, AutoSize = true, FlatStyle = FlatStyle.Flat,
-                BackColor = FireflyTheme.SecondaryButtonBack, ForeColor = FireflyTheme.ActionButtonText,
-                UseVisualStyleBackColor = false, AccessibleName = text };
-            FireflyTheme.Apply(button);
-            button.ForeColor = FireflyTheme.ActionButtonText;
-            button.FlatAppearance.BorderColor = FireflyTheme.SecondaryButtonBorder;
-            button.FlatAppearance.MouseOverBackColor = FireflyTheme.SecondaryButtonHover;
-            button.FlatAppearance.MouseDownBackColor = FireflyTheme.SecondaryButtonPressed;
-            return button;
-        }
-
-        /// <summary>创建使用公共主题的显示复选项。</summary>
-        /// <param name="text">选项名称。</param>
-        /// <param name="initial">初始选中状态。</param>
-        /// <returns>独立复选框。</returns>
-        private static CheckBox MakeOption(string text, bool initial)
-        {
-            var option = new CheckBox { Text = text, AutoSize = true, Checked = initial };
-            FireflyTheme.Apply(option);
-            return option;
-        }
-
-        /// <summary>创建普通分区或状态文字。</summary>
-        /// <param name="text">显示文字。</param>
-        /// <returns>使用公共主题的标签。</returns>
-        private static Label MakeLabel(string text)
-        {
-            var label = new Label { Dock = DockStyle.Fill, AutoSize = true,
-                Padding = new Padding(8), Text = text };
-            FireflyTheme.Apply(label);
-            label.ForeColor = FireflyTheme.MutedText;
-            return label;
-        }
-
-        #endregion
     }
 }

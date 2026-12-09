@@ -29,6 +29,7 @@
     <Compile Include="CubePreviewControl.cs" />
     <Compile Include="UvAtlasPainter.cs" />
     <Compile Include="UvAtlasControl.cs" />
+    <Compile Include="PreviewControlFactory.cs" />
     <Compile Include="OfflineUvViewerForm.cs" />
     <Compile Include="ShapeComparisonPainter.cs" />
     <Compile Include="ShapeComparisonForm.cs" />

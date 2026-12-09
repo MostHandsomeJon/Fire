@@ -1,0 +1,52 @@
+# 独立固定 UV 预研模块：架构审查及验收基线
+
+## 1. 范围
+
+独立普通图形预研，基于 .NET Framework 4.8.1、C# 7.3、AnyCPU 和 WinForms/GDI+。仅显示固定合成立方体和六种二维三角形样本；不接收实际工件、外部 STL、图像、设备参数，不提供通用曲面参数化或实际加工精度评价。独立 csproj，不加入正式解决方案。
+
+## 2. 职责与依赖
+
+| 层级 | 类或项目 | 职责 |
+| --- | --- | --- |
+| 固定只读数据 | Geometry.Preview | 内置图集、固定形状对比与无量纲指标 |
+| 显示状态 | FixedChartSelection / ShapeComparisonSession | 窗口内固定编号及观察状态、样本切换 |
+| 显示偏好 | PreviewDisplayPreferences / PreviewPreferencesStore | 不可变偏好、严格文件校验及主动保存 |
+| 绘制 | UvAtlasPainter / CubePreviewPainter / FixedChartPainter / ShapeComparisonPainter | 固定屏幕显示、GDI 资源管理 |
+| 控件 | UvAtlasControl / CubePreviewControl / ComparisonCanvas | 双缓冲、显示事件及刷新 |
+| 主题 | PreviewControlFactory / 复用 FireflyTheme | 创建普通主题控件；不保存状态、不注册业务事件 |
+| 窗口 | OfflineUvViewerForm / ShapeComparisonForm | 组织界面、事件协调、控件所有权 |
+| 检查 | UvViewerChecks / UvWindowChecks / Geometry.Checks | 独立托管与窗口自动验证 |
+
+主窗口与子窗口通过只读偏好快照传递状态，不直接操作彼此控件。两个预览画布共享固定只读模型；选中区域不持久化。窗口关闭不隐式保存；配置回退不自动覆盖原文件。绘制器不依赖窗口，工厂创建的控件由窗体负责释放；共享主题字体不由单个绘制器释放。
+
+## 3. 已核验基线
+
+下列结果对应已完成的历史提交，不代表本次修改后的结果。
+
+| 检查 | 提交 | CI | 结果 |
+| --- | --- | --- | --- |
+| Geometry 离线检查 | e488bdf | [#3](https://github.com/MostHandsomeJon/Fire/actions/runs/48224220053) | 15/15 |
+| UV 托管与窗口检查 | 6402f8b | [#7](https://github.com/MostHandsomeJon/Fire/actions/runs/48228139330) | 20/20 + 3/3；0 警告、0 错误 |
+| 集成回归 | 6402f8b | [#173](https://github.com/MostHandsomeJon/Fire/actions/runs/48228139421) | 成功 |
+
+当前修改保留测试组数与原成功条件，在既有窗口检查中增加主题断言。新提交须重新运行 CI，以实际日志为准。
+
+## 4. 独立程序验收
+
+构建 FireflyLite.OfflineUvViewer.Standalone.csproj，Release / AnyCPU；可执行文件为 bin/Release/FireflyLite.OfflineUvViewer.exe。无参数显示独立预研窗口，--self-test 运行 20 组托管检查，--window-test 运行 3 组真实 WinForms 窗口检查（合成事件、实际控件位图及临时配置文件）。不访问真实用户配置或剪贴板的自动测试与人工操作验收须分开记录。
+
+| 人工验收项目 | 预期 | 当前状态 |
+| --- | --- | --- |
+| 正常窗口、最小窗口及工具栏换行 | 控件不遮挡，画布仍可见 | 未人工验收 |
+| 100%、125%、150%、200% DPI | 字体、标签、图形及按钮可读 | 未人工验收 |
+| 双显示器窗口移动 | 布局及显示保持合理 | 未人工验收 |
+| 实际鼠标及 Esc | 固定区域高亮与取消一致 | 未人工验收 |
+| 实际剪贴板复制 | 报告与预览一致，异常有提示 | 未人工验收 |
+| 重复开启关闭及长时间运行 | 无持续异常资源增长 | 未测量 |
+| 旧版 VTK 原生渲染 | 独立 SDK 与真实显示验收 | 未验收、非本模块 |
+
+## 5. 架构审查收尾
+
+已收敛两个窗体的普通主题控件构造；共用字体及次级按钮颜色以 FireflyTheme 为准。保留既有配置格式、文件路径、窗口交互和测试隔离。未对实际物理对象建立参数化、加工映射或生产集成，不应以独立固定图形模块的测试通过替代上述能力的验收。
+
+当前风险：工具栏布局与视觉对比需要人工确认；配置并发写入不承诺跨进程事务；关闭未保存偏好属现有约定；长期 GDI/句柄趋势尚未实测。后续只在上述独立普通图形范围内修复验收问题。

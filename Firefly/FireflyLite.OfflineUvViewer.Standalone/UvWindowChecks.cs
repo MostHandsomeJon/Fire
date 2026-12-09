@@ -60,6 +60,10 @@ namespace FireflyLite.OfflineUvViewer
                     var opposite = Find<CheckBox>(form, item => item.Text == "另一固定视图");
                     var atlas = Find<UvAtlasControl>(form, item => true);
                     var cube = Find<CubePreviewControl>(form, item => true);
+                    // 主题断言直接检查真实按钮及复选框属性，避免重复样式再次分叉。
+                    foreach (string name in new[] { "取消选中", "变形指标演示", "保存显示配置", "恢复默认显示" })
+                        RequireThemedButton(Find<Button>(form, item => item.Text == name));
+                    Require(mesh.AccessibleName == mesh.Text && mesh.Font.Equals(FireflyTheme.UiFont), "theme option");
                     Require(!mesh.Checked && !labels.Checked && !checker.Checked && opposite.Checked,
                         "restored checkboxes");
                     Require(atlas.Visible && cube.Visible && atlas.IsHandleCreated && cube.IsHandleCreated,
@@ -237,6 +241,10 @@ namespace FireflyLite.OfflineUvViewer
                             System.Globalization.CultureInfo.InvariantCulture) + "]"), "selected report");
                         var previous = Find<Button>(opened, item => item.Text == "上一项");
                         var next = Find<Button>(opened, item => item.Text == "下一项");
+                        RequireThemedButton(previous);
+                        RequireThemedButton(next);
+                        RequireThemedButton(Find<Button>(opened, item => item.Text == "复制报告"));
+                        Require(all.AccessibleName == all.Text && all.Font.Equals(FireflyTheme.UiFont), "analysis theme option");
                         Require(previous.Enabled == (nextIndex > 0) && next.Enabled == (nextIndex < 5),
                             "navigation boundaries");
                         // 调用实际导航按钮，再返回目标项以验证事件处理而非仅检查数据。
@@ -347,6 +355,21 @@ namespace FireflyLite.OfflineUvViewer
         #endregion
 
         #region 通用检查辅助
+
+        /// <summary>验证实际按钮采用统一的公共主题及辅助功能名称。</summary>
+        /// <param name="button">已加入实际窗体的普通操作按钮。</param>
+        private static void RequireThemedButton(Button button)
+        {
+            Require(button.FlatStyle == FlatStyle.Flat && !button.UseVisualStyleBackColor &&
+                button.Font.Equals(FireflyTheme.UiFont) && button.AccessibleName == button.Text &&
+                button.BackColor == FireflyTheme.SecondaryButtonBack &&
+                button.ForeColor == FireflyTheme.ActionButtonText &&
+                button.FlatAppearance.BorderColor == FireflyTheme.SecondaryButtonBorder &&
+                button.FlatAppearance.MouseOverBackColor == FireflyTheme.SecondaryButtonHover &&
+                button.FlatAppearance.MouseDownBackColor == FireflyTheme.SecondaryButtonPressed,
+                "shared button theme: " + button.Text);
+        }
+
 
         /// <summary>在独立临时目录内执行检查，不读取真实用户配置。</summary>
         /// <param name="action">待执行的目录检查。</param>

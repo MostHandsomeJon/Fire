@@ -39,11 +39,10 @@ namespace FireflyLite.OfflineUvViewer
                 BackColor = FireflyTheme.InputFill, ForeColor = FireflyTheme.Text };
             FireflyTheme.Apply(choices);
             foreach (var item in _session.Samples) choices.Items.Add(item.Name);
-            var previous = MakeButton("上一项");
-            var next = MakeButton("下一项");
-            var copy = MakeButton("复制报告");
-            var all = new CheckBox { Text = "汇总全部样本", AutoSize = true, Checked = Preferences.AllSamples };
-            FireflyTheme.Apply(all);
+            var previous = PreviewControlFactory.MakeButton("上一项");
+            var next = PreviewControlFactory.MakeButton("下一项");
+            var copy = PreviewControlFactory.MakeButton("复制报告");
+            var all = PreviewControlFactory.MakeOption("汇总全部样本", Preferences.AllSamples);
             var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 4, 8, 4),
                 WrapContents = true };
@@ -54,8 +53,7 @@ namespace FireflyLite.OfflineUvViewer
                 WordWrap = false, ScrollBars = ScrollBars.Both, BackColor = FireflyTheme.InputFill,
                 AccessibleName = "固定图形指标报告", ShortcutsEnabled = true };
             FireflyTheme.Apply(report);
-            var note = new Label { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(8),
-                ForeColor = FireflyTheme.MutedText };
+            var note = PreviewControlFactory.MakeLabel("");
 
             // 2、选择改变后统一刷新画布、按钮、状态和报告；报告范围不改变当前绘图样本。
             EventHandler refresh = (sender, args) =>
@@ -109,26 +107,6 @@ namespace FireflyLite.OfflineUvViewer
             layout.Controls.Add(note, 0, 3);
             Controls.Add(layout);
             refresh(this, EventArgs.Empty);
-        }
-
-        #endregion
-
-        #region 界面辅助
-
-        /// <summary>创建符合公共主题的普通次级按钮。</summary>
-        /// <param name="text">按钮文字。</param>
-        /// <returns>应用现有主题的独立按钮。</returns>
-        private static Button MakeButton(string text)
-        {
-            var button = new Button { Text = text, AutoSize = true, FlatStyle = FlatStyle.Flat,
-                BackColor = FireflyTheme.SecondaryButtonBack, ForeColor = FireflyTheme.ActionButtonText,
-                UseVisualStyleBackColor = false, AccessibleName = text };
-            FireflyTheme.Apply(button);
-            button.ForeColor = FireflyTheme.ActionButtonText;
-            button.FlatAppearance.BorderColor = FireflyTheme.SecondaryButtonBorder;
-            button.FlatAppearance.MouseOverBackColor = FireflyTheme.SecondaryButtonHover;
-            button.FlatAppearance.MouseDownBackColor = FireflyTheme.SecondaryButtonPressed;
-            return button;
         }
 
         #endregion
