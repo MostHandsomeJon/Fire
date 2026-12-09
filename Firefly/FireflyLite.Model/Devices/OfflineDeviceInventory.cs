@@ -37,6 +37,13 @@ namespace FireflyLite.Model.Devices
         public bool? ConfiguredEnabled { get; }
         /// <summary>设备配置对象是否存在；不表示配置已通过校验。</summary>
         public bool HasDeviceFile { get; }
+        /// <summary>装配项是否缺少非空 Key，仅描述原始配置身份。</summary>
+        public bool HasMissingKey => string.IsNullOrWhiteSpace(Key);
+
+        /// <summary>已读取文件的 Key 与装配项 Key 是否存在精确文本差异。</summary>
+        /// <remarks>文件缺失时没有可比较的声明；保留大小写及空白，不归一化。</remarks>
+        public bool HasFileKeyMismatch => HasDeviceFile && !string.Equals(Key, FileKey, StringComparison.Ordinal);
+
         /// <summary>相同非空 Key 是否在当前清单中出现多次，按 Ordinal 比较。</summary>
         public bool HasDuplicateKey { get; }
         /// <summary>

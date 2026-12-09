@@ -264,6 +264,83 @@ jobs:
           }
           # 通过仅表示静态报告一致，不代表零遗留依赖或实际设备验收。
           'PASS ArchitectureEvidenceConsistency' | Set-Content -LiteralPath (Join-Path $root 'architecture-evidence-check.log') -Encoding UTF8
+      - name: Verify declared solution project graph
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 静态工程引用审查：仅检查解决方案文件和显式声明，不运行设备程序。
+          $root = 'hardware-offline-results'
+          $solutionRoot = [IO.Path]::GetFullPath((Join-Path (Get-Location).Path 'Firefly'))
+          $inventory = @(Import-Csv -LiteralPath (Join-Path $root 'solution-dependency-inventory.csv'))
+          $edges = @(Import-Csv -LiteralPath (Join-Path $root 'solution-project-reference-edges.csv'))
+          $projects = @{}
+          $incoming = @{}
+          $outgoing = @{}
+          foreach ($row in $inventory) {
+            $full = [IO.Path]::GetFullPath((Join-Path $solutionRoot $row.Project))
+            if ($projects.ContainsKey($full)) { throw "Duplicate normalized project path: $($row.Project)" }
+            $projects[$full] = $row.Project
+            $incoming[$full] = 0
+            $outgoing[$full] = New-Object 'System.Collections.Generic.List[string]'
+          }
+
+          # 1、解析静态路径；保留条件和 MSBuild 动态表达式，不把它们误当作已求值引用。
+          $resolved = New-Object 'System.Collections.Generic.List[object]'
+          foreach ($edge in $edges) {
+            $source = [IO.Path]::GetFullPath((Join-Path $solutionRoot $edge.SourceProject))
+            $target = $null
+            $status = 'ConditionalOrDynamic'
+            if ([string]::IsNullOrWhiteSpace($edge.Condition) -and
+                [string]::IsNullOrWhiteSpace($edge.GroupCondition) -and
+                $edge.DeclaredTarget -notmatch '[$@%]\(') {
+              $target = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $source) $edge.DeclaredTarget))
+              if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {
+                throw "Missing declared project: $($edge.SourceProject) -> $($edge.DeclaredTarget)"
+              }
+              if ($projects.ContainsKey($target)) {
+                $status = 'InSolution'
+                $outgoing[$source].Add($target)
+                $incoming[$target] = [int]$incoming[$target] + 1
+              } else {
+                $status = 'OutsideSolution'
+              }
+            }
+            $resolved.Add([pscustomobject]@{
+              Source = $edge.SourceProject
+              DeclaredTarget = $edge.DeclaredTarget
+              Status = $status
+              TargetProject = $(if ($target -and $projects.ContainsKey($target)) { $projects[$target] } else { '' })
+            })
+          }
+
+          # 2、对无条件且在解决方案内的引用执行拓扑检查；不将条件分支或外部图纳入结论。
+          $queue = New-Object 'System.Collections.Generic.Queue[string]'
+          foreach ($key in $projects.Keys) {
+            if ($incoming[$key] -eq 0) { $queue.Enqueue($key) }
+          }
+          $visitedCount = 0
+          while ($queue.Count -gt 0) {
+            $source = $queue.Dequeue()
+            $visitedCount++
+            foreach ($target in $outgoing[$source]) {
+              $incoming[$target] = [int]$incoming[$target] - 1
+              if ($incoming[$target] -eq 0) { $queue.Enqueue($target) }
+            }
+          }
+          $resolved | Export-Csv -LiteralPath (Join-Path $root 'solution-resolved-project-edges.csv') -NoTypeInformation -Encoding UTF8
+          if ($visitedCount -ne $projects.Count) { throw 'Cycle in unconditional solution project references.' }
+
+          # 3、记录检查覆盖范围，不能将未求值或外部引用解释为已经验证。
+          $summary = [ordered]@{
+            Commit = $env:GITHUB_SHA
+            Projects = $projects.Count
+            InSolution = @($resolved | Where-Object { $_.Status -ceq 'InSolution' }).Count
+            OutsideSolution = @($resolved | Where-Object { $_.Status -ceq 'OutsideSolution' }).Count
+            ConditionalOrDynamic = @($resolved | Where-Object { $_.Status -ceq 'ConditionalOrDynamic' }).Count
+            UnconditionalInSolutionAcyclic = $true
+          }
+          ConvertTo-Json -InputObject $summary | Set-Content -LiteralPath (Join-Path $root 'solution-project-graph-check.json') -Encoding UTF8
+          Write-Host "PASS DeclaredSolutionProjectGraph: $($projects.Count) projects"
       # 两种模式都使用既有 Newtonsoft.Json，仅做离线 JSON 检查。
       - uses: NuGet/setup-nuget@v2
       - name: Restore shared offline JSON dependency
@@ -272,6 +349,106 @@ jobs:
           $ErrorActionPreference = 'Stop'
           nuget restore Firefly/FireflyLite.Model/packages.config -PackagesDirectory Firefly/packages -NonInteractive
           if ($LASTEXITCODE -ne 0) { throw 'Model NuGet restore failed.' }
+      - name: Build standalone offline camera description libraries
+        if: matrix.formal == 'true'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # HW-C07：仅构建当前三个离线资料类库，不加载真实设备或厂家 SDK。
+          $root = 'hardware-offline-results'
+          New-Item -ItemType Directory -Path $root -Force | Out-Null
+          $records = New-Object 'System.Collections.Generic.List[object]'
+          foreach ($configuration in @('Debug', 'Release')) {
+            foreach ($suffix in @('Base', 'Kwm', 'Rvb')) {
+              $name = "FireflyLite.Hardware.Camera.$suffix"
+              $directory = Join-Path 'Firefly' $name
+              $project = Join-Path $directory "$name.csproj"
+              $log = Join-Path $root "camera-$suffix-$configuration-build.log"
+
+              # 1、重新构建原始项目；保留日志并立即检查退出码。
+              & msbuild $project /t:Rebuild "/p:Configuration=$configuration" /p:Platform=x64 /nologo "/flp:logfile=$log;verbosity=normal"
+              if ($LASTEXITCODE -ne 0) { throw "Offline camera library build failed: $name / $configuration" }
+
+              # 2、仅检查构建产物的程序集元数据及哈希，不实例化类型或执行程序集。
+              $dll = Join-Path $directory "bin\x64\$configuration\$name.dll"
+              $item = Get-Item -LiteralPath $dll
+              $identity = [Reflection.AssemblyName]::GetAssemblyName($item.FullName)
+              if ($identity.Name -cne $name -or $item.Length -le 0 -or $identity.ProcessorArchitecture -ne [Reflection.ProcessorArchitecture]::Amd64) {
+                throw "Offline camera library identity or architecture differs: $name / $configuration"
+              }
+              $records.Add([pscustomobject]@{
+                Commit = $env:GITHUB_SHA
+                Project = $name
+                Configuration = $configuration
+                Platform = 'x64'
+                AssemblyName = $identity.Name
+                Architecture = $identity.ProcessorArchitecture.ToString()
+                ByteLength = $item.Length
+                SHA256 = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
+                BuildLog = "camera-$suffix-$configuration-build.log"
+              })
+            }
+          }
+
+          # 3、保留六项实际构建记录，逐项验证证据文件与唯一构建身份。
+          $records | Export-Csv -LiteralPath (Join-Path $root 'camera-library-build-inventory.csv') -NoTypeInformation -Encoding UTF8
+          $actual = @(Import-Csv -LiteralPath (Join-Path $root 'camera-library-build-inventory.csv'))
+          if ($actual.Count -ne 6 -or @($actual | ForEach-Object { "$($_.Project)|$($_.Configuration)" } | Sort-Object -Unique).Count -ne 6) {
+            throw 'Offline camera standalone build inventory differs.'
+          }
+          foreach ($record in $actual) {
+            if ($record.Commit -cne $env:GITHUB_SHA -or $record.Architecture -cne 'Amd64' -or $record.SHA256 -notmatch '^[0-9A-Fa-f]{64}$' -or
+                (Get-Item -LiteralPath (Join-Path $root $record.BuildLog)).Length -le 0) {
+              throw 'Offline camera build evidence is incomplete.'
+            }
+          }
+          'PASS OfflineCameraStandaloneBuilds 6/6' | Set-Content -LiteralPath (Join-Path $root 'camera-library-build-checks.log') -Encoding UTF8
+      - name: Build reserved Xingcheng library
+        if: matrix.formal == 'true'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 只验收预留的空白工程，不增加厂家源代码、引用或设备注册。
+          $name = 'FireflyLite.Hardware.Galvo.Xingcheng'
+          $directory = Join-Path 'Firefly' $name
+          $project = Join-Path $directory "$name.csproj"
+          [xml]$definition = Get-Content -LiteralPath $project -Raw
+          foreach ($element in @('Compile', 'ProjectReference', 'PackageReference', 'COMReference')) {
+            if ($definition.SelectNodes("//*[local-name()='$element']").Count -ne 0) {
+              throw "Reserved project must remain empty until explicitly approved: $element"
+            }
+          }
+          foreach ($reference in $definition.SelectNodes("//*[local-name()='Reference']")) {
+            if (@('System', 'System.Core') -cnotcontains $reference.GetAttribute('Include')) {
+              throw 'Reserved project has an unexpected assembly reference.'
+            }
+          }
+
+          # 分别编译 Debug 与 Release；只读取生成 DLL 的元数据，不加载执行。
+          $root = 'hardware-offline-results'
+          New-Item -ItemType Directory -Path $root -Force | Out-Null
+          $records = foreach ($configuration in @('Debug', 'Release')) {
+            $log = Join-Path $root "reserved-xingcheng-$configuration-build.log"
+            & msbuild $project /t:Rebuild "/p:Configuration=$configuration" /p:Platform=x64 /nologo "/flp:logfile=$log;verbosity=normal" | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "Reserved library build failed: $configuration" }
+            $dll = Get-Item -LiteralPath (Join-Path $directory "bin\x64\$configuration\$name.dll")
+            $identity = [Reflection.AssemblyName]::GetAssemblyName($dll.FullName)
+            if ($identity.Name -cne $name -or $identity.ProcessorArchitecture -ne [Reflection.ProcessorArchitecture]::Amd64 -or $dll.Length -le 0) {
+              throw "Reserved library identity differs: $configuration"
+            }
+            [pscustomobject]@{
+              Commit = $env:GITHUB_SHA
+              Configuration = $configuration
+              AssemblyName = $identity.Name
+              Architecture = $identity.ProcessorArchitecture.ToString()
+              SHA256 = (Get-FileHash -LiteralPath $dll.FullName -Algorithm SHA256).Hash
+            }
+          }
+          # 上面的原生命令输出不属于构建证据对象，仅保留两个明确的元数据记录。
+          $records = @($records | Where-Object { $_ -is [pscustomobject] -and $_.AssemblyName -ceq $name })
+          if ($records.Count -ne 2) { throw 'Reserved library build evidence differs.' }
+          $records | Export-Csv -LiteralPath (Join-Path $root 'reserved-xingcheng-builds.csv') -Encoding UTF8 -NoTypeInformation
+          'PASS ReservedXingchengLibraryBuilds 2/2' | Set-Content -LiteralPath (Join-Path $root 'reserved-xingcheng-checks.log') -Encoding UTF8
       - name: Build reviewed offline contract project
         shell: powershell
         run: |
@@ -295,6 +472,12 @@ jobs:
             }
             if (-not (Test-Path -LiteralPath (Join-Path $directory 'FireflyLite.Vision.dll') -PathType Leaf)) {
               throw 'Formal Vision DLL missing from test output.'
+            }
+            # 相机资料类库必须来自正式项目构建；不加载任何真实设备驱动。
+            foreach ($name in @('Base', 'Kwm', 'Rvb')) {
+              if (-not (Test-Path -LiteralPath (Join-Path $directory "FireflyLite.Hardware.Camera.$name.dll") -PathType Leaf)) {
+                throw "Formal offline camera description DLL missing: $name"
+              }
             }
           }
           $exe = Join-Path $directory 'FireflyLite.Hardware.OfflineChecks.exe'
@@ -323,6 +506,9 @@ jobs:
           $visionLines = @($log | Where-Object { $_ -match '^VISION_ASSEMBLY: ' })
           if ($visionLines.Count -ne 1 -or $visionLines[0] -cne "VISION_ASSEMBLY: $expectedVisionAssembly") {
             throw 'Unexpected Vision assembly origin.'
+          }
+          if (@($log | Where-Object { $_ -ceq 'CAMERA_OFFLINE_MODULES: 3' }).Count -ne 1) {
+            throw 'Offline camera module description check missing.'
           }
           if ($exit -ne 0 -or $actual.Count -ne $expected.Count -or $log -notcontains 'HW-01d: 15/15') {
             throw 'Offline contract checks failed or count differs.'

@@ -32,7 +32,7 @@ if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA' -or -not [En
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $bin = Join-Path $firefly 'FireflyLite.Application.Settings\bin\x64\Release'
-foreach ($name in @('FireflyLite.Model', 'FireflyLite.Application.UI', 'FireflyLite.Application.Settings')) {
+foreach ($name in @('FireflyLite.Model', 'FireflyLite.Hardware.Camera.Base', 'FireflyLite.Application.UI', 'FireflyLite.Application.Settings')) {
     [void][Reflection.Assembly]::LoadFrom((Join-Path $bin "$name.dll"))
 }
 
@@ -235,6 +235,147 @@ try {
         $page.remove_ResourceSelected($afterHandler)
     }
 
+    # HW-C06：用真实列表构建器和页面验证多相机人工资料，不加载实际设备配置。
+    $assembly = New-Object FireflyLite.Model.Devices.DeviceAssembly
+    $fixtures = @(
+        @{ Key = 'fixture-a'; Brand = 'KWM'; Layout = 'Mono' },
+        @{ Key = 'fixture-b'; Brand = 'RVBUST'; Layout = 'Mono' },
+        @{ Key = 'fixture-c'; Brand = 'RVBUST'; Layout = 'Stereo' },
+        @{ Key = 'fixture-a'; Brand = 'Fixture'; Layout = 'Unknown' }
+    )
+    foreach ($fixture in $fixtures) {
+        $camera = New-Object FireflyLite.Model.Devices.CameraAssembly
+        $camera.Key = $fixture.Key
+        $camera.Device = New-Object FireflyLite.Model.Devices.CameraDeviceFile
+        $camera.Device.Key = $fixture.Key
+        $camera.Device.Name = '同名资料'
+        $camera.Device.Brand = $fixture.Brand
+        $camera.Device.CameraType = $fixture.Layout
+        $assembly.Cameras.Add($camera)
+    }
+    $missing = New-Object FireflyLite.Model.Devices.CameraAssembly
+    $missing.Key = 'missing'
+    $assembly.Cameras.Add($missing)
+    $builder = [FireflyLite.Application.Settings.DeviceSettings.ViewModels.DeviceSettingsViewModelBuilder]
+    $multiItems = $builder::BuildDeviceList($assembly)
+    $form.ClientSize = New-Object System.Drawing.Size(1280, 800)
+    $page.ShowDevices($multiItems, 'C3')
+    $group = $tree.Nodes[1]
+    Assert-Check ($tree.Nodes.Count -eq 2 -and $group.Text -ceq '相机（5）' -and $group.Nodes.Count -eq 5) 'Multi-camera group differs.'
+    Assert-Check ($page.SelectedDeviceId -ceq 'C3' -and $tree.SelectedNode.Tag.Id -ceq 'C3') 'Duplicate row selection differs.'
+
+    # 1、核对真实树节点与原始行身份；不依靠截图或仅比较总数。
+    for ($i = 0; $i -lt 5; $i++) {
+        Assert-Check ($group.Nodes[$i].Tag.Id -ceq "C$i") "Camera row order differs: $i"
+    }
+    Assert-Check ($group.Nodes[0].Text.Contains('[fixture-a]') -and $group.Nodes[0].Text.Contains('[C0]') -and $group.Nodes[3].Text.Contains('[C3]') -and $group.Nodes[0].Text -cne $group.Nodes[3].Text) 'Duplicate camera captions differ from reviewed identity rules.'
+    Assert-Check ($group.Nodes[1].Text.Contains('[fixture-b]') -and $group.Nodes[2].Text.Contains('[fixture-c]') -and $group.Nodes[4].Text.Contains('配置缺失')) 'Camera captions lost source identity or missing state.'
+    Assert-Check ($group.Nodes[0].ForeColor.ToArgb() -eq $group.Nodes[3].ForeColor.ToArgb() -and $group.Nodes[0].ForeColor.ToArgb() -eq $group.Nodes[4].ForeColor.ToArgb() -and $group.Nodes[0].ForeColor.ToArgb() -ne $group.Nodes[1].ForeColor.ToArgb()) 'Existing diagnostic color is not preserved.'
+
+    # HW-M04a：直接检查真实树节点的厂家/成像声明及完整文字提示。
+    Assert-Check ($tree.ShowNodeToolTips) 'Full device caption tooltips are disabled.'
+    $expectedCaptions = @('KWM · 单目', 'RVBUST · 单目', 'RVBUST · 双目', 'Fixture · Unknown', '配置缺失')
+    for ($i = 0; $i -lt $expectedCaptions.Count; $i++) {
+        $node = $group.Nodes[$i]
+        Assert-Check ($node.Text.Contains($expectedCaptions[$i]) -and $node.ToolTipText -ceq $node.Text) "Camera caption or tooltip differs: $i"
+    }
+
+    # 2、通过正式详情构建器获取摘要，仅传递展示文本，不绑定任何可编辑设备对象。
+    foreach ($index in @(3, 2, 1, 0)) {
+        $id = "C$index"
+        $page.ShowDevices($multiItems, $id)
+        $cameraDetail = $builder::BuildDetail($assembly, $id)
+        $deviceRow = @($cameraDetail.Resources | Where-Object { $_.Id -ceq 'Device' })[0]
+        $page.ShowDevice($cameraDetail, 'Device')
+        $readOnlyContent = New-Object FireflyLite.Application.Settings.DeviceSettings.ViewModels.ResourceContent
+        $readOnlyContent.OfflineSummary = $deviceRow.Content.OfflineSummary
+        $page.ShowResourceContent($readOnlyContent)
+        Assert-Check ($page.SelectedDeviceId -ceq $id -and $page.ActiveResourceSlot -ceq 'Device' -and $summary.Visible -and $summary.ReadOnly -and $summary.Text -ceq $deviceRow.Content.OfflineSummary) "Camera summary or selection differs: $id"
+        # HW-M03：真实页面摘要来自公共资料描述，并明确未经实机验证。
+        Assert-Check ($summary.Text.Contains('原始声明：') -and $summary.Text.Contains('实际设备支持未验证')) 'Shared camera description is incomplete.'
+        switch ($index) {
+            3 { Assert-Check ($summary.Text.Contains('未知配置格式') -and $summary.Text.Contains('未知成像类型')) 'Unknown camera description replaced.'; Save-Page $page 'offline-multi-camera-unknown' }
+            2 { Assert-Check ($summary.Text.Contains('Rvb') -and $summary.Text.Contains('双目')) 'Stereo description missing.'; Save-Page $page 'offline-multi-camera-stereo' }
+            1 { Assert-Check ($summary.Text.Contains('Rvb') -and $summary.Text.Contains('单目')) 'Rvb mono description missing.' }
+            0 { Assert-Check ($summary.Text.Contains('Kwm') -and $summary.Text.Contains('单目')) 'Kwm mono description missing.' }
+        }
+    }
+    $page.ShowDevices($multiItems, 'C4')
+    $missingDetail = $builder::BuildDetail($assembly, 'C4')
+    $page.ShowDevice($missingDetail, 'Device')
+    $missingRow = @($missingDetail.Resources | Where-Object { $_.Id -ceq 'Device' })[0]
+    $page.ShowResourceContent($missingRow.Content)
+    Assert-Check ($page.SelectedDeviceId -ceq 'C4' -and -not $summary.Visible) 'Previous summary leaked into missing camera document.'
+    Save-Page $page 'offline-multi-camera-missing'
+    'PASS SettingsPageMultiCameraOfflineDisplay' | Set-Content -LiteralPath (Join-Path $results 'multi-camera-checks.log') -Encoding UTF8
+
+    # HW-M04b：复用真实全局装配控件，检查完整统计文案及窄窗口只读布局。
+    $galvoFixture = New-Object FireflyLite.Model.Devices.GalvoAssembly
+    $galvoFixture.Key = 'fixture-g'
+    $assembly.Galvos.Add($galvoFixture)
+    $overview = $builder::BuildAssemblyView($assembly, 'fixture.json')
+    $page.ShowDevices($builder::BuildDeviceList($assembly), 'Assembly')
+    $overviewContent = New-Object FireflyLite.Application.Settings.DeviceSettings.ViewModels.ResourceContent
+    $overviewContent.Data = $overview
+    $page.ShowResourceContent($overviewContent)
+    $assemblyControl = Get-Field $page '_DeviceAssembly'
+    $overviewSummary = Get-Field $assemblyControl '_summary'
+    # HW-M04c：检查实际全局表行与同一次设备树投影的完整身份一致。
+    $cameraGrid = Get-Field $assemblyControl '_cameras'
+    $galvoGrid = Get-Field $assemblyControl '_galvos'
+    Assert-Check ($cameraGrid.Rows.Count -eq 5 -and $galvoGrid.Rows.Count -eq 1) 'Assembly tables lost configuration rows.'
+    for ($i = 0; $i -lt 5; $i++) {
+        $cell = $cameraGrid.Rows[$i].Cells[0]
+        Assert-Check ($cell.Value -ceq $tree.Nodes[1].Nodes[$i].Text -and $cell.ToolTipText -ceq $cell.Value) "Assembly camera row identity differs: $i"
+    }
+    Assert-Check ($galvoGrid.Rows[0].Cells[0].Value -ceq $tree.Nodes[2].Nodes[0].Text) 'Assembly galvo row identity differs.'
+    Assert-Check ($page.SelectedDeviceId -ceq 'Assembly' -and $assemblyControl.Visible -and $overviewSummary.Visible) 'Assembly overview is not selected.'
+    Assert-Check ($overviewSummary.ReadOnly -and $overviewSummary.Multiline -and $overviewSummary.WordWrap -and $overviewSummary.ScrollBars -eq [System.Windows.Forms.ScrollBars]::Vertical) 'Assembly summary cannot display multiline read-only text.'
+    Assert-Check ($overviewSummary.Text -ceq $overview.Summary -and $overviewSummary.Lines.Count -eq 3 -and $overviewSummary.Text.Contains('5 条相机配置') -and $overviewSummary.Text.Contains('1 条振镜配置') -and $overviewSummary.Text.Contains('文件缺失 2') -and $overviewSummary.Text.Contains('重复 Key 条目 2')) 'Assembly summary lost inventory statistics.'
+    Save-Page $page 'offline-assembly-overview'
+    $form.ClientSize = New-Object System.Drawing.Size(1000, 700)
+    Save-Page $page 'offline-assembly-overview-compact'
+    Assert-Check ($overviewSummary.Width -gt 0 -and $overviewSummary.Height -gt 24 -and $overviewSummary.Text -ceq $overview.Summary) 'Compact assembly summary layout differs.'
+    # 配置身份缺失及文件声明差异：只检查人工资料的节点文字与现有诊断色。
+    $identityFixture = New-Object FireflyLite.Model.Devices.DeviceAssembly
+    $blankCamera = New-Object FireflyLite.Model.Devices.CameraAssembly
+    $blankCamera.Key = ' '
+    $blankCamera.Device = New-Object FireflyLite.Model.Devices.CameraDeviceFile
+    $blankCamera.Device.Key = 'source'
+    $blankCamera.Device.Name = '资料'
+    $identityFixture.Cameras.Add($blankCamera)
+    $identityGalvo = New-Object FireflyLite.Model.Devices.GalvoAssembly
+    $identityGalvo.Key = 'fixture'
+    $identityGalvo.Device = New-Object FireflyLite.Model.Devices.GalvoDeviceFile
+    $identityGalvo.Device.Key = 'Fixture'
+    $identityGalvo.Device.Name = '资料'
+    $identityFixture.Galvos.Add($identityGalvo)
+    $page.ShowDevices($builder::BuildDeviceList($identityFixture), 'Assembly')
+    $overviewContent.Data = $builder::BuildAssemblyView($identityFixture, 'fixture.json')
+    $page.ShowResourceContent($overviewContent)
+    $cameraNode = $tree.Nodes[1].Nodes[0]
+    $galvoNode = $tree.Nodes[2].Nodes[0]
+    Assert-Check ($cameraNode.Text.Contains('Key 缺失') -and $cameraNode.Text.Contains('[C0]') -and $cameraNode.Text.Contains('文件 Key 不一致（source）') -and $galvoNode.Text.Contains('文件 Key 不一致（Fixture）')) 'Identity diagnostics not displayed.'
+    Assert-Check ($cameraNode.ForeColor.ToArgb() -eq $galvoNode.ForeColor.ToArgb() -and $cameraNode.ForeColor.ToArgb() -ne [System.Drawing.Color]::Empty.ToArgb()) 'Identity diagnostic colors differ.'
+    Assert-Check ($cameraGrid.Rows[0].Cells[0].Value -ceq $cameraNode.Text -and $galvoGrid.Rows[0].Cells[0].Value -ceq $galvoNode.Text) 'Identity diagnostics diverged between tree and overview.'
+    # 仅检查资料页面：有记录、读取失败、恢复空记录三种展示不得混淆。
+    $issueGrid = Get-Field $page '_issueGrid'
+    $noIssueLabel = Get-Field $page '_noIssueLabel'
+    $collapseIssues = Get-Field $page '_collapseIssues'
+    $expandIssues = Get-Field $page '_expandIssues'
+    $issueFixture = New-Object 'System.Collections.Generic.List[FireflyLite.Application.Settings.DeviceSettings.ViewModels.IssueRow]'
+    $issueRow = New-Object FireflyLite.Application.Settings.DeviceSettings.ViewModels.IssueRow
+    $issueRow.DeviceText = 'fixture'
+    $issueRow.Message = '人工资料问题'
+    $issueFixture.Add($issueRow)
+    $page.ShowIssues($issueFixture)
+    Assert-Check ($issueGrid.Rows.Count -eq 1 -and $expandIssues.Text -ceq '配置诊断 · 1 项记录') 'Issue count or label differs.'
+    $page.ShowLoadFailed('人工资料读取失败')
+    Assert-Check ($issueGrid.Rows.Count -eq 0 -and $noIssueLabel.Text.Contains('读取失败') -and $expandIssues.Text -ceq '配置诊断不可用' -and $collapseIssues.Text.Contains('不可用')) 'Load failure was displayed as an empty successful diagnostic list.'
+    $issueFixture.Clear()
+    $page.ShowIssues($issueFixture)
+    Assert-Check ($issueGrid.Rows.Count -eq 0 -and $noIssueLabel.Text -ceq '当前配置未记录装配问题。' -and $expandIssues.Text -ceq '配置诊断 · 0 项记录') 'Stale failure label persisted after new data.'
+    'PASS SettingsPageAssemblyOverview' | Set-Content -LiteralPath (Join-Path $results 'assembly-overview-checks.log') -Encoding UTF8
 
 }
 finally {

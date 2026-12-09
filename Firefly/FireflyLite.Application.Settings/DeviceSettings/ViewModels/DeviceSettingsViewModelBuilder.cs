@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using FireflyLite.Model.Devices;
+using FireflyLite.Hardware.Camera.Base;
 
 namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
 {
@@ -58,6 +59,9 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
                     : "振镜",
                 ConfiguredEnabled = item.ConfiguredEnabled,
                 HasDeviceFile = item.HasDeviceFile,
+                FileKey = item.FileKey,
+                // 复用 Model 清单中的身份诊断，展示层不再独立判断文件声明。
+                HasFileKeyMismatch = item.HasFileKeyMismatch,
                 HasDuplicateKey = item.HasDuplicateKey,
                 // 问题按原始 Key 关联，不为无身份的条目猜测问题归属。
                 IssueCount = item.KeyIssues.Count
@@ -73,6 +77,18 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
 
             // 1、沿用名称及原有问题数展示；缺少名称时使用占位。
             string caption = OrDash(item.Name);
+
+            // 相机与振镜统一展示原始配置 Key，便于区分同名记录；不改变导航身份。
+            if (!string.IsNullOrWhiteSpace(item.Key)
+                && !string.Equals(item.Name, item.Key, StringComparison.Ordinal))
+                caption += " [" + item.Key + "]";
+
+            // 相机配置的厂家及成像类别来自已有副标题，不从设备名称推断。
+            // 缺失文件时不附加厂家信息；未知声明仍由原视图模型保留。
+            if (item.Kind == DeviceKind.Camera && item.HasDeviceFile
+                && !string.IsNullOrWhiteSpace(item.Subtitle))
+                caption += " · " + item.Subtitle;
+
             if (item.IssueCount > 0)
                 caption += "（" + item.IssueCount.ToString(CultureInfo.InvariantCulture) + "）";
 
@@ -83,7 +99,21 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
             else caption += " · 配置启用";
 
             // 3、重复身份独立提示，不把共享诊断解释为该行独有的问题。
-            if (item.HasDuplicateKey) caption += " · 重复 Key";
+            if (item.HasDuplicateKey)
+            {
+                caption += " · 重复 Key";
+                // 当前行编号只帮助区分本次清单中的重复项，不是新的持久化身份。
+                if (!string.IsNullOrWhiteSpace(item.Id))
+                    caption += " [" + item.Id + "]";
+            }
+            // 4、缺失身份及文件声明不一致直接显示在只读清单，不自动纠正原始 Key。
+            if (item.HasMissingKey)
+            {
+                caption += " · Key 缺失";
+                if (!string.IsNullOrWhiteSpace(item.Id)) caption += " [" + item.Id + "]";
+            }
+            if (item.HasFileKeyMismatch)
+                caption += " · 文件 Key 不一致（" + OrDash(item.FileKey) + "）";
             return caption;
         }
 
@@ -157,7 +187,9 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
                 var matches = string.IsNullOrWhiteSpace(issue.DeviceKey)
                     ? new OfflineDeviceInventoryItem[0]
                     : candidates[issue.DeviceKey].Take(2).ToArray();
-                string deviceText = issue.DeviceKey ?? "整份配置";
+                // 区分整份配置问题与明确传入的空白 Key；原始字段仍完整保留。
+                string deviceText = issue.DeviceKey == null ? "整份配置" :
+                    string.IsNullOrWhiteSpace(issue.DeviceKey) ? "空白 Key（无法定位）" : issue.DeviceKey;
                 if (matches.Length > 1)
                 {
                     deviceText += "（重复 Key，无法唯一定位）";
@@ -184,14 +216,97 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         /// <returns>概览文字。</returns>
         public static string BuildAssemblyOverview(DeviceAssembly assembly)
         {
-            // 1、先写数量；通过则补“装配关系正常”，否则补问题条数。
-            string head = assembly.Cameras.Count + " 台相机 · " + assembly.Galvos.Count + " 台振镜";
-            if (assembly.IsValid)
-            {
-                return head + " · 装配关系正常";
-            }
+            return BuildAssemblyOverviewFromInventory(OfflineDeviceInventory.FromAssembly(assembly));
+        }
 
-            return head + " · " + assembly.Issues.Count + " 项问题";
+        /// <summary>从同一次只读清单生成统计文本，避免重复投影。</summary>
+        /// <param name="inventory">本次装配的配置清单。</param>
+        /// <returns>仅表示配置和诊断的概览文字。</returns>
+        private static string BuildAssemblyOverviewFromInventory(OfflineDeviceInventory inventory)
+        {
+            // 1、保留缺失配置及重复条目，不按 Key 合并。
+            int cameraCount = inventory.Items.Count(item => item.Kind == OfflineDeviceKind.Camera);
+            int galvoCount = inventory.Items.Count(item => item.Kind == OfflineDeviceKind.Galvo);
+            int enabledCount = inventory.Items.Count(item => item.HasDeviceFile && item.ConfiguredEnabled == true);
+            int disabledCount = inventory.Items.Count(item => item.HasDeviceFile && item.ConfiguredEnabled == false);
+            int missingCount = inventory.Items.Count(item => !item.HasDeviceFile);
+            int unknownCount = inventory.Items.Count(item => item.HasDeviceFile && !item.ConfiguredEnabled.HasValue);
+            int duplicateCount = inventory.Items.Count(item => item.HasDuplicateKey);
+
+            // 2、配置意愿不是运行状态；重复项按清单行计数，诊断按原始集合计数。
+            string head = cameraCount + " 条相机配置 · " + galvoCount + " 条振镜配置";
+            // 按统计类别分行，窄窗口中仍可换行查看完整文字。
+            string counts = "配置启用 " + enabledCount + " · 配置禁用 " + disabledCount
+                + " · 文件缺失 " + missingCount + " · 配置状态未知 " + unknownCount;
+
+            // 3、仅描述已经记录的问题，不将没有诊断解释为真实设备正常或在线。
+            return head + Environment.NewLine + counts + Environment.NewLine
+                + "重复 Key 条目 " + duplicateCount + " · 装配问题 " + inventory.Issues.Count;
+        }
+
+        /// <summary>
+        /// 从同一次离线装配结果构建全局概览。配置身份与设备树使用同一展示规则，
+        /// 保留原始引用顺序，不读取文件、不修改配置或推断实际设备状态。
+        /// </summary>
+        /// <param name="assembly">已读取的装配结果，调用期间不得并发修改。</param>
+        /// <param name="displayConfigPath">调用方提供的配置来源展示路径。</param>
+        /// <returns>供现有全局装配控件绑定的独立展示数据。</returns>
+        /// <exception cref="ArgumentNullException">装配结果为空。</exception>
+        public static AssemblyViewData BuildAssemblyView(DeviceAssembly assembly, string displayConfigPath)
+        {
+            // 1、一次投影后同时生成身份文案和统计，避免 Presenter 再实现名称回退逻辑。
+            var inventory = OfflineDeviceInventory.FromAssembly(assembly);
+            var items = BuildDeviceListFromInventory(inventory);
+            var view = new AssemblyViewData
+            {
+                ConfigPath = displayConfigPath,
+                PlyPath = OrDash(assembly.PlyPath),
+                StlPath = OrDash(assembly.StlPath),
+                Summary = BuildAssemblyOverviewFromInventory(inventory)
+            };
+
+            // 2、按清单类别和本次索引读取原始引用；重复 Key 不合并，不重新定位资源。
+            for (int i = 0; i < inventory.Items.Count; i++)
+            {
+                var item = inventory.Items[i];
+                string caption = BuildDeviceCaption(items[i]);
+                if (item.Kind == OfflineDeviceKind.Camera)
+                {
+                    var reference = assembly.Cameras[item.AssemblyIndex].Reference;
+                    view.CameraRows.Add(new[]
+                    {
+                        caption, reference?.Capture?.Key, reference?.Intrinsic?.Key, reference?.Extrinsic?.Key
+                    });
+                }
+                else
+                {
+                    var reference = assembly.Galvos[item.AssemblyIndex].Reference;
+                    view.GalvoRows.Add(new[]
+                    {
+                        caption, AssemblyFileName(reference?.ConfigPath), AssemblyFileName(reference?.CorrectionPath)
+                    });
+                }
+            }
+            return view;
+        }
+
+        /// <summary>从声明路径截取展示文件名，不解析、检查或打开文件。</summary>
+        /// <param name="path">原始声明路径。</param>
+        /// <returns>原路径末尾名称；空白路径返回 null。</returns>
+        private static string AssemblyFileName(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return null;
+            // 1、正常声明沿用原来的文件名展示规则。
+            try
+            {
+                return System.IO.Path.GetFileName(path.Replace('/', System.IO.Path.DirectorySeparatorChar));
+            }
+            catch (ArgumentException)
+            {
+                // 2、非法路径字符属于源资料问题；保留完整原文，避免只读概览因此无法打开。
+                // 不修改、不尝试解析为实际文件路径，也不将其视作有效资源。
+                return path;
+            }
         }
 
         /// <summary>
@@ -266,6 +381,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
                 camera.Extrinsic != null, extrinsic != null,
                 () => ExtrinsicContent(camera.Extrinsic)));
 
+            CompleteDetailDisplay(detail);
             return detail;
         }
 
@@ -295,6 +411,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
                 reference != null && !string.IsNullOrWhiteSpace(reference.CorrectionPath),
                 () => WithData(CorrectionContent(galvo.CorrectionFullPath), galvo.CorrectionFullPath)));
 
+            CompleteDetailDisplay(detail);
             return detail;
         }
 
@@ -316,11 +433,27 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
             {
                 Key = key,
                 Kind = kind,
-                Title = string.IsNullOrWhiteSpace(name) ? key : name,
+                Title = OrDash(string.IsNullOrWhiteSpace(name) ? key : name),
                 Subtitle = subtitle,
-                IsOk = issues == 0,
-                StatusText = issues == 0 ? scope + " · 装配通过" : scope + " · " + issues + " 个问题"
+                IsOk = issues == 0 && !string.IsNullOrWhiteSpace(key),
+                StatusText = scope + " · 已记录问题 " + issues.ToString(CultureInfo.InvariantCulture)
             };
+        }
+
+        /// <summary>在资源行生成后完善只读详情的显示摘要。</summary>
+        /// <param name="detail">已生成资源列表的详情视图模型。</param>
+        private static void CompleteDetailDisplay(DeviceDetail detail)
+        {
+            // 1、空白身份没有可归属的设备诊断，不能用零问题表示配置已验证。
+            if (string.IsNullOrWhiteSpace(detail.Key))
+                detail.StatusText += " · Key 缺失";
+
+            // 2、复用现有资源行的展示结果；仅影响详情标题文字及颜色。
+            // 不新增业务校验，不改变资源对象、配置文件或运行许可。
+            int resourceIssues = detail.Resources.Count(row => !row.IsOk);
+            if (resourceIssues > 0)
+                detail.StatusText += " · 资源异常 " + resourceIssues.ToString(CultureInfo.InvariantCulture);
+            detail.IsOk = detail.IsOk && resourceIssues == 0;
         }
 
         /// <summary>
@@ -346,7 +479,8 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
             bool configured,
             System.Func<ResourceContent> buildContent)
         {
-            int issues = assembly.Issues.Count(i => i.DeviceKey == deviceKey && i.ResourceType == type);
+            // 空白身份不关联全局或未归属诊断，与公共只读清单保持一致。
+            int issues = string.IsNullOrWhiteSpace(deviceKey) ? 0 : assembly.Issues.Count(i => i.DeviceKey == deviceKey && i.ResourceType == type);
             ResourceRow row = new ResourceRow
             {
                 Id = type.ToString(),
@@ -421,8 +555,16 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
                 return false;
             }
 
-            // 2、去掉前缀后按不变区域设置解析数字。
-            return int.TryParse(deviceId.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out index);
+            // 2、解析后再核对规范化行标识，拒绝前导零及解析器可能忽略的尾部字符。
+            // 仅接受当前列表实际生成的 C/G 行编号，不用非规范别名定位资料。
+            int parsed;
+            if (!int.TryParse(deviceId.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out parsed)
+                || !string.Equals(deviceId, prefix.ToString() + parsed.ToString(CultureInfo.InvariantCulture),
+                    StringComparison.Ordinal))
+                return false;
+
+            index = parsed;
+            return true;
         }
 
         /// <summary>根据离线清单内的类别和装配索引生成现有界面行标识。</summary>
@@ -443,8 +585,8 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         /// <returns>问题条数。</returns>
         private static int CountIssues(DeviceAssembly assembly, string deviceKey)
         {
-            // 1、按设备 Key 过滤问题列表。
-            return assembly.Issues.Count(i => i.DeviceKey == deviceKey);
+            // 1、只关联非空原始 Key；空白及全局诊断保留在全局问题清单。
+            return string.IsNullOrWhiteSpace(deviceKey) ? 0 : assembly.Issues.Count(i => i.DeviceKey == deviceKey);
         }
 
         /// <summary>
@@ -703,17 +845,10 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         /// <returns>供现有资源区域展示的文本。</returns>
         public static string BuildCameraOfflineSummary(CameraDeviceFile device)
         {
-            if (device == null) return "设备配置缺失";
-            var profile = CameraConfigurationProfile.FromDevice(device);
-            // 使用公共描述的识别结果，原始品牌和类型仍由原控件显示。
-            string schema = profile.CaptureSchema == CameraCaptureSchema.Unknown
-                ? "未知配置格式" : profile.CaptureSchema.ToString();
-            string layout = profile.ImagingLayout == CameraImagingLayout.Unknown
-                ? "未知成像类型" : CameraTypeText(profile.CameraType);
-            return "离线配置描述 · " + schema + " · " + layout
-                + Environment.NewLine + "内参预期单元数："
-                + (profile.ExpectedIntrinsicUnitCount?.ToString(CultureInfo.InvariantCulture) ?? "未知")
-                + "（仅描述配置结构）";
+            // 1、Model 提供原始声明的格式描述；Camera.Base 统一生成离线资料文本。
+            // 2、不引用厂家程序集，不根据资料摘要选择设备实现或推断运行状态。
+            return OfflineCameraConfigurationText.Describe(
+                device == null ? null : CameraConfigurationProfile.FromDevice(device));
         }
 
         /// <summary>

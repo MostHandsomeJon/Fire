@@ -604,7 +604,7 @@
             this._noIssueLabel.Name = "_noIssueLabel";
             this._noIssueLabel.Size = new System.Drawing.Size(114, 20);
             this._noIssueLabel.TabIndex = 1;
-            this._noIssueLabel.Text = "没有装配问题。";
+            this._noIssueLabel.Text = "当前配置未记录装配问题。";
             this._noIssueLabel.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             this._noIssueLabel.Visible = false;
             // 
@@ -631,7 +631,7 @@
             this._expandIssues.Name = "_expandIssues";
             this._expandIssues.Size = new System.Drawing.Size(1040, 28);
             this._expandIssues.TabIndex = 2;
-            this._expandIssues.Text = "整机装配 · 无问题";
+            this._expandIssues.Text = "配置诊断 · 暂无记录";
             this._expandIssues.UseVisualStyleBackColor = false;
             this._expandIssues.Visible = false;
             // 

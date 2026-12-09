@@ -69,12 +69,15 @@ namespace FireflyLite.Application.Settings.DeviceSettings
             {
                 foreach (string[] camera in data.CameraRows)
                 {
-                    _cameras.Rows.Add(Pad(camera, 4));
+                    int rowIndex = _cameras.Rows.Add(Pad(camera, 4));
+                    // 首列与设备树使用同一完整身份文案；截断时保留悬浮提示。
+                    _cameras.Rows[rowIndex].Cells[0].ToolTipText = Convert.ToString(_cameras.Rows[rowIndex].Cells[0].Value);
                 }
 
                 foreach (string[] galvo in data.GalvoRows)
                 {
-                    _galvos.Rows.Add(Pad(galvo, 3));
+                    int rowIndex = _galvos.Rows.Add(Pad(galvo, 3));
+                    _galvos.Rows[rowIndex].Cells[0].ToolTipText = Convert.ToString(_galvos.Rows[rowIndex].Cells[0].Value);
                 }
             }
 
@@ -83,6 +86,9 @@ namespace FireflyLite.Application.Settings.DeviceSettings
             _plyPath.Text = Display(data?.PlyPath);
             _stlPath.Text = Display(data?.StlPath);
             _summary.Text = Display(data?.Summary);
+            // 每次展示新概览时回到摘要首行，避免保留旧文档的滚动位置。
+            _summary.Select(0, 0);
+            _summary.ScrollToCaret();
 
             // 4、按行数撑开表格高度。
             FitGrid(_cameras, _cameraLayout);

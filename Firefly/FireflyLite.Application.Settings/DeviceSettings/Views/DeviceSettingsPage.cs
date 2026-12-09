@@ -297,6 +297,8 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
             try
             {
                 // 2、清空后先放全局装配节点，再按相机/振镜分组。
+                // 长名称及多厂家配置文案可能超出树宽，允许查看完整只读节点文字。
+                _tree.ShowNodeToolTips = true;
                 _tree.BeginUpdate();
                 _tree.Nodes.Clear();
                 var assemblyNode = new TreeNode("全局装配")
@@ -316,9 +318,12 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
                     // 统一使用视图模型的离线文案，不在控件中推断设备连接状态。
                     string caption = DeviceSettingsViewModelBuilder.BuildDeviceCaption(item);
 
-                    TreeNode node = new TreeNode(caption) { Tag = item };
+                    // 提示复用完整节点文案，避免截断后丢失配置身份或诊断。
+                    TreeNode node = new TreeNode(caption) { Tag = item, ToolTipText = caption };
                     // 沿用现有错误色，仅强调配置诊断或明确的重复身份。
-                    if (item.IssueCount > 0 || item.HasDuplicateKey || !item.HasDeviceFile)
+                    // 原始身份缺失或文件声明不同也属于配置展示诊断，不代表运行状态。
+                    if (item.IssueCount > 0 || item.HasDuplicateKey || !item.HasDeviceFile
+                        || item.HasMissingKey || item.HasFileKeyMismatch)
                     {
                         node.ForeColor = ErrorColor;
                     }
@@ -640,22 +645,10 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
             _issueGrid.Visible = issues.Count > 0;
             _noIssueLabel.Visible = issues.Count == 0;
 
-            // 3、标题带上问题数和第一台有名的设备。
-            string firstDevice = null;
-            foreach (IssueRow issue in issues)
-            {
-                if (!string.IsNullOrWhiteSpace(issue.DeviceText) && issue.DeviceText != "整份配置")
-                {
-                    firstDevice = issue.DeviceText;
-                    break;
-                }
-            }
-
-            string caption = issues.Count == 0
-                ? "整机装配 · 无问题"
-                : string.IsNullOrEmpty(firstDevice)
-                    ? "整机装配 · " + issues.Count + " 项问题"
-                    : "整机装配 · " + issues.Count + " 项问题 · " + firstDevice;
+            // 3、标题只表达本次资料的诊断记录数量，不把首条问题当作整机身份。
+            // 空列表表示未记录问题，不等同于装配已验证或设备正常。
+            _noIssueLabel.Text = "当前配置未记录装配问题。";
+            string caption = "配置诊断 · " + issues.Count + " 项记录";
             _collapseIssues.Text = "收起 · " + caption;
             _expandIssues.Text = caption;
         }
@@ -668,6 +661,10 @@ namespace FireflyLite.Application.Settings.DeviceSettings.Views
             // 1、列表和问题都清空，右侧只留失败原因。
             ShowDevices(new List<DeviceListItem>(), null);
             ShowIssues(new List<IssueRow>());
+            // 2、读取失败与成功读取后的空诊断列表不同，清空旧记录后明确显示不可用。
+            _noIssueLabel.Text = "配置读取失败，暂无可用诊断记录。";
+            _collapseIssues.Text = "收起 · 配置诊断不可用";
+            _expandIssues.Text = "配置诊断不可用";
             ShowNoDevice("无法读取设备装配配置：" + message);
         }
 

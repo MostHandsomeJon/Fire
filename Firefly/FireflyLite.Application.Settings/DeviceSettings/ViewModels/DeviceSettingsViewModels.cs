@@ -80,6 +80,15 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         /// <summary>是否取得设备配置对象；不表示该对象已通过校验。</summary>
         public bool HasDeviceFile { get; set; }
 
+        /// <summary>设备文件声明的原始 Key，仅用于配置浏览；文件缺失时为空。</summary>
+        public string FileKey { get; set; }
+
+        /// <summary>装配项与已读取文件的 Key 是否存在精确文本差异；不判断实际设备状态。</summary>
+        public bool HasFileKeyMismatch { get; set; }
+
+        /// <summary>装配项是否缺少非空身份；行号仍只属于本次展示清单。</summary>
+        public bool HasMissingKey => string.IsNullOrWhiteSpace(Key);
+
         /// <summary>非空 Key 在本次装配中是否重复，包含跨类别重复。</summary>
         public bool HasDuplicateKey { get; set; }
 
@@ -245,7 +254,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         public const string NavigationId = "Assembly";
 
         /// <summary>
-        /// 相机引用表：每行是名称、采集 Key、内参 Key、外参 Key。
+        /// 相机引用表：每行是完整配置身份文案、采集 Key、内参 Key、外参 Key。
         /// </summary>
         public List<string[]> CameraRows
         {
@@ -253,7 +262,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         } = new List<string[]>();
 
         /// <summary>
-        /// 振镜引用表：每行是名称、设备文件名、校正文件名。
+        /// 振镜引用表：每行是完整配置身份文案、设备文件名、校正文件名。
         /// </summary>
         public List<string[]> GalvoRows
         {
@@ -485,7 +494,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         }
 
         /// <summary>
-        /// 当前设备装配结果，如“当前相机 · 装配通过”。
+        /// 只读详情标题中的配置问题及资源异常摘要。
         /// </summary>
         public string StatusText
         {
@@ -494,7 +503,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         }
 
         /// <summary>
-        /// 这台设备是否没有任何问题。
+        /// 只读详情的显示颜色标记，不代表运行许可或真实设备状态。
         /// </summary>
         public bool IsOk
         {

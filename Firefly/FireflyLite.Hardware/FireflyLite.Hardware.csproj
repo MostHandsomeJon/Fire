@@ -58,6 +58,7 @@
     <Compile Include="Services\HardwareEventService.cs" />
     <Compile Include="Management\IDeviceRegistry.cs" />
     <Compile Include="Management\DeviceRegistry.cs" />
+    <Compile Include="Management\ReferenceMap.cs" />
     <Compile Include="Models\DeviceStateChangedEventArgs.cs" />
     <Compile Include="Models\DeviceState.cs" />
     <Compile Include="Models\DeviceInfo.cs" />

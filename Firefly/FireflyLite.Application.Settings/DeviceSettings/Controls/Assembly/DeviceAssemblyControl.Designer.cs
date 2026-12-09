@@ -35,7 +35,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings
         private DataGridViewTextBoxColumn _colGalvoDevice;
         private DataGridViewTextBoxColumn _colGalvoConfig;
         private DataGridViewTextBoxColumn _colGalvoCorrection;
-        private Label _summary;
+        private TextBox _summary;
 
         private void InitializeComponent()
         {
@@ -68,7 +68,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings
             this._colGalvoDevice = new DataGridViewTextBoxColumn();
             this._colGalvoConfig = new DataGridViewTextBoxColumn();
             this._colGalvoCorrection = new DataGridViewTextBoxColumn();
-            this._summary = new Label();
+            this._summary = new TextBox();
             this._layout.SuspendLayout();
             this._basicCard.SuspendLayout();
             this._basicLayout.SuspendLayout();
@@ -99,7 +99,8 @@ namespace FireflyLite.Application.Settings.DeviceSettings
             this._layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             this._layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             this._layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            this._layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
+            // 汇总内容包含多项统计，保留可滚动的多行只读区域。
+            this._layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 100F));
             // 
             // _pageTitle
             // 
@@ -376,7 +377,13 @@ namespace FireflyLite.Application.Settings.DeviceSettings
             this._summary.Dock = DockStyle.Fill;
             this._summary.ForeColor = Color.FromArgb(160, 165, 180);
             this._summary.Name = "_summary";
-            this._summary.TextAlign = ContentAlignment.MiddleLeft;
+            this._summary.Multiline = true;
+            this._summary.ReadOnly = true;
+            this._summary.WordWrap = true;
+            this._summary.ScrollBars = ScrollBars.Vertical;
+            this._summary.BorderStyle = BorderStyle.None;
+            this._summary.BackColor = Color.FromArgb(39, 42, 61);
+            this._summary.TabStop = false;
             // 
             // DeviceAssemblyControl
             // 
