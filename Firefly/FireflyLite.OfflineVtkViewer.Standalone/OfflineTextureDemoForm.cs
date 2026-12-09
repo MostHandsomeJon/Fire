@@ -6,6 +6,7 @@ using System.IO;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Theming;
 using Kitware.VTK;
+using FireflyLite.Application.Vtk;
 
 namespace FireflyLite.OfflineVtkViewer
 {

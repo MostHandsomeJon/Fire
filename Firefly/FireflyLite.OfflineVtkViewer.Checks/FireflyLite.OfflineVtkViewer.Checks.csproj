@@ -21,12 +21,12 @@
     <Compile Include="SdkMetadataAudit.cs"/>
     <Compile Include="..\FireflyLite.Application.UI\Theming\FireflyTheme.cs"><Link>FireflyTheme.cs</Link></Compile>
     <Compile Include="..\FireflyLite.OfflineVtkViewer.Standalone\OfflineImageViewer.cs"><Link>OfflineImageViewer.cs</Link></Compile>
-    <Compile Include="..\FireflyLite.OfflineVtkViewer.Standalone\OfflineViewPreferences.cs"><Link>OfflineViewPreferences.cs</Link></Compile>
-    <Compile Include="..\FireflyLite.OfflineVtkViewer.Standalone\OfflineFilePolicy.cs"><Link>OfflineFilePolicy.cs</Link></Compile>
-    <Compile Include="..\FireflyLite.OfflineVtkViewer.Standalone\RenderRefreshTracker.cs">
+    <Compile Include="..\FireflyLite.Application.Vtk\Interaction\VtkViewPreferences.cs"><Link>VtkViewPreferences.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.Vtk\IO\ModelFilePolicy.cs"><Link>ModelFilePolicy.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.Vtk\Diagnostics\RenderRefreshTracker.cs">
       <Link>RenderRefreshTracker.cs</Link>
     </Compile>
-    <Compile Include="..\FireflyLite.OfflineVtkViewer.Standalone\ResourceCleanup.cs">
+    <Compile Include="..\FireflyLite.Application.Vtk\Resources\ResourceCleanup.cs">
       <Link>ResourceCleanup.cs</Link>
     </Compile>
   </ItemGroup>

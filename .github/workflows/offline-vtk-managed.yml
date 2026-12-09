@@ -3,6 +3,8 @@ on:
   push:
     branches: [integration/firefly-project-ui-int063]
     paths:
+      - 'Firefly/FireflyLite.Application.Vtk/**'
+      - 'Firefly/FireflyLite.sln'
       - 'Firefly/FireflyLite.OfflineVtkViewer.Standalone/**'
       - 'Firefly/FireflyLite.OfflineVtkViewer.Checks/**'
       - '.github/workflows/offline-vtk-managed.yml'
@@ -17,6 +19,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: microsoft/setup-msbuild@v2
+      - name: Verify VTK project structure and shared source registration
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $paths = @(
+            'Firefly/FireflyLite.Application.Vtk/FireflyLite.Application.Vtk.csproj',
+            'Firefly/FireflyLite.OfflineVtkViewer.Standalone/FireflyLite.OfflineVtkViewer.Standalone.csproj',
+            'Firefly/FireflyLite.OfflineVtkViewer.Checks/FireflyLite.OfflineVtkViewer.Checks.csproj'
+          )
+          foreach ($p in $paths) {
+            [xml]$xml = Get-Content -LiteralPath $p -Raw
+            $dir = Split-Path $p -Parent
+            $items = @($xml.SelectNodes("//*[local-name()='Compile']") | ForEach-Object { $_.Include })
+            if (@($items | Select-Object -Unique).Count -ne $items.Count) { throw "Duplicate compile entry: $p" }
+            foreach ($item in $items) {
+              if (-not (Test-Path -LiteralPath (Join-Path $dir $item) -PathType Leaf)) { throw "Missing source: $p / $item" }
+            }
+            Write-Host "PASS compile registrations: $p ($($items.Count))"
+          }
+          $sln = Get-Content -LiteralPath Firefly/FireflyLite.sln -Raw
+          if (-not $sln.Contains('{A9E4B66F-27A8-4B26-BA3C-92E1E97C65A7} = {03EA681E-C7D8-13C7-8484-4AC65E1B71E0}')) { throw 'VTK library not under Application.' }
+          if ($sln -match ([regex]::Escape('{A9E4B66F-27A8-4B26-BA3C-92E1E97C65A7}') + '\..+\.Build\.0')) { throw 'Native SDK project must remain outside default solution build.' }
       - name: Build managed checks without native SDK
         shell: powershell
         run: |
@@ -40,7 +64,7 @@ jobs:
           $directory = Join-Path $env:RUNNER_TEMP ('vtk-empty-' + [Guid]::NewGuid().ToString('N'))
           New-Item -ItemType Directory -Path $directory | Out-Null
           try {
-            $output = & ./Firefly/FireflyLite.OfflineVtkViewer.Checks/bin/x64/Release/FireflyLite.OfflineVtkViewer.Checks.exe --audit-sdk Firefly/FireflyLite.OfflineVtkViewer.Standalone/FireflyLite.OfflineVtkViewer.Standalone.csproj $directory
+            $output = & ./Firefly/FireflyLite.OfflineVtkViewer.Checks/bin/x64/Release/FireflyLite.OfflineVtkViewer.Checks.exe --audit-sdk Firefly/FireflyLite.Application.Vtk/FireflyLite.Application.Vtk.csproj $directory
             $exitCode = $LASTEXITCODE
             $output | Write-Host
             if ($exitCode -ne 1 -or @($output | Where-Object { $_ -match '^MISSING Kitware\.' }).Count -ne 2 -or $output -notcontains 'Metadata only; runtime, native dependencies and rendering NOT verified.') { throw 'SDK absence was not reported correctly.' }

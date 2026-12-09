@@ -70,6 +70,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FireflyLite.Vision", "Firef
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FireflyLite.UiGallery", "FireflyLite.UiGallery\FireflyLite.UiGallery.csproj", "{D58B1ECA-A5B8-4831-B912-43DD5F489A01}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FireflyLite.Application.Vtk", "FireflyLite.Application.Vtk\FireflyLite.Application.Vtk.csproj", "{A9E4B66F-27A8-4B26-BA3C-92E1E97C65A7}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -78,6 +80,10 @@ Global
 		Release|x64 = Release|x64
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A9E4B66F-27A8-4B26-BA3C-92E1E97C65A7}.Debug|Any CPU.ActiveCfg = Debug|x64
+		{A9E4B66F-27A8-4B26-BA3C-92E1E97C65A7}.Debug|x64.ActiveCfg = Debug|x64
+		{A9E4B66F-27A8-4B26-BA3C-92E1E97C65A7}.Release|Any CPU.ActiveCfg = Release|x64
+		{A9E4B66F-27A8-4B26-BA3C-92E1E97C65A7}.Release|x64.ActiveCfg = Release|x64
 		{D58B1ECA-A5B8-4831-B912-43DD5F489A01}.Debug|Any CPU.ActiveCfg = Debug|x64
 		{D58B1ECA-A5B8-4831-B912-43DD5F489A01}.Debug|Any CPU.Build.0 = Debug|x64
 		{D58B1ECA-A5B8-4831-B912-43DD5F489A01}.Debug|x64.ActiveCfg = Debug|x64
@@ -267,6 +273,7 @@ Global
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
+		{A9E4B66F-27A8-4B26-BA3C-92E1E97C65A7} = {03EA681E-C7D8-13C7-8484-4AC65E1B71E0}
 		{6C9B61F5-332B-4EAB-A680-8F5E71F4A3C2} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
 		{B2C3D4E5-F6A7-8901-BCDE-F12345678901} = {03EA681E-C7D8-13C7-8484-4AC65E1B71E1}
 		{C3D4E5F6-A7B8-9012-CDEF-123456789012} = {03EA681E-C7D8-13C7-8484-4AC65E1B71E6}

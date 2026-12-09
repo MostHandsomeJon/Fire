@@ -1,24 +1,34 @@
 using System;
 using Kitware.VTK;
 
-namespace FireflyLite.OfflineVtkViewer
+namespace FireflyLite.Application.Vtk
 {
     /// <summary>普通视图的方向标识；仅表示显示相机方向，不定义设备或加工坐标系。</summary>
-    internal sealed class OfflineOrientationMarker : IDisposable
+    internal sealed class VtkOrientationMarker : IDisposable
     {
+        #region 原生标识资源
+
         private vtkAxesActor _axes;
         private vtkOrientationMarkerWidget _widget;
         private bool _disposed;
+
+        #endregion
+
+        #region 显示状态
 
         /// <summary>最近一次成功提交的显示状态。</summary>
         public bool Visible { get; private set; }
         /// <summary>保留清理错误，宿主据此停止复用状态不明的显示资源。</summary>
         public AggregateException CleanupError { get; private set; }
 
+        #endregion
+
+        #region 显隐控制
+
         /// <summary>首次显示时建立标识，之后只切换可见性。</summary>
         public void Toggle(vtkRenderWindow window)
         {
-            if (_disposed) throw new ObjectDisposedException(nameof(OfflineOrientationMarker));
+            if (_disposed) throw new ObjectDisposedException(nameof(VtkOrientationMarker));
             if (CleanupError != null) throw new InvalidOperationException("方向标识资源状态不可确认。", CleanupError);
             if (_widget == null)
             {
@@ -52,6 +62,10 @@ namespace FireflyLite.OfflineVtkViewer
             Visible = next;
         }
 
+        #endregion
+
+        #region 资源释放
+
         /// <summary>先关闭 Widget 的事件处理，再释放 Widget 及其标识。</summary>
         private void ReleaseMarker()
         {
@@ -73,5 +87,7 @@ namespace FireflyLite.OfflineVtkViewer
             _disposed = true;
             ReleaseMarker();
         }
+
+        #endregion
     }
 }

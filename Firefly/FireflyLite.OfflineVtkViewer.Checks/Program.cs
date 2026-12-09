@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Reflection;
 using FireflyLite.OfflineVtkViewer;
+using FireflyLite.Application.Vtk;
 
 internal static class Program
 {
@@ -218,7 +219,7 @@ internal static class Program
             {
                 string path = Path.Combine(directory, name);
                 File.WriteAllText(path, "ordinary test content");
-                Require(OfflineFilePolicy.ValidateModel(path).Name == name, "accepted extension");
+                Require(ModelFilePolicy.ValidateModel(path).Name == name, "accepted extension");
             }
         }
         finally { Directory.Delete(directory, true); }
@@ -236,10 +237,10 @@ internal static class Program
             string other = Path.Combine(directory, "other.txt");
             File.WriteAllText(other, "sample");
             string large = Path.Combine(directory, "large.ply");
-            using (var stream = File.Create(large)) stream.SetLength(OfflineFilePolicy.MaxModelBytes + 1);
+            using (var stream = File.Create(large)) stream.SetLength(ModelFilePolicy.MaxModelBytes + 1);
             foreach (string path in new[] { empty, other, large, Path.Combine(directory, "missing.stl") })
             {
-                try { OfflineFilePolicy.ValidateModel(path); throw new InvalidOperationException("invalid file accepted"); }
+                try { ModelFilePolicy.ValidateModel(path); throw new InvalidOperationException("invalid file accepted"); }
                 catch (InvalidDataException) { }
             }
         }
@@ -249,8 +250,8 @@ internal static class Program
     /// <summary>窗口显示偏好默认值、边界、相同值去重及窗口隔离。</summary>
     private static void ViewPreferencesRange()
     {
-        var first = new OfflineViewPreferences();
-        var second = new OfflineViewPreferences();
+        var first = new VtkViewPreferences();
+        var second = new VtkViewPreferences();
         int applied = 0;
         Require(first.PointSize == 2 && second.PointSize == 2, "default");
         Require(!first.SetPointSize(2, _ => applied++), "unchanged");
@@ -267,7 +268,7 @@ internal static class Program
     /// <summary>原生显示更新异常不发布偏好；无模型时可独立更新。</summary>
     private static void ViewPreferencesFailure()
     {
-        var settings = new OfflineViewPreferences();
+        var settings = new VtkViewPreferences();
         var failure = new InvalidOperationException("synthetic display failure");
         try { settings.SetPointSize(4, _ => throw failure); throw new Exception("failure swallowed"); }
         catch (InvalidOperationException ex) { Require(ReferenceEquals(ex, failure), "original exception"); }

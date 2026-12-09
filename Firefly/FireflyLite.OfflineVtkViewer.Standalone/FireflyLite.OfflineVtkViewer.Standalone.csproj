@@ -30,18 +30,16 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs"/>
-    <Compile Include="RenderRefreshTracker.cs"/>
-    <Compile Include="ResourceCleanup.cs"/>
     <Compile Include="OfflineVtkViewerForm.cs"/>
-    <Compile Include="OfflineVtkViewerControl.cs"/>
-    <Compile Include="OfflineMeshScene.cs"/>
-    <Compile Include="OfflineViewPreferences.cs"/>
-    <Compile Include="OfflineFilePolicy.cs"/>
-    <Compile Include="OfflineCameraController.cs"/>
     <Compile Include="OfflineImageViewer.cs"/>
     <Compile Include="..\FireflyLite.Application.UI\Theming\FireflyTheme.cs"><Link>FireflyTheme.cs</Link></Compile>
-    <Compile Include="OfflineOrientationMarker.cs"/>
     <Compile Include="OfflineTextureDemoForm.cs"/>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FireflyLite.Application.Vtk\FireflyLite.Application.Vtk.csproj">
+      <Project>{A9E4B66F-27A8-4B26-BA3C-92E1E97C65A7}</Project>
+      <Name>FireflyLite.Application.Vtk</Name>
+    </ProjectReference>
   </ItemGroup>
   <Target Name="CheckLegacyVtkSdk" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="'$(Platform)' != 'x64'" Text="本离线示例仅支持 x64。"/>

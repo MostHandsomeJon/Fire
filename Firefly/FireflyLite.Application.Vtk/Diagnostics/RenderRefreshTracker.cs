@@ -1,22 +1,38 @@
 using System;
 using System.Globalization;
 
-namespace FireflyLite.OfflineVtkViewer
+namespace FireflyLite.Application.Vtk
 {
     /// <summary>单 UI 线程的主动刷新状态与有限容量统计；不依赖原生图形库。</summary>
     internal sealed class RenderRefreshTracker
     {
+        #region 统计缓冲与状态
+
         private readonly double[] _samples = new double[120];
         private readonly double[] _sorted = new double[120];
         private bool _diagnosticsDirty = true;
         private int _count, _next;
         private bool _pending, _running, _stopped;
+        #endregion
+
+        #region 只读计数
+
+        /// <summary>有效主动刷新请求累计数。</summary>
         public long Requests { get; private set; }
+        /// <summary>合并的请求次数。</summary>
         public long Coalesced { get; private set; }
+        /// <summary>成功主动调用次数。</summary>
         public long Succeeded { get; private set; }
+        /// <summary>失败调用次数。</summary>
         public long Failed { get; private set; }
+        /// <summary>是否有待处理请求。</summary>
         public bool HasPending => !_stopped && _pending;
+        /// <summary>缓冲中的有效样本数。</summary>
         public int SampleCount => _count;
+
+        #endregion
+
+        #region 刷新调度
 
         /// <summary>返回是否新建待处理请求；多个请求合并，但不丢掉渲染期间的下一帧。</summary>
         public bool Request()
@@ -69,6 +85,10 @@ namespace FireflyLite.OfflineVtkViewer
             _pending = _running = false;
         }
 
+        #endregion
+
+        #region 统计与诊断
+
         /// <summary>最近成功调用的中位数及 nearest-rank P95；没有样本时返回 false。</summary>
         public bool TryGetStatistics(out double median, out double p95)
         {
@@ -101,5 +121,7 @@ namespace FireflyLite.OfflineVtkViewer
                 : " | 无成功耗时样本";
             return string.Format(CultureInfo.InvariantCulture, "请求 {0} / 合并 {1} / 成功 {2} / 失败 {3}", Requests, Coalesced, Succeeded, Failed) + timing;
         }
+
+        #endregion
     }
 }

@@ -2,57 +2,78 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
-using FireflyLite.Application.UI.Theming;
 using Kitware.VTK;
 
-namespace FireflyLite.OfflineVtkViewer
+namespace FireflyLite.Application.Vtk
 {
     /// <summary>
     /// 独立的通用离线 STL / PLY 浏览控件。所有原生对象仅在 UI 线程访问；
     /// 不引用工程、业务、设备或加工模块。
     /// </summary>
-    internal sealed class OfflineVtkViewerControl : UserControl
+    internal sealed class VtkViewportControl : UserControl
     {
+        #region 字段与资源所有权
+
+        /// <summary>宿主提供的窗口外观；字体仍由宿主拥有。</summary>
+        private readonly VtkViewAppearance _appearance;
+        /// <summary>原生窗口控件，由 WinForms 基类最终释放。</summary>
         private readonly RenderWindowControl _view;
+        /// <summary>同一 UI 线程中的主动刷新和低频诊断调度。</summary>
         private readonly Timer _refreshTimer, _diagnosticsTimer;
         private readonly Label _status, _diagnostics, _modelInfo;
         private readonly Button _open, _fit, _surface, _wire, _points, _projection, _clear, _axes;
         private readonly NumericUpDown _pointSize;
-        private readonly OfflineViewPreferences _preferences = new OfflineViewPreferences();
+        private readonly VtkViewPreferences _preferences = new VtkViewPreferences();
         private bool _restoringPointSize;
-        private OfflineOrientationMarker _orientation;
-        private OfflineCameraController _camera;
+        private VtkOrientationMarker _orientation;
+        private VtkCameraController _camera;
+        /// <summary>显示 Renderer；仅自行创建时拥有释放权。</summary>
         private vtkRenderer _renderer;
         private bool _ownsRenderer;
-        private OfflineMeshScene _scene;
+        private VtkSceneRenderer _scene;
         private bool _released;
         private readonly RenderRefreshTracker _refresh = new RenderRefreshTracker();
         private bool _rendererReady;
 
-        // 保留独立窗口启动检查所需的只读托管诊断，不暴露原生资源。
+        #endregion
+
+        #region 只读诊断属性
+
+        /// <summary>是否已初始化且未释放。</summary>
         internal bool RendererReady => !_released && _rendererReady;
+        /// <summary>主动渲染成功次数。</summary>
         internal long SuccessfulRenders => _refresh.Succeeded;
+        /// <summary>主动渲染失败次数。</summary>
         internal long FailedRenders => _refresh.Failed;
+        /// <summary>普通操作反馈。</summary>
         internal string StatusText => _status.Text;
+        /// <summary>永久关闭时捕获的普通清理异常。</summary>
         internal AggregateException CleanupError { get; private set; }
 
+        #endregion
+
+        #region 构造与界面初始化
+
         /// <summary>建立主题一致的浏览控件；由独立窗口在首次 Shown 时显式初始化场景。</summary>
-        public OfflineVtkViewerControl()
+        /// <param name="appearance">独立宿主提供的只读外观。</param>
+        internal VtkViewportControl(VtkViewAppearance appearance)
         {
-            // 公共主题拥有共享字体；独立浏览控件不再创建或释放单独的字体。
-            FireflyTheme.Apply(this);
-            BackColor = FireflyTheme.WindowBack;
+            // 1、外观与渲染分离，保持宿主共享字体的所有权。
+            _appearance = appearance ?? throw new ArgumentNullException(nameof(appearance));
+            Font = _appearance.Font;
+            ForeColor = _appearance.Text;
+            BackColor = _appearance.WindowBack;
 
             _view = new RenderWindowControl { Dock = DockStyle.Fill };
             _status = new Label { Dock = DockStyle.Bottom, Height = 34, Text = "等待视口初始化",
                 TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
             // 模型身份与操作反馈独立：无效文件、取消选择和普通操作错误不覆盖已有模型摘要。
             _modelInfo = new Label { Dock = DockStyle.Bottom, Height = 30, Text = "当前模型：无",
-                ForeColor = FireflyTheme.MutedText, AutoEllipsis = true,
+                ForeColor = _appearance.MutedText, AutoEllipsis = true,
                 TextAlign = ContentAlignment.MiddleLeft };
             _diagnostics = new Label { Dock = DockStyle.Bottom, Height = 30,
                 Text = "主动渲染统计：暂无样本", AutoEllipsis = true,
-                ForeColor = FireflyTheme.MutedText, TextAlign = ContentAlignment.MiddleLeft };
+                ForeColor = _appearance.MutedText, TextAlign = ContentAlignment.MiddleLeft };
             // 窄窗口自动换行，避免必须横向滚动才能找到普通浏览操作。
             var commands = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(5),
@@ -61,20 +82,18 @@ namespace FireflyLite.OfflineVtkViewer
             _fit = MakeButton("适应视图", FitView);
             _surface = MakeButton("实体", ShowSurface);
             _wire = MakeButton("线框", ShowWireframe);
-            _points = MakeButton("点显示", (s, e) => SetDisplayMode(OfflineDisplayMode.Points));
+            _points = MakeButton("点显示", (s, e) => SetDisplayMode(DisplayMode.Points));
             _projection = MakeButton("正交视图", ToggleProjection);
             _clear = MakeButton("清空", ClearModel);
             _axes = MakeButton("显示方向标识", ToggleOrientation);
-            var image = MakeButton("图片查看", OpenImage);
-            var demo = MakeButton("纹理演示", OpenTextureDemo);
             _pointSize = new NumericUpDown
             {
-                Minimum = OfflineViewPreferences.MinPointSize, Maximum = OfflineViewPreferences.MaxPointSize,
-                Value = _preferences.PointSize, Width = 58, BackColor = FireflyTheme.InputFill,
+                Minimum = VtkViewPreferences.MinPointSize, Maximum = VtkViewPreferences.MaxPointSize,
+                Value = _preferences.PointSize, Width = 58, BackColor = _appearance.InputFill,
                 ForeColor = ForeColor, AccessibleName = "屏幕点大小"
             };
             _pointSize.ValueChanged += PointSizeChanged;
-            commands.Controls.AddRange(new Control[] { _open, _fit, _surface, _wire, _points, _projection, _axes, _clear, image, demo,
+            commands.Controls.AddRange(new Control[] { _open, _fit, _surface, _wire, _points, _projection, _axes, _clear,
                 new Label { Text = "点大小", AutoSize = true, Margin = new Padding(6, 8, 0, 0) }, _pointSize });
             Controls.Add(_view);
             Controls.Add(_diagnostics);
@@ -92,18 +111,22 @@ namespace FireflyLite.OfflineVtkViewer
         }
 
         /// <summary>生成风格统一的普通浏览命令按钮。</summary>
-        private static Button MakeButton(string text, EventHandler handler)
+        private Button MakeButton(string text, EventHandler handler)
         {
             var button = new Button { Text = text, AutoSize = true, Height = 32,
-                FlatStyle = FlatStyle.Flat, BackColor = FireflyTheme.SecondaryButtonBack,
-                ForeColor = FireflyTheme.ActionButtonText, UseVisualStyleBackColor = false,
+                FlatStyle = FlatStyle.Flat, BackColor = _appearance.SecondaryButtonBack,
+                ForeColor = _appearance.ActionButtonText, UseVisualStyleBackColor = false,
                 AccessibleName = text };
-            button.FlatAppearance.BorderColor = FireflyTheme.SecondaryButtonBorder;
-            button.FlatAppearance.MouseOverBackColor = FireflyTheme.SecondaryButtonHover;
-            button.FlatAppearance.MouseDownBackColor = FireflyTheme.SecondaryButtonPressed;
+            button.FlatAppearance.BorderColor = _appearance.SecondaryButtonBorder;
+            button.FlatAppearance.MouseOverBackColor = _appearance.SecondaryButtonHover;
+            button.FlatAppearance.MouseDownBackColor = _appearance.SecondaryButtonPressed;
             button.Click += handler;
             return button;
         }
+
+        #endregion
+
+        #region 原生窗口初始化
 
         /// <summary>宿主可用后复用已有 Renderer，避免叠加多个原生渲染器。</summary>
         internal void InitializeRenderer()
@@ -122,9 +145,9 @@ namespace FireflyLite.OfflineVtkViewer
                     window.AddRenderer(_renderer);
                 }
                 _renderer.SetBackground(31.0 / 255, 43.0 / 255, 61.0 / 255);
-                _scene = new OfflineMeshScene(_renderer);
-                _camera = new OfflineCameraController(_renderer);
-                _orientation = new OfflineOrientationMarker();
+                _scene = new VtkSceneRenderer(_renderer);
+                _camera = new VtkCameraController(_renderer);
+                _orientation = new VtkOrientationMarker();
                 _rendererReady = true;
                 _diagnosticsTimer.Start();
                 _status.Text = "请选择本地离线 STL 或 PLY 模型。";
@@ -138,6 +161,10 @@ namespace FireflyLite.OfflineVtkViewer
             }
             UpdateCommands();
         }
+
+        #endregion
+
+        #region 模型浏览与显示操作
 
         /// <summary>选择本地模型文件；取消不改变当前场景。</summary>
         private void OpenFile(object sender, EventArgs e)
@@ -187,17 +214,17 @@ namespace FireflyLite.OfflineVtkViewer
         /// <summary>只更新持久 Actor 的表示方式。</summary>
         private void ShowSurface(object sender, EventArgs e)
         {
-            SetDisplayMode(OfflineDisplayMode.Surface);
+            SetDisplayMode(DisplayMode.Surface);
         }
 
         /// <summary>线框显示复用当前 Mapper 及 Reader。</summary>
         private void ShowWireframe(object sender, EventArgs e)
         {
-            SetDisplayMode(OfflineDisplayMode.Wireframe);
+            SetDisplayMode(DisplayMode.Wireframe);
         }
 
         /// <summary>显示方式变更仅操作当前 Actor；已选择的方式不会重复触发刷新。</summary>
-        private void SetDisplayMode(OfflineDisplayMode mode)
+        private void SetDisplayMode(DisplayMode mode)
         {
             if (_released || !_rendererReady || _scene == null || !_scene.HasModel || _scene.Mode == mode) return;
             TryViewAction(() =>
@@ -265,33 +292,6 @@ namespace FireflyLite.OfflineVtkViewer
             }
         }
 
-        /// <summary>在隔离窗口打开固定合成纹理演示，不向其传入当前模型。</summary>
-        private void OpenTextureDemo(object sender, EventArgs e)
-        {
-            if (_released) return;
-            try
-            {
-                using (var demo = new OfflineTextureDemoForm()) demo.ShowDialog(this);
-            }
-            catch (Exception ex)
-            {
-                Trace.TraceError(ex.ToString());
-                _status.Text = "纹理演示失败：" + ex.Message;
-            }
-        }
-
-        /// <summary>单独查看普通二维图片，不进行模型纹理映射。</summary>
-        private void OpenImage(object sender, EventArgs e)
-        {
-            if (_released) return;
-            try { OfflineImageViewer.ShowImage(this); }
-            catch (Exception ex)
-            {
-                Trace.TraceError(ex.ToString());
-                _status.Text = "图片查看失败：" + ex.Message;
-            }
-        }
-
         /// <summary>统一普通浏览命令的可用性检查及操作反馈，保留当前模型摘要。</summary>
         private void TryViewAction(Action action, string caption)
         {
@@ -328,6 +328,10 @@ namespace FireflyLite.OfflineVtkViewer
             _status.Text = "已清除模型。";
             RequestRender();
         }
+
+        #endregion
+
+        #region 主动刷新与诊断
 
         /// <summary>多个主动刷新请求合并为下一次 UI Timer 回调。</summary>
         private void RequestRender()
@@ -373,6 +377,10 @@ namespace FireflyLite.OfflineVtkViewer
             _diagnostics.AccessibleDescription = description;
         }
 
+        #endregion
+
+        #region 命令状态与异常处理
+
         /// <summary>仅有可用模型时允许对应浏览命令。</summary>
         private void UpdateCommands()
         {
@@ -381,9 +389,9 @@ namespace FireflyLite.OfflineVtkViewer
             _pointSize.Enabled = available;
             bool hasModel = available && _scene != null && _scene.HasModel;
             _fit.Enabled = _clear.Enabled = hasModel;
-            _surface.Enabled = hasModel && !_scene.PointsOnly && _scene.Mode != OfflineDisplayMode.Surface;
-            _wire.Enabled = hasModel && !_scene.PointsOnly && _scene.Mode != OfflineDisplayMode.Wireframe;
-            _points.Enabled = hasModel && _scene.Mode != OfflineDisplayMode.Points;
+            _surface.Enabled = hasModel && !_scene.PointsOnly && _scene.Mode != DisplayMode.Surface;
+            _wire.Enabled = hasModel && !_scene.PointsOnly && _scene.Mode != DisplayMode.Wireframe;
+            _points.Enabled = hasModel && _scene.Mode != DisplayMode.Points;
             _projection.Enabled = hasModel;
             _axes.Enabled = available && _orientation != null;
             _axes.Text = _orientation != null && _orientation.Visible ? "隐藏方向标识" : "显示方向标识";
@@ -406,6 +414,10 @@ namespace FireflyLite.OfflineVtkViewer
             _status.Text = "显示资源清理失败，请关闭离线窗口。";
             UpdateCommands();
         }
+
+        #endregion
+
+        #region 资源释放
 
         /// <summary>仅在永久释放时停止刷新并解除原生资源引用。</summary>
         protected override void Dispose(bool disposing)
@@ -462,5 +474,7 @@ namespace FireflyLite.OfflineVtkViewer
             }
             base.Dispose(disposing);
         }
+
+        #endregion
     }
 }
