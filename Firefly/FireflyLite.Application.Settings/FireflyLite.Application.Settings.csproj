@@ -194,6 +194,7 @@
     <Compile Include="DeviceSettings\ViewModels\DeviceSettingsViewModels.cs" />
     <Compile Include="DeviceSettings\Views\IDeviceSettingsView.cs" />
     <Compile Include="SettingsTextPreview.cs" />
+    <Compile Include="SettingsPicturePreview.cs" />
     <Compile Include="SettingsForm.cs">
       <SubType>Form</SubType>
     </Compile>

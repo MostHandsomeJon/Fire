@@ -122,7 +122,7 @@ namespace FireflyLite.Application.Settings
                 _status.Text = Path.GetFileName(path) + " · 只读原文（未验证 JSON 语法）";
                 return true;
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
+            catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
                 ex is ArgumentException || ex is NotSupportedException || ex is System.Security.SecurityException)
             {
                 _status.Text = "读取失败；保留原预览。仅支持有限长度的 UTF-8 JSON 文本。";

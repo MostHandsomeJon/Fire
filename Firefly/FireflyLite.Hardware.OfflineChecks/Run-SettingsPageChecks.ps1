@@ -70,22 +70,48 @@ try {
     $nested = $pages.TabPages[2].Controls['visionTextPages']
     Assert-Check ($nested.TabPages.Count -eq 2 -and $nested.TabPages[0].Text -ceq '3D' -and $nested.TabPages[1].Text -ceq '2D') 'Ordinary text tabs missing.'
     $firstPreview = $nested.TabPages[0].Controls['preview3d']
-    $secondPreview = $nested.TabPages[1].Controls['preview2d']
+    $ordinary2d = $nested.TabPages[1].Controls['ordinary2d']
+    $secondPreview = $ordinary2d.Controls['preview2d']
     $method = $firstPreview.GetType().GetMethod('TryPreviewFile', [Reflection.BindingFlags]'Instance,NonPublic')
     Assert-Check ($null -ne $method) 'Text preview method missing.'
     $firstPath = Join-Path $fixtureDir 'first.json'
     $secondPath = Join-Path $fixtureDir 'second.json'
     [IO.File]::WriteAllText($firstPath, '{"title":"first"}')
     [IO.File]::WriteAllText($secondPath, '{"title":"second"}')
-    Assert-Check ([bool]$method.Invoke($firstPreview, @($firstPath))) 'First ordinary text preview failed.'
-    Assert-Check ([bool]$method.Invoke($secondPreview, @($secondPath))) 'Second ordinary text preview failed.'
+    Assert-Check ([bool]$method.Invoke($firstPreview, [object[]]@($firstPath.PSObject.BaseObject))) 'First ordinary text preview failed.'
+    Assert-Check ([bool]$method.Invoke($secondPreview, [object[]]@($secondPath.PSObject.BaseObject))) 'Second ordinary text preview failed.'
     $firstText = Get-Field $firstPreview '_text'
     $secondText = Get-Field $secondPreview '_text'
     Assert-Check ($firstText.ReadOnly -and $secondText.ReadOnly -and $firstText.Text -ceq '{"title":"first"}' -and $secondText.Text -ceq '{"title":"second"}') 'Text preview isolation differs.'
     $invalid = Join-Path $fixtureDir 'invalid.json'
     [IO.File]::WriteAllBytes($invalid, [byte[]](255,255))
-    Assert-Check (-not [bool]$method.Invoke($firstPreview, @($invalid))) 'Invalid UTF-8 accepted.'
+    Assert-Check (-not [bool]$method.Invoke($firstPreview, [object[]]@($invalid.PSObject.BaseObject))) 'Invalid UTF-8 accepted.'
     Assert-Check ($firstText.Text -ceq '{"title":"first"}' -and [IO.File]::ReadAllText($firstPath) -ceq '{"title":"first"}') 'Failed preview changed prior text or source.'
+    # 空文件与不支持扩展名均是普通失败，保留上次成功文本。
+    $emptyJson = Join-Path $fixtureDir 'empty.json'
+    [IO.File]::WriteAllBytes($emptyJson, [byte[]]@())
+    Assert-Check (-not [bool]$method.Invoke($firstPreview, [object[]]@($emptyJson.PSObject.BaseObject))) 'Empty text accepted.'
+    Assert-Check ($firstText.Text -ceq '{"title":"first"}') 'Empty text replaced prior preview.'
+
+    # 普通合成图片独立浏览：验证成功显示、释放源文件、失败保留、清空释放。
+    $imagePreview = $ordinary2d.Controls['picture2d']
+    $imageMethod = $imagePreview.GetType().GetMethod('TryPreviewImage', [Reflection.BindingFlags]'Instance,NonPublic')
+    Assert-Check ($null -ne $imageMethod) 'Image preview method missing.'
+    $png = Join-Path $fixtureDir 'ordinary.png'
+    $bitmap = New-Object System.Drawing.Bitmap(24, 16)
+    try { $bitmap.Save($png, [System.Drawing.Imaging.ImageFormat]::Png) }
+    finally { $bitmap.Dispose() }
+    Assert-Check ([bool]$imageMethod.Invoke($imagePreview, [object[]]@($png.PSObject.BaseObject))) 'Ordinary image preview failed.'
+    $picture = Get-Field $imagePreview '_picture'
+    $oldImage = $picture.Image
+    Assert-Check ($null -ne $oldImage -and $oldImage.Width -eq 24 -and $oldImage.Height -eq 16) 'Displayed image size differs.'
+    Remove-Item -LiteralPath $png -Force
+    Assert-Check (-not (Test-Path -LiteralPath $png)) 'Image preview retained source file.'
+    Assert-Check (-not [bool]$imageMethod.Invoke($imagePreview, [object[]]@($png.PSObject.BaseObject))) 'Missing image accepted.'
+    Assert-Check ([object]::ReferenceEquals($oldImage, $picture.Image)) 'Failed preview replaced prior image.'
+    $clear = $imagePreview.GetType().GetMethod('ClearPicture', [Reflection.BindingFlags]'Instance,NonPublic')
+    [void]$clear.Invoke($imagePreview, $null)
+    Assert-Check ($null -eq $picture.Image -and $secondText.Text -ceq '{"title":"second"}') 'Clear image affected ordinary text.'
     'PASS SettingsOrdinaryTextPages' | Set-Content -LiteralPath (Join-Path $results 'ordinary-text-pages.log') -Encoding UTF8
 }
 finally {

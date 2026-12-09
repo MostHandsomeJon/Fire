@@ -113,7 +113,16 @@ namespace FireflyLite.Application.Settings
             var page3d = new TabPage("3D");
             var page2d = new TabPage("2D");
             page3d.Controls.Add(new SettingsTextPreview { Name = "preview3d" });
-            page2d.Controls.Add(new SettingsTextPreview { Name = "preview2d" });
+            // 普通图片与文本同屏，但互不传递数据、不生成视觉处理结果。
+            var ordinary2d = new TableLayoutPanel
+            {
+                Name = "ordinary2d", Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1
+            };
+            ordinary2d.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            ordinary2d.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            ordinary2d.Controls.Add(new SettingsTextPreview { Name = "preview2d" }, 0, 0);
+            ordinary2d.Controls.Add(new SettingsPicturePreview { Name = "picture2d" }, 1, 0);
+            page2d.Controls.Add(ordinary2d);
             kinds.TabPages.Add(page3d);
             kinds.TabPages.Add(page2d);
             _tabOperator.Controls.Add(kinds);
