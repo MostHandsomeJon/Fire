@@ -59,3 +59,6 @@
 
 ## 第十轮：可复现的独立显示验证
 基线 ff5b990 的托管 CI #8（14/14）与 Integration #142 均成功。新增 `offline_visual_checks.py`，实际在 Linux Python VTK 9.6.2 EGL 环境执行，通过方向标识显隐十轮、固定棋盘显示及移除十轮和临时文件清理；完整数据见 [OFFLINE_VALIDATION.md](OFFLINE_VALIDATION.md)。此脚本不是 Windows ActiViz 原生验收，也不纳入正式应用；不修改生产代码。新增脚本保留与实测相同的英文说明和断言。
+
+## 第十一轮：独立窗口生命周期实测
+基线 c0a5b8a 的托管 CI #9 与 Integration #143 均通过。新增 `offline_lifecycle_checks.py`，实际运行 20 轮合成球窗口创建、渲染、普通相机投影切换、清空及释放检查，数据见 [OFFLINE_VALIDATION.md](OFFLINE_VALIDATION.md)。脚本仅适用于独立 Linux/Python VTK 离屏验证，不代表旧版 Windows SDK 验收，不修改正式应用。
