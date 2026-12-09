@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Mvp;
+using FireflyLite.Application.UI.Language;
 using FireflyLite.Application.UI.Theming;
 
 namespace FireflyLite.Application.UI.Forms
@@ -110,6 +111,9 @@ namespace FireflyLite.Application.UI.Forms
         /// 忙碌遮罩上的提示文字。
         /// </summary>
         private Label _busyLabel;
+
+        /// <summary>当前句柄实际订阅的语言服务；解绑时不重新读取全局实例。</summary>
+        private ILanguageService _subscribedLanguage;
 
         /// <summary>
         /// 是否显示语言切换按钮。对应属性 ShowLanguageButton。
@@ -551,10 +555,12 @@ namespace FireflyLite.Application.UI.Forms
                 return;
             }
 
-            var language = UiServices.Language;
-            if (language != null)
+            // 先解除可能残留的旧订阅，再记录本次实际订阅对象。
+            DetachLanguageSubscription();
+            _subscribedLanguage = UiServices.Language;
+            if (_subscribedLanguage != null)
             {
-                language.LanguageChanged += OnLanguageChanged;
+                _subscribedLanguage.LanguageChanged += OnLanguageChanged;
             }
 
             ApplyLanguage();
@@ -565,13 +571,8 @@ namespace FireflyLite.Application.UI.Forms
         /// </summary>
         protected override void OnHandleDestroyed(EventArgs e)
         {
-            var language = UiServices.Language;
-            if (language != null)
-            {
-                language.LanguageChanged -= OnLanguageChanged;
-            }
-
-            base.OnHandleDestroyed(e);
+            try { DetachLanguageSubscription(); }
+            finally { base.OnHandleDestroyed(e); }
         }
 
         /// <summary>
@@ -892,7 +893,24 @@ namespace FireflyLite.Application.UI.Forms
         /// </summary>
         private void OnLanguageChanged(object sender, EventArgs e)
         {
-            RunOnUi(ApplyLanguage);
+            var subscribed = _subscribedLanguage;
+            if (subscribed == null || !ReferenceEquals(sender, subscribed)) return;
+            // 迟到的语言通知仅在同一订阅仍有效、窗口句柄仍可用时刷新普通文案。
+            RunOnUi(() =>
+            {
+                if (ReferenceEquals(subscribed, _subscribedLanguage) &&
+                    IsHandleCreated && !IsDisposed && !Disposing)
+                    ApplyLanguage();
+            });
+        }
+
+        /// <summary>解除句柄创建时实际登记的语言服务，允许重复调用。</summary>
+        private void DetachLanguageSubscription()
+        {
+            // 先撤销本地记录，避免解除事件时的迟到回调再次进入窗口。
+            var previous = _subscribedLanguage;
+            _subscribedLanguage = null;
+            if (previous != null) previous.LanguageChanged -= OnLanguageChanged;
         }
 
         /// <summary>

@@ -6,6 +6,8 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Language;
+using FireflyLite.Application.UI;
+using FireflyLite.Application.UI.Forms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace FireflyLite.Tests.ControlStyle
@@ -140,6 +142,82 @@ namespace FireflyLite.Tests.ControlStyle
                 Assert.AreEqual(1, changes);
                 Assert.AreEqual(0, service.Languages.Count);
             });
+        }
+
+        /// <summary>普通窗体释放时解除实际旧语言服务，而不是替换后的全局服务。</summary>
+        [TestMethod]
+        public void FormLanguageSubscription_DetachesOriginalService()
+        {
+            CheckSubscription(() => new FireflyForm());
+        }
+
+        /// <summary>普通页面释放时解除实际旧语言服务，避免长期持有已关闭页面。</summary>
+        [TestMethod]
+        public void PageLanguageSubscription_DetachesOriginalService()
+        {
+            CheckSubscription(() => new FireflyPage());
+        }
+
+        /// <summary>使用普通界面和临时语言包，检查服务替换前后事件数量。</summary>
+        private static void CheckSubscription(Func<Control> create)
+        {
+            WithDirectory(directory =>
+            {
+                Write(directory, "en-US.lang", "@default=true\nTitle=Read");
+                var original = new CountingLanguageService(directory);
+                var replacement = new CountingLanguageService(directory);
+                RunSta(() =>
+                {
+                    var saved = UiServices.Language;
+                    try
+                    {
+                        UiServices.Language = original;
+                        using (var control = create())
+                        {
+                            // 1、实际创建句柄，不反射直接调用生命周期方法。
+                            Assert.AreNotEqual(IntPtr.Zero, control.Handle);
+                            Assert.AreEqual(1, original.SubscriberCount);
+                            // 2、替换服务后释放窗口，旧服务必须解除订阅，新服务不受影响。
+                            UiServices.Language = replacement;
+                            control.Dispose();
+                            control.Dispose();
+                            Assert.AreEqual(0, original.SubscriberCount);
+                            Assert.AreEqual(0, replacement.SubscriberCount);
+                        }
+                        // 3、新建普通窗口应订阅新服务，释放后仍为零。
+                        using (var next = create())
+                        {
+                            Assert.AreNotEqual(IntPtr.Zero, next.Handle);
+                            Assert.AreEqual(1, replacement.SubscriberCount);
+                        }
+                        Assert.AreEqual(0, replacement.SubscriberCount);
+                    }
+                    finally { UiServices.Language = saved; }
+                });
+            });
+        }
+
+        /// <summary>仅记录事件订阅数量，其余普通文案行为委托给真实语言服务。</summary>
+        private sealed class CountingLanguageService : ILanguageService
+        {
+            private readonly LanguageService _inner;
+            private EventHandler _changed;
+            public CountingLanguageService(string directory) { _inner = new LanguageService(directory); }
+            public int SubscriberCount => _changed == null ? 0 : _changed.GetInvocationList().Length;
+            public IReadOnlyList<string> Languages => _inner.Languages;
+            public string CurrentLanguage => _inner.CurrentLanguage;
+            public event EventHandler LanguageChanged
+            {
+                add { _changed += value; }
+                remove { _changed -= value; }
+            }
+            public string GetDisplayName(string language) => _inner.GetDisplayName(language);
+            public string NextLanguage() => _inner.NextLanguage();
+            public void SetLanguage(string language) => _inner.SetLanguage(language);
+            public void Reload() => _inner.Reload();
+            public string Get(string key) => _inner.Get(key);
+            public string Format(string key, params object[] args) => _inner.Format(key, args);
+            public void Apply(Control root) => _inner.Apply(root);
         }
 
         /// <summary>每项检查使用独立临时目录，结束后清理本次生成的普通语言包。</summary>
