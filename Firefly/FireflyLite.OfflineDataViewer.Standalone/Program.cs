@@ -24,7 +24,12 @@ namespace FireflyLite.OfflineDataViewer.Standalone
             // 自检不需要打开用户文件，也不调用其他模块。
             if (args.Length == 1 && args[0] == "--self-test")
             {
-                try { ViewerSelfCheck.Run(); return 0; }
+                try
+                {
+                    ViewerSelfCheck.Run();
+                    Console.WriteLine("Standalone ordinary viewer self-check passed.");
+                    return 0;
+                }
                 catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
             }
             return 2;

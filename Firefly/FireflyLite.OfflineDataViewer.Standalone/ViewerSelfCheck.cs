@@ -13,7 +13,8 @@ namespace FireflyLite.OfflineDataViewer.Standalone
             using (var second = new OfflineDataViewerForm())
             {
                 // 1、初始为空白只读窗口，复用公共背景。
-                Require(first.BackColor == FireflyTheme.WindowBack, "公共背景");
+                Require(first.BackColor == FireflyTheme.WindowBack && second.BackColor == FireflyTheme.WindowBack, "公共背景");
+                Require(first.ForeColor == FireflyTheme.Text && second.ForeColor == FireflyTheme.Text, "公共前景色");
                 Require(first.Body.ReadOnly, "正文只读");
                 Require(first.Resources.Items.Count == 0 && first.Body.Text.Length == 0
                     && first.Details.Items.Count == 0, "初始空状态");

@@ -45,7 +45,10 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $exe = Join-Path $PWD 'Firefly/FireflyLite.OfflineDataViewer.Standalone/bin/x64/Release/FireflyLite.OfflineDataViewer.Standalone.exe'
           if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw '未找到独立查看器' }
-          $process = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru
+          # 捕获 GUI 子进程输出，保留自检的实际异常及断言名称。
+          $stdout = Join-Path $env:RUNNER_TEMP 'ordinary-viewer-self-test.stdout.log'
+          $stderr = Join-Path $env:RUNNER_TEMP 'ordinary-viewer-self-test.stderr.log'
+          $process = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
           try {
             if (-not $process.WaitForExit(30000)) {
               $process.Kill()
@@ -56,4 +59,9 @@ jobs:
             Write-Host 'Standalone ordinary viewer self-check passed: ExitCode=0'
           } finally {
             $process.Dispose()
+            foreach ($log in @($stdout, $stderr)) {
+              if (Test-Path -LiteralPath $log -PathType Leaf) {
+                Get-Content -LiteralPath $log -Encoding UTF8 | ForEach-Object { Write-Host $_ }
+              }
+            }
           }

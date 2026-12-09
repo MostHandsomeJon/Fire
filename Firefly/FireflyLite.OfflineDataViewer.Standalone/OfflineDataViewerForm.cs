@@ -52,6 +52,8 @@ namespace FireflyLite.OfflineDataViewer.Standalone
         {
             // 1、复用公共主题，不定义新的全局颜色或字体。
             FireflyTheme.Apply(this);
+            // Apply 仅统一字体及前景色，窗体底色需明确使用公共主题。
+            BackColor = FireflyTheme.WindowBack;
             Text = "离线数据查看器";
             AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterScreen;
