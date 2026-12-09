@@ -28,6 +28,8 @@ $includes = @($classes | ForEach-Object { "ObjectProperties\$_.cs" })
 $includes += 'ControlStyle\ScrollBarTests.cs'
 # 普通语言包及无业务行为的控件文字测试复用正式 UI 程序集。
 $includes += 'ControlStyle\LanguageServiceTests.cs'
+# 普通长文案展示与只读选择，保留真实公共提示窗构造与控件。
+$includes += 'ControlStyle\MessagePresentationTests.cs'
 $expected = @()
 foreach ($include in $includes) {
     $class = [IO.Path]::GetFileNameWithoutExtension($include)

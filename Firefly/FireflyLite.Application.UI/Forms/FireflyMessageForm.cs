@@ -15,8 +15,8 @@ namespace FireflyLite.Application.UI.Forms
     {
         #region 字段
 
-        // 中间的提示正文。
-        private readonly Label _messageLabel;
+        /// <summary>可滚动、可选择复制的只读提示正文，不参与语言键替换。</summary>
+        private readonly TextBox _messageText;
 
         // 确定按钮。所有对话框都有。
         private readonly Button _acceptButton;
@@ -54,12 +54,30 @@ namespace FireflyLite.Application.UI.Forms
             MinimumSize = new Size(360, 160);
             FormBorderStyle = FormBorderStyle.None;
 
-            // 3、正文铺满内容区剩余空间。
-            _messageLabel = new Label();
-            _messageLabel.Dock = DockStyle.Fill;
-            _messageLabel.Padding = new Padding(16);
-            _messageLabel.TextAlign = ContentAlignment.MiddleLeft;
-            _messageLabel.Text = message ?? string.Empty;
+            // 3、正文保留原有边距及完整文字。长内容通过滚动阅读，不再依赖固定高度标签。
+            //    原生只读文本框支持键盘选择和复制；不设置 Name，避免语言刷新覆盖动态正文。
+            var messageHost = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(16),
+                BackColor = FireflyTheme.ContentBack
+            };
+            _messageText = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Multiline = true,
+                ReadOnly = true,
+                WordWrap = true,
+                ScrollBars = ScrollBars.Vertical,
+                BorderStyle = BorderStyle.None,
+                Font = FireflyTheme.UiFont,
+                BackColor = FireflyTheme.ContentBack,
+                ForeColor = FireflyTheme.Text,
+                Text = message ?? string.Empty
+            };
+            _messageText.SelectionStart = 0;
+            _messageText.SelectionLength = 0;
+            messageHost.Controls.Add(_messageText);
 
             // 4、底部按钮行。从右往左排，确定在最右边。
             var buttons = new FlowLayoutPanel();
@@ -83,7 +101,7 @@ namespace FireflyLite.Application.UI.Forms
             }
 
             // 7、先放正文再放按钮区。后加入的停靠控件先占位，按钮才能留在底部。
-            ContentHost.Controls.Add(_messageLabel);
+            ContentHost.Controls.Add(messageHost);
             ContentHost.Controls.Add(buttons);
         }
 
