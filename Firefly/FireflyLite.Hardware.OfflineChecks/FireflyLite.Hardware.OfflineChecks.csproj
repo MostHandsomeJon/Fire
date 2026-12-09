@@ -43,6 +43,7 @@
     <!-- 显式白名单：仅登记字典、进程内事件、普通 DTO；不使用通配符。 -->
     <Compile Include="..\FireflyLite.Hardware\Management\IDeviceRegistry.cs" />
     <Compile Include="..\FireflyLite.Hardware\Management\DeviceRegistry.cs" />
+    <Compile Include="..\FireflyLite.Hardware\Management\ReferenceMap.cs" />
     <Compile Include="..\FireflyLite.Hardware\Services\IDeviceManagerService.cs" />
     <Compile Include="..\FireflyLite.Hardware\Services\DeviceManagerService.cs" />
     <Compile Include="..\FireflyLite.Hardware\Services\IHardwareEventService.cs" />
