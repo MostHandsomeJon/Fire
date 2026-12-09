@@ -10,7 +10,7 @@ namespace FireflyLite.OfflineUvViewer
     {
         #region 测试入口
 
-        /// <summary>执行固定十一项显示检查。</summary>
+        /// <summary>执行固定十三项显示检查。</summary>
         /// <returns>全部通过返回 0，任一失败返回 1。</returns>
         internal static int Run()
         {
@@ -27,7 +27,9 @@ namespace FireflyLite.OfflineUvViewer
                 Check("fixed atlas screen hits", AtlasHits);
                 Check("fixed cube screen hits", CubeHits);
                 Check("selection highlight and clear", SelectionHighlight);
-                Console.WriteLine("Offline UV viewer checks: 11 / 11");
+                Check("shape comparison scale", ShapeScale);
+                Check("shape degeneration and clip", ShapeDegeneration);
+                Console.WriteLine("Offline UV viewer checks: 13 / 13");
                 return 0;
             }
             catch (Exception ex)
@@ -267,6 +269,55 @@ namespace FireflyLite.OfflineUvViewer
                 UvAtlasPainter.Draw(a, bounds, preview, false, false, false, -1);
                 CubePreviewPainter.Draw(b, bounds, preview, false, false, false, false, -1);
                 Require(CountColor(atlas, highlight) == 0 && CountColor(cube, highlight) == 0, "cleared");
+            }
+        }
+
+        #endregion
+
+        #region 固定变形示意绘制检查
+
+        /// <summary>同尺度位图中拉伸样本右侧填充面积大于参考，不以独立适应缩放掩盖差异。</summary>
+        private static void ShapeScale()
+        {
+            using (var bitmap = new Bitmap(800, 400))
+            using (var graphics = Graphics.FromImage(bitmap))
+            {
+                var sample = SyntheticShapeComparison.CreateExamples()[1];
+                ShapeComparisonPainter.Draw(graphics, new Rectangle(0, 0, 800, 400), sample);
+                int left = 0, right = 0;
+                int target = FireflyTheme.SelectionBack.ToArgb();
+                for (int y = 0; y < 400; y++)
+                    for (int x = 0; x < 800; x++)
+                        if (bitmap.GetPixel(x, y).ToArgb() == target)
+                        {
+                            if (x < 400) left++; else right++;
+                        }
+                Require(left > 100 && right > left * 1.35 && right < left * 1.65, "common scale stretch");
+            }
+        }
+
+        /// <summary>退化示例右侧无面积填充，并且绘制恢复剪裁。</summary>
+        private static void ShapeDegeneration()
+        {
+            using (var bitmap = new Bitmap(800, 400))
+            using (var graphics = Graphics.FromImage(bitmap))
+            {
+                graphics.Clear(Color.Magenta);
+                graphics.SetClip(new Rectangle(5, 5, 790, 390));
+                var clip = graphics.ClipBounds;
+                ShapeComparisonPainter.Draw(graphics, new Rectangle(0, 0, 800, 400),
+                    SyntheticShapeComparison.CreateExamples()[5]);
+                Require(graphics.ClipBounds == clip && bitmap.GetPixel(0, 0).ToArgb() == Color.Magenta.ToArgb(),
+                    "shape clip restored");
+                int left = 0, right = 0;
+                int target = FireflyTheme.SelectionBack.ToArgb();
+                for (int y = 0; y < 400; y++)
+                    for (int x = 0; x < 800; x++)
+                        if (bitmap.GetPixel(x, y).ToArgb() == target)
+                        {
+                            if (x < 400) left++; else right++;
+                        }
+                Require(left > 100 && right == 0, "degenerate no fill");
             }
         }
 

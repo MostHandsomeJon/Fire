@@ -58,6 +58,7 @@
     <Compile Include="Import\StlReader.cs" />
     <Compile Include="Preview\UvPreviewCoordinate.cs" />
     <Compile Include="Preview\SyntheticUvPreview.cs" />
+    <Compile Include="Preview\SyntheticShapeComparison.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

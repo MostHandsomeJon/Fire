@@ -37,7 +37,18 @@ namespace FireflyLite.OfflineUvViewer
             clear.FlatAppearance.BorderColor = FireflyTheme.SecondaryButtonBorder;
             clear.FlatAppearance.MouseOverBackColor = FireflyTheme.SecondaryButtonHover;
             clear.FlatAppearance.MouseDownBackColor = FireflyTheme.SecondaryButtonPressed;
-            toolbar.Controls.AddRange(new Control[] { mesh, labels, checker, opposite, clear });
+            var comparison = new Button { Text = "变形指标演示", AutoSize = true,
+                FlatStyle = FlatStyle.Flat, BackColor = FireflyTheme.SecondaryButtonBack,
+                ForeColor = FireflyTheme.ActionButtonText, UseVisualStyleBackColor = false };
+            comparison.FlatAppearance.BorderColor = FireflyTheme.SecondaryButtonBorder;
+            comparison.FlatAppearance.MouseOverBackColor = FireflyTheme.SecondaryButtonHover;
+            comparison.FlatAppearance.MouseDownBackColor = FireflyTheme.SecondaryButtonPressed;
+            // 演示窗口只显示固定二维图形，不接收当前模型或选择数据。
+            comparison.Click += (sender, args) =>
+            {
+                using (var demo = new ShapeComparisonForm()) demo.ShowDialog(this);
+            };
+            toolbar.Controls.AddRange(new Control[] { mesh, labels, checker, opposite, clear, comparison });
             var status = MakeLabel("");
 
             // 2、窗口统一维护选择及观察状态，两块控件只消费状态或提出选择请求。

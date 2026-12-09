@@ -21,10 +21,10 @@ jobs:
         run: |
           msbuild Firefly/FireflyLite.Geometry.Checks/FireflyLite.Geometry.Checks.csproj /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU /nologo
           if ($LASTEXITCODE -ne 0) { throw 'Geometry checks build failed.' }
-      - name: Run eleven fixed topology and texture preview checks
+      - name: Run fifteen fixed topology and preview checks
         shell: powershell
         run: |
           $output = & ./Firefly/FireflyLite.Geometry.Checks/bin/Release/FireflyLite.Geometry.Checks.exe
           $exitCode = $LASTEXITCODE
           $output | Write-Host
-          if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 11 -or $output -notcontains 'Geometry offline checks: 11 / 11') { throw 'Geometry checks failed.' }
+          if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 15 -or $output -notcontains 'Geometry offline checks: 15 / 15') { throw 'Geometry checks failed.' }

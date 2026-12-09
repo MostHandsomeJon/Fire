@@ -26,7 +26,11 @@ namespace FireflyLite.Geometry.Checks
                 Run("synthetic cube topology", CubeTopology);
                 Run("synthetic chart continuity", ChartContinuity);
                 Run("synthetic preview isolation", PreviewIsolation);
-                Console.WriteLine("Geometry offline checks: 11 / 11");
+                Run("shape reference and stretch", ShapeStretch);
+                Run("shape compression and shear", ShapeCompressShear);
+                Run("shape reversal and degeneration", ShapeInvalidOrientation);
+                Run("shape snapshot isolation", ShapeIsolation);
+                Console.WriteLine("Geometry offline checks: 15 / 15");
                 return 0;
             }
             catch (Exception error)
@@ -196,7 +200,71 @@ namespace FireflyLite.Geometry.Checks
 
         #endregion
 
+        #region 固定形状比较检查
+
+        /// <summary>原形的比例为 1，固定拉伸的面积与对应边长有解析预期。</summary>
+        private static void ShapeStretch()
+        {
+            var samples = SyntheticShapeComparison.CreateExamples();
+            Equal(6, samples.Count, "fixed sample count");
+            Near(1, samples[0].AreaRatio, "reference area");
+            foreach (double ratio in samples[0].EdgeRatios) Near(1, ratio, "reference edge");
+            Near(0, samples[0].MaxAngleChangeDegrees.Value, "reference angle");
+            Near(1.5, samples[1].AreaRatio, "stretch area");
+            Near(1.5, samples[1].EdgeRatios[0], "stretch AB");
+            Near(1, samples[1].EdgeRatios[2], "stretch CA");
+            Near(Math.Atan(1.5) * 180 / Math.PI - 45, samples[1].MaxAngleChangeDegrees.Value, "stretch angle");
+        }
+
+        /// <summary>压缩和剪切具有不同的面积及角度变化，不将等面积误认为无变形。</summary>
+        private static void ShapeCompressShear()
+        {
+            var samples = SyntheticShapeComparison.CreateExamples();
+            Near(.5, samples[2].AreaRatio, "compression area");
+            Near(.5, samples[2].EdgeRatios[0], "compression edge");
+            Near(1, samples[3].AreaRatio, "shear area");
+            Near(Math.Atan(.5) * 180 / Math.PI, samples[3].MaxAngleChangeDegrees.Value, "shear angle");
+            if (samples[3].IsReversed || samples[3].IsDegenerate)
+                throw new InvalidOperationException("Valid shear incorrectly classified.");
+        }
+
+        /// <summary>镜像保持长度及面积却改变方向，退化角度明确不可用。</summary>
+        private static void ShapeInvalidOrientation()
+        {
+            var samples = SyntheticShapeComparison.CreateExamples();
+            Near(1, samples[4].AreaRatio, "mirror area");
+            Near(0, samples[4].MaxAngleChangeDegrees.Value, "mirror angle");
+            if (!samples[4].IsReversed || samples[4].IsDegenerate)
+                throw new InvalidOperationException("Mirror orientation lost.");
+            Near(0, samples[5].AreaRatio, "degenerate area");
+            if (!samples[5].IsDegenerate || samples[5].IsReversed || samples[5].MaxAngleChangeDegrees.HasValue)
+                throw new InvalidOperationException("Degenerate result incorrectly classified.");
+        }
+
+        /// <summary>固定样本集合、角点与统计值不可写，重复工厂调用独立。</summary>
+        private static void ShapeIsolation()
+        {
+            var first = SyntheticShapeComparison.CreateExamples();
+            var second = SyntheticShapeComparison.CreateExamples();
+            if (ReferenceEquals(first[0], second[0])) throw new InvalidOperationException("Shared sample.");
+            RejectWrite(() => ((IList<SyntheticShapeComparison>)first)[0] = second[1]);
+            RejectWrite(() => ((IList<Vec3>)first[0].Example)[0] = Vec3.UnitZ);
+            RejectWrite(() => ((IList<double>)first[0].EdgeRatios)[0] = 0);
+        }
+
+        #endregion
+
         #region 测试辅助
+        /// <summary>比较固定解析预期与有限浮点结果。</summary>
+        /// <param name="expected">预期数值。</param>
+        /// <param name="actual">实际数值。</param>
+        /// <param name="name">断言名称。</param>
+        private static void Near(double expected, double actual, string name)
+        {
+            if (double.IsNaN(actual) || double.IsInfinity(actual) || Math.Abs(expected - actual) > 1e-10)
+                throw new InvalidOperationException(name + ": expected " + expected + ", actual " + actual);
+        }
+
         /// <summary>使用固定的五个合成顶点执行普通索引诊断。</summary>
         /// <param name="faces">测试使用的三角面。</param>
         /// <returns>本次独立统计报告。</returns>
