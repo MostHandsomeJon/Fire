@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
+using FireflyLite.Application.UI.Theming;
 using Kitware.VTK;
 
 namespace FireflyLite.OfflineVtkViewer
@@ -31,20 +32,20 @@ namespace FireflyLite.OfflineVtkViewer
         /// <summary>建立主题一致的浏览控件；由独立窗口在首次 Shown 时显式初始化场景。</summary>
         public OfflineVtkViewerControl()
         {
-            BackColor = Color.FromArgb(42, 44, 70);
-            ForeColor = Color.FromArgb(232, 237, 248);
-            Font = new Font("Microsoft YaHei UI", 9f);
+            // 公共主题拥有共享字体；独立浏览控件不再创建或释放单独的字体。
+            FireflyTheme.Apply(this);
+            BackColor = FireflyTheme.WindowBack;
 
             _view = new RenderWindowControl { Dock = DockStyle.Fill };
             _status = new Label { Dock = DockStyle.Bottom, Height = 34, Text = "等待视口初始化",
                 TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
             // 模型身份与操作反馈独立：无效文件、取消选择和普通操作错误不覆盖已有模型摘要。
             _modelInfo = new Label { Dock = DockStyle.Bottom, Height = 30, Text = "当前模型：无",
-                ForeColor = Color.FromArgb(163, 178, 201), AutoEllipsis = true,
+                ForeColor = FireflyTheme.MutedText, AutoEllipsis = true,
                 TextAlign = ContentAlignment.MiddleLeft };
             _diagnostics = new Label { Dock = DockStyle.Bottom, Height = 30,
                 Text = "主动渲染统计：暂无样本", AutoEllipsis = true,
-                ForeColor = Color.FromArgb(163, 178, 201), TextAlign = ContentAlignment.MiddleLeft };
+                ForeColor = FireflyTheme.MutedText, TextAlign = ContentAlignment.MiddleLeft };
             // 窄窗口自动换行，避免必须横向滚动才能找到普通浏览操作。
             var commands = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(5),
@@ -62,7 +63,7 @@ namespace FireflyLite.OfflineVtkViewer
             _pointSize = new NumericUpDown
             {
                 Minimum = OfflineViewPreferences.MinPointSize, Maximum = OfflineViewPreferences.MaxPointSize,
-                Value = _preferences.PointSize, Width = 58, BackColor = Color.FromArgb(31, 43, 61),
+                Value = _preferences.PointSize, Width = 58, BackColor = FireflyTheme.InputFill,
                 ForeColor = ForeColor, AccessibleName = "屏幕点大小"
             };
             _pointSize.ValueChanged += PointSizeChanged;
@@ -87,8 +88,12 @@ namespace FireflyLite.OfflineVtkViewer
         private static Button MakeButton(string text, EventHandler handler)
         {
             var button = new Button { Text = text, AutoSize = true, Height = 32,
-                FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(47, 52, 78),
-                ForeColor = Color.FromArgb(232, 237, 248) };
+                FlatStyle = FlatStyle.Flat, BackColor = FireflyTheme.SecondaryButtonBack,
+                ForeColor = FireflyTheme.ActionButtonText, UseVisualStyleBackColor = false,
+                AccessibleName = text };
+            button.FlatAppearance.BorderColor = FireflyTheme.SecondaryButtonBorder;
+            button.FlatAppearance.MouseOverBackColor = FireflyTheme.SecondaryButtonHover;
+            button.FlatAppearance.MouseDownBackColor = FireflyTheme.SecondaryButtonPressed;
             button.Click += handler;
             return button;
         }

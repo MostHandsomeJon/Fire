@@ -5,7 +5,7 @@ using FireflyLite.OfflineVtkViewer;
 
 internal static class Program
 {
-    /// <summary>默认运行十六组固定检查；另提供只读的程序集身份审查入口。</summary>
+    /// <summary>默认运行十八组固定检查；另提供只读的程序集身份审查入口。</summary>
     private static int Main(string[] args)
     {
         if (args.Length != 0)
@@ -17,7 +17,7 @@ internal static class Program
             }
             return AuditSdk(args[1], args[2]);
         }
-        var cases = new Action[] { Coalescing, ReentrantRequest, Failures, Percentiles, BoundedSamples, Stop, DiagnosticsDirty, CleanupOrder, CleanupExceptions, SdkDeclarations, SdkIdentityComparison, SdkFileInspection, ModelFilePolicyAccepted, ModelFilePolicyRejected, ViewPreferencesRange, ViewPreferencesFailure };
+        var cases = new Action[] { Coalescing, ReentrantRequest, Failures, Percentiles, BoundedSamples, Stop, DiagnosticsDirty, CleanupOrder, CleanupExceptions, SdkDeclarations, SdkIdentityComparison, SdkFileInspection, ModelFilePolicyAccepted, ModelFilePolicyRejected, ViewPreferencesRange, ViewPreferencesFailure, ImageViewerDetachedCopy, ImageViewerRejectsInvalidFiles };
         int passed = 0;
         foreach (var test in cases)
         {
@@ -275,6 +275,70 @@ internal static class Program
         Require(settings.SetPointSize(4, null) && settings.PointSize == 4, "no model");
         int applied = 0;
         Require(settings.SetPointSize(5, size => applied = size) && applied == 5 && settings.PointSize == 5, "recovery");
+    }
+
+    /// <summary>真实普通静态图像解码后可独占打开及删除原文件，位图仍可读。</summary>
+    private static void ImageViewerDetachedCopy()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "offline-image-view-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            foreach (string extension in new[] { ".png", ".jpg", ".bmp" })
+            {
+                string path = Path.Combine(directory, "sample" + extension);
+                var format = extension == ".png" ? System.Drawing.Imaging.ImageFormat.Png :
+                    extension == ".jpg" ? System.Drawing.Imaging.ImageFormat.Jpeg : System.Drawing.Imaging.ImageFormat.Bmp;
+                using (var original = new System.Drawing.Bitmap(12, 8))
+                {
+                    using (var graphics = System.Drawing.Graphics.FromImage(original))
+                        graphics.Clear(System.Drawing.Color.CornflowerBlue);
+                    original.Save(path, format);
+                }
+                using (var copy = OfflineImageViewer.LoadImage(path))
+                {
+                    // Windows 独占打开必须成功，证明解码方法未留下源文件句柄。
+                    using (var exclusive = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                        Require(exclusive.Length > 0, "source unlocked");
+                    File.Delete(path);
+                    Require(!File.Exists(path) && copy.Width == 12 && copy.Height == 8, "detached dimensions");
+                    var pixel = copy.GetPixel(6, 4);
+                    Require(pixel.B > pixel.R && pixel.G > pixel.R, "detached color");
+                }
+            }
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    /// <summary>拒绝空文件、超限文件、未知后缀及编码不一致的普通图片。</summary>
+    private static void ImageViewerRejectsInvalidFiles()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "offline-image-reject-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string empty = Path.Combine(directory, "empty.png");
+            File.WriteAllBytes(empty, new byte[0]);
+            string oversized = Path.Combine(directory, "large.bmp");
+            using (var stream = File.Create(oversized)) stream.SetLength(32L * 1024 * 1024 + 1);
+            string mismatch = Path.Combine(directory, "wrong.jpg");
+            using (var bitmap = new System.Drawing.Bitmap(3, 2))
+                bitmap.Save(mismatch, System.Drawing.Imaging.ImageFormat.Png);
+            string unsupported = Path.Combine(directory, "sample.txt");
+            File.WriteAllText(unsupported, "ordinary test");
+            foreach (string path in new[] { empty, oversized, mismatch, unsupported })
+            {
+                try
+                {
+                    using (var image = OfflineImageViewer.LoadImage(path))
+                        throw new InvalidOperationException("invalid image accepted");
+                }
+                catch (InvalidDataException) { }
+                using (var exclusive = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    Require(exclusive.CanWrite, "failure releases source");
+            }
+        }
+        finally { Directory.Delete(directory, true); }
     }
 
     /// <summary>释放时取消待处理请求，并忽略迟到回调。</summary>

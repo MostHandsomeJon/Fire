@@ -1,13 +1,55 @@
+using System;
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Windows.Forms;
+using FireflyLite.Application.UI.Theming;
 
 namespace FireflyLite.OfflineVtkViewer
 {
-    /// <summary>独立的普通二维图片查看器，无 VTK 依赖。</summary>
+    /// <summary>独立的普通二维图片查看器，无 VTK 依赖，不与模型关联。</summary>
     internal static class OfflineImageViewer
     {
-        /// <summary>选择本地图片并预览，关闭时确定性释放资源。</summary>
+        private const long MaxFileBytes = 32L * 1024 * 1024;
+        private const long MaxPixels = 16000000L;
+
+        /// <summary>读取普通静态图片，返回由调用方独占的位图；返回前关闭源文件。</summary>
+        /// <param name="path">普通本地图片路径。</param>
+        /// <returns>不再依赖源流的独立位图，调用方负责释放。</returns>
+        internal static Bitmap LoadImage(string path)
+        {
+            // 1、明确支持格式，不能仅凭文件选择框过滤判断真实编码。
+            var extension = Path.GetExtension(path);
+            Guid expected;
+            switch (extension.ToLowerInvariant())
+            {
+                case ".png": expected = ImageFormat.Png.Guid; break;
+                case ".jpg":
+                case ".jpeg": expected = ImageFormat.Jpeg.Guid; break;
+                case ".bmp": expected = ImageFormat.Bmp.Guid; break;
+                default: throw new InvalidDataException("不支持的普通图片格式。");
+            }
+
+            // 2、检查实际打开的流长度；解码期间保持源流有效。
+            //    像素限制在解码后检查，不宣称能够阻止所有解码器内存开销。
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                if (stream.Length == 0 || stream.Length > MaxFileBytes)
+                    throw new InvalidDataException("请选择非空且不超过 32 MiB 的图片。");
+                using (var source = Image.FromStream(stream, false, true))
+                {
+                    if (source.RawFormat.Guid != expected)
+                        throw new InvalidDataException("图片扩展名与实际编码不一致。");
+                    if ((long)source.Width * source.Height > MaxPixels)
+                        throw new InvalidDataException("图片超过 1600 万像素浏览限制。");
+                    // 3、复制后退出两个 using，预览期间不继续锁定源文件。
+                    return new Bitmap(source);
+                }
+            }
+        }
+
+        /// <summary>选择本地图片并预览，关闭时确定性释放窗口与位图。</summary>
+        /// <param name="owner">拥有普通图片对话框的窗口。</param>
         public static void ShowImage(IWin32Window owner)
         {
             using (var dialog = new OpenFileDialog
@@ -18,35 +60,28 @@ namespace FireflyLite.OfflineVtkViewer
             })
             {
                 if (dialog.ShowDialog(owner) != DialogResult.OK) return;
-                var file = new FileInfo(dialog.FileName);
-                if (file.Length == 0 || file.Length > 32L * 1024 * 1024)
-                    throw new InvalidDataException("请选择非空且不超过 32 MiB 的图片。");
-                // 文件流在解码、复制和预览期间保持有效；关闭窗口后解除所有引用。
-                using (var stream = file.OpenRead())
-                using (var source = Image.FromStream(stream, false, true))
+                using (var bitmap = LoadImage(dialog.FileName))
+                using (var window = new Form
                 {
-                    if ((long)source.Width * source.Height > 16000000L)
-                        throw new InvalidDataException("图片超过 1600 万像素浏览限制。");
-                    using (var bitmap = new Bitmap(source))
-                    using (var window = new Form
+                    Text = Path.GetFileName(dialog.FileName) + " — " + bitmap.Width + " × " + bitmap.Height,
+                    ClientSize = new Size(800, 600),
+                    BackColor = FireflyTheme.WindowBack,
+                    StartPosition = FormStartPosition.CenterParent
+                })
+                {
+                    FireflyTheme.Apply(window);
+                    var picture = new PictureBox
                     {
-                        Text = file.Name + " — " + bitmap.Width + " × " + bitmap.Height,
-                        ClientSize = new Size(800, 600),
-                        BackColor = Color.FromArgb(42, 44, 70),
-                        StartPosition = FormStartPosition.CenterParent
-                    })
-                    {
-                        var picture = new PictureBox
-                        {
-                            Dock = DockStyle.Fill,
-                            SizeMode = PictureBoxSizeMode.Zoom,
-                            Image = bitmap,
-                            BackColor = Color.FromArgb(31, 43, 61)
-                        };
-                        window.Controls.Add(picture);
-                        try { window.ShowDialog(owner); }
-                        finally { picture.Image = null; }
-                    }
+                        Dock = DockStyle.Fill,
+                        SizeMode = PictureBoxSizeMode.Zoom,
+                        Image = bitmap,
+                        BackColor = FireflyTheme.ReferenceCanvasBack,
+                        AccessibleName = "普通图片预览",
+                        AccessibleDescription = window.Text
+                    };
+                    window.Controls.Add(picture);
+                    try { window.ShowDialog(owner); }
+                    finally { picture.Image = null; }
                 }
             }
         }

@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using FireflyLite.Application.UI.Theming;
 
 namespace FireflyLite.OfflineVtkViewer
 {
@@ -15,7 +16,8 @@ namespace FireflyLite.OfflineVtkViewer
             Text = "离线 VTK 模型浏览";
             ClientSize = new Size(960, 680);
             MinimumSize = new Size(540, 360);
-            BackColor = Color.FromArgb(42, 44, 70);
+            FireflyTheme.Apply(this);
+            BackColor = FireflyTheme.WindowBack;
             _viewer = new OfflineVtkViewerControl { Dock = DockStyle.Fill };
             Controls.Add(_viewer);
         }

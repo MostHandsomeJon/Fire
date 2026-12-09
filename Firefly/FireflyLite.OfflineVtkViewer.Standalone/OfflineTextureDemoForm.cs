@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Windows.Forms;
+using FireflyLite.Application.UI.Theming;
 using Kitware.VTK;
 
 namespace FireflyLite.OfflineVtkViewer
@@ -30,9 +31,10 @@ namespace FireflyLite.OfflineVtkViewer
             Text = "VTK 固定棋盘纹理演示";
             ClientSize = new Size(640, 480);
             MinimumSize = new Size(360, 280);
-            BackColor = Color.FromArgb(42, 44, 70);
+            FireflyTheme.Apply(this);
+            BackColor = FireflyTheme.WindowBack;
             _view = new RenderWindowControl { Dock = DockStyle.Fill };
-            _status = new Label { Dock = DockStyle.Bottom, Height = 32, ForeColor = Color.White,
+            _status = new Label { Dock = DockStyle.Bottom, Height = 32, ForeColor = FireflyTheme.Text,
                 TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Text = "等待演示初始化" };
             Controls.Add(_view);
             Controls.Add(_status);

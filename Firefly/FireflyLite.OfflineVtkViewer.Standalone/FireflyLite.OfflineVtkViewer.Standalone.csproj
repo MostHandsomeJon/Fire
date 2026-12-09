@@ -39,6 +39,7 @@
     <Compile Include="OfflineFilePolicy.cs"/>
     <Compile Include="OfflineCameraController.cs"/>
     <Compile Include="OfflineImageViewer.cs"/>
+    <Compile Include="..\FireflyLite.Application.UI\Theming\FireflyTheme.cs"><Link>FireflyTheme.cs</Link></Compile>
     <Compile Include="OfflineOrientationMarker.cs"/>
     <Compile Include="OfflineTextureDemoForm.cs"/>
   </ItemGroup>
