@@ -8,7 +8,7 @@ namespace FireflyLite.OfflineUvViewer
     {
         #region 入口方法
 
-        /// <summary>无参数时打开演示窗口，指定 --self-test 时运行十三项绘制检查。</summary>
+        /// <summary>无参数时打开演示窗口，指定 --self-test 时运行十六项显示及报告检查。</summary>
         /// <param name="args">命令行参数。</param>
         /// <returns>正常退出或检查通过为 0；检查失败为 1；参数错误为 2。</returns>
         [STAThread]

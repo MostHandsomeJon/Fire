@@ -32,6 +32,8 @@
     <Compile Include="OfflineUvViewerForm.cs" />
     <Compile Include="ShapeComparisonPainter.cs" />
     <Compile Include="ShapeComparisonForm.cs" />
+    <Compile Include="ShapeComparisonSession.cs" />
+    <Compile Include="ShapeComparisonReport.cs" />
     <Compile Include="UvViewerChecks.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

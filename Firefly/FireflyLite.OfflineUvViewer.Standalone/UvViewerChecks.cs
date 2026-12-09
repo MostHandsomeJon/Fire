@@ -10,7 +10,7 @@ namespace FireflyLite.OfflineUvViewer
     {
         #region 测试入口
 
-        /// <summary>执行固定十三项显示检查。</summary>
+        /// <summary>执行固定十六项显示及报告检查。</summary>
         /// <returns>全部通过返回 0，任一失败返回 1。</returns>
         internal static int Run()
         {
@@ -29,7 +29,10 @@ namespace FireflyLite.OfflineUvViewer
                 Check("selection highlight and clear", SelectionHighlight);
                 Check("shape comparison scale", ShapeScale);
                 Check("shape degeneration and clip", ShapeDegeneration);
-                Console.WriteLine("Offline UV viewer checks: 13 / 13");
+                Check("shape sample navigation", ShapeNavigation);
+                Check("shape report scope", ShapeReportScope);
+                Check("shape report invariant and invalid metrics", ShapeReportFormat);
+                Console.WriteLine("Offline UV viewer checks: 16 / 16");
                 return 0;
             }
             catch (Exception ex)
@@ -319,6 +322,81 @@ namespace FireflyLite.OfflineUvViewer
                         }
                 Require(left > 100 && right == 0, "degenerate no fill");
             }
+        }
+
+        #endregion
+
+        #region 固定样本与报告检查
+
+        /// <summary>样本导航具有固定边界、重复选择去重及独立窗口状态。</summary>
+        private static void ShapeNavigation()
+        {
+            var session = new ShapeComparisonSession();
+            var other = new ShapeComparisonSession();
+            int notifications = 0;
+            session.Changed += (sender, args) => notifications++;
+            Require(session.Samples.Count == 6 && session.SelectedIndex == 0 && !session.CanPrevious &&
+                session.CanNext, "initial navigation");
+            session.Previous();
+            session.Select(0);
+            Require(notifications == 0, "initial boundary deduplicated");
+            session.Next();
+            Require(session.SelectedIndex == 1 && session.Current.Name == "横向拉伸" &&
+                notifications == 1, "next sample");
+            session.Select(5);
+            session.Next();
+            Require(!session.CanNext && session.Current.IsDegenerate && notifications == 2, "last boundary");
+            session.Previous();
+            Require(session.Current.IsReversed && notifications == 3, "previous sample");
+            try { session.Select(-1); throw new InvalidOperationException("invalid selection accepted"); }
+            catch (ArgumentOutOfRangeException) { }
+            Require(session.SelectedIndex == 4 && notifications == 3 && other.SelectedIndex == 0,
+                "invalid unchanged and independent session");
+        }
+
+        /// <summary>当前报告与全部报告使用相同数据且汇总不改变当前样本。</summary>
+        private static void ShapeReportScope()
+        {
+            var session = new ShapeComparisonSession();
+            session.Select(1);
+            string current = ShapeComparisonReport.Build(session, false);
+            Require(current.Contains("[02] 横向拉伸") && current.Contains("面积比例：1.500") &&
+                !current.Contains("[01]") && !current.Contains("[03]"), "current scope");
+            string all = ShapeComparisonReport.Build(session, true);
+            int last = -1;
+            for (int i = 0; i < 6; i++)
+            {
+                int position = all.IndexOf("[" + (i + 1).ToString("D2",
+                    System.Globalization.CultureInfo.InvariantCulture) + "] " + session.Samples[i].Name,
+                    StringComparison.Ordinal);
+                Require(position > last, "fixed report order " + i);
+                last = position;
+            }
+            Require(session.SelectedIndex == 1 && current == ShapeComparisonReport.Build(session, false),
+                "report scope does not change selection");
+        }
+
+        /// <summary>区域文化不会改变报告小数，退化及反向结果有明确文字。</summary>
+        private static void ShapeReportFormat()
+        {
+            var session = new ShapeComparisonSession();
+            var thread = System.Threading.Thread.CurrentThread;
+            var original = thread.CurrentCulture;
+            try
+            {
+                thread.CurrentCulture = new System.Globalization.CultureInfo("en-US");
+                string first = ShapeComparisonReport.Build(session, true);
+                thread.CurrentCulture = new System.Globalization.CultureInfo("fr-FR");
+                Require(first == ShapeComparisonReport.Build(session, true), "invariant report");
+                session.Select(4);
+                Require(ShapeComparisonReport.Build(session, false).Contains("绕序：反向"), "mirror report");
+                session.Select(5);
+                string degenerate = ShapeComparisonReport.Build(session, false);
+                Require(degenerate.Contains("最大内角差：不可用（退化）") && degenerate.Contains("绕序：不可用") &&
+                    degenerate.Contains("退化：是") && degenerate.Contains("非 STL 展开误差"),
+                    "degenerate and report boundary");
+            }
+            finally { thread.CurrentCulture = original; }
         }
 
         #endregion
