@@ -8,13 +8,14 @@ namespace FireflyLite.OfflineUvViewer
     {
         #region 入口方法
 
-        /// <summary>无参数时打开演示窗口；--self-test 执行二十项托管检查；--window-test 执行五项窗口检查。</summary>
+        /// <summary>无参数时打开演示窗口；--self-test 执行二十项托管检查；--window-test 执行五项窗口检查；--curvature-study 执行固定角亏教学对照。</summary>
         /// <param name="args">命令行参数。</param>
         /// <returns>正常退出或检查通过为 0；检查失败为 1；参数错误为 2。</returns>
         [STAThread]
         private static int Main(string[] args)
         {
             if (args.Length == 1 && args[0] == "--self-test") return UvViewerChecks.Run();
+            if (args.Length == 1 && args[0] == "--curvature-study") return FixedCurvatureStudy.Run();
             bool windowTest = args.Length == 1 && args[0] == "--window-test";
             if (args.Length != 0 && !windowTest) return 2;
             // 窗口级自动检查中的普通异常向测试入口传播，而不是打开未处理异常对话框。

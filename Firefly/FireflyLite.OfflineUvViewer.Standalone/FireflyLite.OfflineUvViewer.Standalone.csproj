@@ -23,6 +23,7 @@
     </ProjectReference>
     <Compile Include="..\FireflyLite.Application.UI\Theming\FireflyTheme.cs"><Link>FireflyTheme.cs</Link></Compile>
     <Compile Include="Program.cs" />
+    <Compile Include="FixedCurvatureStudy.cs" />
     <Compile Include="FixedChartSelection.cs" />
     <Compile Include="FixedChartPainter.cs" />
     <Compile Include="CubePreviewPainter.cs" />

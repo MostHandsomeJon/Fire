@@ -37,6 +37,13 @@ jobs:
           $exitCode = $LASTEXITCODE
           $output | Write-Host
           if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 5 -or $output -notcontains 'Offline UV window checks: 5 / 5') { throw 'UV window checks failed.' }
+      - name: Verify four fixed mathematical angle examples
+        shell: powershell
+        run: |
+          $output = & ./Firefly/FireflyLite.OfflineUvViewer.Standalone/bin/Release/FireflyLite.OfflineUvViewer.exe --curvature-study
+          $exitCode = $LASTEXITCODE
+          $output | Write-Host
+          if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 4 -or $output -notcontains 'Fixed curvature study: 4 / 4') { throw 'Fixed mathematical study failed.' }
       - name: Stage and validate standalone delivery
         timeout-minutes: 3
         shell: powershell
@@ -52,7 +59,7 @@ jobs:
           foreach ($name in @('FireflyLite.OfflineUvViewer.exe', 'FireflyLite.Geometry.dll')) {
             Copy-Item -LiteralPath (Join-Path $build $name) -Destination $stage
           }
-          foreach ($name in @('README.md', 'ACCEPTANCE.md', 'MANUAL_ACCEPTANCE.md', 'DELIVERY.md')) {
+          foreach ($name in @('README.md', 'ACCEPTANCE.md', 'MANUAL_ACCEPTANCE.md', 'DELIVERY.md', 'CURVATURE_STUDY.md')) {
             Copy-Item -LiteralPath (Join-Path $project $name) -Destination $stage
           }
           # Include the generated runtime config only if MSBuild produced one.
@@ -73,6 +80,11 @@ jobs:
             $output | Write-Host
             if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 5 -or $output -notcontains 'Offline UV window checks: 5 / 5') { throw 'Staged window-test failed.' }
             $output | Set-Content -LiteralPath (Join-Path $stage 'window-test.log') -Encoding UTF8
+            $output = & $exe --curvature-study
+            $exitCode = $LASTEXITCODE
+            $output | Write-Host
+            if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 4 -or $output -notcontains 'Fixed curvature study: 4 / 4') { throw 'Staged fixed mathematical study failed.' }
+            $output | Set-Content -LiteralPath (Join-Path $stage 'curvature-study.log') -Encoding UTF8
           }
           finally { Pop-Location }
 
@@ -86,6 +98,7 @@ jobs:
             framework = '.NET Framework 4.8.1'
             self_test = '20/20'
             window_test = '5/5'
+            curvature_study = '4/4'
             scope = 'standalone fixed synthetic graphics only'
           }
           $metadata | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage 'build-info.json') -Encoding UTF8

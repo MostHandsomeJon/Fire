@@ -82,3 +82,7 @@
 ## 第十二阶段：公开资料调研及交付核验
 
 UV Viewer #11 构建及交付目录复验均通过，artifact 已上传。普通图形学公开项目定位、授权及现有显示模块的审查记录见 [OPEN_SOURCE_REVIEW.md](OPEN_SOURCE_REVIEW.md)。本次仅更新文档，不引入依赖或修改可执行行为。
+
+## 固定数学研究：局部角亏与平面表示限制
+
+上一轮 385dab4 的 VTK Managed #19、UV Viewer #13 和 Integration #179 均成功。新增 --curvature-study，仅核对四种预设数学例子的角度算术，不读取或处理网格、不输出坐标。参见 [CURVATURE_STUDY.md](CURVATURE_STUDY.md)。保留原 20+5 组测试，CI 和交付目录另验证四个固定数学例子。新结果以实际 CI 为准。
