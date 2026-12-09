@@ -1,5 +1,7 @@
 using System;
 using System.Drawing;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.IO;
 using System.Reflection;
 using System.Windows.Forms;
@@ -15,7 +17,7 @@ namespace FireflyLite.OfflineUvViewer
     {
         #region 测试入口
 
-        /// <summary>在 STA 线程执行三组窗口级检查，失败返回非零退出码。</summary>
+        /// <summary>在 STA 线程执行五组窗口级检查，失败返回非零退出码。</summary>
         /// <returns>全部通过为 0，否则为 1。</returns>
         internal static int Run()
         {
@@ -24,7 +26,9 @@ namespace FireflyLite.OfflineUvViewer
                 Check("window preferences and lifetime", PreferencesAndLifetime);
                 Check("window fixed chart event and repaint", ChartEvents);
                 Check("window repeated modal analysis", RepeatedAnalysis);
-                Console.WriteLine("Offline UV window checks: 3 / 3");
+                Check("window toolbar and minimum layout", ResponsiveLayout);
+                Check("window repeated render and release", RepeatedRenderAndRelease);
+                Console.WriteLine("Offline UV window checks: 5 / 5");
                 return 0;
             }
             catch (Exception error)
@@ -193,6 +197,164 @@ namespace FireflyLite.OfflineUvViewer
                 }
             });
         }
+
+        #endregion
+
+        #region 布局及短周期资源检查
+
+        /// <summary>检查主窗口及分析窗口的常规、缩小与最小尺寸；不改变系统 DPI。</summary>
+        private static void ResponsiveLayout()
+        {
+            var preferences = PreviewDisplayPreferences.Defaults();
+            using (var main = new OfflineUvViewerForm(preferences, null, "独立布局检查"))
+            {
+                ShowWindow(main);
+                var toolbar = Find<FlowLayoutPanel>(main, item => true);
+                var atlas = Find<UvAtlasControl>(main, item => true);
+                var cube = Find<CubePreviewControl>(main, item => true);
+                // 1、尺寸变化后处理实际布局消息；确认工具栏内全部操作控件未被裁切。
+                foreach (var size in new[] { main.Size, new Size(800, 480), main.MinimumSize })
+                {
+                    main.Size = size;
+                    System.Windows.Forms.Application.DoEvents();
+                    RequireToolbarLayout(toolbar, main);
+                    Require(atlas.Visible && cube.Visible && atlas.ClientSize.Width > 64 &&
+                        atlas.ClientSize.Height > 64 && cube.ClientSize.Width > 64 &&
+                        cube.ClientSize.Height > 64, "main canvas usable: " + main.Size);
+                    Require(!atlas.Bounds.IntersectsWith(cube.Bounds), "main canvases disjoint");
+                    Console.WriteLine("LAYOUT main " + main.Size + " toolbar " + toolbar.Size);
+                }
+                main.Close();
+                Require(main.IsDisposed, "layout main disposed");
+            }
+
+            // 2、分析窗口作为普通测试窗体展示；模态行为仍由既有第三组检查负责。
+            using (var analysis = new ShapeComparisonForm(preferences))
+            {
+                ShowWindow(analysis);
+                var toolbar = Find<FlowLayoutPanel>(analysis, item => true);
+                var report = Find<TextBox>(analysis, item => item.AccessibleName == "固定图形指标报告");
+                foreach (var size in new[] { analysis.Size, new Size(760, 520), analysis.MinimumSize })
+                {
+                    analysis.Size = size;
+                    System.Windows.Forms.Application.DoEvents();
+                    RequireToolbarLayout(toolbar, analysis);
+                    Require(report.Visible && report.ClientSize.Width > 64 && report.ClientSize.Height > 48,
+                        "report usable: " + analysis.Size);
+                    Require(!toolbar.RectangleToScreen(toolbar.ClientRectangle).IntersectsWith(
+                        report.RectangleToScreen(report.ClientRectangle)), "toolbar and report disjoint");
+                    Console.WriteLine("LAYOUT analysis " + analysis.Size + " toolbar " + toolbar.Size);
+                }
+                analysis.Close();
+                Require(analysis.IsDisposed, "layout analysis disposed");
+            }
+        }
+
+        /// <summary>检查实际工具栏及全部子控件边界，允许正常换行但不允许重叠。</summary>
+        /// <param name="toolbar">实际窗口内的工具栏。</param>
+        /// <param name="owner">工具栏所属窗体。</param>
+        private static void RequireToolbarLayout(FlowLayoutPanel toolbar, Form owner)
+        {
+            Require(toolbar.Visible && owner.RectangleToScreen(owner.ClientRectangle).Contains(
+                toolbar.RectangleToScreen(toolbar.ClientRectangle)), "toolbar inside window: " + owner.Size);
+            for (int i = 0; i < toolbar.Controls.Count; i++)
+            {
+                Control child = toolbar.Controls[i];
+                // Bounds 均处于同一父控件坐标系，不依赖桌面绝对位置或显示器原点。
+                Require(child.Visible && child.Width > 0 && child.Height > 0 &&
+                    toolbar.ClientRectangle.Contains(child.Bounds),
+                    "toolbar control clipped: " + child.Text + " at " + owner.Size);
+                for (int j = 0; j < i; j++)
+                    Require(!child.Bounds.IntersectsWith(toolbar.Controls[j].Bounds),
+                        "toolbar overlap: " + child.Text);
+            }
+        }
+
+        /// <summary>记录短周期重复创建、绘制、关闭后的资源计数与控件释放结果。</summary>
+        private static void RepeatedRenderAndRelease()
+        {
+            // 1、先预热两轮，避免将首次字体及窗口系统初始化误记为泄漏。
+            int originalCount = System.Windows.Forms.Application.OpenForms.Count;
+            for (int i = 0; i < 2; i++) RunRenderCycle();
+            LogResources("warmup");
+
+            // 2、两批各八轮，逐轮检查窗口、子控件及句柄释放；记录而不设置武断的资源阈值。
+            for (int batch = 1; batch <= 2; batch++)
+            {
+                for (int i = 0; i < 8; i++)
+                {
+                    RunRenderCycle();
+                    Require(System.Windows.Forms.Application.OpenForms.Count == originalCount,
+                        "unexpected open form after cycle");
+                }
+                LogResources("batch" + batch);
+            }
+        }
+
+        /// <summary>运行一次独立固定示例的窗口显示、实际位图绘制及释放。</summary>
+        private static void RunRenderCycle()
+        {
+            var preferences = PreviewDisplayPreferences.Defaults();
+            using (var form = new OfflineUvViewerForm(preferences, null, "短周期资源检查"))
+            {
+                ShowWindow(form);
+                var atlas = Find<UvAtlasControl>(form, item => true);
+                var cube = Find<CubePreviewControl>(form, item => true);
+                // 1、实际切换普通显示复选项，并使用真实画布进行 GDI+ 位图绘制。
+                Find<CheckBox>(form, item => item.Text == "固定棋盘").Checked = false;
+                RenderControl(atlas);
+                RenderControl(cube);
+                form.Close();
+                Require(form.IsDisposed && !form.IsHandleCreated && atlas.IsDisposed &&
+                    !atlas.IsHandleCreated && cube.IsDisposed && !cube.IsHandleCreated,
+                    "main render cycle release");
+            }
+
+            using (var form = new ShapeComparisonForm(preferences))
+            {
+                ShowWindow(form);
+                var choices = Find<ComboBox>(form, item => true);
+                choices.SelectedIndex = 5;
+                var report = Find<TextBox>(form, item => item.AccessibleName == "固定图形指标报告");
+                Require(report.Text.Contains("退化：是"), "cycle report");
+                form.Close();
+                Require(form.IsDisposed && !form.IsHandleCreated &&
+                    choices.IsDisposed && !choices.IsHandleCreated &&
+                    report.IsDisposed && !report.IsHandleCreated, "analysis cycle release");
+            }
+            System.Windows.Forms.Application.DoEvents();
+        }
+
+        /// <summary>将普通显示控件实际绘制到临时位图并立即释放位图资源。</summary>
+        /// <param name="control">固定示例控件。</param>
+        private static void RenderControl(Control control)
+        {
+            Require(control.Width > 0 && control.Height > 0, "render control size");
+            using (var bitmap = new Bitmap(control.Width, control.Height))
+                control.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
+        }
+
+        /// <summary>记录当前进程句柄、GDI 及 USER 对象数量，供日志对比。</summary>
+        /// <param name="stage">计数采样阶段。</param>
+        private static void LogResources(string stage)
+        {
+            using (var process = Process.GetCurrentProcess())
+            {
+                process.Refresh();
+                // GetGuiResources 为 Windows 普通界面资源计数；零值不能证明计数调用有效。
+                uint gdi = GetGuiResources(process.Handle, 0);
+                uint user = GetGuiResources(process.Handle, 1);
+                Console.WriteLine("RESOURCE " + stage + " handles=" + process.HandleCount +
+                    " gdi=" + gdi + " user=" + user + " (zero may mean unavailable)");
+            }
+        }
+
+        /// <summary>读取当前 Windows 进程的 GUI 对象计数，仅用于测试诊断。</summary>
+        /// <param name="process">当前进程句柄。</param>
+        /// <param name="flags">0 为 GDI 对象，1 为 USER 对象。</param>
+        /// <returns>对象数量；零值可能表示无对象或调用失败。</returns>
+        [DllImport("user32.dll")]
+        private static extern uint GetGuiResources(IntPtr process, uint flags);
 
         #endregion
 

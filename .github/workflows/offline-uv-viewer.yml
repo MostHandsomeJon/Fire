@@ -29,11 +29,11 @@ jobs:
           $exitCode = $LASTEXITCODE
           $output | Write-Host
           if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 20 -or $output -notcontains 'Offline UV viewer checks: 20 / 20') { throw 'UV viewer checks failed.' }
-      - name: Execute three actual WinForms window checks
+      - name: Execute five actual WinForms window checks
         timeout-minutes: 2
         shell: powershell
         run: |
           $output = & ./Firefly/FireflyLite.OfflineUvViewer.Standalone/bin/Release/FireflyLite.OfflineUvViewer.exe --window-test
           $exitCode = $LASTEXITCODE
           $output | Write-Host
-          if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 3 -or $output -notcontains 'Offline UV window checks: 3 / 3') { throw 'UV window checks failed.' }
+          if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 5 -or $output -notcontains 'Offline UV window checks: 5 / 5') { throw 'UV window checks failed.' }

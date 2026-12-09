@@ -39,7 +39,7 @@ namespace FireflyLite.OfflineUvViewer
             var atlas = new UvAtlasControl(preview) { Dock = DockStyle.Fill, Margin = new Padding(0) };
             var cube = new CubePreviewControl(preview) { Dock = DockStyle.Fill, Margin = new Padding(0) };
             var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true,
-                Padding = new Padding(8, 4, 8, 4), WrapContents = true };
+                AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 4, 8, 4), WrapContents = true };
             var mesh = PreviewControlFactory.MakeOption("三角网格", _preferences.Mesh);
             var labels = PreviewControlFactory.MakeOption("区域编号", _preferences.Labels);
             var checker = PreviewControlFactory.MakeOption("固定棋盘", _preferences.Checker);
