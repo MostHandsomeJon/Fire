@@ -917,6 +917,23 @@ namespace FireflyLite.Hardware.OfflineChecks
                 Require(DeviceSettingsViewModelBuilder.BuildDetail(assembly, invalid) == null,
                     "Noncanonical row identity accepted");
 
+            // 详情不将全局问题或空白 Key 的诊断归入某条资料，也不把缺失资源显示为通过。
+            var blankDetail = DeviceSettingsViewModelBuilder.BuildDetail(assembly, "C3");
+            Require(blankDetail.StatusText.Contains("已记录问题 0")
+                && blankDetail.StatusText.Contains("Key 缺失")
+                && blankDetail.StatusText.Contains("资源异常 3") && !blankDetail.IsOk,
+                "Blank identity detail attributed unassigned issues or hid missing resources");
+            var globalOnly = new DeviceAssembly();
+            globalOnly.Galvos.Add(new GalvoAssembly { Key = null });
+            globalOnly.Issues.Add(new AssemblyIssue(null, AssemblyResourceType.Device, null, "Key", "global"));
+            var detail = DeviceSettingsViewModelBuilder.BuildDetail(globalOnly, "G0");
+            Require(detail.Title == "—" && detail.StatusText.Contains("已记录问题 0")
+                && detail.StatusText.Contains("资源异常 2") && !detail.IsOk,
+                "Global diagnostic attributed to missing identity");
+            var missing = DeviceSettingsViewModelBuilder.BuildDetail(assembly, "C1");
+            Require(missing.StatusText.Contains("已记录问题 1") && !missing.IsOk,
+                "Exact identity diagnostic lost");
+
             // 2、保留每条诊断的原始内容及顺序；提示文案不修改原始 Key 或消息。
             for (int i = 0; i < rows.Count; i++)
             {
