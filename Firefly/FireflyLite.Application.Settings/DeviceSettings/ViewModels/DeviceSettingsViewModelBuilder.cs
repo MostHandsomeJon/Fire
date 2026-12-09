@@ -381,6 +381,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
                 camera.Extrinsic != null, extrinsic != null,
                 () => ExtrinsicContent(camera.Extrinsic)));
 
+            CompleteDetailDisplay(detail);
             return detail;
         }
 
@@ -410,6 +411,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
                 reference != null && !string.IsNullOrWhiteSpace(reference.CorrectionPath),
                 () => WithData(CorrectionContent(galvo.CorrectionFullPath), galvo.CorrectionFullPath)));
 
+            CompleteDetailDisplay(detail);
             return detail;
         }
 
@@ -431,11 +433,27 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
             {
                 Key = key,
                 Kind = kind,
-                Title = string.IsNullOrWhiteSpace(name) ? key : name,
+                Title = OrDash(string.IsNullOrWhiteSpace(name) ? key : name),
                 Subtitle = subtitle,
-                IsOk = issues == 0,
-                StatusText = issues == 0 ? scope + " · 装配通过" : scope + " · " + issues + " 个问题"
+                IsOk = issues == 0 && !string.IsNullOrWhiteSpace(key),
+                StatusText = scope + " · 已记录问题 " + issues.ToString(CultureInfo.InvariantCulture)
             };
+        }
+
+        /// <summary>在资源行生成后完善只读详情的显示摘要。</summary>
+        /// <param name="detail">已生成资源列表的详情视图模型。</param>
+        private static void CompleteDetailDisplay(DeviceDetail detail)
+        {
+            // 1、空白身份没有可归属的设备诊断，不能用零问题表示配置已验证。
+            if (string.IsNullOrWhiteSpace(detail.Key))
+                detail.StatusText += " · Key 缺失";
+
+            // 2、复用现有资源行的展示结果；仅影响详情标题文字及颜色。
+            // 不新增业务校验，不改变资源对象、配置文件或运行许可。
+            int resourceIssues = detail.Resources.Count(row => !row.IsOk);
+            if (resourceIssues > 0)
+                detail.StatusText += " · 资源异常 " + resourceIssues.ToString(CultureInfo.InvariantCulture);
+            detail.IsOk = detail.IsOk && resourceIssues == 0;
         }
 
         /// <summary>
@@ -461,7 +479,8 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
             bool configured,
             System.Func<ResourceContent> buildContent)
         {
-            int issues = assembly.Issues.Count(i => i.DeviceKey == deviceKey && i.ResourceType == type);
+            // 空白身份不关联全局或未归属诊断，与公共只读清单保持一致。
+            int issues = string.IsNullOrWhiteSpace(deviceKey) ? 0 : assembly.Issues.Count(i => i.DeviceKey == deviceKey && i.ResourceType == type);
             ResourceRow row = new ResourceRow
             {
                 Id = type.ToString(),
@@ -566,8 +585,8 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         /// <returns>问题条数。</returns>
         private static int CountIssues(DeviceAssembly assembly, string deviceKey)
         {
-            // 1、按设备 Key 过滤问题列表。
-            return assembly.Issues.Count(i => i.DeviceKey == deviceKey);
+            // 1、只关联非空原始 Key；空白及全局诊断保留在全局问题清单。
+            return string.IsNullOrWhiteSpace(deviceKey) ? 0 : assembly.Issues.Count(i => i.DeviceKey == deviceKey);
         }
 
         /// <summary>
