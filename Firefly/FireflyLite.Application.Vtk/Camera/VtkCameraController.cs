@@ -8,6 +8,7 @@ namespace FireflyLite.Application.Vtk
     {
         #region 字段
 
+        /// <summary>借用视口 Renderer，生命周期由视口或原生宿主控制。</summary>
         private readonly vtkRenderer _renderer;
 
         #endregion
@@ -15,6 +16,7 @@ namespace FireflyLite.Application.Vtk
         #region 构造方法
 
         /// <summary>接收宿主的显示 Renderer。</summary>
+        /// <param name="renderer">已初始化的普通视口 Renderer。</param>
         public VtkCameraController(vtkRenderer renderer)
         {
             _renderer = renderer ?? throw new ArgumentNullException(nameof(renderer));
@@ -43,9 +45,11 @@ namespace FireflyLite.Application.Vtk
         /// <summary>切换视图投影；先读取原生状态，成功后更新界面缓存。</summary>
         public void ToggleProjection()
         {
+            // 获取实际相机状态，不依赖可能过时的界面缓存。
             var camera = _renderer.GetActiveCamera();
             if (camera.GetParallelProjection() != 0) camera.ParallelProjectionOff();
             else camera.ParallelProjectionOn();
+            // 读取调用后的实际状态，供宿主更新下一次操作名称。
             Parallel = camera.GetParallelProjection() != 0;
         }
 

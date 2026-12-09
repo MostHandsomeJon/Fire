@@ -13,10 +13,15 @@ namespace FireflyLite.Application.Vtk
         /// <summary>借用宿主 Renderer，不由场景释放。</summary>
         private readonly vtkRenderer _renderer;
         // 仅保存成功接管的管线；候选对象由加载方法暂时拥有。
+        /// <summary>已提交模型的 Reader；拥有原始输出管线。</summary>
         private vtkAlgorithm _reader;
+        /// <summary>纯点 PLY 的可选顶点过滤器；面模型时为空。</summary>
         private vtkVertexGlyphFilter _glyph;
+        /// <summary>将当前 Reader 或 Glyph 的输出连接到显示 Actor。</summary>
         private vtkPolyDataMapper _mapper;
+        /// <summary>已加入 Renderer 的当前模型显示对象。</summary>
         private vtkActor _actor;
+        /// <summary>永久释放标记，避免重复清理并阻止后续场景操作。</summary>
         private bool _disposed;
 
         #endregion
@@ -37,6 +42,7 @@ namespace FireflyLite.Application.Vtk
         #region 构造方法
 
         /// <summary>接收宿主拥有的 Renderer；场景只管理自己创建的模型对象。</summary>
+        /// <param name="renderer">由视口拥有或借用的 Renderer；场景不负责释放。</param>
         public VtkSceneRenderer(vtkRenderer renderer)
         {
             _renderer = renderer ?? throw new ArgumentNullException(nameof(renderer));
@@ -47,8 +53,12 @@ namespace FireflyLite.Application.Vtk
         #region 模型加载与显示
 
         /// <summary>验证并读取普通本地模型，候选管线完整后才替换已有模型。</summary>
+        /// <param name="path">本地 STL 或 PLY 文件路径。</param>
+        /// <param name="pointSize">显示用屏幕点大小，范围由窗口显示偏好定义。</param>
+        /// <returns>成功接管后形成的不可变显示摘要，不返回原生对象。</returns>
         public ModelDisplayInfo LoadModel(string path, int pointSize)
         {
+            // 先确认生命周期、显示参数和基本文件约束，再建立任何候选原生对象。
             EnsureAvailable();
             if (pointSize < VtkViewPreferences.MinPointSize || pointSize > VtkViewPreferences.MaxPointSize)
                 throw new ArgumentOutOfRangeException(nameof(pointSize));
@@ -128,6 +138,7 @@ namespace FireflyLite.Application.Vtk
         }
 
         /// <summary>切换普通显示属性，不重建源模型。</summary>
+        /// <param name="mode">当前模型允许的普通显示模式。</param>
         public void SetDisplayMode(DisplayMode mode)
         {
             EnsureAvailable();
@@ -146,6 +157,7 @@ namespace FireflyLite.Application.Vtk
         }
 
         /// <summary>只更新现有 Actor 的屏幕点大小，不重新读取或改变模型。</summary>
+        /// <param name="size">屏幕点大小，须处于规定范围内。</param>
         public void SetPointSize(int size)
         {
             EnsureAvailable();
@@ -175,6 +187,7 @@ namespace FireflyLite.Application.Vtk
         /// <summary>先撤销字段所有权，再清理旧管线，避免重复释放旧引用。</summary>
         private void ReleaseModel()
         {
+            // 先将旧资源转移到局部变量，字段不再表示任何可用模型。
             var actor = _actor; _actor = null;
             var mapper = _mapper; _mapper = null;
             var glyph = _glyph; _glyph = null;
@@ -185,9 +198,16 @@ namespace FireflyLite.Application.Vtk
         }
 
         /// <summary>按依赖逆序清理模型；仅移除尝试加入场景的 Actor。</summary>
+        /// <param name="actor">待移除并释放的显示 Actor，可为空。</param>
+        /// <param name="mapper">依赖上游管线的 Mapper，可为空。</param>
+        /// <param name="glyph">可选顶点过滤器，可为空。</param>
+        /// <param name="reader">模型 Reader，可为空。</param>
+        /// <param name="attached">是否已尝试把 Actor 加入 Renderer；为 true 才尝试移除。</param>
+        /// <returns>全部普通清理异常的汇总；无异常返回 null。</returns>
         private AggregateException ReleasePipeline(vtkActor actor, vtkPolyDataMapper mapper,
             vtkVertexGlyphFilter glyph, vtkAlgorithm reader, bool attached)
         {
+            // 移除显示对象后逆序释放依赖；普通异常不阻止剩余清理。
             return ResourceCleanup.Run(
                 () => { if (attached && actor != null) _renderer.RemoveActor(actor); },
                 () => actor?.Dispose(),
@@ -197,6 +217,7 @@ namespace FireflyLite.Application.Vtk
         }
 
         /// <summary>保留普通清理异常，不覆盖前一次失败证据。</summary>
+        /// <param name="error">本次清理产生的异常汇总；无异常时为空。</param>
         private void RememberCleanupError(AggregateException error)
         {
             if (error == null) return;

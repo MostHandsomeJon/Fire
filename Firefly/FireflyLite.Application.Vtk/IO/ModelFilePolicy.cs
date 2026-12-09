@@ -16,9 +16,12 @@ namespace FireflyLite.Application.Vtk
         #region 文件校验
 
         /// <summary>检查本地文件后缀、存在性、非空及大小限制。</summary>
+        /// <param name="path">用户选定的本地普通模型路径。</param>
+        /// <returns>通过基本文件约束的 FileInfo；不代表文件已被原生解析。</returns>
         public static FileInfo ValidateModel(string path)
         {
             if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("请选择模型文件。", nameof(path));
+            // 后缀比较不区分大小写；先检查文件属性，不在此方法读取模型内容。
             var file = new FileInfo(path);
             bool supported = string.Equals(file.Extension, ".stl", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(file.Extension, ".ply", StringComparison.OrdinalIgnoreCase);

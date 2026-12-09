@@ -8,8 +8,11 @@ namespace FireflyLite.Application.Vtk
     {
         #region 原生标识资源
 
+        /// <summary>独立方向标识图元，由本类拥有。</summary>
         private vtkAxesActor _axes;
+        /// <summary>借用视口交互器的方向标识 Widget，由本类拥有。</summary>
         private vtkOrientationMarkerWidget _widget;
+        /// <summary>永久释放标记；禁止重复初始化和重复释放。</summary>
         private bool _disposed;
 
         #endregion
@@ -26,6 +29,7 @@ namespace FireflyLite.Application.Vtk
         #region 显隐控制
 
         /// <summary>首次显示时建立标识，之后只切换可见性。</summary>
+        /// <param name="window">已初始化的原生窗口，用于借用其现有交互器。</param>
         public void Toggle(vtkRenderWindow window)
         {
             if (_disposed) throw new ObjectDisposedException(nameof(VtkOrientationMarker));
@@ -69,6 +73,7 @@ namespace FireflyLite.Application.Vtk
         /// <summary>先关闭 Widget 的事件处理，再释放 Widget 及其标识。</summary>
         private void ReleaseMarker()
         {
+            // 先撤销持有字段，再关闭事件并按 Widget、Axes 的依赖顺序释放。
             var widget = _widget; _widget = null;
             var axes = _axes; _axes = null;
             Visible = false;

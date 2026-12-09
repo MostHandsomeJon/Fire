@@ -20,19 +20,31 @@ namespace FireflyLite.Application.Vtk
         private readonly RenderWindowControl _view;
         /// <summary>同一 UI 线程中的主动刷新和低频诊断调度。</summary>
         private readonly Timer _refreshTimer, _diagnosticsTimer;
+        /// <summary>操作反馈、低频渲染统计与当前模型摘要；三者分别更新，避免错误覆盖模型身份。</summary>
         private readonly Label _status, _diagnostics, _modelInfo;
+        /// <summary>普通浏览工具栏命令，统一由 UpdateCommands 根据视口和模型状态更新。</summary>
         private readonly Button _open, _fit, _surface, _wire, _points, _projection, _clear, _axes;
+        /// <summary>屏幕点大小输入框，不代表模型几何尺寸。</summary>
         private readonly NumericUpDown _pointSize;
+        /// <summary>当前窗口独立的显示偏好，跨模型加载保留，不跨窗口共享。</summary>
         private readonly VtkViewPreferences _preferences = new VtkViewPreferences();
+        /// <summary>失败回滚输入值期间抑制 ValueChanged 递归处理。</summary>
         private bool _restoringPointSize;
+        /// <summary>视口拥有的方向标识控制器，早于原生交互器释放。</summary>
         private VtkOrientationMarker _orientation;
+        /// <summary>借用 Renderer 的普通浏览相机控制器，不拥有原生相机。</summary>
         private VtkCameraController _camera;
         /// <summary>显示 Renderer；仅自行创建时拥有释放权。</summary>
         private vtkRenderer _renderer;
+        /// <summary>记录 Renderer 是否由当前控件创建，防止释放宿主默认 Renderer。</summary>
         private bool _ownsRenderer;
+        /// <summary>当前视口拥有的显示场景，仅负责模型管线。</summary>
         private VtkSceneRenderer _scene;
+        /// <summary>永久释放标记；设置后不再接受刷新或浏览命令。</summary>
         private bool _released;
+        /// <summary>主动刷新状态机与固定容量耗时统计；仅 UI 线程访问。</summary>
         private readonly RenderRefreshTracker _refresh = new RenderRefreshTracker();
+        /// <summary>初始化成功且未因资源清理异常失效的可用状态。</summary>
         private bool _rendererReady;
 
         #endregion
@@ -111,6 +123,9 @@ namespace FireflyLite.Application.Vtk
         }
 
         /// <summary>生成风格统一的普通浏览命令按钮。</summary>
+        /// <param name="text">按钮可见文字及初始辅助访问名称。</param>
+        /// <param name="handler">普通浏览命令的 Click 事件处理方法。</param>
+        /// <returns>已绑定事件并应用宿主配色的按钮。</returns>
         private Button MakeButton(string text, EventHandler handler)
         {
             var button = new Button { Text = text, AutoSize = true, Height = 32,
@@ -167,6 +182,8 @@ namespace FireflyLite.Application.Vtk
         #region 模型浏览与显示操作
 
         /// <summary>选择本地模型文件；取消不改变当前场景。</summary>
+        /// <param name="sender">触发普通浏览命令的按钮。</param>
+        /// <param name="e">事件参数；当前处理不依赖其附加数据。</param>
         private void OpenFile(object sender, EventArgs e)
         {
             if (_released || !_rendererReady) return;
@@ -184,6 +201,7 @@ namespace FireflyLite.Application.Vtk
         }
 
         /// <summary>读取模型并更新界面摘要；原生资源替换由独立场景负责。</summary>
+        /// <param name="path">通过文件对话框选定的本地 STL 或 PLY 文件路径。</param>
         private void LoadModel(string path)
         {
             try
@@ -205,25 +223,36 @@ namespace FireflyLite.Application.Vtk
             }
         }
 
+        #endregion
+
+        #region 相机与模型显示命令
+
         /// <summary>只调整相机，不修改模型数据。</summary>
+        /// <param name="sender">触发普通浏览命令的按钮。</param>
+        /// <param name="e">事件参数；当前处理不依赖其附加数据。</param>
         private void FitView(object sender, EventArgs e)
         {
             TryViewAction(() => _camera.Fit(), "适应视图");
         }
 
         /// <summary>只更新持久 Actor 的表示方式。</summary>
+        /// <param name="sender">触发普通浏览命令的按钮。</param>
+        /// <param name="e">事件参数；当前处理不依赖其附加数据。</param>
         private void ShowSurface(object sender, EventArgs e)
         {
             SetDisplayMode(DisplayMode.Surface);
         }
 
         /// <summary>线框显示复用当前 Mapper 及 Reader。</summary>
+        /// <param name="sender">触发普通浏览命令的按钮。</param>
+        /// <param name="e">事件参数；当前处理不依赖其附加数据。</param>
         private void ShowWireframe(object sender, EventArgs e)
         {
             SetDisplayMode(DisplayMode.Wireframe);
         }
 
         /// <summary>显示方式变更仅操作当前 Actor；已选择的方式不会重复触发刷新。</summary>
+        /// <param name="mode">所请求的普通实体、线框或点显示模式。</param>
         private void SetDisplayMode(DisplayMode mode)
         {
             if (_released || !_rendererReady || _scene == null || !_scene.HasModel || _scene.Mode == mode) return;
@@ -235,6 +264,8 @@ namespace FireflyLite.Application.Vtk
         }
 
         /// <summary>调整普通屏幕点显示大小；无模型时只更新窗口偏好。</summary>
+        /// <param name="sender">触发值变更的点大小输入框。</param>
+        /// <param name="e">事件参数；当前处理不依赖其附加数据。</param>
         private void PointSizeChanged(object sender, EventArgs e)
         {
             if (_released || !_rendererReady || _restoringPointSize) return;
@@ -261,6 +292,8 @@ namespace FireflyLite.Application.Vtk
         }
 
         /// <summary>切换普通透视/正交视图，不更改模型。</summary>
+        /// <param name="sender">触发普通浏览命令的按钮。</param>
+        /// <param name="e">事件参数；当前处理不依赖其附加数据。</param>
         private void ToggleProjection(object sender, EventArgs e)
         {
             TryViewAction(() =>
@@ -271,6 +304,8 @@ namespace FireflyLite.Application.Vtk
         }
 
         /// <summary>切换独立的普通视图方向标识，无模型时也可使用。</summary>
+        /// <param name="sender">触发普通浏览命令的按钮。</param>
+        /// <param name="e">事件参数；当前处理不依赖其附加数据。</param>
         private void ToggleOrientation(object sender, EventArgs e)
         {
             if (_released || !_rendererReady || _orientation == null) return;
@@ -292,7 +327,13 @@ namespace FireflyLite.Application.Vtk
             }
         }
 
+        #endregion
+
+        #region 操作反馈与模型清空
+
         /// <summary>统一普通浏览命令的可用性检查及操作反馈，保留当前模型摘要。</summary>
+        /// <param name="action">仅操作现有模型显示或浏览相机的回调。</param>
+        /// <param name="caption">用于成功及失败反馈的操作名称。</param>
         private void TryViewAction(Action action, string caption)
         {
             if (_released || !_rendererReady || _scene == null || !_scene.HasModel) return;
@@ -310,6 +351,7 @@ namespace FireflyLite.Application.Vtk
         }
 
         /// <summary>完整模型信息同时提供给视觉及辅助访问，不使用操作错误替换身份。</summary>
+        /// <param name="text">完整模型摘要或明确的空场景、未知状态说明。</param>
         private void SetModelInfo(string text)
         {
             if (_released) return;
@@ -318,6 +360,8 @@ namespace FireflyLite.Application.Vtk
         }
 
         /// <summary>清除本窗口的模型，不重建渲染窗口。</summary>
+        /// <param name="sender">触发普通浏览命令的按钮。</param>
+        /// <param name="e">事件参数；当前处理不依赖其附加数据。</param>
         private void ClearModel(object sender, EventArgs e)
         {
             if (_released || !_rendererReady) return;
@@ -342,8 +386,11 @@ namespace FireflyLite.Application.Vtk
         }
 
         /// <summary>记录主动渲染调用耗时，不将其冒充完整交互帧率。</summary>
+        /// <param name="sender">触发 Tick 事件的 UI 计时器。</param>
+        /// <param name="e">事件参数；当前处理不依赖其附加数据。</param>
         private void FlushRender(object sender, EventArgs e)
         {
+            // 先停止本次计时，只有成功取得待处理请求才进入原生 Render。
             _refreshTimer.Stop();
             if (_released || !_rendererReady || !_refresh.TryBegin()) return;
             var elapsed = Stopwatch.StartNew();
@@ -370,6 +417,8 @@ namespace FireflyLite.Application.Vtk
         }
 
         /// <summary>独立低频显示最近主动调用的统计，不影响模型或渲染请求。</summary>
+        /// <param name="sender">触发 Tick 事件的 UI 计时器。</param>
+        /// <param name="e">事件参数；当前处理不依赖其附加数据。</param>
         private void RefreshDiagnostics(object sender, EventArgs e)
         {
             if (_released || !_refresh.TryTakeDescription(out string description)) return;
@@ -384,6 +433,7 @@ namespace FireflyLite.Application.Vtk
         /// <summary>仅有可用模型时允许对应浏览命令。</summary>
         private void UpdateCommands()
         {
+            // 1、先计算视口级可用性，再根据模型类型和当前显示方式限制各命令。
             bool available = !_released && _rendererReady;
             _open.Enabled = available;
             _pointSize.Enabled = available;
@@ -394,6 +444,7 @@ namespace FireflyLite.Application.Vtk
             _points.Enabled = hasModel && _scene.Mode != DisplayMode.Points;
             _projection.Enabled = hasModel;
             _axes.Enabled = available && _orientation != null;
+            // 2、按钮文字表示下一次点击的动作，而不是当前状态。
             _axes.Text = _orientation != null && _orientation.Visible ? "隐藏方向标识" : "显示方向标识";
             _projection.Text = _camera != null && _camera.Parallel ? "透视视图" : "正交视图";
             // 动态操作名称与当前按钮文字保持一致，避免辅助访问报告旧命令。
@@ -402,10 +453,12 @@ namespace FireflyLite.Application.Vtk
         }
 
         /// <summary>普通资源清理异常后停止浏览命令，避免复用状态不明的场景。</summary>
+        /// <param name="error">由场景或方向标识保留的普通清理异常。</param>
         private void DisableAfterCleanupFailure(AggregateException error)
         {
             Trace.TraceError(error.ToString());
             if (_released) return;
+            // 停止调度并使显示状态失效；此路径不尝试继续使用原生资源。
             _rendererReady = false;
             _refreshTimer.Stop();
             _diagnosticsTimer.Stop();
@@ -420,6 +473,7 @@ namespace FireflyLite.Application.Vtk
         #region 资源释放
 
         /// <summary>仅在永久释放时停止刷新并解除原生资源引用。</summary>
+        /// <param name="disposing">为 true 时释放托管子控件、计时器及本控件拥有的原生资源。</param>
         protected override void Dispose(bool disposing)
         {
             if (disposing && !_released)
