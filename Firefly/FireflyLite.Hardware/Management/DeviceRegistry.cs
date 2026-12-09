@@ -1,7 +1,5 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace FireflyLite.Hardware.Management
 {
@@ -12,7 +10,7 @@ namespace FireflyLite.Hardware.Management
     /// </para>
     /// <para>
     /// 特点：
-    /// - 使用 ConcurrentDictionary 保证单次集合操作的并发安全，不保证设备实例或多步组合操作的线程安全
+    /// - 复用通用引用集合保证单次集合操作的并发安全，不保证设备实例或多步组合操作的线程安全
     /// - 支持泛型和非泛型注册
     /// - 拒绝重复注册
     /// - 提供注销功能；注册中心不拥有实例，不负责实例生命周期
@@ -21,10 +19,9 @@ namespace FireflyLite.Hardware.Management
     public sealed class DeviceRegistry : IDeviceRegistry
     {
         /// <summary>
-        /// 设备字典
-        /// <para>使用 ConcurrentDictionary 保证线程安全</para>
+        /// 独立的引用集合；复用通用存储实现，不共享登记数据。
         /// </summary>
-        private readonly ConcurrentDictionary<string, object> _devices = new ConcurrentDictionary<string, object>();
+        private readonly ReferenceMap _devices = new ReferenceMap();
 
         /// <summary>
         /// 注册设备实例
@@ -79,15 +76,8 @@ namespace FireflyLite.Hardware.Management
                 throw new ArgumentException("设备键名不能为空", nameof(deviceKey));
             }
 
-            // 尝试从字典中获取设备
-            if (_devices.TryGetValue(deviceKey, out var device))
-            {
-                // 如果找到，尝试转换为指定类型
-                return device as T;
-            }
-
-            // 未找到或类型不匹配，返回null
-            return null;
+            // 复用通用类型查询；原有参数校验及未命中语义保持不变。
+            return _devices.Get<T>(deviceKey);
         }
 
         /// <summary>
@@ -100,7 +90,7 @@ namespace FireflyLite.Hardware.Management
             // 筛选可赋值给 T 的实例并创建独立数组，调用方不直接枚举注册字典。
             // 数组内仍为原实例引用；后续注册或注销不会修改该数组。
             // 调用方不能据此推断实例的实时状态或生命周期。
-            return _devices.Values.OfType<T>().ToArray();
+            return _devices.Snapshot<T>();
         }
 
         /// <summary>
@@ -118,7 +108,7 @@ namespace FireflyLite.Hardware.Management
 
             // 原子移除键与实例的关联；没有对应键时返回 false。
             // 不在注册中心释放对象，避免影响仍持有该实例引用的其他调用方。
-            return _devices.TryRemove(deviceKey, out _);
+            return _devices.Remove(deviceKey);
         }
     }
 }
