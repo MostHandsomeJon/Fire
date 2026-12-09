@@ -19,6 +19,8 @@ namespace FireflyLite.OfflineVtkViewer
         public bool HasModel => !_disposed && CleanupError == null && _actor != null;
         /// <summary>当前模型的普通显示表示方式。</summary>
         public OfflineDisplayMode Mode { get; private set; }
+        /// <summary>只有点、没有多边形面的普通模型不能切换为面表示。</summary>
+        public bool PointsOnly { get; private set; }
         /// <summary>保留首个或后续清理异常；存在异常时不再接受新模型。</summary>
         public AggregateException CleanupError { get; private set; }
 
@@ -113,6 +115,7 @@ namespace FireflyLite.OfflineVtkViewer
                 _glyph = glyph; glyph = null;
                 _mapper = mapper; mapper = null;
                 _actor = actor; actor = null;
+                PointsOnly = pointsOnly;
                 Mode = pointsOnly ? OfflineDisplayMode.Points : OfflineDisplayMode.Surface;
                 elapsed.Stop();
                 return new ModelInfo(file.Name, cells, points, elapsed.Elapsed.TotalMilliseconds);
@@ -129,6 +132,8 @@ namespace FireflyLite.OfflineVtkViewer
         {
             EnsureAvailable();
             if (!HasModel || Mode == mode) return;
+            if (PointsOnly && mode != OfflineDisplayMode.Points)
+                throw new InvalidOperationException("此普通模型仅包含点，不能显示为面或线框。");
             // 原生调用成功后才记录新状态。
             switch (mode)
             {
@@ -162,6 +167,7 @@ namespace FireflyLite.OfflineVtkViewer
             var glyph = _glyph; _glyph = null;
             var reader = _reader; _reader = null;
             Mode = OfflineDisplayMode.Surface;
+            PointsOnly = false;
             RememberCleanupError(ReleasePipeline(actor, mapper, glyph, reader, true));
         }
 

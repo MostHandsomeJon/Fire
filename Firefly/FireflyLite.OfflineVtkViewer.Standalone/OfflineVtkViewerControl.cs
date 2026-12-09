@@ -15,7 +15,8 @@ namespace FireflyLite.OfflineVtkViewer
         private readonly RenderWindowControl _view;
         private readonly Timer _refreshTimer, _diagnosticsTimer;
         private readonly Label _status, _diagnostics, _modelInfo;
-        private readonly Button _open, _fit, _surface, _wire, _points, _projection, _clear;
+        private readonly Button _open, _fit, _surface, _wire, _points, _projection, _clear, _axes;
+        private OfflineOrientationMarker _orientation;
         private OfflineCameraController _camera;
         private vtkRenderer _renderer;
         private bool _ownsRenderer;
@@ -50,8 +51,10 @@ namespace FireflyLite.OfflineVtkViewer
             _points = MakeButton("点显示", (s, e) => SetDisplayMode(OfflineDisplayMode.Points));
             _projection = MakeButton("正交视图", ToggleProjection);
             _clear = MakeButton("清空", ClearModel);
+            _axes = MakeButton("显示方向标识", ToggleOrientation);
             var image = MakeButton("图片查看", OpenImage);
-            commands.Controls.AddRange(new Control[] { _open, _fit, _surface, _wire, _points, _projection, _clear, image });
+            var demo = MakeButton("纹理演示", OpenTextureDemo);
+            commands.Controls.AddRange(new Control[] { _open, _fit, _surface, _wire, _points, _projection, _axes, _clear, image, demo });
             Controls.Add(_view);
             Controls.Add(_diagnostics);
             Controls.Add(_modelInfo);
@@ -96,6 +99,7 @@ namespace FireflyLite.OfflineVtkViewer
                 _renderer.SetBackground(31.0 / 255, 43.0 / 255, 61.0 / 255);
                 _scene = new OfflineMeshScene(_renderer);
                 _camera = new OfflineCameraController(_renderer);
+                _orientation = new OfflineOrientationMarker();
                 _rendererReady = true;
                 _diagnosticsTimer.Start();
                 _status.Text = "请选择本地离线 STL 或 PLY 模型。";
@@ -186,6 +190,43 @@ namespace FireflyLite.OfflineVtkViewer
                 _camera.ToggleProjection();
                 UpdateCommands();
             }, "视图投影");
+        }
+
+        /// <summary>切换独立的普通视图方向标识，无模型时也可使用。</summary>
+        private void ToggleOrientation(object sender, EventArgs e)
+        {
+            if (_released || !_rendererReady || _orientation == null) return;
+            try
+            {
+                _orientation.Toggle(_view.RenderWindow);
+                _status.Text = _orientation.Visible ? "方向标识已显示。" : "方向标识已隐藏。";
+                RequestRender();
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceError(ex.ToString());
+                _status.Text = "方向标识操作失败：" + ex.Message;
+            }
+            finally
+            {
+                if (_orientation.CleanupError != null) DisableAfterCleanupFailure(_orientation.CleanupError);
+                UpdateCommands();
+            }
+        }
+
+        /// <summary>在隔离窗口打开固定合成纹理演示，不向其传入当前模型。</summary>
+        private void OpenTextureDemo(object sender, EventArgs e)
+        {
+            if (_released) return;
+            try
+            {
+                using (var demo = new OfflineTextureDemoForm()) demo.ShowDialog(this);
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceError(ex.ToString());
+                _status.Text = "纹理演示失败：" + ex.Message;
+            }
         }
 
         /// <summary>单独查看普通二维图片，不进行模型纹理映射。</summary>
@@ -288,10 +329,12 @@ namespace FireflyLite.OfflineVtkViewer
             _open.Enabled = available;
             bool hasModel = available && _scene != null && _scene.HasModel;
             _fit.Enabled = _clear.Enabled = hasModel;
-            _surface.Enabled = hasModel && _scene.Mode != OfflineDisplayMode.Surface;
-            _wire.Enabled = hasModel && _scene.Mode != OfflineDisplayMode.Wireframe;
+            _surface.Enabled = hasModel && !_scene.PointsOnly && _scene.Mode != OfflineDisplayMode.Surface;
+            _wire.Enabled = hasModel && !_scene.PointsOnly && _scene.Mode != OfflineDisplayMode.Wireframe;
             _points.Enabled = hasModel && _scene.Mode != OfflineDisplayMode.Points;
             _projection.Enabled = hasModel;
+            _axes.Enabled = available && _orientation != null;
+            _axes.Text = _orientation != null && _orientation.Visible ? "隐藏方向标识" : "显示方向标识";
             _projection.Text = _camera != null && _camera.Parallel ? "透视视图" : "正交视图";
         }
 
@@ -327,6 +370,14 @@ namespace FireflyLite.OfflineVtkViewer
                 try
                 {
                     _camera = null;
+                    // 方向 Widget 必须早于其借用的原生交互器释放。
+                    var orientation = _orientation;
+                    _orientation = null;
+                    if (orientation != null)
+                    {
+                        orientation.Dispose();
+                        if (orientation.CleanupError != null) Trace.TraceError(orientation.CleanupError.ToString());
+                    }
                     var scene = _scene;
                     _scene = null;
                     if (scene != null)

@@ -38,6 +38,8 @@
     <Compile Include="OfflineFilePolicy.cs"/>
     <Compile Include="OfflineCameraController.cs"/>
     <Compile Include="OfflineImageViewer.cs"/>
+    <Compile Include="OfflineOrientationMarker.cs"/>
+    <Compile Include="OfflineTextureDemoForm.cs"/>
   </ItemGroup>
   <Target Name="CheckLegacyVtkSdk" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="'$(Platform)' != 'x64'" Text="本离线示例仅支持 x64。"/>
