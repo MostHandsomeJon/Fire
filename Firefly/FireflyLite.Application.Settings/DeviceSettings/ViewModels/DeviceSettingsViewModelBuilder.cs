@@ -60,8 +60,8 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
                 ConfiguredEnabled = item.ConfiguredEnabled,
                 HasDeviceFile = item.HasDeviceFile,
                 FileKey = item.FileKey,
-                HasFileKeyMismatch = item.HasDeviceFile
-                    && !string.Equals(item.Key, item.FileKey, StringComparison.Ordinal),
+                // 复用 Model 清单中的身份诊断，展示层不再独立判断文件声明。
+                HasFileKeyMismatch = item.HasFileKeyMismatch,
                 HasDuplicateKey = item.HasDuplicateKey,
                 // 问题按原始 Key 关联，不为无身份的条目猜测问题归属。
                 IssueCount = item.KeyIssues.Count
@@ -294,8 +294,17 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         private static string AssemblyFileName(string path)
         {
             if (string.IsNullOrWhiteSpace(path)) return null;
-            // 沿用原 Presenter 的路径显示规则，仅用于表格文字。
-            return System.IO.Path.GetFileName(path.Replace('/', System.IO.Path.DirectorySeparatorChar));
+            // 1、正常声明沿用原来的文件名展示规则。
+            try
+            {
+                return System.IO.Path.GetFileName(path.Replace('/', System.IO.Path.DirectorySeparatorChar));
+            }
+            catch (ArgumentException)
+            {
+                // 2、非法路径字符属于源资料问题；保留完整原文，避免只读概览因此无法打开。
+                // 不修改、不尝试解析为实际文件路径，也不将其视作有效资源。
+                return path;
+            }
         }
 
         /// <summary>
