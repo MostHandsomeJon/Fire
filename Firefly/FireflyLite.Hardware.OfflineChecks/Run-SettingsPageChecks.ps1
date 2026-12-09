@@ -358,6 +358,23 @@ try {
     Assert-Check ($cameraNode.Text.Contains('Key 缺失') -and $cameraNode.Text.Contains('[C0]') -and $cameraNode.Text.Contains('文件 Key 不一致（source）') -and $galvoNode.Text.Contains('文件 Key 不一致（Fixture）')) 'Identity diagnostics not displayed.'
     Assert-Check ($cameraNode.ForeColor.ToArgb() -eq $galvoNode.ForeColor.ToArgb() -and $cameraNode.ForeColor.ToArgb() -ne [System.Drawing.Color]::Empty.ToArgb()) 'Identity diagnostic colors differ.'
     Assert-Check ($cameraGrid.Rows[0].Cells[0].Value -ceq $cameraNode.Text -and $galvoGrid.Rows[0].Cells[0].Value -ceq $galvoNode.Text) 'Identity diagnostics diverged between tree and overview.'
+    # 仅检查资料页面：有记录、读取失败、恢复空记录三种展示不得混淆。
+    $issueGrid = Get-Field $page '_issueGrid'
+    $noIssueLabel = Get-Field $page '_noIssueLabel'
+    $collapseIssues = Get-Field $page '_collapseIssues'
+    $expandIssues = Get-Field $page '_expandIssues'
+    $issueFixture = New-Object 'System.Collections.Generic.List[FireflyLite.Application.Settings.DeviceSettings.ViewModels.IssueRow]'
+    $issueRow = New-Object FireflyLite.Application.Settings.DeviceSettings.ViewModels.IssueRow
+    $issueRow.DeviceText = 'fixture'
+    $issueRow.Message = '人工资料问题'
+    $issueFixture.Add($issueRow)
+    $page.ShowIssues($issueFixture)
+    Assert-Check ($issueGrid.Rows.Count -eq 1 -and $expandIssues.Text -ceq '配置诊断 · 1 项记录') 'Issue count or label differs.'
+    $page.ShowLoadFailed('人工资料读取失败')
+    Assert-Check ($issueGrid.Rows.Count -eq 0 -and $noIssueLabel.Text.Contains('读取失败') -and $expandIssues.Text -ceq '配置诊断不可用' -and $collapseIssues.Text.Contains('不可用')) 'Load failure was displayed as an empty successful diagnostic list.'
+    $issueFixture.Clear()
+    $page.ShowIssues($issueFixture)
+    Assert-Check ($issueGrid.Rows.Count -eq 0 -and $noIssueLabel.Text -ceq '当前配置未记录装配问题。' -and $expandIssues.Text -ceq '配置诊断 · 0 项记录') 'Stale failure label persisted after new data.'
     'PASS SettingsPageAssemblyOverview' | Set-Content -LiteralPath (Join-Path $results 'assembly-overview-checks.log') -Encoding UTF8
 
 }
