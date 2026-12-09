@@ -21,13 +21,13 @@ jobs:
         run: |
           msbuild Firefly/FireflyLite.OfflineVtkViewer.Checks/FireflyLite.OfflineVtkViewer.Checks.csproj /t:Rebuild /p:Configuration=Release /p:Platform=x64 /nologo
           if ($LASTEXITCODE -ne 0) { throw 'Managed checks build failed.' }
-      - name: Execute fourteen fixed managed checks
+      - name: Execute sixteen fixed managed checks
         shell: powershell
         run: |
           $output = & ./Firefly/FireflyLite.OfflineVtkViewer.Checks/bin/x64/Release/FireflyLite.OfflineVtkViewer.Checks.exe
           $exitCode = $LASTEXITCODE
           $output | Write-Host
-          if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 14 -or $output -notcontains 'Offline VTK managed checks: 14 / 14') { throw 'Managed checks failed.' }
+          if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 16 -or $output -notcontains 'Offline VTK managed checks: 16 / 16') { throw 'Managed checks failed.' }
       - name: Audit real project declarations against intentionally empty directory
         shell: powershell
         run: |

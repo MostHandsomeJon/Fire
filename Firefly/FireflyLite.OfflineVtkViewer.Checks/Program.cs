@@ -5,7 +5,7 @@ using FireflyLite.OfflineVtkViewer;
 
 internal static class Program
 {
-    /// <summary>默认运行十四组固定检查；另提供只读的程序集身份审查入口。</summary>
+    /// <summary>默认运行十六组固定检查；另提供只读的程序集身份审查入口。</summary>
     private static int Main(string[] args)
     {
         if (args.Length != 0)
@@ -17,7 +17,7 @@ internal static class Program
             }
             return AuditSdk(args[1], args[2]);
         }
-        var cases = new Action[] { Coalescing, ReentrantRequest, Failures, Percentiles, BoundedSamples, Stop, DiagnosticsDirty, CleanupOrder, CleanupExceptions, SdkDeclarations, SdkIdentityComparison, SdkFileInspection, ModelFilePolicyAccepted, ModelFilePolicyRejected };
+        var cases = new Action[] { Coalescing, ReentrantRequest, Failures, Percentiles, BoundedSamples, Stop, DiagnosticsDirty, CleanupOrder, CleanupExceptions, SdkDeclarations, SdkIdentityComparison, SdkFileInspection, ModelFilePolicyAccepted, ModelFilePolicyRejected, ViewPreferencesRange, ViewPreferencesFailure };
         int passed = 0;
         foreach (var test in cases)
         {
@@ -244,6 +244,37 @@ internal static class Program
             }
         }
         finally { Directory.Delete(directory, true); }
+    }
+
+    /// <summary>窗口显示偏好默认值、边界、相同值去重及窗口隔离。</summary>
+    private static void ViewPreferencesRange()
+    {
+        var first = new OfflineViewPreferences();
+        var second = new OfflineViewPreferences();
+        int applied = 0;
+        Require(first.PointSize == 2 && second.PointSize == 2, "default");
+        Require(!first.SetPointSize(2, _ => applied++), "unchanged");
+        Require(first.SetPointSize(1, _ => applied++) && first.SetPointSize(8, _ => applied++), "bounds");
+        Require(first.PointSize == 8 && second.PointSize == 2 && applied == 2, "isolation");
+        foreach (int size in new[] { 0, 9, int.MinValue, int.MaxValue })
+        {
+            try { first.SetPointSize(size, _ => applied++); throw new InvalidOperationException("invalid accepted"); }
+            catch (ArgumentOutOfRangeException) { }
+        }
+        Require(first.PointSize == 8 && applied == 2, "invalid unchanged");
+    }
+
+    /// <summary>原生显示更新异常不发布偏好；无模型时可独立更新。</summary>
+    private static void ViewPreferencesFailure()
+    {
+        var settings = new OfflineViewPreferences();
+        var failure = new InvalidOperationException("synthetic display failure");
+        try { settings.SetPointSize(4, _ => throw failure); throw new Exception("failure swallowed"); }
+        catch (InvalidOperationException ex) { Require(ReferenceEquals(ex, failure), "original exception"); }
+        Require(settings.PointSize == 2, "previous value retained");
+        Require(settings.SetPointSize(4, null) && settings.PointSize == 4, "no model");
+        int applied = 0;
+        Require(settings.SetPointSize(5, size => applied = size) && applied == 5 && settings.PointSize == 5, "recovery");
     }
 
     /// <summary>释放时取消待处理请求，并忽略迟到回调。</summary>

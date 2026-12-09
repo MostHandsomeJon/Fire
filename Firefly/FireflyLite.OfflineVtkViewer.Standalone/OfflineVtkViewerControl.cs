@@ -16,6 +16,9 @@ namespace FireflyLite.OfflineVtkViewer
         private readonly Timer _refreshTimer, _diagnosticsTimer;
         private readonly Label _status, _diagnostics, _modelInfo;
         private readonly Button _open, _fit, _surface, _wire, _points, _projection, _clear, _axes;
+        private readonly NumericUpDown _pointSize;
+        private readonly OfflineViewPreferences _preferences = new OfflineViewPreferences();
+        private bool _restoringPointSize;
         private OfflineOrientationMarker _orientation;
         private OfflineCameraController _camera;
         private vtkRenderer _renderer;
@@ -42,8 +45,10 @@ namespace FireflyLite.OfflineVtkViewer
             _diagnostics = new Label { Dock = DockStyle.Bottom, Height = 30,
                 Text = "主动渲染统计：暂无样本", AutoEllipsis = true,
                 ForeColor = Color.FromArgb(163, 178, 201), TextAlign = ContentAlignment.MiddleLeft };
-            var commands = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, Padding = new Padding(5),
-                WrapContents = false, AutoScroll = true };
+            // 窄窗口自动换行，避免必须横向滚动才能找到普通浏览操作。
+            var commands = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(5),
+                WrapContents = true };
             _open = MakeButton("打开模型", OpenFile);
             _fit = MakeButton("适应视图", FitView);
             _surface = MakeButton("实体", ShowSurface);
@@ -54,7 +59,15 @@ namespace FireflyLite.OfflineVtkViewer
             _axes = MakeButton("显示方向标识", ToggleOrientation);
             var image = MakeButton("图片查看", OpenImage);
             var demo = MakeButton("纹理演示", OpenTextureDemo);
-            commands.Controls.AddRange(new Control[] { _open, _fit, _surface, _wire, _points, _projection, _axes, _clear, image, demo });
+            _pointSize = new NumericUpDown
+            {
+                Minimum = OfflineViewPreferences.MinPointSize, Maximum = OfflineViewPreferences.MaxPointSize,
+                Value = _preferences.PointSize, Width = 58, BackColor = Color.FromArgb(31, 43, 61),
+                ForeColor = ForeColor, AccessibleName = "屏幕点大小"
+            };
+            _pointSize.ValueChanged += PointSizeChanged;
+            commands.Controls.AddRange(new Control[] { _open, _fit, _surface, _wire, _points, _projection, _axes, _clear, image, demo,
+                new Label { Text = "点大小", AutoSize = true, Margin = new Padding(6, 8, 0, 0) }, _pointSize });
             Controls.Add(_view);
             Controls.Add(_diagnostics);
             Controls.Add(_modelInfo);
@@ -137,7 +150,7 @@ namespace FireflyLite.OfflineVtkViewer
             try
             {
                 // 先由场景完成候选资源验证与接管。普通读取失败不清除当前摘要。
-                var info = _scene.LoadModel(path);
+                var info = _scene.LoadModel(path, _preferences.PointSize);
                 SetModelInfo(string.Format("当前模型：{0} | {1:N0} 点 | {2:N0} 原始单元 | 加载 {3:F1} ms",
                     info.FileName, info.PointCount, info.CellCount, info.LoadMilliseconds));
                 _status.Text = "模型已加载。";
@@ -180,6 +193,32 @@ namespace FireflyLite.OfflineVtkViewer
                 _scene.SetDisplayMode(mode);
                 UpdateCommands();
             }, "显示方式");
+        }
+
+        /// <summary>调整普通屏幕点显示大小；无模型时只更新窗口偏好。</summary>
+        private void PointSizeChanged(object sender, EventArgs e)
+        {
+            if (_released || !_rendererReady || _restoringPointSize) return;
+            try
+            {
+                // 已有模型复用 Actor；未加载模型时的偏好在下次加载时使用。
+                Action<int> apply = _scene != null && _scene.HasModel
+                    ? (Action<int>)_scene.SetPointSize : null;
+                if (_preferences.SetPointSize((int)_pointSize.Value, apply))
+                {
+                    _status.Text = "屏幕点大小已更新。";
+                    if (apply != null) RequestRender();
+                }
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceError(ex.ToString());
+                // 失败后恢复上一次成功的界面值，禁止恢复动作递归触发更新。
+                _restoringPointSize = true;
+                try { _pointSize.Value = _preferences.PointSize; }
+                finally { _restoringPointSize = false; }
+                _status.Text = "点显示设置失败：" + ex.Message;
+            }
         }
 
         /// <summary>切换普通透视/正交视图，不更改模型。</summary>
@@ -327,6 +366,7 @@ namespace FireflyLite.OfflineVtkViewer
         {
             bool available = !_released && _rendererReady;
             _open.Enabled = available;
+            _pointSize.Enabled = available;
             bool hasModel = available && _scene != null && _scene.HasModel;
             _fit.Enabled = _clear.Enabled = hasModel;
             _surface.Enabled = hasModel && !_scene.PointsOnly && _scene.Mode != OfflineDisplayMode.Surface;
@@ -360,6 +400,7 @@ namespace FireflyLite.OfflineVtkViewer
                 _released = true;
                 _rendererReady = false;
                 _refresh.Stop();
+                _pointSize.ValueChanged -= PointSizeChanged;
                 // 不主动 Finalize 或 Dispose RenderWindow；它由 WinForms 控件拥有。
                 _refreshTimer.Stop();
                 _refreshTimer.Tick -= FlushRender;

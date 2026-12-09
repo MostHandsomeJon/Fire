@@ -35,6 +35,7 @@
     <Compile Include="OfflineVtkViewerForm.cs"/>
     <Compile Include="OfflineVtkViewerControl.cs"/>
     <Compile Include="OfflineMeshScene.cs"/>
+    <Compile Include="OfflineViewPreferences.cs"/>
     <Compile Include="OfflineFilePolicy.cs"/>
     <Compile Include="OfflineCameraController.cs"/>
     <Compile Include="OfflineImageViewer.cs"/>

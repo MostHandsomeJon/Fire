@@ -49,9 +49,11 @@ namespace FireflyLite.OfflineVtkViewer
         }
 
         /// <summary>验证并读取普通本地模型，候选管线完整后才替换已有模型。</summary>
-        public ModelInfo LoadModel(string path)
+        public ModelInfo LoadModel(string path, int pointSize)
         {
             EnsureAvailable();
+            if (pointSize < OfflineViewPreferences.MinPointSize || pointSize > OfflineViewPreferences.MaxPointSize)
+                throw new ArgumentOutOfRangeException(nameof(pointSize));
             var file = OfflineFilePolicy.ValidateModel(path);
             vtkAlgorithm reader = null;
             vtkVertexGlyphFilter glyph = null;
@@ -101,7 +103,7 @@ namespace FireflyLite.OfflineVtkViewer
                 actor = vtkActor.New();
                 actor.SetMapper(mapper);
                 actor.GetProperty().SetColor(0.72, 0.78, 0.85);
-                actor.GetProperty().SetPointSize(2f);
+                actor.GetProperty().SetPointSize((float)pointSize);
                 if (pointsOnly) actor.GetProperty().SetRepresentationToPoints();
                 else actor.GetProperty().SetRepresentationToSurface();
 
@@ -143,6 +145,15 @@ namespace FireflyLite.OfflineVtkViewer
                 default: throw new ArgumentOutOfRangeException(nameof(mode));
             }
             Mode = mode;
+        }
+
+        /// <summary>只更新现有 Actor 的屏幕点大小，不重新读取或改变模型。</summary>
+        public void SetPointSize(int size)
+        {
+            EnsureAvailable();
+            if (size < OfflineViewPreferences.MinPointSize || size > OfflineViewPreferences.MaxPointSize)
+                throw new ArgumentOutOfRangeException(nameof(size));
+            if (HasModel) _actor.GetProperty().SetPointSize((float)size);
         }
 
         /// <summary>清除当前显示模型，不销毁宿主 Renderer。</summary>
