@@ -65,3 +65,36 @@ jobs:
               }
             }
           }
+
+      - name: Verify independent viewer startup and shutdown
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Get-Item -LiteralPath 'Firefly/FireflyLite.OfflineDataViewer.Standalone/bin/x64/Release/FireflyLite.OfflineDataViewer.Standalone.exe').FullName
+          # 独立于控件自检，验证正常窗口的消息循环；未知参数应立即拒绝。
+          foreach ($check in @(
+            @{ Argument = '--startup-smoke'; Expected = 0; Name = 'startup' },
+            @{ Argument = '--unknown-check'; Expected = 2; Name = 'unknown' }
+          )) {
+            $stdout = Join-Path $env:RUNNER_TEMP "ordinary-viewer-$($check.Name).stdout.log"
+            $stderr = Join-Path $env:RUNNER_TEMP "ordinary-viewer-$($check.Name).stderr.log"
+            $process = Start-Process -FilePath $exe -ArgumentList $check.Argument -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            try {
+              if (-not $process.WaitForExit(20000)) {
+                $process.Kill()
+                $process.WaitForExit()
+                throw "Viewer check timed out: $($check.Name)"
+              }
+              if ($process.ExitCode -ne $check.Expected) {
+                throw "Viewer check failed: $($check.Name), exit=$($process.ExitCode)"
+              }
+              Write-Host "Viewer check passed: $($check.Name), exit=$($process.ExitCode)"
+            } finally {
+              $process.Dispose()
+              foreach ($log in @($stdout, $stderr)) {
+                if (Test-Path -LiteralPath $log -PathType Leaf) {
+                  Get-Content -LiteralPath $log -Encoding UTF8 | ForEach-Object { Write-Host $_ }
+                }
+              }
+            }
+          }
