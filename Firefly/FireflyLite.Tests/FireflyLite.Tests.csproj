@@ -78,6 +78,7 @@
     <Compile Include="DeviceSettings\DeviceEditSessionTests.cs" />
     <Compile Include="Devices\DeviceConfigFixture.cs" />
     <Compile Include="ControlStyle\ScrollBarTests.cs" />
+    <Compile Include="ControlStyle\LanguageServiceTests.cs" />
     <Compile Include="ObjectProperties\ObjectPropertiesPanelTests.cs" />
     <Compile Include="ObjectProperties\PointPropertiesTests.cs" />
     <Compile Include="ObjectProperties\ObjectCollectionTests.cs" />

@@ -31,7 +31,7 @@ namespace FireflyLite.Application.UI.Language
 
         #region 字段
 
-        // 外层键是语言代码，内层键是 TextKey。比较时忽略大小写。
+        // 外层语言代码忽略大小写；内层 TextKey 保留现有区分大小写的匹配规则。
         private readonly Dictionary<string, Dictionary<string, string>> _packs =
             new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
 

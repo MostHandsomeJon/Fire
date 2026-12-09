@@ -26,6 +26,8 @@ $classes = @(
 $includes = @($classes | ForEach-Object { "ObjectProperties\$_.cs" })
 # 真实公共滚动条的既有专项也加入联合回归，不复制测试源码。
 $includes += 'ControlStyle\ScrollBarTests.cs'
+# 普通语言包及无业务行为的控件文字测试复用正式 UI 程序集。
+$includes += 'ControlStyle\LanguageServiceTests.cs'
 $expected = @()
 foreach ($include in $includes) {
     $class = [IO.Path]::GetFileNameWithoutExtension($include)
