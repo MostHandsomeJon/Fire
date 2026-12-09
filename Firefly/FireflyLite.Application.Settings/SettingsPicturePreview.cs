@@ -19,6 +19,12 @@ namespace FireflyLite.Application.Settings
         /// <summary>文件名称、原图像素尺寸及普通预览状态。</summary>
         private readonly MutedLabel _status;
 
+        /// <summary>两个显示方式按钮，仅影响控件显示，不重新计算像素。</summary>
+        private readonly SecondaryButton _fitButton, _actualButton;
+
+        /// <summary>支持缩略图原尺寸显示的滚动宿主。</summary>
+        private readonly Panel _pictureHost;
+
         #endregion
 
         #region 构造与浏览
@@ -46,6 +52,14 @@ namespace FireflyLite.Application.Settings
             clear.Click += (sender, args) => ClearPicture();
             tools.Controls.Add(open);
             tools.Controls.Add(clear);
+            _fitButton = new SecondaryButton { Text = "适应窗口", AutoSize = true, Enabled = false };
+            _actualButton = new SecondaryButton { Text = "缩略图 1:1", AutoSize = true, Enabled = false };
+            _fitButton.AccessibleName = _fitButton.Text;
+            _actualButton.AccessibleName = _actualButton.Text;
+            _fitButton.Click += (sender, args) => SetFit(true);
+            _actualButton.Click += (sender, args) => SetFit(false);
+            tools.Controls.Add(_fitButton);
+            tools.Controls.Add(_actualButton);
             _picture = new PictureBox
             {
                 Name = "ordinaryPicture", Dock = DockStyle.Fill, BackColor = FireflyTheme.ReferenceCanvasBack,
@@ -53,7 +67,9 @@ namespace FireflyLite.Application.Settings
             };
             _status = new MutedLabel { Dock = DockStyle.Fill, UseMnemonic = false, Text = "未打开本地图片。" };
             layout.Controls.Add(tools, 0, 0);
-            layout.Controls.Add(_picture, 0, 1);
+            _pictureHost = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = FireflyTheme.ReferenceCanvasBack };
+            _pictureHost.Controls.Add(_picture);
+            layout.Controls.Add(_pictureHost, 0, 1);
             layout.Controls.Add(_status, 0, 2);
             Controls.Add(layout);
         }
@@ -106,6 +122,7 @@ namespace FireflyLite.Application.Settings
                 candidate = null;
                 previous?.Dispose();
                 _status.Text = caption;
+                SetFit(true);
                 return true;
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
@@ -124,6 +141,30 @@ namespace FireflyLite.Application.Settings
             _picture.Image = null;
             previous?.Dispose();
             _status.Text = "未打开本地图片。";
+            SetFit(true);
+        }
+
+        /// <summary>切换普通缩略图的显示方式，不改变位图、源文件或原始像素。</summary>
+        /// <param name="fit">true 为适应窗口；false 为缩略图自身像素尺寸。</param>
+        private void SetFit(bool fit)
+        {
+            bool hasImage = _picture.Image != null;
+            // 无图片时恢复默认布局并禁用显示切换，避免残留滚动位置。
+            _pictureHost.SuspendLayout();
+            try
+            {
+                _pictureHost.AutoScrollPosition = Point.Empty;
+                _picture.Dock = fit || !hasImage ? DockStyle.Fill : DockStyle.None;
+                _picture.SizeMode = fit || !hasImage ? PictureBoxSizeMode.Zoom : PictureBoxSizeMode.Normal;
+                if (!fit && hasImage)
+                {
+                    _picture.Location = Point.Empty;
+                    _picture.Size = _picture.Image.Size;
+                }
+                _fitButton.Enabled = hasImage && !fit;
+                _actualButton.Enabled = hasImage && fit;
+            }
+            finally { _pictureHost.ResumeLayout(true); }
         }
 
         /// <summary>释放本控件拥有的位图，再释放子控件。</summary>

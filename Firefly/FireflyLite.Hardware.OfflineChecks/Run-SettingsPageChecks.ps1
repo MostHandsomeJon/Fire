@@ -83,6 +83,11 @@ try {
     $firstText = Get-Field $firstPreview '_text'
     $secondText = Get-Field $secondPreview '_text'
     Assert-Check ($firstText.ReadOnly -and $secondText.ReadOnly -and $firstText.Text -ceq '{"title":"first"}' -and $secondText.Text -ceq '{"title":"second"}') 'Text preview isolation differs.'
+    # 通用层级只读，两个页面的根节点独立；原始文本仍完整。
+    $firstTree = Get-Field $firstPreview '_tree'
+    $secondTree = Get-Field $secondPreview '_tree'
+    Assert-Check (-not $firstTree.LabelEdit -and $firstTree.Nodes.Count -eq 1 -and $secondTree.Nodes.Count -eq 1) 'Ordinary JSON tree missing or editable.'
+    Assert-Check ($firstTree.Nodes[0].Nodes[0].Text.Contains('first') -and $secondTree.Nodes[0].Nodes[0].Text.Contains('second')) 'Ordinary JSON tree isolation differs.'
     $invalid = Join-Path $fixtureDir 'invalid.json'
     [IO.File]::WriteAllBytes($invalid, [byte[]](255,255))
     Assert-Check (-not [bool]$method.Invoke($firstPreview, [object[]]@($invalid.PSObject.BaseObject))) 'Invalid UTF-8 accepted.'
@@ -92,6 +97,20 @@ try {
     [IO.File]::WriteAllBytes($emptyJson, [byte[]]@())
     Assert-Check (-not [bool]$method.Invoke($firstPreview, [object[]]@($emptyJson.PSObject.BaseObject))) 'Empty text accepted.'
     Assert-Check ($firstText.Text -ceq '{"title":"first"}') 'Empty text replaced prior preview.'
+
+    Assert-Check ($firstTree.Nodes.Count -eq 1) 'Read failure removed prior tree.'
+    $malformed = Join-Path $fixtureDir 'malformed.json'
+    [IO.File]::WriteAllText($malformed, '{"broken":')
+    Assert-Check ([bool]$method.Invoke($firstPreview, [object[]]@($malformed.PSObject.BaseObject))) 'Malformed JSON raw text not readable.'
+    Assert-Check ($firstText.Text -ceq '{"broken":' -and $firstTree.Nodes.Count -eq 0 -and $secondTree.Nodes.Count -eq 1) 'Malformed JSON kept stale tree.'
+    $duplicate = Join-Path $fixtureDir 'duplicate.json'
+    [IO.File]::WriteAllText($duplicate, '{"name":1,"name":2}')
+    Assert-Check ([bool]$method.Invoke($firstPreview, [object[]]@($duplicate.PSObject.BaseObject))) 'Duplicate-key raw text not readable.'
+    Assert-Check ($firstTree.Nodes.Count -eq 0) 'Duplicate-key tree silently lost fields.'
+    $large = Join-Path $fixtureDir 'large-tree.json'
+    [IO.File]::WriteAllText($large, '[' + ((1..1001 | ForEach-Object { '0' }) -join ',') + ']')
+    Assert-Check ([bool]$method.Invoke($firstPreview, [object[]]@($large.PSObject.BaseObject))) 'Large tree raw text not readable.'
+    Assert-Check ($firstTree.Nodes.Count -eq 0) 'Tree node limit not enforced.'
 
     # 普通合成图片独立浏览：验证成功显示、释放源文件、失败保留、清空释放。
     $imagePreview = $ordinary2d.Controls['picture2d']
@@ -105,6 +124,12 @@ try {
     $picture = Get-Field $imagePreview '_picture'
     $oldImage = $picture.Image
     Assert-Check ($null -ne $oldImage -and $oldImage.Width -eq 24 -and $oldImage.Height -eq 16) 'Displayed image size differs.'
+    $fitMethod = $imagePreview.GetType().GetMethod('SetFit', [Reflection.BindingFlags]'Instance,NonPublic')
+    Assert-Check ($null -ne $fitMethod -and $picture.SizeMode -eq [System.Windows.Forms.PictureBoxSizeMode]::Zoom) 'Default fit mode differs.'
+    [void]$fitMethod.Invoke($imagePreview, [object[]]@([bool]$false))
+    Assert-Check ($picture.Dock -eq [System.Windows.Forms.DockStyle]::None -and $picture.SizeMode -eq [System.Windows.Forms.PictureBoxSizeMode]::Normal -and $picture.Width -eq 24 -and $picture.Height -eq 16 -and [object]::ReferenceEquals($oldImage, $picture.Image)) 'Thumbnail 1:1 mode changed source or size.'
+    [void]$fitMethod.Invoke($imagePreview, [object[]]@([bool]$true))
+    Assert-Check ($picture.Dock -eq [System.Windows.Forms.DockStyle]::Fill -and $picture.SizeMode -eq [System.Windows.Forms.PictureBoxSizeMode]::Zoom) 'Fit mode not restored.'
     Remove-Item -LiteralPath $png -Force
     Assert-Check (-not (Test-Path -LiteralPath $png)) 'Image preview retained source file.'
     Assert-Check (-not [bool]$imageMethod.Invoke($imagePreview, [object[]]@($png.PSObject.BaseObject))) 'Missing image accepted.'
@@ -112,6 +137,7 @@ try {
     $clear = $imagePreview.GetType().GetMethod('ClearPicture', [Reflection.BindingFlags]'Instance,NonPublic')
     [void]$clear.Invoke($imagePreview, $null)
     Assert-Check ($null -eq $picture.Image -and $secondText.Text -ceq '{"title":"second"}') 'Clear image affected ordinary text.'
+    Assert-Check (-not (Get-Field $imagePreview '_actualButton').Enabled -and -not (Get-Field $imagePreview '_fitButton').Enabled) 'Empty image view retained active display buttons.'
     'PASS SettingsOrdinaryTextPages' | Set-Content -LiteralPath (Join-Path $results 'ordinary-text-pages.log') -Encoding UTF8
 }
 finally {
