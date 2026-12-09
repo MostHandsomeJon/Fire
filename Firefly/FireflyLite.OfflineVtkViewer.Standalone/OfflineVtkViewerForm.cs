@@ -22,6 +22,14 @@ namespace FireflyLite.OfflineVtkViewer
             Controls.Add(_viewer);
         }
 
+        // 只读诊断信息供独立启动检查使用，不返回原生对象。
+        internal bool ViewportReady => _viewer.RendererReady;
+        internal long SuccessfulRenders => _viewer.SuccessfulRenders;
+        internal long FailedRenders => _viewer.FailedRenders;
+        internal string ViewportStatus => _viewer.StatusText;
+        internal bool ViewportReleased => _viewer.IsDisposed;
+        internal AggregateException ViewportCleanupError => _viewer.CleanupError;
+
         /// <summary>在窗口显示后请求一次初始化；控件自行拒绝重复创建 Renderer。</summary>
         protected override void OnShown(EventArgs e)
         {

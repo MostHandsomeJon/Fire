@@ -29,6 +29,13 @@ namespace FireflyLite.OfflineVtkViewer
         private readonly RenderRefreshTracker _refresh = new RenderRefreshTracker();
         private bool _rendererReady;
 
+        // 保留独立窗口启动检查所需的只读托管诊断，不暴露原生资源。
+        internal bool RendererReady => !_released && _rendererReady;
+        internal long SuccessfulRenders => _refresh.Succeeded;
+        internal long FailedRenders => _refresh.Failed;
+        internal string StatusText => _status.Text;
+        internal AggregateException CleanupError { get; private set; }
+
         /// <summary>建立主题一致的浏览控件；由独立窗口在首次 Shown 时显式初始化场景。</summary>
         public OfflineVtkViewerControl()
         {
@@ -442,7 +449,9 @@ namespace FireflyLite.OfflineVtkViewer
                         },
                         () => { if (owned && renderer != null) _view.RenderWindow?.RemoveRenderer(renderer); },
                         () => { if (owned) renderer?.Dispose(); });
-                    if (error != null) Trace.TraceError(error.Flatten().ToString());
+                    // 记录清理结果，供关闭后的独立启动检查读取；不再次访问已释放的原生对象。
+                    CleanupError = error?.Flatten();
+                    if (CleanupError != null) Trace.TraceError(CleanupError.ToString());
                 }
                 finally
                 {
