@@ -89,3 +89,7 @@
 ## 9. 独立交付验证
 
 新增 CI 白名单交付目录，在 Release 构建及原有回归成功后，仅复制固定图形查看器及所需 Geometry DLL、可选构建生成的运行时配置和说明文件；从交付目录重新执行 20/20 与 5/5 两套检查。成功后归档检查日志、提交标识与 SHA-256 清单，并上传 Actions artifact。交付包保留 14 天；不发布正式生产版本、不加入正式解决方案，不含用户配置、实际模型或设备 SDK。当前新增打包步骤尚须以新 CI 实际结果确认。人工桌面验收仍未执行。
+
+## 10. 已验证交付结果
+
+80c6479 的 [UV Viewer #11](https://github.com/MostHandsomeJon/Fire/actions/runs/48231847921) 成功：原始目录及交付目录分别 20/20 + 5/5，0 警告、0 错误；上传 artifact 16248909699，56458 字节。[交付包](https://github.com/MostHandsomeJon/Fire/actions/runs/48231847921/artifacts/16248909699) 保留至 2026-12-23 04:54:36 UTC。集成 #177 成功。公开资料调研仅记录在 OPEN_SOURCE_REVIEW.md，不修改已验收源码。

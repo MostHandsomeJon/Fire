@@ -78,3 +78,7 @@
 ## 第十一阶段：独立交付包
 
 归档提交 af9d781 的 UV Viewer #10、Integration #176 和前一轮 Integration #175 均成功。CI 新增显式文件白名单、交付目录复验、日志与 SHA-256 清单及 Actions artifact 上传。详见 [DELIVERY.md](DELIVERY.md)。本阶段未修改 C# 源码、设备接口或正式解决方案；新增交付流程以本次 CI 实际结果为准。
+
+## 第十二阶段：公开资料调研及交付核验
+
+UV Viewer #11 构建及交付目录复验均通过，artifact 已上传。普通图形学公开项目定位、授权及现有显示模块的审查记录见 [OPEN_SOURCE_REVIEW.md](OPEN_SOURCE_REVIEW.md)。本次仅更新文档，不引入依赖或修改可执行行为。
