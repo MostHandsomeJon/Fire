@@ -1,7 +1,7 @@
 name: Offline image core regression
 on:
   push:
-    branches: [feature/vision-framework]
+    branches: [feature/vision-framework, integration/firefly-project-ui-int063]
     paths:
       - '.github/workflows/offline-image-core.yml'
       - 'Firefly/FireflyLite.OfflineImage.Core.Tests/**'

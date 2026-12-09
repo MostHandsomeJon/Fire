@@ -4,9 +4,17 @@ on:
   push:
     branches:
       - feature/vision-framework
+      - integration/firefly-project-ui-int063
     paths:
       - 'Firefly/FireflyLite.OfflineDataViewer.Standalone/**'
       - '.github/workflows/standalone-ordinary-data-viewer.yml'
+      - 'Firefly/FireflyLite.Application.UI/Theming/FireflyTheme.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/Button/PrimaryButton.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/Button/SecondaryButton.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/TextBox/InputTextBox.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/ListBox/ItemListBox.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/ListView/DetailListView.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/Label/BodyLabel.cs'
   workflow_dispatch:
 
 permissions:
@@ -22,17 +30,20 @@ jobs:
       - name: Build independent viewer
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           msbuild Firefly/FireflyLite.OfflineDataViewer.Standalone/FireflyLite.OfflineDataViewer.Standalone.csproj /p:Configuration=Release /p:Platform=x64 /m
           if ($LASTEXITCODE -ne 0) { throw "独立查看器编译失败：$LASTEXITCODE" }
       - name: Verify read-only sample presentation
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $exe = Join-Path $PWD 'Firefly/FireflyLite.OfflineDataViewer.Standalone/bin/x64/Release/FireflyLite.OfflineDataViewer.Standalone.exe'
           if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw '未找到独立查看器' }
           $process = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru
           try {
             if (-not $process.WaitForExit(30000)) {
               $process.Kill()
+              $process.WaitForExit()
               throw '独立查看器自检超时'
             }
             if ($process.ExitCode -ne 0) { throw "独立查看器自检失败：$($process.ExitCode)" }

@@ -15,6 +15,17 @@ namespace FireflyLite.OfflineDataViewer.Standalone
             Dock = DockStyle.Fill, AccessibleName = "样本列表"
         };
 
+        /// <summary>仅搜索当前窗口内置普通文本，不读取外部文件。</summary>
+        private readonly InputTextBox _search = new InputTextBox
+        {
+            Width = 200, AccessibleName = "搜索样本"
+        };
+
+        /// <summary>当前窗口的样本数据及列表重建保护。</summary>
+        private readonly System.Collections.Generic.List<Sample> _samples =
+            new System.Collections.Generic.List<Sample>();
+        private bool _refreshing;
+
         /// <summary>只读正文，保留原生文字选择和复制功能。</summary>
         private readonly InputTextBox _body = new InputTextBox
         {
@@ -64,6 +75,11 @@ namespace FireflyLite.OfflineDataViewer.Standalone
                 WrapContents = true, BackColor = FireflyTheme.ContentBack, AccessibleName = "查看工具栏"
             };
             AddAction(tools, new PrimaryButton(), "载入示例", LoadSamples);
+            tools.Controls.Add(new BodyLabel { Text = "搜索：", AutoSize = true,
+                Margin = new Padding(8, 8, 0, 0), TabStop = false });
+            _search.TabIndex = tools.Controls.Count;
+            tools.Controls.Add(_search);
+            AddAction(tools, new SecondaryButton(), "重置搜索", ResetSearch);
             AddAction(tools, new SecondaryButton(), "清空显示", ClearSamples);
             AddAction(tools, new SecondaryButton(), "关闭", Close);
 
@@ -94,6 +110,7 @@ namespace FireflyLite.OfflineDataViewer.Standalone
 
             // 4、选择事件只刷新显示，不写文件、不执行任何后台任务。
             _resources.SelectedIndexChanged += ResourceSelectionChanged;
+            _search.TextChanged += SearchChanged;
             ClearSamples();
         }
 
@@ -131,29 +148,69 @@ namespace FireflyLite.OfflineDataViewer.Standalone
             host.Controls.Add(button);
         }
 
-        /// <summary>载入固定普通文本样本，重复执行不会累积条目。</summary>
+        /// <summary>重新载入固定样本，不追加重复数据；保留当前搜索词。</summary>
         internal void LoadSamples()
         {
-            // 1、样本是内置普通说明，不使用外部文件或运行配置。
+            _samples.Clear();
+            _samples.Add(new Sample("阅读笔记", "普通文本", "第一条阅读记录。\r\n第二条阅读记录。"));
+            _samples.Add(new Sample("展览简介", "普通文本", "示例展览介绍。"));
+            RebuildList(true);
+        }
+
+        /// <summary>清空窗口内的数据与搜索词，不访问外部文件。</summary>
+        internal void ClearSamples()
+        {
+            _samples.Clear();
+            // 清空搜索词会同步触发 TextChanged，先暂停事件处理，最后统一刷新。
+            _refreshing = true;
+            try { _search.Clear(); }
+            finally { _refreshing = false; }
+            RebuildList(false);
+        }
+
+        /// <summary>清除搜索条件，恢复全部内置样本。</summary>
+        private void ResetSearch()
+        {
+            _search.Clear();
+        }
+
+        /// <summary>搜索条件变更时，仅刷新当前窗口的显示列表。</summary>
+        private void SearchChanged(object sender, EventArgs e)
+        {
+            if (!_refreshing && !IsDisposed && !Disposing) RebuildList(true);
+        }
+
+        /// <summary>根据名称、类别和正文过滤；保留仍可见的选中项。</summary>
+        private void RebuildList(bool selectFirst)
+        {
+            string selectedName = (_resources.SelectedItem as Sample)?.Name;
+            string query = _search.Text.Trim();
+            _refreshing = true;
             _resources.BeginUpdate();
             try
             {
+                // 1、逐项重建列表；搜索只影响显示，不修改样本数据。
                 _resources.Items.Clear();
-                _resources.Items.Add(new Sample("阅读笔记", "普通文本", "第一条阅读记录。\r\n第二条阅读记录。"));
-                _resources.Items.Add(new Sample("展览简介", "普通文本", "示例展览介绍。"));
+                int selected = -1;
+                foreach (var sample in _samples)
+                {
+                    if (query.Length != 0 &&
+                        sample.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0 &&
+                        sample.Category.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0 &&
+                        sample.Text.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    int index = _resources.Items.Add(sample);
+                    if (string.Equals(sample.Name, selectedName, StringComparison.Ordinal)) selected = index;
+                }
+                // 2、原选择不再可见时选中首个结果；无结果时保持空选择。
+                _resources.SelectedIndex = selected >= 0 ? selected
+                    : selectFirst && _resources.Items.Count > 0 ? 0 : -1;
             }
-            finally { _resources.EndUpdate(); }
-
-            // 2、显式选择第一项；刷新使用同一个显示入口。
-            _resources.SelectedIndex = 0;
-            RefreshSelection();
-        }
-
-        /// <summary>清除列表和所有关联显示信息。</summary>
-        internal void ClearSamples()
-        {
-            // 清空当前窗口内的临时展示对象，不影响任何外部文件。
-            _resources.Items.Clear();
+            finally
+            {
+                _resources.EndUpdate();
+                _refreshing = false;
+            }
+            // 3、列表中间状态不触发正文或详情更新，最终只刷新一次。
             RefreshSelection();
         }
 
@@ -162,7 +219,7 @@ namespace FireflyLite.OfflineDataViewer.Standalone
         /// <param name="e">选择变化参数。</param>
         private void ResourceSelectionChanged(object sender, EventArgs e)
         {
-            if (!IsDisposed && !Disposing) RefreshSelection();
+            if (!_refreshing && !IsDisposed && !Disposing) RefreshSelection();
         }
 
         /// <summary>由当前选择一次性同步正文、详情与状态。</summary>
@@ -186,13 +243,15 @@ namespace FireflyLite.OfflineDataViewer.Standalone
 
             // 2、区分空列表和未选择；仅更新只读反馈。
             _status.Text = sample != null ? "只读模式 | 当前样本：" + sample.Name
-                : _resources.Items.Count == 0 ? "只读模式 | 尚未载入示例"
+                : _samples.Count == 0 ? "只读模式 | 尚未载入示例"
+                : _resources.Items.Count == 0 ? "只读模式 | 无匹配样本"
                 : "只读模式 | 尚未选择样本";
             _status.AccessibleDescription = _status.Text;
         }
 
         /// <summary>供独立自检读取实际控件树，不触发外部操作。</summary>
         internal ListBox Resources => _resources;
+        internal TextBox Search => _search;
         internal TextBox Body => _body;
         internal ListView Details => _details;
         internal Label Status => _status;
@@ -202,7 +261,11 @@ namespace FireflyLite.OfflineDataViewer.Standalone
         protected override void Dispose(bool disposing)
         {
             // 先解除选择监听，再交由 WinForms 释放子控件；共享字体由主题管理。
-            if (disposing) _resources.SelectedIndexChanged -= ResourceSelectionChanged;
+            if (disposing)
+            {
+                _resources.SelectedIndexChanged -= ResourceSelectionChanged;
+                _search.TextChanged -= SearchChanged;
+            }
             base.Dispose(disposing);
         }
 
