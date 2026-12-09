@@ -139,6 +139,22 @@ try {
     Assert-Check ($picture.Dock -eq [System.Windows.Forms.DockStyle]::Fill -and $picture.SizeMode -eq [System.Windows.Forms.PictureBoxSizeMode]::Zoom) 'Fit mode not restored.'
     # 在真实 Settings 窗口内验证两栏宽度、可调整分隔条及缩小后的布局。
     $settings.Show()
+    # 检查正式单 ROI 页面，仅检查布局与禁用状态，不执行设备操作。
+    $pages.SelectedIndex = 1
+    [System.Windows.Forms.Application]::DoEvents()
+    $roiPage = $pages.TabPages[1].Controls['roiSettingsPage']
+    Assert-Check ($null -ne $roiPage) 'Formal ROI page missing.'
+    $roiLayout = $roiPage.Controls['roiLayout']
+    $roiToolbar = $roiLayout.Controls['roiToolbar']
+    Assert-Check ($roiToolbar.Controls.Count -eq 5) 'ROI toolbar item count differs.'
+    foreach ($name in @('captureButton','importButton','viewResetButton','roiResetButton','saveButton')) {
+        $button = $roiToolbar.Controls[$name]
+        Assert-Check ($null -ne $button -and -not $button.Enabled) "Unconnected ROI operation is available or missing: $name"
+    }
+    $roiViewport = $roiLayout.Controls['roiViewport']
+    $roiProperties = $roiLayout.Controls['roiPropertyScroll']
+    Assert-Check ($roiViewport.Width -gt 0 -and $roiViewport.Height -gt 0 -and $roiProperties.AutoScroll -and $roiProperties.Width -gt 0) 'ROI layout not reachable.'
+    Save-Page $pages.TabPages[1] 'settings-roi-layout'
     $pages.SelectedIndex = 2
     $nested.SelectedIndex = 1
     [System.Windows.Forms.Application]::DoEvents()

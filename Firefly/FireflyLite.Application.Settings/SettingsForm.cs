@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Windows.Forms;
 using FireflyLite.Application.Settings.DeviceSettings.Presenters;
 using FireflyLite.Application.Settings.DeviceSettings.Views;
+using FireflyLite.Application.Settings.ROI.Views;
 using FireflyLite.Application.UI.Forms;
 using FireflyLite.Application.UI.ControlStyle;
 using FireflyLite.Application.UI.Theming;
@@ -100,13 +101,8 @@ namespace FireflyLite.Application.Settings
             _tabCamera.Controls.Add(CreateNotice("相机页面尚未接入", "当前没有相机预览服务。此页不执行采集。"));
             _tabCalibration.Controls.Add(CreateNotice("相机标定页面尚未接入", "未提供标定服务或结果；不显示模拟标定数据。"));
 
-            // 参考原 WPF 的左右分栏，只显示真实可用状态，不制造点云或 ROI 参数。
-            var roi = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-            roi.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            roi.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 340));
-            roi.Controls.Add(CreateNotice("点云显示尚未接入", "三维视口需要原生组件验收。"), 0, 0);
-            roi.Controls.Add(CreateNotice("ROI 区域", "当前没有可用的 ROI 编辑服务。"), 1, 0);
-            _tabRoi.Controls.Add(roi);
+            // 单相机、单 ROI：独立页面负责布局，保留真实未接入状态。
+            _tabRoi.Controls.Add(new RoiSettingsPage());
 
             // 两个普通文本查看区域各自持有文件显示状态，不读取另一个页签。
             var kinds = new PageTabControl { Name = "visionTextPages", Dock = DockStyle.Fill };
