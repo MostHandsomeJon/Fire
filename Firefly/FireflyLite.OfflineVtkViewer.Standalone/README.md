@@ -56,3 +56,6 @@
 
 ## 第九轮：实际离线验证记录
 详见 [独立验证记录](OFFLINE_VALIDATION.md)。基线 #7、#141 均成功；Linux Python VTK 9.6.2 对近百万面合成 STL 连续 60 次渲染、纯点 PLY、损坏 STL 完成实际测试。Windows ActiViz 5.8 原生验收仍未执行，本轮只记录实测证据，不修改显示实现或正式解决方案。
+
+## 第十轮：可复现的独立显示验证
+基线 ff5b990 的托管 CI #8（14/14）与 Integration #142 均成功。新增 `offline_visual_checks.py`，实际在 Linux Python VTK 9.6.2 EGL 环境执行，通过方向标识显隐十轮、固定棋盘显示及移除十轮和临时文件清理；完整数据见 [OFFLINE_VALIDATION.md](OFFLINE_VALIDATION.md)。此脚本不是 Windows ActiViz 原生验收，也不纳入正式应用；不修改生产代码。新增脚本保留与实测相同的英文说明和断言。
