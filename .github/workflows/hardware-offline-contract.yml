@@ -264,6 +264,83 @@ jobs:
           }
           # 通过仅表示静态报告一致，不代表零遗留依赖或实际设备验收。
           'PASS ArchitectureEvidenceConsistency' | Set-Content -LiteralPath (Join-Path $root 'architecture-evidence-check.log') -Encoding UTF8
+      - name: Verify declared solution project graph
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 静态工程引用审查：仅检查解决方案文件和显式声明，不运行设备程序。
+          $root = 'hardware-offline-results'
+          $solutionRoot = [IO.Path]::GetFullPath((Join-Path (Get-Location).Path 'Firefly'))
+          $inventory = @(Import-Csv -LiteralPath (Join-Path $root 'solution-dependency-inventory.csv'))
+          $edges = @(Import-Csv -LiteralPath (Join-Path $root 'solution-project-reference-edges.csv'))
+          $projects = @{}
+          $incoming = @{}
+          $outgoing = @{}
+          foreach ($row in $inventory) {
+            $full = [IO.Path]::GetFullPath((Join-Path $solutionRoot $row.Project))
+            if ($projects.ContainsKey($full)) { throw "Duplicate normalized project path: $($row.Project)" }
+            $projects[$full] = $row.Project
+            $incoming[$full] = 0
+            $outgoing[$full] = New-Object 'System.Collections.Generic.List[string]'
+          }
+
+          # 1、解析静态路径；保留条件和 MSBuild 动态表达式，不把它们误当作已求值引用。
+          $resolved = New-Object 'System.Collections.Generic.List[object]'
+          foreach ($edge in $edges) {
+            $source = [IO.Path]::GetFullPath((Join-Path $solutionRoot $edge.SourceProject))
+            $target = $null
+            $status = 'ConditionalOrDynamic'
+            if ([string]::IsNullOrWhiteSpace($edge.Condition) -and
+                [string]::IsNullOrWhiteSpace($edge.GroupCondition) -and
+                $edge.DeclaredTarget -notmatch '[$@%]\(') {
+              $target = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $source) $edge.DeclaredTarget))
+              if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {
+                throw "Missing declared project: $($edge.SourceProject) -> $($edge.DeclaredTarget)"
+              }
+              if ($projects.ContainsKey($target)) {
+                $status = 'InSolution'
+                $outgoing[$source].Add($target)
+                $incoming[$target] = [int]$incoming[$target] + 1
+              } else {
+                $status = 'OutsideSolution'
+              }
+            }
+            $resolved.Add([pscustomobject]@{
+              Source = $edge.SourceProject
+              DeclaredTarget = $edge.DeclaredTarget
+              Status = $status
+              TargetProject = $(if ($target -and $projects.ContainsKey($target)) { $projects[$target] } else { '' })
+            })
+          }
+
+          # 2、对无条件且在解决方案内的引用执行拓扑检查；不将条件分支或外部图纳入结论。
+          $queue = New-Object 'System.Collections.Generic.Queue[string]'
+          foreach ($key in $projects.Keys) {
+            if ($incoming[$key] -eq 0) { $queue.Enqueue($key) }
+          }
+          $visitedCount = 0
+          while ($queue.Count -gt 0) {
+            $source = $queue.Dequeue()
+            $visitedCount++
+            foreach ($target in $outgoing[$source]) {
+              $incoming[$target] = [int]$incoming[$target] - 1
+              if ($incoming[$target] -eq 0) { $queue.Enqueue($target) }
+            }
+          }
+          $resolved | Export-Csv -LiteralPath (Join-Path $root 'solution-resolved-project-edges.csv') -NoTypeInformation -Encoding UTF8
+          if ($visitedCount -ne $projects.Count) { throw 'Cycle in unconditional solution project references.' }
+
+          # 3、记录检查覆盖范围，不能将未求值或外部引用解释为已经验证。
+          $summary = [ordered]@{
+            Commit = $env:GITHUB_SHA
+            Projects = $projects.Count
+            InSolution = @($resolved | Where-Object { $_.Status -ceq 'InSolution' }).Count
+            OutsideSolution = @($resolved | Where-Object { $_.Status -ceq 'OutsideSolution' }).Count
+            ConditionalOrDynamic = @($resolved | Where-Object { $_.Status -ceq 'ConditionalOrDynamic' }).Count
+            UnconditionalInSolutionAcyclic = $true
+          }
+          ConvertTo-Json -InputObject $summary | Set-Content -LiteralPath (Join-Path $root 'solution-project-graph-check.json') -Encoding UTF8
+          Write-Host "PASS DeclaredSolutionProjectGraph: $($projects.Count) projects"
       # 两种模式都使用既有 Newtonsoft.Json，仅做离线 JSON 检查。
       - uses: NuGet/setup-nuget@v2
       - name: Restore shared offline JSON dependency
