@@ -200,6 +200,7 @@
       <DependentUpon>RoiSettingsPage.cs</DependentUpon>
     </Compile>
     <Compile Include="SettingsTextPreview.cs" />
+    <Compile Include="Operators\Views\OperatorOverviewPage.cs" />
     <Compile Include="SettingsPicturePreview.cs" />
     <Compile Include="SettingsForm.cs">
       <SubType>Form</SubType>

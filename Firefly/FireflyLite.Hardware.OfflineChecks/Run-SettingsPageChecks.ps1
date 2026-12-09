@@ -69,11 +69,26 @@ try {
     }
     $nested = $pages.TabPages[2].Controls['visionTextPages']
     Assert-Check ($nested.TabPages.Count -eq 2 -and $nested.TabPages[0].Text -ceq '3D' -and $nested.TabPages[1].Text -ceq '2D') 'Ordinary text tabs missing.'
-    $ordinary3d = $nested.TabPages[0].Controls['ordinary3d']
-    $firstPreview = $ordinary3d.Panel1.Controls['preview3d']
+    $operator3d = $nested.TabPages[0].Controls['operatorPage3D'].Controls['operatorLayout']
+    $operator2d = $nested.TabPages[1].Controls['operatorPage2D'].Controls['operatorLayout']
+    $ordinary3d = $operator3d.Controls['ordinary3d']
+    $ordinary2d = $operator2d.Controls['ordinary2d']
+    $detail3d = $ordinary3d.Panel1.Controls['operatorDetailTabs']
+    $detail2d = $ordinary2d.Panel1.Controls['operatorDetailTabs']
+    foreach ($layout in @($operator3d, $operator2d)) {
+        $bar = $layout.Controls['operatorFileBar']
+        foreach ($name in @('saveOperator','saveOperatorAs')) {
+            Assert-Check ($null -ne $bar.Controls[$name] -and -not $bar.Controls[$name].Enabled) "Unavailable save state differs: $name"
+        }
+    }
+    foreach ($tabs in @($detail3d, $detail2d)) {
+        $overview = $tabs.TabPages['operatorOverview'].Controls['operatorOverviewLayout']
+        Assert-Check ($null -ne $overview.Controls['operatorList'] -and $null -ne $overview.Controls['operatorProperties'] -and -not $overview.Controls['applyOperator'].Enabled) 'Operator overview layout differs.'
+        $tabs.SelectedTab = $tabs.TabPages['operatorDocuments']
+    }
+    $firstPreview = $detail3d.TabPages['operatorDocuments'].Controls['preview3d']
+    $secondPreview = $detail2d.TabPages['operatorDocuments'].Controls['preview2d']
     Assert-Check ($null -ne $ordinary3d.Panel2.Controls['view3dUnavailable']) '3D display state missing.'
-    $ordinary2d = $nested.TabPages[1].Controls['ordinary2d']
-    $secondPreview = $ordinary2d.Panel1.Controls['preview2d']
     $method = $firstPreview.GetType().GetMethod('TryPreviewFile', [Reflection.BindingFlags]'Instance,NonPublic')
     Assert-Check ($null -ne $method) 'Text preview method missing.'
     $firstPath = Join-Path $fixtureDir 'first.json'
@@ -220,6 +235,10 @@ try {
     $ordinary3d.SplitterDistance = 320
     [System.Windows.Forms.Application]::DoEvents()
     Save-Page $nested.TabPages[0] 'settings-ordinary-3d'
+    $detail3d.SelectedTab = $detail3d.TabPages['operatorOverview']
+    [System.Windows.Forms.Application]::DoEvents()
+    $operator3d.Controls['operatorFileBar'].Controls['browseDocuments'].PerformClick()
+    Assert-Check ($detail3d.SelectedTab.Name -eq 'operatorDocuments' -and $detail2d.SelectedTab.Name -eq 'operatorDocuments') 'Browse document navigation differs.'
     $clearText = $firstPreview.GetType().GetMethod('ClearPreview', [Reflection.BindingFlags]'Instance,NonPublic')
     [void]$clearText.Invoke($firstPreview, $null)
     Assert-Check ($firstFilePath.Text.Length -eq 0 -and $firstSearch.Text.Length -eq 0 -and -not (Get-Field $firstPreview '_copyRaw').Enabled -and -not (Get-Field $firstPreview '_copyNode').Enabled -and -not (Get-Field $firstPreview '_findNext').Enabled -and $secondFilePath.Text -ceq $secondPath) 'Clear preview retained commands or affected another tab.'

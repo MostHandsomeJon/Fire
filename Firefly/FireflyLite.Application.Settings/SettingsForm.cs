@@ -4,6 +4,7 @@ using System.Windows.Forms;
 using FireflyLite.Application.Settings.DeviceSettings.Presenters;
 using FireflyLite.Application.Settings.DeviceSettings.Views;
 using FireflyLite.Application.Settings.ROI.Views;
+using FireflyLite.Application.Settings.Operators.Views;
 using FireflyLite.Application.UI.Forms;
 using FireflyLite.Application.UI.ControlStyle;
 using FireflyLite.Application.UI.Theming;
@@ -110,11 +111,13 @@ namespace FireflyLite.Application.Settings
             var page2d = new TabPage("2D");
             var view3d = CreateNotice("三维显示尚未接入", "当前仅能浏览 JSON 资料；暂无实际视觉结果。");
             view3d.Name = "view3dUnavailable";
-            page3d.Controls.Add(CreateVisionBrowseLayout("ordinary3d",
-                new SettingsTextPreview { Name = "preview3d" }, view3d));
-            page2d.Controls.Add(CreateVisionBrowseLayout("ordinary2d",
-                new SettingsTextPreview { Name = "preview2d" },
-                new SettingsPicturePreview { Name = "picture2d" }));
+            var document3d = new SettingsTextPreview { Name = "preview3d" };
+            var document2d = new SettingsTextPreview { Name = "preview2d" };
+            page3d.Controls.Add(new OperatorOverviewPage("3D",
+                CreateVisionBrowseLayout("ordinary3d", document3d, view3d), document3d));
+            page2d.Controls.Add(new OperatorOverviewPage("2D",
+                CreateVisionBrowseLayout("ordinary2d", document2d,
+                    new SettingsPicturePreview { Name = "picture2d" }), document2d));
             kinds.TabPages.Add(page3d);
             kinds.TabPages.Add(page2d);
             _tabOperator.Controls.Add(kinds);
