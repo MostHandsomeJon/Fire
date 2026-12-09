@@ -114,14 +114,17 @@ namespace FireflyLite.Application.Settings
             var page2d = new TabPage("2D");
             page3d.Controls.Add(new SettingsTextPreview { Name = "preview3d" });
             // 普通图片与文本同屏，但互不传递数据、不生成视觉处理结果。
-            var ordinary2d = new TableLayoutPanel
+            // 先给分隔容器足够的初始尺寸，再设置两个面板最小宽度。
+            // 左侧资料区保持适中宽度，右侧优先利用窗口扩展空间。
+            var ordinary2d = new SplitContainer
             {
-                Name = "ordinary2d", Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1
+                Name = "ordinary2d", Dock = DockStyle.Fill, Orientation = Orientation.Vertical,
+                BackColor = FireflyTheme.ContentBack, Size = new Size(800, 500),
+                FixedPanel = FixedPanel.Panel1, SplitterWidth = 6,
+                Panel1MinSize = 200, Panel2MinSize = 260, SplitterDistance = 300
             };
-            ordinary2d.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            ordinary2d.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            ordinary2d.Controls.Add(new SettingsTextPreview { Name = "preview2d" }, 0, 0);
-            ordinary2d.Controls.Add(new SettingsPicturePreview { Name = "picture2d" }, 1, 0);
+            ordinary2d.Panel1.Controls.Add(new SettingsTextPreview { Name = "preview2d" });
+            ordinary2d.Panel2.Controls.Add(new SettingsPicturePreview { Name = "picture2d" });
             page2d.Controls.Add(ordinary2d);
             kinds.TabPages.Add(page3d);
             kinds.TabPages.Add(page2d);

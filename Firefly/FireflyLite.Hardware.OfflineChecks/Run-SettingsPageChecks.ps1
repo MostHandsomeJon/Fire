@@ -71,7 +71,7 @@ try {
     Assert-Check ($nested.TabPages.Count -eq 2 -and $nested.TabPages[0].Text -ceq '3D' -and $nested.TabPages[1].Text -ceq '2D') 'Ordinary text tabs missing.'
     $firstPreview = $nested.TabPages[0].Controls['preview3d']
     $ordinary2d = $nested.TabPages[1].Controls['ordinary2d']
-    $secondPreview = $ordinary2d.Controls['preview2d']
+    $secondPreview = $ordinary2d.Panel1.Controls['preview2d']
     $method = $firstPreview.GetType().GetMethod('TryPreviewFile', [Reflection.BindingFlags]'Instance,NonPublic')
     Assert-Check ($null -ne $method) 'Text preview method missing.'
     $firstPath = Join-Path $fixtureDir 'first.json'
@@ -88,6 +88,13 @@ try {
     $secondTree = Get-Field $secondPreview '_tree'
     Assert-Check (-not $firstTree.LabelEdit -and $firstTree.Nodes.Count -eq 1 -and $secondTree.Nodes.Count -eq 1) 'Ordinary JSON tree missing or editable.'
     Assert-Check ($firstTree.Nodes[0].Nodes[0].Text.Contains('first') -and $secondTree.Nodes[0].Nodes[0].Text.Contains('second')) 'Ordinary JSON tree isolation differs.'
+    # 节点详细文字独立于树节点的单行简写，且保持只读。
+    $firstDetail = Get-Field $firstPreview '_nodeDetail'
+    $secondDetail = Get-Field $secondPreview '_nodeDetail'
+    Assert-Check ($firstDetail.ReadOnly -and $firstDetail.Text.Contains('first') -and $secondDetail.Text.Contains('second')) 'Node detail initial state differs.'
+    $detailMethod = $firstPreview.GetType().GetMethod('ShowNodeDetail', [Reflection.BindingFlags]'Instance,NonPublic')
+    [void]$detailMethod.Invoke($firstPreview, [object[]]@($firstTree.Nodes[0].Nodes[0].PSObject.BaseObject))
+    Assert-Check ($firstDetail.Text -ceq '"first"' -and $secondDetail.Text.Contains('second')) 'Selected node detail differs or crosses tabs.'
     $invalid = Join-Path $fixtureDir 'invalid.json'
     [IO.File]::WriteAllBytes($invalid, [byte[]](255,255))
     Assert-Check (-not [bool]$method.Invoke($firstPreview, [object[]]@($invalid.PSObject.BaseObject))) 'Invalid UTF-8 accepted.'
@@ -106,14 +113,14 @@ try {
     $duplicate = Join-Path $fixtureDir 'duplicate.json'
     [IO.File]::WriteAllText($duplicate, '{"name":1,"name":2}')
     Assert-Check ([bool]$method.Invoke($firstPreview, [object[]]@($duplicate.PSObject.BaseObject))) 'Duplicate-key raw text not readable.'
-    Assert-Check ($firstTree.Nodes.Count -eq 0) 'Duplicate-key tree silently lost fields.'
+    Assert-Check ($firstTree.Nodes.Count -eq 0 -and $firstDetail.Text.Length -eq 0) 'Duplicate-key tree or stale detail differs.'
     $large = Join-Path $fixtureDir 'large-tree.json'
     [IO.File]::WriteAllText($large, '[' + ((1..1001 | ForEach-Object { '0' }) -join ',') + ']')
     Assert-Check ([bool]$method.Invoke($firstPreview, [object[]]@($large.PSObject.BaseObject))) 'Large tree raw text not readable.'
     Assert-Check ($firstTree.Nodes.Count -eq 0) 'Tree node limit not enforced.'
 
     # 普通合成图片独立浏览：验证成功显示、释放源文件、失败保留、清空释放。
-    $imagePreview = $ordinary2d.Controls['picture2d']
+    $imagePreview = $ordinary2d.Panel2.Controls['picture2d']
     $imageMethod = $imagePreview.GetType().GetMethod('TryPreviewImage', [Reflection.BindingFlags]'Instance,NonPublic')
     Assert-Check ($null -ne $imageMethod) 'Image preview method missing.'
     $png = Join-Path $fixtureDir 'ordinary.png'
@@ -130,6 +137,20 @@ try {
     Assert-Check ($picture.Dock -eq [System.Windows.Forms.DockStyle]::None -and $picture.SizeMode -eq [System.Windows.Forms.PictureBoxSizeMode]::Normal -and $picture.Width -eq 24 -and $picture.Height -eq 16 -and [object]::ReferenceEquals($oldImage, $picture.Image)) 'Thumbnail 1:1 mode changed source or size.'
     [void]$fitMethod.Invoke($imagePreview, [object[]]@([bool]$true))
     Assert-Check ($picture.Dock -eq [System.Windows.Forms.DockStyle]::Fill -and $picture.SizeMode -eq [System.Windows.Forms.PictureBoxSizeMode]::Zoom) 'Fit mode not restored.'
+    # 在真实 Settings 窗口内验证两栏宽度、可调整分隔条及缩小后的布局。
+    $settings.Show()
+    $pages.SelectedIndex = 2
+    $nested.SelectedIndex = 1
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check ($ordinary2d.Panel1.Width -ge 200 -and $ordinary2d.Panel2.Width -gt $ordinary2d.Panel1.Width -and -not $ordinary2d.IsSplitterFixed) 'Default two-column layout differs.'
+    $ordinary2d.SplitterDistance = 340
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check ($ordinary2d.Panel1.Width -eq 340 -and $picture.Image -ne $null) 'Split resize changed image or left width.'
+    Save-Page $nested.TabPages[1] 'settings-ordinary-2d'
+    $settings.Size = New-Object System.Drawing.Size(860, 600)
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check ($ordinary2d.Panel1.Width -ge 200 -and $ordinary2d.Panel2.Width -ge 260 -and $picture.Width -gt 0) 'Compact layout lost a panel.'
+    Save-Page $nested.TabPages[1] 'settings-ordinary-2d-compact'
     Remove-Item -LiteralPath $png -Force
     Assert-Check (-not (Test-Path -LiteralPath $png)) 'Image preview retained source file.'
     Assert-Check (-not [bool]$imageMethod.Invoke($imagePreview, [object[]]@($png.PSObject.BaseObject))) 'Missing image accepted.'

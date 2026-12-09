@@ -33,6 +33,9 @@ namespace FireflyLite.Application.Settings
         /// <summary>只读通用 JSON 层级树，不持有业务模型。</summary>
         private readonly OutlineTreeView _tree;
 
+        /// <summary>选中节点的完整通用 JSON 内容，仅供阅读。</summary>
+        private readonly TextBox _nodeDetail;
+
         /// <summary>原文与通用层级的显示切换。</summary>
         private readonly PageTabControl _views;
 
@@ -91,7 +94,28 @@ namespace FireflyLite.Application.Settings
             _rawPage = new TabPage("原文");
             _treePage = new TabPage("层级");
             _rawPage.Controls.Add(_text);
-            _treePage.Controls.Add(_tree);
+            // 上方保留紧凑层级，下方提供可选择、可滚动的完整节点文字。
+            var treeLayout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3,
+                BackColor = FireflyTheme.ContentBack
+            };
+            treeLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 60));
+            treeLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            treeLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 40));
+            var detailCaption = new MutedLabel { Text = "选中节点内容（只读，格式化显示）", UseMnemonic = false };
+            _nodeDetail = new TextBox
+            {
+                Name = "jsonNodeDetail", Dock = DockStyle.Fill, ReadOnly = true,
+                Multiline = true, WordWrap = false, ScrollBars = ScrollBars.Both,
+                BackColor = FireflyTheme.ContentBack, ForeColor = FireflyTheme.Text,
+                Font = FireflyTheme.UiFont, AccessibleName = "选中节点内容"
+            };
+            _tree.AfterSelect += (sender, args) => ShowNodeDetail(args.Node);
+            treeLayout.Controls.Add(_tree, 0, 0);
+            treeLayout.Controls.Add(detailCaption, 0, 1);
+            treeLayout.Controls.Add(_nodeDetail, 0, 2);
+            _treePage.Controls.Add(treeLayout);
             _views.TabPages.Add(_rawPage);
             _views.TabPages.Add(_treePage);
             _status = new MutedLabel
@@ -221,7 +245,8 @@ namespace FireflyLite.Application.Settings
         private static TreeNode BuildNode(string label, JToken token, ref int count)
         {
             if (++count > MaxNodes) throw new InvalidDataException("层级节点超限。");
-            var node = new TreeNode(Shorten(label));
+            // 保存当前通用 token 的引用，不为各节点重复保存整份序列化文本。
+            var node = new TreeNode(Shorten(label)) { Tag = token };
             if (token is JObject obj)
             {
                 node.Text += " · 对象";
@@ -258,14 +283,26 @@ namespace FireflyLite.Application.Settings
             _tree.BeginUpdate();
             try
             {
+                // 清除旧节点及详情，防止文件切换后显示旧数据。
+                _nodeDetail.Clear();
                 _tree.Nodes.Clear();
                 if (root != null)
                 {
                     _tree.Nodes.Add(root);
                     root.Expand();
+                    _tree.SelectedNode = root;
+                    ShowNodeDetail(root);
                 }
             }
             finally { _tree.EndUpdate(); }
+        }
+
+        /// <summary>显示当前通用节点的完整格式化内容；文件原始字面形式仍以原文页为准。</summary>
+        /// <param name="node">当前选中节点；无节点时清空详情。</param>
+        private void ShowNodeDetail(TreeNode node)
+        {
+            var token = node?.Tag as JToken;
+            _nodeDetail.Text = token == null ? string.Empty : token.ToString(Formatting.Indented);
         }
 
         #endregion
