@@ -17,6 +17,7 @@ using FireflyLite.Application.Settings.DeviceSettings.ViewModels;
 using FireflyLite.Application.Settings.DeviceSettings.Services;
 using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace FireflyLite.Hardware.OfflineChecks
 {
