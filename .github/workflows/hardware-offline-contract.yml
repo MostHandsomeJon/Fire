@@ -326,6 +326,52 @@ jobs:
             }
           }
           'PASS OfflineCameraStandaloneBuilds 6/6' | Set-Content -LiteralPath (Join-Path $root 'camera-library-build-checks.log') -Encoding UTF8
+      - name: Build reserved Xingcheng library
+        if: matrix.formal == 'true'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 只验收预留的空白工程，不增加厂家源代码、引用或设备注册。
+          $name = 'FireflyLite.Hardware.Galvo.Xingcheng'
+          $directory = Join-Path 'Firefly' $name
+          $project = Join-Path $directory "$name.csproj"
+          [xml]$definition = Get-Content -LiteralPath $project -Raw
+          foreach ($element in @('Compile', 'ProjectReference', 'PackageReference', 'COMReference')) {
+            if ($definition.SelectNodes("//*[local-name()='$element']").Count -ne 0) {
+              throw "Reserved project must remain empty until explicitly approved: $element"
+            }
+          }
+          foreach ($reference in $definition.SelectNodes("//*[local-name()='Reference']")) {
+            if (@('System', 'System.Core') -cnotcontains $reference.GetAttribute('Include')) {
+              throw 'Reserved project has an unexpected assembly reference.'
+            }
+          }
+
+          # 分别编译 Debug 与 Release；只读取生成 DLL 的元数据，不加载执行。
+          $root = 'hardware-offline-results'
+          New-Item -ItemType Directory -Path $root -Force | Out-Null
+          $records = foreach ($configuration in @('Debug', 'Release')) {
+            $log = Join-Path $root "reserved-xingcheng-$configuration-build.log"
+            & msbuild $project /t:Rebuild "/p:Configuration=$configuration" /p:Platform=x64 /nologo "/flp:logfile=$log;verbosity=normal" | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "Reserved library build failed: $configuration" }
+            $dll = Get-Item -LiteralPath (Join-Path $directory "bin\x64\$configuration\$name.dll")
+            $identity = [Reflection.AssemblyName]::GetAssemblyName($dll.FullName)
+            if ($identity.Name -cne $name -or $identity.ProcessorArchitecture -ne [Reflection.ProcessorArchitecture]::Amd64 -or $dll.Length -le 0) {
+              throw "Reserved library identity differs: $configuration"
+            }
+            [pscustomobject]@{
+              Commit = $env:GITHUB_SHA
+              Configuration = $configuration
+              AssemblyName = $identity.Name
+              Architecture = $identity.ProcessorArchitecture.ToString()
+              SHA256 = (Get-FileHash -LiteralPath $dll.FullName -Algorithm SHA256).Hash
+            }
+          }
+          # 上面的原生命令输出不属于构建证据对象，仅保留两个明确的元数据记录。
+          $records = @($records | Where-Object { $_ -is [pscustomobject] -and $_.AssemblyName -ceq $name })
+          if ($records.Count -ne 2) { throw 'Reserved library build evidence differs.' }
+          $records | Export-Csv -LiteralPath (Join-Path $root 'reserved-xingcheng-builds.csv') -Encoding UTF8 -NoTypeInformation
+          'PASS ReservedXingchengLibraryBuilds 2/2' | Set-Content -LiteralPath (Join-Path $root 'reserved-xingcheng-checks.log') -Encoding UTF8
       - name: Build reviewed offline contract project
         shell: powershell
         run: |
