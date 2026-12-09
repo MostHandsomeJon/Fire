@@ -905,6 +905,18 @@ namespace FireflyLite.Hardware.OfflineChecks
             Require(rows[4].DeviceId == null && rows[5].DeviceId == null
                 && rows[6].DeviceId == null, "Unknown or global issue navigated to a device");
 
+            // 空白 Key 与全局问题各自保留明确的浏览文字，不改变原始诊断内容。
+            Require(rows[5].DeviceText == "空白 Key（无法定位）" && rows[6].DeviceText == "整份配置",
+                "Blank and global issue labels collapsed");
+
+            // 只接受清单生成的规范行标识；非规范别名不得指向其他资料行。
+            Require(DeviceSettingsViewModelBuilder.BuildDetail(assembly, "C1")?.Key == "unique"
+                && DeviceSettingsViewModelBuilder.BuildDetail(assembly, "G1")?.Key == "other",
+                "Canonical navigation identity rejected");
+            foreach (string invalid in new[] { "C01", "G01", "C1\u0000", "G1 ", "c1", "C-1", "C2147483648" })
+                Require(DeviceSettingsViewModelBuilder.BuildDetail(assembly, invalid) == null,
+                    "Noncanonical row identity accepted");
+
             // 2、保留每条诊断的原始内容及顺序；提示文案不修改原始 Key 或消息。
             for (int i = 0; i < rows.Count; i++)
             {
