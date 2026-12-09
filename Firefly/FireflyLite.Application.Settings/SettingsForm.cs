@@ -104,27 +104,40 @@ namespace FireflyLite.Application.Settings
             // 单相机、单 ROI：独立页面负责布局，保留真实未接入状态。
             _tabRoi.Controls.Add(new RoiSettingsPage());
 
-            // 两个普通文本查看区域各自持有文件显示状态，不读取另一个页签。
+            // 两个页签复用相同的普通资料与显示分栏，各自拥有独立控件。
             var kinds = new PageTabControl { Name = "visionTextPages", Dock = DockStyle.Fill };
             var page3d = new TabPage("3D");
             var page2d = new TabPage("2D");
-            page3d.Controls.Add(new SettingsTextPreview { Name = "preview3d" });
-            // 普通图片与文本同屏，但互不传递数据、不生成视觉处理结果。
-            // 先给分隔容器足够的初始尺寸，再设置两个面板最小宽度。
-            // 左侧资料区保持适中宽度，右侧优先利用窗口扩展空间。
-            var ordinary2d = new SplitContainer
+            var view3d = CreateNotice("三维显示尚未接入", "当前仅能浏览 JSON 资料；暂无实际视觉结果。");
+            view3d.Name = "view3dUnavailable";
+            page3d.Controls.Add(CreateVisionBrowseLayout("ordinary3d",
+                new SettingsTextPreview { Name = "preview3d" }, view3d));
+            page2d.Controls.Add(CreateVisionBrowseLayout("ordinary2d",
+                new SettingsTextPreview { Name = "preview2d" },
+                new SettingsPicturePreview { Name = "picture2d" }));
+            kinds.TabPages.Add(page3d);
+            kinds.TabPages.Add(page2d);
+            _tabOperator.Controls.Add(kinds);
+        }
+
+        /// <summary>创建两个页签通用的普通资料浏览与显示分栏，不传递业务数据。</summary>
+        /// <param name="name">分栏唯一名称。</param>
+        /// <param name="document">独立的只读资料控件。</param>
+        /// <param name="display">普通显示控件或明确的未接入提示。</param>
+        /// <returns>拥有两侧控件的可调整分隔容器。</returns>
+        private static SplitContainer CreateVisionBrowseLayout(string name, Control document, Control display)
+        {
+            // 先给足够初始尺寸再设置最小宽度；两页的尺寸及分隔位置互不影响。
+            var split = new SplitContainer
             {
-                Name = "ordinary2d", Dock = DockStyle.Fill, Orientation = Orientation.Vertical,
+                Name = name, Dock = DockStyle.Fill, Orientation = Orientation.Vertical,
                 BackColor = FireflyTheme.ContentBack, Size = new Size(800, 500),
                 FixedPanel = FixedPanel.Panel1, SplitterWidth = 6,
                 Panel1MinSize = 200, Panel2MinSize = 260, SplitterDistance = 300
             };
-            ordinary2d.Panel1.Controls.Add(new SettingsTextPreview { Name = "preview2d" });
-            ordinary2d.Panel2.Controls.Add(new SettingsPicturePreview { Name = "picture2d" });
-            page2d.Controls.Add(ordinary2d);
-            kinds.TabPages.Add(page3d);
-            kinds.TabPages.Add(page2d);
-            _tabOperator.Controls.Add(kinds);
+            split.Panel1.Controls.Add(document);
+            split.Panel2.Controls.Add(display);
+            return split;
         }
 
         /// <summary>创建现有公共空状态控件，显示未接入的真实状态。</summary>

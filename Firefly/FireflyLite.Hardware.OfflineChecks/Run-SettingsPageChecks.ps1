@@ -69,7 +69,9 @@ try {
     }
     $nested = $pages.TabPages[2].Controls['visionTextPages']
     Assert-Check ($nested.TabPages.Count -eq 2 -and $nested.TabPages[0].Text -ceq '3D' -and $nested.TabPages[1].Text -ceq '2D') 'Ordinary text tabs missing.'
-    $firstPreview = $nested.TabPages[0].Controls['preview3d']
+    $ordinary3d = $nested.TabPages[0].Controls['ordinary3d']
+    $firstPreview = $ordinary3d.Panel1.Controls['preview3d']
+    Assert-Check ($null -ne $ordinary3d.Panel2.Controls['view3dUnavailable']) '3D display state missing.'
     $ordinary2d = $nested.TabPages[1].Controls['ordinary2d']
     $secondPreview = $ordinary2d.Panel1.Controls['preview2d']
     $method = $firstPreview.GetType().GetMethod('TryPreviewFile', [Reflection.BindingFlags]'Instance,NonPublic')
@@ -173,6 +175,20 @@ try {
         }
     }
     Save-Page $pages.TabPages[1] 'settings-roi-layout'
+    $displayOptions = $propertyStack.Controls['roiDisplayOptions']
+    $showProperties = $displayOptions.Controls['showProperties']
+    $showAdjustments = $displayOptions.Controls['showAdjustments']
+    Assert-Check ($showProperties.Checked -and $showAdjustments.Checked) 'Default ROI display options differ.'
+    $showAdjustments.Checked = $false
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check (-not $propertyStack.Controls['translationGroup'].Visible -and $propertyStack.Controls['dimensionsGroup'].Visible) 'ROI adjustment display toggle not independent.'
+    $showProperties.Checked = $false
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check (-not $propertyStack.Controls['dimensionsGroup'].Visible -and $roiViewport.Visible) 'ROI property display toggle hid viewport.'
+    $showProperties.Checked = $true
+    $showAdjustments.Checked = $true
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check ($propertyStack.Controls['translationGroup'].Visible -and $propertyStack.Controls['dimensionsGroup'].Visible -and -not $roiToolbar.Controls['captureButton'].Enabled) 'Restoring display changed operation availability.'
     $priorSize = $settings.Size
     $settings.Size = New-Object System.Drawing.Size(860, 600)
     [System.Windows.Forms.Application]::DoEvents()
@@ -182,7 +198,15 @@ try {
     $settings.Size = $priorSize
     [System.Windows.Forms.Application]::DoEvents()
     $pages.SelectedIndex = 2
+    $nested.SelectedIndex = 0
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check ($ordinary3d.Panel1.Width -ge 200 -and $ordinary3d.Panel2.Width -ge 260 -and -not $ordinary3d.IsSplitterFixed) '3D shared layout differs.'
+    $ordinary3d.SplitterDistance = 320
+    [System.Windows.Forms.Application]::DoEvents()
+    Save-Page $nested.TabPages[0] 'settings-ordinary-3d'
     $nested.SelectedIndex = 1
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check ($ordinary3d.SplitterDistance -eq 320 -and $ordinary2d.SplitterDistance -ne 320) 'Independent display widths crossed tabs.'
     [System.Windows.Forms.Application]::DoEvents()
     Assert-Check ($ordinary2d.Panel1.Width -ge 200 -and $ordinary2d.Panel2.Width -gt $ordinary2d.Panel1.Width -and -not $ordinary2d.IsSplitterFixed) 'Default two-column layout differs.'
     $ordinary2d.SplitterDistance = 340
