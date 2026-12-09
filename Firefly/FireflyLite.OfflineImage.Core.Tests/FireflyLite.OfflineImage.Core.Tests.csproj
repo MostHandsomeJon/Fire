@@ -57,6 +57,12 @@
     <Compile Include="..\FireflyLite.Application.UI\Controls\Drawing\Canvas\OfflineDocumentEditorForm.cs"><Link>OfflineDocumentEditorForm.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Tests\ObjectProperties\OfflineDocumentEditorFormTests.cs"><Link>OfflineDocumentEditorFormTests.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\Theming\FireflyTheme.cs"><Link>FireflyTheme.cs</Link></Compile>
+    <!-- 公共按钮基类、图标契约及其绘制依赖使用同一生产源码，不复制实现。 -->
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Button\FireflyTextButton.cs"><Link>FireflyTextButton.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Button\Icon\IconButton.Icon.cs"><Link>IconButton.Icon.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Icon\FileIconPainter.cs"><Link>FileIconPainter.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Icon\PatternIconPainter.cs"><Link>PatternIconPainter.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Icon\SettingsIconPainter.cs"><Link>SettingsIconPainter.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Button\PrimaryButton.cs"><Link>PrimaryButton.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Button\SecondaryButton.cs"><Link>SecondaryButton.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\TextBox\InputTextBox.cs"><Link>InputTextBox.cs</Link></Compile>
