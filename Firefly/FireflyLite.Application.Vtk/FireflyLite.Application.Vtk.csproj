@@ -29,7 +29,12 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="Controls\VtkViewportControl.cs"/>
+    <Compile Include="Controls\VtkViewportControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\VtkViewportControl.Designer.cs">
+      <DependentUpon>VtkViewportControl.cs</DependentUpon>
+    </Compile>
     <Compile Include="Rendering\VtkSceneRenderer.cs"/>
     <Compile Include="Camera\VtkCameraController.cs"/>
     <Compile Include="Interaction\VtkOrientationMarker.cs"/>
@@ -41,6 +46,12 @@
     <Compile Include="Models\ModelDisplayInfo.cs"/>
     <Compile Include="Models\VtkViewAppearance.cs"/>
     <Compile Include="Properties\AssemblyInfo.cs"/>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FireflyLite.Application.UI\FireflyLite.Application.UI.csproj">
+      <Project>{F0E1F2A3-B4C5-4D6E-7F8A-9B0C1D2E3F4A}</Project>
+      <Name>FireflyLite.Application.UI</Name>
+    </ProjectReference>
   </ItemGroup>
   <Target Name="CheckLegacyVtkSdk" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="'$(Platform)' != 'x64'" Text="本普通 VTK 组件仅支持 x64。"/>

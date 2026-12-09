@@ -3,34 +3,58 @@ using System.Drawing;
 
 namespace FireflyLite.Application.Vtk
 {
-    /// <summary>宿主提供的普通视口只读外观快照，字体由宿主负责。</summary>
-    internal sealed class VtkViewAppearance
+    /// <summary>
+    /// 宿主提供的普通视口只读外观快照，字体由宿主负责。
+    /// </summary>
+    public sealed class VtkViewAppearance
     {
         #region 外观属性
-        /// <summary>宿主共享字体。</summary>
+        /// <summary>
+        /// 宿主共享字体。
+        /// </summary>
         public Font Font { get; }
-        /// <summary>窗口底色。</summary>
+        /// <summary>
+        /// 窗口底色。
+        /// </summary>
         public Color WindowBack { get; }
-        /// <summary>正文文字色。</summary>
+        /// <summary>
+        /// 正文文字色。
+        /// </summary>
         public Color Text { get; }
-        /// <summary>辅助文字色。</summary>
+        /// <summary>
+        /// 辅助文字色。
+        /// </summary>
         public Color MutedText { get; }
-        /// <summary>输入框底色。</summary>
+        /// <summary>
+        /// 输入框底色。
+        /// </summary>
         public Color InputFill { get; }
-        /// <summary>按钮底色。</summary>
+        /// <summary>
+        /// 按钮底色。
+        /// </summary>
         public Color SecondaryButtonBack { get; }
-        /// <summary>按钮文字色。</summary>
+        /// <summary>
+        /// 按钮文字色。
+        /// </summary>
         public Color ActionButtonText { get; }
-        /// <summary>按钮边框色。</summary>
+        /// <summary>
+        /// 按钮边框色。
+        /// </summary>
         public Color SecondaryButtonBorder { get; }
-        /// <summary>悬停色。</summary>
+        /// <summary>
+        /// 悬停色。
+        /// </summary>
         public Color SecondaryButtonHover { get; }
-        /// <summary>按下色。</summary>
+        /// <summary>
+        /// 按下色。
+        /// </summary>
         public Color SecondaryButtonPressed { get; }
         #endregion
 
         #region 构造方法
-        /// <summary>保存现有主题颜色及共享字体。</summary>
+        /// <summary>
+        /// 保存现有主题颜色及共享字体。
+        /// </summary>
         /// <param name="font">宿主字体。</param>
         /// <param name="windowBack">窗口底色。</param>
         /// <param name="text">正文文字色。</param>
