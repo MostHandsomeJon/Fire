@@ -1,0 +1,65 @@
+using System;
+using System.Windows.Forms;
+using FireflyLite.Application.UI.Theming;
+using FireflyLite.Geometry.Preview;
+
+namespace FireflyLite.OfflineUvViewer
+{
+    /// <summary>固定二维图集的双缓冲显示控件，管理普通显示偏好与重绘。</summary>
+    internal sealed class UvAtlasControl : Control
+    {
+        #region 字段与属性
+
+        /// <summary>当前控件私有的固定合成预览快照。</summary>
+        private readonly SyntheticUvPreview _preview = SyntheticUvPreview.CreateCube();
+
+        /// <summary>当前三角面边线显示状态。</summary>
+        private bool _showMesh = true;
+
+        /// <summary>当前区域编号显示状态。</summary>
+        private bool _showLabels = true;
+
+        #endregion
+
+        #region 构造方法
+
+        /// <summary>初始化双缓冲绘制及公共深色主题。</summary>
+        internal UvAtlasControl()
+        {
+            FireflyTheme.Apply(this);
+            BackColor = FireflyTheme.ReferenceCanvasBack;
+            AccessibleName = "固定合成 UV 图集";
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        #endregion
+
+        #region 显示命令
+
+        /// <summary>更新普通显示选项；选项未改变时避免重复请求绘制。</summary>
+        /// <param name="mesh">是否显示三角面边线。</param>
+        /// <param name="labels">是否显示区域编号。</param>
+        internal void SetDisplayOptions(bool mesh, bool labels)
+        {
+            if (_showMesh == mesh && _showLabels == labels) return;
+            _showMesh = mesh;
+            _showLabels = labels;
+            Invalidate();
+        }
+
+        #endregion
+
+        #region 绘制事件
+
+        /// <summary>由 WinForms 正常绘制事件调用统一绘图器。</summary>
+        /// <param name="e">系统提供的绘制事件参数。</param>
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            UvAtlasPainter.Draw(e.Graphics, ClientRectangle, _preview, _showMesh, _showLabels);
+            base.OnPaint(e);
+        }
+
+        #endregion
+    }
+}

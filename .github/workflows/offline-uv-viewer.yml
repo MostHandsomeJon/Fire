@@ -1,0 +1,31 @@
+name: Offline UV viewer checks
+on:
+  push:
+    branches: [integration/firefly-project-ui-int063]
+    paths:
+      - 'Firefly/FireflyLite.OfflineUvViewer.Standalone/**'
+      - 'Firefly/FireflyLite.Geometry/**'
+      - 'Firefly/FireflyLite.Application.UI/Theming/FireflyTheme.cs'
+      - '.github/workflows/offline-uv-viewer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  viewer:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build standalone managed viewer
+        shell: powershell
+        run: |
+          msbuild Firefly/FireflyLite.OfflineUvViewer.Standalone/FireflyLite.OfflineUvViewer.Standalone.csproj /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU /nologo
+          if ($LASTEXITCODE -ne 0) { throw 'UV viewer build failed.' }
+      - name: Execute four bitmap rendering checks
+        shell: powershell
+        run: |
+          $output = & ./Firefly/FireflyLite.OfflineUvViewer.Standalone/bin/Release/FireflyLite.OfflineUvViewer.exe --self-test
+          $exitCode = $LASTEXITCODE
+          $output | Write-Host
+          if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 4 -or $output -notcontains 'Offline UV viewer checks: 4 / 4') { throw 'UV viewer checks failed.' }

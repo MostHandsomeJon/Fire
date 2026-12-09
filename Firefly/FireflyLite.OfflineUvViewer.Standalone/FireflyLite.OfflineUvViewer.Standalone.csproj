@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <Platform Condition="'$(Platform)' == ''">AnyCPU</Platform>
+    <ProjectGuid>{E2A103AC-9383-4DF6-B826-9C493ABBF913}</ProjectGuid>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>FireflyLite.OfflineUvViewer</RootNamespace>
+    <AssemblyName>FireflyLite.OfflineUvViewer</AssemblyName>
+    <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
+    <LangVersion>7.3</LangVersion>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <ProjectReference Include="..\FireflyLite.Geometry\FireflyLite.Geometry.csproj">
+      <Project>{C8555E28-2D5C-4C62-9EBD-1AA63EB4B973}</Project>
+      <Name>FireflyLite.Geometry</Name>
+    </ProjectReference>
+    <Compile Include="..\FireflyLite.Application.UI\Theming\FireflyTheme.cs"><Link>FireflyTheme.cs</Link></Compile>
+    <Compile Include="Program.cs" />
+    <Compile Include="UvAtlasPainter.cs" />
+    <Compile Include="UvAtlasControl.cs" />
+    <Compile Include="OfflineUvViewerForm.cs" />
+    <Compile Include="UvViewerChecks.cs" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>
