@@ -28,6 +28,18 @@ namespace FireflyLite.Geometry
         /// <summary>不被任何面引用的顶点数量。</summary>
         public int UnusedVertexCount { get; }
 
+        /// <summary>按共享显式索引边计算的有效面连通分量数；仅共享顶点不连接。</summary>
+        public int IndexFaceComponentCount { get; }
+
+        /// <summary>恰好两面引用且方向相同的边数量；不证明整体可定向性。</summary>
+        public int SameDirectionSharedEdgeCount { get; }
+
+        /// <summary>全顶点表中按 Vec3 精确相等语义统计的不同坐标数量。</summary>
+        public int DistinctPositionCount { get; }
+
+        /// <summary>全顶点数减去不同坐标数，含未引用顶点；不代表需要焊接的顶点数。</summary>
+        public int DuplicatePositionVertexCount { get; }
+
         #endregion
 
         #region 构造函数
@@ -39,8 +51,13 @@ namespace FireflyLite.Geometry
         /// <param name="nonManifold">非流形边数。</param>
         /// <param name="repeated">重复索引面数。</param>
         /// <param name="unused">未引用顶点数。</param>
+        /// <param name="components">共享索引边的有效面连通分量数。</param>
+        /// <param name="windingConflicts">双面共享边同向引用数量。</param>
+        /// <param name="distinctPositions">不同坐标数量。</param>
+        /// <param name="duplicatePositions">重复坐标产生的额外顶点数量。</param>
         internal MeshTopologyReport(Guid meshId, int boundary, int twoFace,
-            int nonManifold, int repeated, int unused)
+            int nonManifold, int repeated, int unused, int components, int windingConflicts,
+            int distinctPositions, int duplicatePositions)
         {
             MeshId = meshId;
             BoundaryEdgeCount = boundary;
@@ -48,6 +65,10 @@ namespace FireflyLite.Geometry
             NonManifoldEdgeCount = nonManifold;
             RepeatedIndexFaceCount = repeated;
             UnusedVertexCount = unused;
+            IndexFaceComponentCount = components;
+            SameDirectionSharedEdgeCount = windingConflicts;
+            DistinctPositionCount = distinctPositions;
+            DuplicatePositionVertexCount = duplicatePositions;
         }
 
         #endregion

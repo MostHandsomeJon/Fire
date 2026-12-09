@@ -1,0 +1,30 @@
+name: Offline geometry topology checks
+on:
+  push:
+    branches: [integration/firefly-project-ui-int063]
+    paths:
+      - 'Firefly/FireflyLite.Geometry/**'
+      - 'Firefly/FireflyLite.Geometry.Checks/**'
+      - '.github/workflows/offline-geometry-topology.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  topology:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build actual Geometry and independent checks
+        shell: powershell
+        run: |
+          msbuild Firefly/FireflyLite.Geometry.Checks/FireflyLite.Geometry.Checks.csproj /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU /nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Geometry checks build failed.' }
+      - name: Run seven fixed synthetic topology checks
+        shell: powershell
+        run: |
+          $output = & ./Firefly/FireflyLite.Geometry.Checks/bin/Release/FireflyLite.Geometry.Checks.exe
+          $exitCode = $LASTEXITCODE
+          $output | Write-Host
+          if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 7 -or $output -notcontains 'Geometry topology checks: 7 / 7') { throw 'Geometry checks failed.' }
