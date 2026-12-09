@@ -30,6 +30,8 @@ $includes += 'ControlStyle\ScrollBarTests.cs'
 $includes += 'ControlStyle\LanguageServiceTests.cs'
 # 普通长文案展示与只读选择，保留真实公共提示窗构造与控件。
 $includes += 'ControlStyle\MessagePresentationTests.cs'
+# 复用正式文字标签的搜索及空状态控件检查。
+$includes += 'ControlStyle\CommonTextPresentationTests.cs'
 $expected = @()
 foreach ($include in $includes) {
     $class = [IO.Path]::GetFileNameWithoutExtension($include)

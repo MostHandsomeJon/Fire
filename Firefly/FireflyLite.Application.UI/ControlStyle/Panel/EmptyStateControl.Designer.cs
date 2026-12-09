@@ -9,8 +9,8 @@ namespace FireflyLite.Application.UI.ControlStyle
     {
         private IContainer components;
         private TableLayoutPanel _layout;
-        private Label _heading;
-        private Label _detail;
+        private BodyLabel _heading;
+        private MutedLabel _detail;
 
         /// <summary>释放本控件独占组件，公共主题字体不在此释放。</summary>
         protected override void Dispose(bool disposing)
@@ -30,8 +30,8 @@ namespace FireflyLite.Application.UI.ControlStyle
         {
             this.components = new Container();
             this._layout = new TableLayoutPanel();
-            this._heading = new Label();
-            this._detail = new Label();
+            this._heading = new BodyLabel();
+            this._detail = new MutedLabel();
             this.SuspendLayout();
             this._layout.SuspendLayout();
             this._layout.Name = "_layout";
@@ -49,7 +49,8 @@ namespace FireflyLite.Application.UI.ControlStyle
             this._heading.Name = "_heading";
             this._heading.Dock = DockStyle.Fill;
             this._heading.Text = "暂无数据";
-            this._heading.ForeColor = FireflyTheme.Text;
+            // 公共标签默认自动尺寸；空状态使用既有固定布局与省略规则。
+            this._heading.AutoSize = false;
             this._heading.TextAlign = ContentAlignment.MiddleCenter;
             this._heading.AutoEllipsis = true;
             this._heading.UseMnemonic = false;
@@ -57,7 +58,7 @@ namespace FireflyLite.Application.UI.ControlStyle
             this._detail.Name = "_detail";
             this._detail.Dock = DockStyle.Fill;
             this._detail.Text = string.Empty;
-            this._detail.ForeColor = FireflyTheme.MutedText;
+            this._detail.AutoSize = false;
             this._detail.TextAlign = ContentAlignment.TopCenter;
             this._detail.AutoEllipsis = true;
             this._detail.UseMnemonic = false;

@@ -9,6 +9,9 @@ namespace FireflyLite.Application.UI.ControlStyle
     /// </summary>
     public class BodyLabel : Label
     {
+        #region 构造方法
+
+        /// <summary>应用公共正文主题，默认按文字内容自动调整尺寸。</summary>
         public BodyLabel()
         {
             Font = FireflyTheme.UiFont;
@@ -16,5 +19,7 @@ namespace FireflyLite.Application.UI.ControlStyle
             AutoSize = true;
             BackColor = Color.Transparent;
         }
+
+        #endregion
     }
 }

@@ -9,7 +9,7 @@ namespace FireflyLite.Application.UI.ControlStyle
     {
         private IContainer components;
         private TableLayoutPanel _layout;
-        private Label _caption;
+        private MutedLabel _caption;
         private InputTextBox _input;
         private SecondaryButton _clear;
 
@@ -29,7 +29,7 @@ namespace FireflyLite.Application.UI.ControlStyle
         {
             this.components = new Container();
             this._layout = new TableLayoutPanel();
-            this._caption = new Label();
+            this._caption = new MutedLabel();
             this._input = new InputTextBox();
             this._clear = new SecondaryButton();
             this.SuspendLayout();
@@ -47,7 +47,8 @@ namespace FireflyLite.Application.UI.ControlStyle
             this._caption.Text = "搜索";
             this._caption.AutoSize = true;
             this._caption.Anchor = AnchorStyles.Left;
-            this._caption.ForeColor = FireflyTheme.MutedText;
+            // 搜索说明是普通文字，不将 & 解释为键盘助记符。
+            this._caption.UseMnemonic = false;
             this._caption.TabStop = false;
             this._input.Name = "_input";
             this._input.Anchor = AnchorStyles.Left | AnchorStyles.Right;
