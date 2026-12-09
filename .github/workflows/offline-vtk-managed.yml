@@ -9,6 +9,7 @@ on:
       - 'Firefly/FireflyLite.OfflineVtkViewer.Checks/**'
       - '.github/workflows/offline-vtk-managed.yml'
       - 'Firefly/FireflyLite.Application.UI/Theming/FireflyTheme.cs'
+      - 'Firefly/FireflyLite.OfflineUvViewer.Standalone/FireflyLite.OfflineUvViewer.Standalone.csproj'
   workflow_dispatch:
 permissions:
   contents: read
@@ -41,6 +42,47 @@ jobs:
           $sln = Get-Content -LiteralPath Firefly/FireflyLite.sln -Raw
           if (-not $sln.Contains('{A9E4B66F-27A8-4B26-BA3C-92E1E97C65A7} = {03EA681E-C7D8-13C7-8484-4AC65E1B71E0}')) { throw 'VTK library not under Application.' }
           if ($sln -match ([regex]::Escape('{A9E4B66F-27A8-4B26-BA3C-92E1E97C65A7}') + '\..+\.Build\.0')) { throw 'Native SDK project must remain outside default solution build.' }
+      - name: Verify independent display dependency contracts
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 只检查项目声明，不加载 SDK、不联网下载 DLL、不执行原生代码。
+          $paths = @(
+            'Firefly/FireflyLite.Application.Vtk/FireflyLite.Application.Vtk.csproj',
+            'Firefly/FireflyLite.OfflineVtkViewer.Standalone/FireflyLite.OfflineVtkViewer.Standalone.csproj'
+          )
+          $expected = [ordered]@{
+            'Kitware.VTK' = 'Kitware.VTK, Version=5.8.0.607, Culture=neutral, PublicKeyToken=995c7fb9db2c1b44, processorArchitecture=AMD64'
+            'Kitware.mummy.Runtime' = 'Kitware.mummy.Runtime, Version=1.0.2.599, Culture=neutral, PublicKeyToken=995c7fb9db2c1b44, processorArchitecture=AMD64'
+          }
+          foreach ($path in $paths) {
+            [xml]$xml = Get-Content -LiteralPath $path -Raw
+            foreach ($pair in @(@('TargetFrameworkVersion', 'v4.8.1'), @('PlatformTarget', 'x64'), @('LangVersion', '7.3'))) {
+              $nodes = @($xml.SelectNodes("//*[local-name()='$($pair[0])']"))
+              if ($nodes.Count -ne 1 -or $nodes[0].InnerText -cne $pair[1]) { throw "Display target contract changed: $path / $($pair[0])" }
+            }
+            $references = @($xml.SelectNodes("//*[local-name()='Reference']") | Where-Object { $_.GetAttribute('Include') -like 'Kitware.*' })
+            if ($references.Count -ne $expected.Count) { throw "Unexpected SDK reference count: $path" }
+            foreach ($name in $expected.Keys) {
+              $match = @($references | Where-Object { $_.GetAttribute('Include') -ceq $expected[$name] })
+              if ($match.Count -ne 1) { throw "SDK assembly declaration changed: $path / $name" }
+              $node = $match[0]
+              $hint = $node.SelectSingleNode("*[local-name()='HintPath']")
+              $specific = $node.SelectSingleNode("*[local-name()='SpecificVersion']")
+              $private = $node.SelectSingleNode("*[local-name()='Private']")
+              $expectedHint = '$(VtkSdkDir)\' + $name + '.dll'
+              if ($null -eq $hint -or $hint.InnerText -cne $expectedHint -or
+                  $null -eq $specific -or $specific.InnerText -ne 'true' -or
+                  $null -eq $private -or $private.InnerText -ne 'true') {
+                throw "SDK reference metadata changed: $path / $name"
+              }
+            }
+            Write-Host "PASS display dependency declarations: $path"
+          }
+          [xml]$uv = Get-Content -LiteralPath Firefly/FireflyLite.OfflineUvViewer.Standalone/FireflyLite.OfflineUvViewer.Standalone.csproj -Raw
+          $refs = @($uv.SelectNodes("//*[local-name()='Reference' or local-name()='ProjectReference']") | ForEach-Object { $_.GetAttribute('Include') })
+          if (@($refs | Where-Object { $_ -match '(?i)Kitware|ActiViz|Application\.Vtk|Hardware|Vision|Business' }).Count -ne 0) { throw 'Fixed graphics viewer dependency isolation changed.' }
+          Write-Host 'PASS fixed graphics viewer has no direct native or production project reference'
       - name: Build managed checks without native SDK
         shell: powershell
         run: |

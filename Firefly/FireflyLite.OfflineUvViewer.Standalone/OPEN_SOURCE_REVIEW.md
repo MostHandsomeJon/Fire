@@ -35,3 +35,7 @@ https://github.com/MostHandsomeJon/Fire/actions/runs/48231847921/artifacts/16248
 
 集成 #177：成功。
 人工 DPI、跨显示器、剪贴板及长期运行验收仍待执行，原生 VTK 未验收。
+
+## 版本级复核
+
+进一步的官方版本、NuGet 包目标、授权及项目声明核对见 [DISPLAY_DEPENDENCY_REVIEW.md](../FireflyLite.Application.Vtk/DISPLAY_DEPENDENCY_REVIEW.md)。未引入第三方依赖。归档基线 b64eade 的 UV Viewer #12 已完成成功；Integration #178 成功。
