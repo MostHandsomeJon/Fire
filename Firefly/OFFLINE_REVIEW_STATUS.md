@@ -22,3 +22,6 @@
 
 ## 第二轮：专项编译缺失修复
 上一轮 d9e92fd 实际触发普通文档 CI #88（48202664035）与文本查看器 CI #2（48202663993）。两者均在 C# 编译阶段失败，日志明确为 PrimaryButton/SecondaryButton 缺失 FireflyTextButton（CS0246）；测试及启动未执行。检查正式公共按钮基类及图标契约，确认还需要三项 Painter。三个独立 csproj 补齐同一组五项生产源码链接，两个专项工作流补齐对应触发路径。静态比较独立文档宿主与测试项目的生产 Compile Include 集合完全一致。未改变业务源码、文件格式、测试白名单或验收断言。新提交 Windows 编译及回归以实际 CI 为准。
+
+## 第三轮：补齐分区图标枚举
+41ec9ec 的普通文本 CI #3（48203055953）及普通文档 CI #89（48203055834）再次在编译阶段失败，错误均为 IconButton.Icon.cs 第 351 行 CS0246 SectionIconKind。核对 FromSectionIconKind 的签名及枚举定义后，补齐三个独立 csproj 的 SectionIconKind.cs 共享源码引用和两个 CI 路径触发。文档宿主与测试项目的 33 项生产 Compile Include 集合静态一致；不修改公共控件实现或测试断言。当前修复尚待新 Windows CI 验证。

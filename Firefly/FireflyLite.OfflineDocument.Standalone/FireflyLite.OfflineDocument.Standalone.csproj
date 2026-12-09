@@ -46,6 +46,7 @@
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Icon\FileIconPainter.cs"><Link>FileIconPainter.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Icon\PatternIconPainter.cs"><Link>PatternIconPainter.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Icon\SettingsIconPainter.cs"><Link>SettingsIconPainter.cs</Link></Compile>
+    <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Icon\SectionIconKind.cs"><Link>SectionIconKind.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Button\PrimaryButton.cs"><Link>PrimaryButton.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\Button\SecondaryButton.cs"><Link>SecondaryButton.cs</Link></Compile>
     <Compile Include="..\FireflyLite.Application.UI\ControlStyle\TextBox\InputTextBox.cs"><Link>InputTextBox.cs</Link></Compile>

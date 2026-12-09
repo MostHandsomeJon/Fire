@@ -19,6 +19,7 @@ on:
       - 'Firefly/FireflyLite.Application.UI/ControlStyle/Icon/FileIconPainter.cs'
       - 'Firefly/FireflyLite.Application.UI/ControlStyle/Icon/PatternIconPainter.cs'
       - 'Firefly/FireflyLite.Application.UI/ControlStyle/Icon/SettingsIconPainter.cs'
+      - 'Firefly/FireflyLite.Application.UI/ControlStyle/Icon/SectionIconKind.cs'
       - 'Firefly/FireflyLite.Application.UI/ControlStyle/Button/PrimaryButton.cs'
       - 'Firefly/FireflyLite.Application.UI/ControlStyle/Button/SecondaryButton.cs'
       - 'Firefly/FireflyLite.Application.UI/ControlStyle/TextBox/InputTextBox.cs'
