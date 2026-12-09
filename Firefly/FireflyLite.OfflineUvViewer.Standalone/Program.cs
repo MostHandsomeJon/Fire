@@ -8,7 +8,7 @@ namespace FireflyLite.OfflineUvViewer
     {
         #region 入口方法
 
-        /// <summary>无参数时打开演示窗口，指定 --self-test 时运行十六项显示及报告检查。</summary>
+        /// <summary>无参数时打开演示窗口，指定 --self-test 时运行二十项显示、报告及配置检查。</summary>
         /// <param name="args">命令行参数。</param>
         /// <returns>正常退出或检查通过为 0；检查失败为 1；参数错误为 2。</returns>
         [STAThread]
@@ -19,7 +19,21 @@ namespace FireflyLite.OfflineUvViewer
             // 显式限定 WinForms Application，避免与 FireflyLite.Application 命名空间冲突。
             System.Windows.Forms.Application.EnableVisualStyles();
             System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);
-            using (var form = new OfflineUvViewerForm()) System.Windows.Forms.Application.Run(form);
+            // 启动只读恢复普通显示偏好；配置目录不可用仍可启动固定示例。
+            string path = null, message;
+            PreviewDisplayPreferences preferences;
+            try
+            {
+                path = PreviewPreferencesStore.DefaultPath();
+                preferences = PreviewPreferencesStore.Load(path, out message);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException || ex is System.Security.SecurityException)
+            {
+                preferences = PreviewDisplayPreferences.Defaults();
+                message = "本地配置目录不可用，使用默认值";
+            }
+            using (var form = new OfflineUvViewerForm(preferences, path, message))
+                System.Windows.Forms.Application.Run(form);
             return 0;
         }
 

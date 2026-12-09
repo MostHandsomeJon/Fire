@@ -1,5 +1,7 @@
 using System;
 using System.Drawing;
+using System.IO;
+using System.Text;
 using FireflyLite.Application.UI.Theming;
 using FireflyLite.Geometry.Preview;
 
@@ -10,7 +12,7 @@ namespace FireflyLite.OfflineUvViewer
     {
         #region 测试入口
 
-        /// <summary>执行固定十六项显示及报告检查。</summary>
+        /// <summary>执行固定二十项显示、报告及配置检查。</summary>
         /// <returns>全部通过返回 0，任一失败返回 1。</returns>
         internal static int Run()
         {
@@ -32,7 +34,11 @@ namespace FireflyLite.OfflineUvViewer
                 Check("shape sample navigation", ShapeNavigation);
                 Check("shape report scope", ShapeReportScope);
                 Check("shape report invariant and invalid metrics", ShapeReportFormat);
-                Console.WriteLine("Offline UV viewer checks: 16 / 16");
+                Check("preference snapshot isolation", PreferenceIsolation);
+                Check("preference save replace and load", PreferenceRoundTrip);
+                Check("missing and invalid preference fallback", PreferenceFallback);
+                Check("preference save failure retains target", PreferenceSaveFailure);
+                Console.WriteLine("Offline UV viewer checks: 20 / 20");
                 return 0;
             }
             catch (Exception ex)
@@ -397,6 +403,93 @@ namespace FireflyLite.OfflineUvViewer
                     "degenerate and report boundary");
             }
             finally { thread.CurrentCulture = original; }
+        }
+
+        #endregion
+
+        #region 普通显示配置检查
+
+        /// <summary>偏好快照更新保留另一窗口设置，且默认状态独立。</summary>
+        private static void PreferenceIsolation()
+        {
+            var original = PreviewDisplayPreferences.Defaults();
+            var updated = original.WithAnalysis(4, true).WithAtlas(false, false, false, true);
+            Require(original.Mesh && original.Labels && original.Checker && !original.Opposite &&
+                original.SampleIndex == 0 && !original.AllSamples, "defaults unchanged");
+            Require(!updated.Mesh && !updated.Labels && !updated.Checker && updated.Opposite &&
+                updated.SampleIndex == 4 && updated.AllSamples, "independent update");
+            var next = updated.WithAnalysis(2, false);
+            Require(!next.Mesh && next.Opposite && next.SampleIndex == 2 && updated.SampleIndex == 4,
+                "analysis preserves atlas");
+        }
+
+        /// <summary>首次保存、替换旧文件及全部字段恢复使用实际临时目录验证。</summary>
+        private static void PreferenceRoundTrip()
+        {
+            WithPreferenceDirectory(directory =>
+            {
+                string path = Path.Combine(directory, "display.preferences");
+                var original = PreviewDisplayPreferences.Defaults();
+                Require(PreviewPreferencesStore.Save(path, original, out _), "first save");
+                var changed = original.WithAtlas(false, false, false, true).WithAnalysis(5, true);
+                Require(PreviewPreferencesStore.Save(path, changed, out _), "replace");
+                var loaded = PreviewPreferencesStore.Load(path, out string message);
+                Require(!loaded.Mesh && !loaded.Labels && !loaded.Checker && loaded.Opposite &&
+                    loaded.SampleIndex == 5 && loaded.AllSamples && message == "已恢复显示配置", "all fields restored");
+                Require(Directory.GetFiles(directory).Length == 1, "temporary removed");
+            });
+        }
+
+        /// <summary>缺失、截断、非法字段、未知格式及超长配置整体回退且原文件不变。</summary>
+        private static void PreferenceFallback()
+        {
+            WithPreferenceDirectory(directory =>
+            {
+                string path = Path.Combine(directory, "display.preferences");
+                var missing = PreviewPreferencesStore.Load(path, out string message);
+                Require(missing.Mesh && missing.SampleIndex == 0 && message.Contains("未保存") &&
+                    !File.Exists(path), "missing no implicit write");
+                const string good = "FireflyOfflineUvPreferences:1\nMesh=False\nLabels=False\nChecker=False\nOpposite=True\nSampleIndex=5\nAllSamples=True\n";
+                foreach (string invalid in new[] { "bad", good.Replace(":1", ":2"),
+                    good.Replace("SampleIndex=5", "SampleIndex=6"), good.Replace("Mesh=False", "Mesh=Maybe"),
+                    good.Replace("Labels=False\n", ""), good + "Mesh=True\n", new string('x', 4097) })
+                {
+                    File.WriteAllText(path, invalid, new UTF8Encoding(false));
+                    var loaded = PreviewPreferencesStore.Load(path, out message);
+                    Require(loaded.Mesh && loaded.Labels && loaded.Checker && !loaded.Opposite &&
+                        loaded.SampleIndex == 0 && !loaded.AllSamples && message.Contains("读取失败"), "invalid fallback");
+                    Require(File.ReadAllText(path) == invalid, "invalid file unchanged");
+                }
+                File.WriteAllBytes(path, new byte[] { 0xff, 0xfe, 0xff });
+                Require(PreviewPreferencesStore.Load(path, out message).Mesh && message.Contains("读取失败"), "invalid UTF8");
+            });
+        }
+
+        /// <summary>目标被独占时保存失败，原文件及本次临时文件清理均可检查。</summary>
+        private static void PreferenceSaveFailure()
+        {
+            WithPreferenceDirectory(directory =>
+            {
+                string path = Path.Combine(directory, "display.preferences");
+                Require(PreviewPreferencesStore.Save(path, PreviewDisplayPreferences.Defaults(), out _), "seed");
+                string before = File.ReadAllText(path);
+                using (var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+                    Require(!PreviewPreferencesStore.Save(path,
+                        PreviewDisplayPreferences.Defaults().WithAnalysis(3, true), out string message)
+                        && message.Contains("保存失败"), "locked save fails");
+                Require(File.ReadAllText(path) == before, "old file retained");
+                Require(Directory.GetFiles(directory).Length == 1, "failed temporary removed");
+            });
+        }
+
+        /// <summary>创建独立测试目录并在正常或异常结束后清理，不访问用户真实配置。</summary>
+        /// <param name="check">使用测试目录的检查逻辑。</param>
+        private static void WithPreferenceDirectory(Action<string> check)
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "offline-uv-prefs-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try { check(directory); }
+            finally { Directory.Delete(directory, true); }
         }
 
         #endregion

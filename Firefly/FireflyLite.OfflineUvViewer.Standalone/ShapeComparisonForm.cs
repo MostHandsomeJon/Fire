@@ -15,13 +15,19 @@ namespace FireflyLite.OfflineUvViewer
         /// <summary>当前窗口唯一的固定样本选择会话。</summary>
         private readonly ShapeComparisonSession _session = new ShapeComparisonSession();
 
+        /// <summary>当前分析窗口的显示偏好快照，供父窗口在正常关闭后接收。</summary>
+        internal PreviewDisplayPreferences Preferences { get; private set; }
+
         #endregion
 
         #region 构造与交互
 
         /// <summary>初始化公共主题、固定样本选择器、画布与指标说明。</summary>
-        internal ShapeComparisonForm()
+        /// <param name="preferences">父窗口当前的普通显示偏好。</param>
+        internal ShapeComparisonForm(PreviewDisplayPreferences preferences)
         {
+            Preferences = preferences ?? throw new ArgumentNullException(nameof(preferences));
+            _session.Select(Preferences.SampleIndex);
             Text = "FIREFLY · 固定图形变形指标与报告";
             ClientSize = new Size(860, 620);
             MinimumSize = new Size(620, 480);
@@ -36,7 +42,7 @@ namespace FireflyLite.OfflineUvViewer
             var previous = MakeButton("上一项");
             var next = MakeButton("下一项");
             var copy = MakeButton("复制报告");
-            var all = new CheckBox { Text = "汇总全部样本", AutoSize = true };
+            var all = new CheckBox { Text = "汇总全部样本", AutoSize = true, Checked = Preferences.AllSamples };
             FireflyTheme.Apply(all);
             var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 4, 8, 4),
@@ -56,6 +62,7 @@ namespace FireflyLite.OfflineUvViewer
             {
                 if (choices.SelectedIndex != _session.SelectedIndex)
                     choices.SelectedIndex = _session.SelectedIndex;
+                Preferences = Preferences.WithAnalysis(_session.SelectedIndex, all.Checked);
                 canvas.SetSample(_session.Current);
                 previous.Enabled = _session.CanPrevious;
                 next.Enabled = _session.CanNext;
