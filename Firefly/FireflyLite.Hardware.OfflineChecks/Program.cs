@@ -235,6 +235,18 @@ namespace FireflyLite.Hardware.OfflineChecks
             manager.RemoveDevice("shared");
             Require(ReferenceEquals(registryMarker, registry.GetDevice<ProgramMarker>("shared")), "Manager removal leaked");
             Require(!registryMarker.Disposed && !managerMarker.Disposed, "Storage unexpectedly owns markers");
+
+            // 共用集合实现不等于共享数据。用普通内存标记检查独立实例及引用所有权。
+            var anotherRegistry = new DeviceRegistry();
+            var anotherManager = new DeviceManagerService();
+            Require(anotherRegistry.GetDevice<object>("shared") == null
+                && !anotherManager.ContainsDevice("manager-only"),
+                "Independent instances unexpectedly share reference data");
+            anotherRegistry.RegisterDevice("shared", new object());
+            anotherManager.RegisterDevice("manager-only", new object());
+            Require(ReferenceEquals(registryMarker, registry.GetDevice<ProgramMarker>("shared"))
+                && ReferenceEquals(managerMarker, manager.GetDevice<ProgramMarker>("manager-only")),
+                "Independent instance changed original collection");
         }
 
         /// <summary>相等委托去重，取消订阅后不再参与下一次发布。</summary>
