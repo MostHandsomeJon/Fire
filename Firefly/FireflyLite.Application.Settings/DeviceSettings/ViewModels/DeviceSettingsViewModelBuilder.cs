@@ -187,7 +187,9 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
                 var matches = string.IsNullOrWhiteSpace(issue.DeviceKey)
                     ? new OfflineDeviceInventoryItem[0]
                     : candidates[issue.DeviceKey].Take(2).ToArray();
-                string deviceText = issue.DeviceKey ?? "整份配置";
+                // 区分整份配置问题与明确传入的空白 Key；原始字段仍完整保留。
+                string deviceText = issue.DeviceKey == null ? "整份配置" :
+                    string.IsNullOrWhiteSpace(issue.DeviceKey) ? "空白 Key（无法定位）" : issue.DeviceKey;
                 if (matches.Length > 1)
                 {
                     deviceText += "（重复 Key，无法唯一定位）";
@@ -534,8 +536,16 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
                 return false;
             }
 
-            // 2、去掉前缀后按不变区域设置解析数字。
-            return int.TryParse(deviceId.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out index);
+            // 2、解析后再核对规范化行标识，拒绝前导零及解析器可能忽略的尾部字符。
+            // 仅接受当前列表实际生成的 C/G 行编号，不用非规范别名定位资料。
+            int parsed;
+            if (!int.TryParse(deviceId.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out parsed)
+                || !string.Equals(deviceId, prefix.ToString() + parsed.ToString(CultureInfo.InvariantCulture),
+                    StringComparison.Ordinal))
+                return false;
+
+            index = parsed;
+            return true;
         }
 
         /// <summary>根据离线清单内的类别和装配索引生成现有界面行标识。</summary>
