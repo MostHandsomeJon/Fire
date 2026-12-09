@@ -45,6 +45,21 @@ namespace FireflyLite.Application.Settings
         /// <summary>层级页，仅在构建完整树后显示有效节点。</summary>
         private readonly TabPage _treePage;
 
+        /// <summary>当前成功读取的文件路径，独立于错误或查找提示。</summary>
+        private readonly TextBox _filePath;
+
+        /// <summary>当前页签独立的普通原文查找输入。</summary>
+        private readonly TextBox _searchText;
+
+        /// <summary>原文查找按钮，仅存在可读文本和关键字时启用。</summary>
+        private readonly SecondaryButton _findNext;
+
+        /// <summary>复制原文按钮，仅复制当前显示的文本，不修改文件。</summary>
+        private readonly SecondaryButton _copyRaw;
+
+        /// <summary>复制节点按钮，仅复制当前显示的通用节点文字。</summary>
+        private readonly SecondaryButton _copyNode;
+
         #endregion
 
         #region 构造与普通浏览
@@ -57,9 +72,11 @@ namespace FireflyLite.Application.Settings
             Font = FireflyTheme.UiFont;
             var layout = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3,
+                Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5,
                 BackColor = FireflyTheme.ContentBack, Padding = new Padding(10)
             };
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -76,6 +93,40 @@ namespace FireflyLite.Application.Settings
             clear.AccessibleName = clear.Text;
             clear.Click += (sender, args) => ClearPreview();
             toolbar.Controls.Add(clear);
+            _copyRaw = new SecondaryButton { Name = "copyJsonRaw", Text = "复制原文", AutoSize = true, Enabled = false };
+            _copyRaw.AccessibleName = _copyRaw.Text;
+            _copyRaw.Click += (sender, args) => CopyDisplayedText(_text.Text);
+            toolbar.Controls.Add(_copyRaw);
+            _copyNode = new SecondaryButton { Name = "copyJsonNode", Text = "复制节点", AutoSize = true, Enabled = false };
+            _copyNode.AccessibleName = _copyNode.Text;
+            _copyNode.Click += (sender, args) => CopyDisplayedText(_nodeDetail.Text);
+            toolbar.Controls.Add(_copyNode);
+
+            // 文件路径与临时提示分开，失败时仍能确认正在浏览哪份文件。
+            _filePath = new TextBox
+            {
+                Name = "jsonFilePath", Dock = DockStyle.Fill, ReadOnly = true,
+                BackColor = FireflyTheme.ContentBack, ForeColor = FireflyTheme.Text,
+                AccessibleName = "当前预览文件完整路径", Margin = new Padding(3, 4, 3, 4)
+            };
+            var searchBar = new FlowLayoutPanel
+            {
+                Name = "jsonSearchBar", Dock = DockStyle.Fill, AutoSize = true, WrapContents = true
+            };
+            _searchText = new TextBox
+            {
+                Name = "jsonSearchText", Width = 112,
+                BackColor = FireflyTheme.ContentBack, ForeColor = FireflyTheme.Text,
+                AccessibleName = "原文查找关键字"
+            };
+            _findNext = new SecondaryButton
+            {
+                Name = "findNextJson", Text = "查找下一个", AutoSize = true, Enabled = false
+            };
+            _findNext.AccessibleName = _findNext.Text;
+            _findNext.Click += (sender, args) => FindNext();
+            searchBar.Controls.Add(_searchText);
+            searchBar.Controls.Add(_findNext);
 
             _text = new TextBox
             {
@@ -124,9 +175,16 @@ namespace FireflyLite.Application.Settings
                 UseMnemonic = false, Text = "未打开文件；仅浏览文本，不导入或执行配置。"
             };
             layout.Controls.Add(toolbar, 0, 0);
-            layout.Controls.Add(_views, 0, 1);
-            layout.Controls.Add(_status, 0, 2);
+            layout.Controls.Add(_filePath, 0, 1);
+            layout.Controls.Add(searchBar, 0, 2);
+            layout.Controls.Add(_views, 0, 3);
+            layout.Controls.Add(_status, 0, 4);
             Controls.Add(layout);
+
+            // 所有字段初始化后才注册状态更新事件；两页不共享查找或路径状态。
+            _searchText.TextChanged += (sender, args) => UpdateBrowseCommands();
+            _searchText.KeyDown += OnSearchKeyDown;
+            UpdateBrowseCommands();
         }
 
         /// <summary>由用户显式选择普通 JSON 文本，取消时保留现有预览。</summary>
@@ -154,9 +212,10 @@ namespace FireflyLite.Application.Settings
             {
                 if (!string.Equals(Path.GetExtension(path), ".json", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("仅支持 JSON 扩展名的普通文本。");
+                string fullPath = Path.GetFullPath(path);
                 string candidate;
                 // 1、在同一只读流内检查长度并读取，避免无界分配或修改原文件。
-                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                using (var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
                     if (stream.Length <= 0 || stream.Length > MaxBytes)
                         throw new InvalidDataException("文件为空或超过 256 KiB 预览上限。");
@@ -177,11 +236,14 @@ namespace FireflyLite.Application.Settings
                 // 3、完整读取成功后才替换可见内容，不生成任何业务数据。
                 var root = TryBuildTree(candidate);
                 _text.Text = candidate;
+                _text.Select(0, 0);
+                _filePath.Text = fullPath;
                 ReplaceTree(root);
                 _views.SelectedTab = root == null ? _rawPage : _treePage;
                 _status.Text = Path.GetFileName(path) + (root == null
                     ? " · 仅原文（层级无法显示或超限）"
                     : " · 通用只读层级（非业务校验）");
+                UpdateBrowseCommands();
                 return true;
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
@@ -196,9 +258,81 @@ namespace FireflyLite.Application.Settings
         private void ClearPreview()
         {
             _text.Clear();
+            _filePath.Clear();
+            _searchText.Clear();
             ReplaceTree(null);
             _views.SelectedTab = _rawPage;
             _status.Text = "未打开文件；仅浏览文本，不导入或执行配置。";
+            UpdateBrowseCommands();
+        }
+
+        #endregion
+
+        #region 普通文件信息与原文查找
+
+        /// <summary>根据当前只读显示内容同步浏览按钮可用性。</summary>
+        private void UpdateBrowseCommands()
+        {
+            _copyRaw.Enabled = _text.TextLength > 0;
+            _copyNode.Enabled = _nodeDetail.TextLength > 0;
+            _findNext.Enabled = _copyRaw.Enabled && _searchText.TextLength > 0;
+        }
+
+        /// <summary>回车查找下一处普通文字，不执行或解释 JSON 字段。</summary>
+        /// <param name="sender">查找输入框。</param>
+        /// <param name="e">按键参数。</param>
+        private void OnSearchKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.KeyCode != Keys.Enter) return;
+            e.SuppressKeyPress = true;
+            if (_findNext.Enabled) FindNext();
+        }
+
+        /// <summary>忽略大小写查找下一处文字，到末尾后从开头继续。</summary>
+        /// <returns>找到文字为 true；无匹配或无有效输入为 false。</returns>
+        private bool FindNext()
+        {
+            string query = _searchText.Text;
+            string source = _text.Text;
+            if (query.Length == 0 || source.Length == 0) return false;
+
+            // 1、从当前选区末尾开始；如果已到末尾则回到原文开头。
+            int start = Math.Min(source.Length, _text.SelectionStart + _text.SelectionLength);
+            int index = source.IndexOf(query, start, StringComparison.OrdinalIgnoreCase);
+            if (index < 0 && start > 0)
+                index = source.IndexOf(query, StringComparison.OrdinalIgnoreCase);
+
+            // 2、没有匹配时保留已有选区、原文及文件身份。
+            if (index < 0)
+            {
+                _status.Text = "原文中未找到匹配文字。";
+                return false;
+            }
+
+            // 3、定位只读原文中的匹配项，不修改文本或节点内容。
+            _views.SelectedTab = _rawPage;
+            _text.HideSelection = false;
+            _text.Select(index, query.Length);
+            _text.ScrollToCaret();
+            _status.Text = "已定位原文匹配文字；可继续查找。";
+            return true;
+        }
+
+        /// <summary>用户点击复制时仅复制显示文字；剪贴板不可用时明确提示。</summary>
+        /// <param name="text">当前原文或通用节点显示内容。</param>
+        private void CopyDisplayedText(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            try
+            {
+                Clipboard.SetText(text, TextDataFormat.UnicodeText);
+                _status.Text = "已复制显示文字；未修改原文件。";
+            }
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException ||
+                ex is System.Threading.ThreadStateException)
+            {
+                _status.Text = "剪贴板暂不可用；原文件未修改。";
+            }
         }
 
         #endregion
@@ -286,6 +420,7 @@ namespace FireflyLite.Application.Settings
                 // 清除旧节点及详情，防止文件切换后显示旧数据。
                 _nodeDetail.Clear();
                 _tree.Nodes.Clear();
+                UpdateBrowseCommands();
                 if (root != null)
                 {
                     _tree.Nodes.Add(root);
@@ -303,6 +438,7 @@ namespace FireflyLite.Application.Settings
         {
             var token = node?.Tag as JToken;
             _nodeDetail.Text = token == null ? string.Empty : token.ToString(Formatting.Indented);
+            UpdateBrowseCommands();
         }
 
         #endregion

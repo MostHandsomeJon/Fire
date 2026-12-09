@@ -85,6 +85,20 @@ try {
     $firstText = Get-Field $firstPreview '_text'
     $secondText = Get-Field $secondPreview '_text'
     Assert-Check ($firstText.ReadOnly -and $secondText.ReadOnly -and $firstText.Text -ceq '{"title":"first"}' -and $secondText.Text -ceq '{"title":"second"}') 'Text preview isolation differs.'
+    # 文件身份、查找输入及复制可用状态独立；不访问真实剪贴板或修改源文件。
+    $firstFilePath = Get-Field $firstPreview '_filePath'
+    $secondFilePath = Get-Field $secondPreview '_filePath'
+    $firstSearch = Get-Field $firstPreview '_searchText'
+    $secondSearch = Get-Field $secondPreview '_searchText'
+    $find = $firstPreview.GetType().GetMethod('FindNext', [Reflection.BindingFlags]'Instance,NonPublic')
+    Assert-Check ($firstFilePath.ReadOnly -and $firstFilePath.Text -ceq $firstPath -and $secondFilePath.Text -ceq $secondPath) 'File identity differs.'
+    Assert-Check ((Get-Field $firstPreview '_copyRaw').Enabled -and (Get-Field $firstPreview '_copyNode').Enabled -and -not (Get-Field $firstPreview '_findNext').Enabled) 'Browse command initial state differs.'
+    $firstSearch.Text = 'FIRST'
+    Assert-Check ((Get-Field $firstPreview '_findNext').Enabled -and $secondSearch.Text.Length -eq 0) 'Search state crossed tabs.'
+    Assert-Check ([bool]$find.Invoke($firstPreview, $null) -and $firstText.SelectedText -ceq 'first') 'Case-insensitive search failed.'
+    Assert-Check ([bool]$find.Invoke($firstPreview, $null) -and $firstText.SelectedText -ceq 'first') 'Wraparound search failed.'
+    $firstSearch.Text = 'missing'
+    Assert-Check (-not [bool]$find.Invoke($firstPreview, $null) -and $firstText.SelectedText -ceq 'first' -and $secondText.Text -ceq '{"title":"second"}') 'Search miss changed display or another tab.'
     # 通用层级只读，两个页面的根节点独立；原始文本仍完整。
     $firstTree = Get-Field $firstPreview '_tree'
     $secondTree = Get-Field $secondPreview '_tree'
@@ -101,6 +115,7 @@ try {
     [IO.File]::WriteAllBytes($invalid, [byte[]](255,255))
     Assert-Check (-not [bool]$method.Invoke($firstPreview, [object[]]@($invalid.PSObject.BaseObject))) 'Invalid UTF-8 accepted.'
     Assert-Check ($firstText.Text -ceq '{"title":"first"}' -and [IO.File]::ReadAllText($firstPath) -ceq '{"title":"first"}') 'Failed preview changed prior text or source.'
+    Assert-Check ($firstFilePath.Text -ceq $firstPath -and $secondFilePath.Text -ceq $secondPath) 'Failed read replaced displayed file identity.'
     # 空文件与不支持扩展名均是普通失败，保留上次成功文本。
     $emptyJson = Join-Path $fixtureDir 'empty.json'
     [IO.File]::WriteAllBytes($emptyJson, [byte[]]@())
@@ -120,6 +135,7 @@ try {
     [IO.File]::WriteAllText($large, '[' + ((1..1001 | ForEach-Object { '0' }) -join ',') + ']')
     Assert-Check ([bool]$method.Invoke($firstPreview, [object[]]@($large.PSObject.BaseObject))) 'Large tree raw text not readable.'
     Assert-Check ($firstTree.Nodes.Count -eq 0) 'Tree node limit not enforced.'
+    Assert-Check ((Get-Field $firstPreview '_copyRaw').Enabled -and -not (Get-Field $firstPreview '_copyNode').Enabled -and $firstFilePath.Text -ceq $large) 'Raw-only copy state or file identity differs.'
 
     # 普通合成图片独立浏览：验证成功显示、释放源文件、失败保留、清空释放。
     $imagePreview = $ordinary2d.Panel2.Controls['picture2d']
@@ -204,6 +220,9 @@ try {
     $ordinary3d.SplitterDistance = 320
     [System.Windows.Forms.Application]::DoEvents()
     Save-Page $nested.TabPages[0] 'settings-ordinary-3d'
+    $clearText = $firstPreview.GetType().GetMethod('ClearPreview', [Reflection.BindingFlags]'Instance,NonPublic')
+    [void]$clearText.Invoke($firstPreview, $null)
+    Assert-Check ($firstFilePath.Text.Length -eq 0 -and $firstSearch.Text.Length -eq 0 -and -not (Get-Field $firstPreview '_copyRaw').Enabled -and -not (Get-Field $firstPreview '_copyNode').Enabled -and -not (Get-Field $firstPreview '_findNext').Enabled -and $secondFilePath.Text -ceq $secondPath) 'Clear preview retained commands or affected another tab.'
     $nested.SelectedIndex = 1
     [System.Windows.Forms.Application]::DoEvents()
     Assert-Check ($ordinary3d.SplitterDistance -eq 320 -and $ordinary2d.SplitterDistance -ne 320) 'Independent display widths crossed tabs.'
