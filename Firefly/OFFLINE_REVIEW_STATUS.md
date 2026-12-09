@@ -25,3 +25,6 @@
 
 ## 第三轮：补齐分区图标枚举
 41ec9ec 的普通文本 CI #3（48203055953）及普通文档 CI #89（48203055834）再次在编译阶段失败，错误均为 IconButton.Icon.cs 第 351 行 CS0246 SectionIconKind。核对 FromSectionIconKind 的签名及枚举定义后，补齐三个独立 csproj 的 SectionIconKind.cs 共享源码引用和两个 CI 路径触发。文档宿主与测试项目的 33 项生产 Compile Include 集合静态一致；不修改公共控件实现或测试断言。当前修复尚待新 Windows CI 验证。
+
+## 第四轮：专项编译与随机顺序回归修复
+基线 653ec2d：文本查看器 #4（48203391254）在 Program.cs 出现三项 CS0234，WinForms Application 被解析成 FireflyLite.Application 命名空间；普通文档 #90（48203391054）两个项目编译及共享生产源码检查成功，精确回归中 WindowDisposeCanBeRepeated 失败（Expected 2 / Actual 5），启动冒烟及交付未执行；集成 #147 通过。核对 OfflineImageResourceSet 的 EntryName 排序、窗口按 DraftImages 构建列表及测试原图尺寸后，修复文本查看器入口的显式 WinFormsApplication 别名；修改已有文档回归按 first.png / second.png 的文件身份验证尺寸，额外断言两项资源身份集合完全匹配。保留原有 32 轮选择切换、位图复用、草稿状态、原始文件字节及重复释放断言，不修改生产文档逻辑、测试数量或发布门槛。新提交 CI 待确认。

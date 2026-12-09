@@ -338,8 +338,12 @@ namespace FireflyLite.Tests.ObjectProperties
                 var notes=Field<TextBox>(form,"_notes");
                 var tip=Field<ToolTip>(form,"_feedbackTip");
                 var current=editor.Current;
-                var firstResource=editor.DraftImages[0];
-                var secondResource=editor.DraftImages[1];
+                // 资源集合按 EntryName（含随机资源 ID）排序，不保证导入顺序。
+                // 固定预期以实际文件身份为依据，不能用列表索引推断图片尺寸。
+                var firstListedResource=editor.DraftImages[0];
+                var secondListedResource=editor.DraftImages[1];
+                CollectionAssert.AreEquivalent(new[]{"first.png","second.png"},
+                    new[]{firstListedResource.Reference.FileName,secondListedResource.Reference.FileName});
                 byte[] savedBytes=File.ReadAllBytes(path);
                 byte[] firstBytes=File.ReadAllBytes(first);
                 byte[] secondBytes=File.ReadAllBytes(second);
@@ -359,11 +363,13 @@ namespace FireflyLite.Tests.ObjectProperties
                     {
                         list.SelectedIndex=index;
                         var resource=editor.DraftImages[index];
-                        Assert.AreSame(index==0?firstResource:secondResource,resource);
+                        Assert.AreSame(index==0?firstListedResource:secondListedResource,resource);
                         string name=resource.Reference.FileName;
+                        Assert.IsTrue(name=="first.png"||name=="second.png","未知图片身份");
                         Assert.IsNotNull(preview.Image);
-                        Assert.AreEqual(index==0?2:5,preview.Image.Width);
-                        Assert.AreEqual(index==0?3:7,preview.Image.Height);
+                        // 两张原始测试图片尺寸不同，按文件身份核对预览而非随机排序位置。
+                        Assert.AreEqual(name=="first.png"?2:5,preview.Image.Width);
+                        Assert.AreEqual(name=="first.png"?3:7,preview.Image.Height);
                         StringAssert.Contains(details.Text,name);
                         Assert.AreEqual(details.Text,preview.AccessibleDescription);
                         Assert.AreEqual(details.Text,tip.GetToolTip(details));
