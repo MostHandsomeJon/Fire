@@ -254,7 +254,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         public const string NavigationId = "Assembly";
 
         /// <summary>
-        /// 相机引用表：每行是名称、采集 Key、内参 Key、外参 Key。
+        /// 相机引用表：每行是完整配置身份文案、采集 Key、内参 Key、外参 Key。
         /// </summary>
         public List<string[]> CameraRows
         {
@@ -262,7 +262,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         } = new List<string[]>();
 
         /// <summary>
-        /// 振镜引用表：每行是名称、设备文件名、校正文件名。
+        /// 振镜引用表：每行是完整配置身份文案、设备文件名、校正文件名。
         /// </summary>
         public List<string[]> GalvoRows
         {
