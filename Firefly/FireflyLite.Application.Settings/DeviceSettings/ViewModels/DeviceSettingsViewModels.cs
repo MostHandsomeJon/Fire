@@ -494,7 +494,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         }
 
         /// <summary>
-        /// 当前设备装配结果，如“当前相机 · 装配通过”。
+        /// 只读详情标题中的配置问题及资源异常摘要。
         /// </summary>
         public string StatusText
         {
@@ -503,7 +503,7 @@ namespace FireflyLite.Application.Settings.DeviceSettings.ViewModels
         }
 
         /// <summary>
-        /// 这台设备是否没有任何问题。
+        /// 只读详情的显示颜色标记，不代表运行许可或真实设备状态。
         /// </summary>
         public bool IsOk
         {
