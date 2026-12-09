@@ -37,6 +37,7 @@
     <Compile Include="PreviewDisplayPreferences.cs" />
     <Compile Include="PreviewPreferencesStore.cs" />
     <Compile Include="UvViewerChecks.cs" />
+    <Compile Include="UvWindowChecks.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

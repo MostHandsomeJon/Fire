@@ -8,17 +8,22 @@ namespace FireflyLite.OfflineUvViewer
     {
         #region 入口方法
 
-        /// <summary>无参数时打开演示窗口，指定 --self-test 时运行二十项显示、报告及配置检查。</summary>
+        /// <summary>无参数时打开演示窗口；--self-test 执行二十项托管检查；--window-test 执行三项窗口检查。</summary>
         /// <param name="args">命令行参数。</param>
         /// <returns>正常退出或检查通过为 0；检查失败为 1；参数错误为 2。</returns>
         [STAThread]
         private static int Main(string[] args)
         {
             if (args.Length == 1 && args[0] == "--self-test") return UvViewerChecks.Run();
-            if (args.Length != 0) return 2;
+            bool windowTest = args.Length == 1 && args[0] == "--window-test";
+            if (args.Length != 0 && !windowTest) return 2;
+            // 窗口级自动检查中的普通异常向测试入口传播，而不是打开未处理异常对话框。
+            if (windowTest)
+                System.Windows.Forms.Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             // 显式限定 WinForms Application，避免与 FireflyLite.Application 命名空间冲突。
             System.Windows.Forms.Application.EnableVisualStyles();
             System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);
+            if (windowTest) return UvWindowChecks.Run();
             // 启动只读恢复普通显示偏好；配置目录不可用仍可启动固定示例。
             string path = null, message;
             PreviewDisplayPreferences preferences;
