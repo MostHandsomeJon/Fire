@@ -22,6 +22,12 @@ namespace FireflyLite.OfflineUvViewer
         /// <summary>当前固定棋盘显示状态。</summary>
         private bool _showChecker = true;
 
+        /// <summary>当前显示的选中区域编号；-1 表示无选择。</summary>
+        private int _selectedChart = -1;
+
+        /// <summary>向窗口提交普通屏幕区域选择请求，不在控件之间直接传递状态。</summary>
+        internal event Action<int> ChartRequested;
+
         #endregion
 
         #region 构造方法
@@ -46,13 +52,28 @@ namespace FireflyLite.OfflineUvViewer
         /// <param name="mesh">是否显示三角面边线。</param>
         /// <param name="labels">是否显示区域编号。</param>
         /// <param name="checker">是否显示固定棋盘。</param>
-        internal void SetDisplayOptions(bool mesh, bool labels, bool checker)
+        /// <param name="selectedChart">窗口共享的选中区域编号。</param>
+        internal void SetDisplayOptions(bool mesh, bool labels, bool checker, int selectedChart)
         {
-            if (_showMesh == mesh && _showLabels == labels && _showChecker == checker) return;
+            if (_showMesh == mesh && _showLabels == labels && _showChecker == checker && _selectedChart == selectedChart) return;
             _showMesh = mesh;
             _showLabels = labels;
             _showChecker = checker;
+            _selectedChart = selectedChart;
             Invalidate();
+        }
+
+        #endregion
+
+        #region 鼠标交互
+
+        /// <summary>左键检查固定屏幕区域；点击空白请求取消选择。</summary>
+        /// <param name="e">鼠标事件参数。</param>
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left) return;
+            ChartRequested?.Invoke(UvAtlasPainter.HitTest(ClientRectangle, _preview, e.Location));
         }
 
         #endregion
@@ -63,7 +84,7 @@ namespace FireflyLite.OfflineUvViewer
         /// <param name="e">系统提供的绘制事件参数。</param>
         protected override void OnPaint(PaintEventArgs e)
         {
-            UvAtlasPainter.Draw(e.Graphics, ClientRectangle, _preview, _showMesh, _showLabels, _showChecker);
+            UvAtlasPainter.Draw(e.Graphics, ClientRectangle, _preview, _showMesh, _showLabels, _showChecker, _selectedChart);
             base.OnPaint(e);
         }
 

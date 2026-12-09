@@ -22,6 +22,7 @@ namespace FireflyLite.OfflineUvViewer
 
             // 1、窗口创建唯一只读示例；两个控件共享它，不分别创建几何。
             var preview = SyntheticUvPreview.CreateCube();
+            var selection = new FixedChartSelection();
             var atlas = new UvAtlasControl(preview) { Dock = DockStyle.Fill, Margin = new Padding(0) };
             var cube = new CubePreviewControl(preview) { Dock = DockStyle.Fill, Margin = new Padding(0) };
             var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true,
@@ -30,18 +31,47 @@ namespace FireflyLite.OfflineUvViewer
             var labels = MakeOption("区域编号", true);
             var checker = MakeOption("固定棋盘", true);
             var opposite = MakeOption("另一固定视图", false);
-            toolbar.Controls.AddRange(new Control[] { mesh, labels, checker, opposite });
+            var clear = new Button { Text = "取消选中", AutoSize = true,
+                FlatStyle = FlatStyle.Flat, BackColor = FireflyTheme.SecondaryButtonBack,
+                ForeColor = FireflyTheme.ActionButtonText, UseVisualStyleBackColor = false, Enabled = false };
+            clear.FlatAppearance.BorderColor = FireflyTheme.SecondaryButtonBorder;
+            clear.FlatAppearance.MouseOverBackColor = FireflyTheme.SecondaryButtonHover;
+            clear.FlatAppearance.MouseDownBackColor = FireflyTheme.SecondaryButtonPressed;
+            toolbar.Controls.AddRange(new Control[] { mesh, labels, checker, opposite, clear });
+            var status = MakeLabel("");
 
-            // 2、显示选项统一分发；视图切换仅改变立方体的固定屏幕示意。
+            // 2、窗口统一维护选择及观察状态，两块控件只消费状态或提出选择请求。
             EventHandler update = (sender, args) =>
             {
-                atlas.SetDisplayOptions(mesh.Checked, labels.Checked, checker.Checked);
-                cube.SetDisplayOptions(opposite.Checked, mesh.Checked, labels.Checked, checker.Checked);
+                // 同值设置不会再触发有效状态变化，避免复选框事件形成递归。
+                opposite.Checked = selection.Opposite;
+                atlas.SetDisplayOptions(mesh.Checked, labels.Checked, checker.Checked, selection.SelectedChart);
+                cube.SetDisplayOptions(selection.Opposite, mesh.Checked, labels.Checked,
+                    checker.Checked, selection.SelectedChart);
+                clear.Enabled = selection.SelectedChart >= 0;
+                bool hidden = selection.SelectedChart >= 0 &&
+                    FixedChartSelection.IsOppositeChart(selection.SelectedChart) != selection.Opposite;
+                status.Text = "固定合成模型 | 非 VTK 原生渲染 | " +
+                    (selection.SelectedChart < 0 ? "未选中" : "选中区域 " + selection.SelectedChart +
+                    (hidden ? "（当前立方体视图不可见）" : ""));
             };
             mesh.CheckedChanged += update;
             labels.CheckedChanged += update;
             checker.CheckedChanged += update;
-            opposite.CheckedChanged += update;
+            opposite.CheckedChanged += (sender, args) => selection.SetOpposite(opposite.Checked);
+            selection.Changed += update;
+            cube.ChartRequested += selection.Select;
+            atlas.ChartRequested += selection.Select;
+            clear.Click += (sender, args) => selection.Select(-1);
+            KeyPreview = true;
+            KeyDown += (sender, args) =>
+            {
+                if (args.KeyCode != Keys.Escape) return;
+                selection.Select(-1);
+                args.Handled = true;
+                args.SuppressKeyPress = true;
+            };
+            update(this, EventArgs.Empty);
 
             // 3、工具栏与状态栏跨列，两块普通画布并排显示。
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 4 };
@@ -57,7 +87,6 @@ namespace FireflyLite.OfflineUvViewer
             layout.Controls.Add(MakeLabel("二维 UV 图集"), 1, 1);
             layout.Controls.Add(cube, 0, 2);
             layout.Controls.Add(atlas, 1, 2);
-            var status = MakeLabel("固定合成模型 | 6 区域 | 同一棋盘样式 | 非 VTK 原生渲染");
             layout.Controls.Add(status, 0, 3);
             layout.SetColumnSpan(status, 2);
             Controls.Add(layout);

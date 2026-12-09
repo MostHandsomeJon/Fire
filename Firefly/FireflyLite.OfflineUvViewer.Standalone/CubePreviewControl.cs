@@ -21,6 +21,12 @@ namespace FireflyLite.OfflineUvViewer
         /// <summary>是否显示固定棋盘。</summary>
         private bool _checker = true;
 
+        /// <summary>当前显示的选中区域编号；-1 表示无选择。</summary>
+        private int _selectedChart = -1;
+
+        /// <summary>向窗口提交普通屏幕区域选择请求，不在控件之间直接传递状态。</summary>
+        internal event Action<int> ChartRequested;
+
         #endregion
 
         #region 构造方法
@@ -46,14 +52,29 @@ namespace FireflyLite.OfflineUvViewer
         /// <param name="mesh">三角网格。</param>
         /// <param name="labels">区域编号。</param>
         /// <param name="checker">棋盘图案。</param>
-        internal void SetDisplayOptions(bool opposite, bool mesh, bool labels, bool checker)
+        /// <param name="selectedChart">窗口共享的选中区域编号。</param>
+        internal void SetDisplayOptions(bool opposite, bool mesh, bool labels, bool checker, int selectedChart)
         {
-            if (_opposite == opposite && _mesh == mesh && _labels == labels && _checker == checker) return;
+            if (_opposite == opposite && _mesh == mesh && _labels == labels && _checker == checker && _selectedChart == selectedChart) return;
             _opposite = opposite;
             _mesh = mesh;
             _labels = labels;
             _checker = checker;
+            _selectedChart = selectedChart;
             Invalidate();
+        }
+
+        #endregion
+
+        #region 鼠标交互
+
+        /// <summary>左键检查固定屏幕区域；点击空白请求取消选择。</summary>
+        /// <param name="e">鼠标事件参数。</param>
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left) return;
+            ChartRequested?.Invoke(CubePreviewPainter.HitTest(ClientRectangle, _preview, _opposite, e.Location));
         }
 
         #endregion
@@ -64,7 +85,7 @@ namespace FireflyLite.OfflineUvViewer
         /// <param name="e">系统绘制事件参数。</param>
         protected override void OnPaint(PaintEventArgs e)
         {
-            CubePreviewPainter.Draw(e.Graphics, ClientRectangle, _preview, _opposite, _mesh, _labels, _checker);
+            CubePreviewPainter.Draw(e.Graphics, ClientRectangle, _preview, _opposite, _mesh, _labels, _checker, _selectedChart);
             base.OnPaint(e);
         }
 

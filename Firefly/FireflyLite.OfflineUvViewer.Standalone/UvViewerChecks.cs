@@ -10,7 +10,7 @@ namespace FireflyLite.OfflineUvViewer
     {
         #region 测试入口
 
-        /// <summary>执行固定七项显示检查。</summary>
+        /// <summary>执行固定十一项显示检查。</summary>
         /// <returns>全部通过返回 0，任一失败返回 1。</returns>
         internal static int Run()
         {
@@ -23,7 +23,11 @@ namespace FireflyLite.OfflineUvViewer
                 Check("atlas checker colors", AtlasCheckerColors);
                 Check("complementary cube views", CubeViews);
                 Check("cube display options and clip", CubeOptions);
-                Console.WriteLine("Offline UV viewer checks: 7 / 7");
+                Check("selection state", SelectionState);
+                Check("fixed atlas screen hits", AtlasHits);
+                Check("fixed cube screen hits", CubeHits);
+                Check("selection highlight and clear", SelectionHighlight);
+                Console.WriteLine("Offline UV viewer checks: 11 / 11");
                 return 0;
             }
             catch (Exception ex)
@@ -178,6 +182,91 @@ namespace FireflyLite.OfflineUvViewer
                 Require(bitmap.GetPixel(0, 0).ToArgb() == Color.Magenta.ToArgb(), "outside untouched");
                 Require(CountColor(bitmap, FireflyTheme.SelectionBack) > 100, "plain fill");
                 Require(CountColor(bitmap, FixedChartPainter.GetColor(1, false)) == 0, "checker disabled");
+            }
+        }
+
+        #endregion
+
+        #region 固定区域选择检查
+
+        /// <summary>状态去重、自动显示、手动切换保留选择及取消选择均有明确规则。</summary>
+        private static void SelectionState()
+        {
+            var state = new FixedChartSelection();
+            int events = 0;
+            state.Changed += (sender, args) => events++;
+            Require(state.SelectedChart == -1 && !state.Opposite, "initial selection");
+            state.Select(0);
+            Require(state.SelectedChart == 0 && state.Opposite && events == 1, "auto reveal");
+            state.Select(0);
+            Require(events == 1, "no duplicate event");
+            state.SetOpposite(false);
+            Require(state.SelectedChart == 0 && !state.Opposite && events == 2, "manual view retains selection");
+            state.Select(0);
+            Require(state.Opposite && events == 3, "reselect reveals");
+            state.Select(-1);
+            state.Select(-1);
+            Require(state.SelectedChart == -1 && state.Opposite && events == 4, "clear retains view");
+            try { state.Select(6); throw new InvalidOperationException("invalid region accepted"); }
+            catch (ArgumentOutOfRangeException) { }
+            Require(events == 4 && state.SelectedChart == -1, "invalid unchanged");
+        }
+
+        /// <summary>固定图集六个内部点均命中正确区域；间隔、外部和小画布返回空白。</summary>
+        private static void AtlasHits()
+        {
+            var preview = SyntheticUvPreview.CreateCube();
+            var bounds = new Rectangle(0, 0, 400, 400);
+            var area = UvAtlasPainter.GetViewport(bounds);
+            for (int chart = 0; chart < 6; chart++)
+            {
+                var point = new Point((int)(area.Left + (.165 + chart % 3 * .33) * area.Width),
+                    (int)(area.Bottom - (.325 + chart / 3 * .33) * area.Height));
+                Require(UvAtlasPainter.HitTest(bounds, preview, point) == chart, "atlas hit " + chart);
+            }
+            Require(UvAtlasPainter.HitTest(bounds, preview, new Point(143, 240)) == -1, "atlas gap");
+            Require(UvAtlasPainter.HitTest(bounds, preview, new Point(-1, 5)) == -1, "atlas outside");
+            Require(UvAtlasPainter.HitTest(new Rectangle(0, 0, 40, 40), preview, new Point(20, 20)) == -1,
+                "atlas small");
+        }
+
+        /// <summary>两组固定视图的独立已知内部点返回相应编号，空白不命中。</summary>
+        private static void CubeHits()
+        {
+            var preview = SyntheticUvPreview.CreateCube();
+            var bounds = new Rectangle(0, 0, 400, 400);
+            var points = new[] { new Point(200, 126), new Point(274, 237), new Point(126, 237) };
+            int[] front = { 1, 3, 4 }, back = { 0, 5, 2 };
+            for (int i = 0; i < points.Length; i++)
+            {
+                Require(CubePreviewPainter.HitTest(bounds, preview, false, points[i]) == front[i], "front hit " + i);
+                Require(CubePreviewPainter.HitTest(bounds, preview, true, points[i]) == back[i], "back hit " + i);
+            }
+            Require(CubePreviewPainter.HitTest(bounds, preview, false, new Point(5, 5)) == -1, "cube blank");
+            Require(CubePreviewPainter.HitTest(new Rectangle(0, 0, 40, 40), preview, true, new Point(20, 20)) == -1,
+                "cube small");
+        }
+
+        /// <summary>真实位图验证同一区域的高亮、不可见区域不高亮以及取消后的恢复。</summary>
+        private static void SelectionHighlight()
+        {
+            using (var atlas = new Bitmap(400, 400))
+            using (var cube = new Bitmap(400, 400))
+            using (var a = Graphics.FromImage(atlas))
+            using (var b = Graphics.FromImage(cube))
+            {
+                var bounds = new Rectangle(0, 0, 400, 400);
+                var preview = SyntheticUvPreview.CreateCube();
+                var highlight = FireflyTheme.PrimaryButtonBorder;
+                // 关闭棋盘、文字、网格，确保精确主题高亮色只来自选中边框。
+                UvAtlasPainter.Draw(a, bounds, preview, false, false, false, 1);
+                CubePreviewPainter.Draw(b, bounds, preview, false, false, false, false, 1);
+                Require(CountColor(atlas, highlight) > 100 && CountColor(cube, highlight) > 100, "shared highlight");
+                CubePreviewPainter.Draw(b, bounds, preview, true, false, false, false, 1);
+                Require(CountColor(cube, highlight) == 0, "hidden selection no outline");
+                UvAtlasPainter.Draw(a, bounds, preview, false, false, false, -1);
+                CubePreviewPainter.Draw(b, bounds, preview, false, false, false, false, -1);
+                Require(CountColor(atlas, highlight) == 0 && CountColor(cube, highlight) == 0, "cleared");
             }
         }
 

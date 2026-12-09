@@ -35,6 +35,44 @@ namespace FireflyLite.OfflineUvViewer
                 viewport.Bottom - (float)uv.V * viewport.Height);
         }
 
+        /// <summary>获得固定示例区域的四个屏幕角点；绘制和鼠标检查共用此数据。</summary>
+        /// <param name="preview">内置固定示例。</param>
+        /// <param name="chart">区域编号。</param>
+        /// <param name="area">显示区域。</param>
+        /// <returns>固定四边形的屏幕角点。</returns>
+        private static PointF[] GetPolygon(SyntheticUvPreview preview, int chart, RectangleF area)
+        {
+            int k = chart * 6;
+            return new[] { ToScreen(preview.CornerCoordinates[k], area),
+                ToScreen(preview.CornerCoordinates[k + 1], area),
+                ToScreen(preview.CornerCoordinates[k + 2], area),
+                ToScreen(preview.CornerCoordinates[k + 5], area) };
+        }
+
+        #endregion
+
+        #region 固定区域鼠标检查
+
+        /// <summary>检查固定图集的屏幕点击位置；不返回模型坐标。</summary>
+        /// <param name="bounds">当前画布。</param>
+        /// <param name="preview">内置固定示例。</param>
+        /// <param name="point">鼠标像素位置。</param>
+        /// <returns>命中区域编号，空白或无有效视口时为 -1。</returns>
+        internal static int HitTest(Rectangle bounds, SyntheticUvPreview preview, Point point)
+        {
+            if (preview == null) throw new ArgumentNullException(nameof(preview));
+            RectangleF area = GetViewport(bounds);
+            if (area.IsEmpty || !bounds.Contains(point)) return -1;
+            // 仅检查六个固定图集的显示轮廓；不从屏幕反算三维位置。
+            for (int chart = preview.ChartCount - 1; chart >= 0; chart--)
+                using (var path = new GraphicsPath())
+                {
+                    path.AddPolygon(GetPolygon(preview, chart, area));
+                    if (path.IsVisible(point)) return chart;
+                }
+            return -1;
+        }
+
         #endregion
 
         #region 图集绘制
@@ -46,9 +84,10 @@ namespace FireflyLite.OfflineUvViewer
         /// <param name="showMesh">是否绘制三角面边线。</param>
         /// <param name="showLabels">是否显示区域编号。</param>
         /// <param name="showChecker">是否显示与固定立方体共用的棋盘样式。</param>
+        /// <param name="selectedChart">选中区域编号，-1 为未选中。</param>
         /// <exception cref="ArgumentNullException">绘图对象或示例为空。</exception>
         internal static void Draw(Graphics graphics, Rectangle bounds, SyntheticUvPreview preview,
-            bool showMesh, bool showLabels, bool showChecker = false)
+            bool showMesh, bool showLabels, bool showChecker = false, int selectedChart = -1)
         {
             if (graphics == null) throw new ArgumentNullException(nameof(graphics));
             if (preview == null) throw new ArgumentNullException(nameof(preview));
@@ -83,12 +122,8 @@ namespace FireflyLite.OfflineUvViewer
                     for (int chart = 0; chart < preview.ChartCount; chart++)
                     {
                         // 固定立方体每区两个三角面；使用其现有角点数据，不计算真实曲面映射。
-                        int k = chart * 6;
-                        PointF a = ToScreen(preview.CornerCoordinates[k], area);
-                        PointF b = ToScreen(preview.CornerCoordinates[k + 1], area);
-                        PointF c = ToScreen(preview.CornerCoordinates[k + 2], area);
-                        PointF d = ToScreen(preview.CornerCoordinates[k + 5], area);
-                        var polygon = new[] { a, b, c, d };
+                        var polygon = GetPolygon(preview, chart, area);
+                        PointF a = polygon[0], b = polygon[1], c = polygon[2], d = polygon[3];
                         graphics.FillPolygon(fill, polygon);
                         if (showChecker) FixedChartPainter.Draw(graphics, chart, a, b, d);
                         graphics.DrawPolygon(outline, polygon);
@@ -100,7 +135,12 @@ namespace FireflyLite.OfflineUvViewer
                         }
                     }
 
-                    // 3、仅标注归一化坐标轴，绝不以毫米或其他物理单位标记。
+                    // 3、最后叠加选中边框，不改变纹理及内部网格颜色。
+                    if (selectedChart >= 0 && selectedChart < preview.ChartCount)
+                        using (var highlight = new Pen(FireflyTheme.PrimaryButtonBorder, 3f))
+                            graphics.DrawPolygon(highlight, GetPolygon(preview, selectedChart, area));
+
+                    // 4、仅标注归一化坐标轴，绝不以毫米或其他物理单位标记。
                     graphics.DrawString("0", FireflyTheme.UiFont, minorText, area.Left - 12, area.Bottom + 2);
                     graphics.DrawString("U = 1", FireflyTheme.UiFont, minorText, area.Right - 36, area.Bottom + 2);
                     graphics.DrawString("V = 1", FireflyTheme.UiFont, minorText, area.Left, area.Top - 24);
