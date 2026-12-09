@@ -57,6 +57,42 @@ function Save-Page($Page, [string]$Name) {
     finally { $bitmap.Dispose() }
 }
 
+# 核对正式设置窗口的普通页面及只读文件预览，不提供装配服务。
+$settings = New-Object FireflyLite.Application.Settings.SettingsForm
+$fixtureDir = Join-Path $env:RUNNER_TEMP ('settings-text-' + [Guid]::NewGuid().ToString('N'))
+[void](New-Item -ItemType Directory -Path $fixtureDir)
+try {
+    $pages = Get-Field $settings '_pages'
+    Assert-Check ($pages.TabPages.Count -eq 5) 'Settings tab count changed.'
+    foreach ($tab in $pages.TabPages) {
+        Assert-Check ($tab.Controls.Count -gt 0) "Empty Settings tab: $($tab.Text)"
+    }
+    $nested = $pages.TabPages[2].Controls['visionTextPages']
+    Assert-Check ($nested.TabPages.Count -eq 2 -and $nested.TabPages[0].Text -ceq '3D' -and $nested.TabPages[1].Text -ceq '2D') 'Ordinary text tabs missing.'
+    $firstPreview = $nested.TabPages[0].Controls['preview3d']
+    $secondPreview = $nested.TabPages[1].Controls['preview2d']
+    $method = $firstPreview.GetType().GetMethod('TryPreviewFile', [Reflection.BindingFlags]'Instance,NonPublic')
+    Assert-Check ($null -ne $method) 'Text preview method missing.'
+    $firstPath = Join-Path $fixtureDir 'first.json'
+    $secondPath = Join-Path $fixtureDir 'second.json'
+    [IO.File]::WriteAllText($firstPath, '{"title":"first"}')
+    [IO.File]::WriteAllText($secondPath, '{"title":"second"}')
+    Assert-Check ([bool]$method.Invoke($firstPreview, @($firstPath))) 'First ordinary text preview failed.'
+    Assert-Check ([bool]$method.Invoke($secondPreview, @($secondPath))) 'Second ordinary text preview failed.'
+    $firstText = Get-Field $firstPreview '_text'
+    $secondText = Get-Field $secondPreview '_text'
+    Assert-Check ($firstText.ReadOnly -and $secondText.ReadOnly -and $firstText.Text -ceq '{"title":"first"}' -and $secondText.Text -ceq '{"title":"second"}') 'Text preview isolation differs.'
+    $invalid = Join-Path $fixtureDir 'invalid.json'
+    [IO.File]::WriteAllBytes($invalid, [byte[]](255,255))
+    Assert-Check (-not [bool]$method.Invoke($firstPreview, @($invalid))) 'Invalid UTF-8 accepted.'
+    Assert-Check ($firstText.Text -ceq '{"title":"first"}' -and [IO.File]::ReadAllText($firstPath) -ceq '{"title":"first"}') 'Failed preview changed prior text or source.'
+    'PASS SettingsOrdinaryTextPages' | Set-Content -LiteralPath (Join-Path $results 'ordinary-text-pages.log') -Encoding UTF8
+}
+finally {
+    $settings.Dispose()
+    Remove-Item -LiteralPath $fixtureDir -Recurse -Force
+}
+
 $form = New-Object System.Windows.Forms.Form
 $page = $null
 try {

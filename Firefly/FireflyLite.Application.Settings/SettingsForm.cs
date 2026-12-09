@@ -4,13 +4,15 @@ using System.Windows.Forms;
 using FireflyLite.Application.Settings.DeviceSettings.Presenters;
 using FireflyLite.Application.Settings.DeviceSettings.Views;
 using FireflyLite.Application.UI.Forms;
+using FireflyLite.Application.UI.ControlStyle;
+using FireflyLite.Application.UI.Theming;
 using FireflyLite.Business.Devices;
 
 namespace FireflyLite.Application.Settings
 {
     /// <summary>
     /// 系统设置窗口。无边框，标题栏和关闭按钮用 <see cref="FireflyForm"/> 那一套。
-    /// 页签放在内容区。现在只有「设备配置」页接入了内容，其余四页仍是空的标签页。
+    /// 页签放在内容区。普通设置页显示明确状态及只读文本预览，设备页保留原有装配服务接入。
     /// </summary>
     public partial class SettingsForm : FireflyForm
     {
@@ -30,7 +32,7 @@ namespace FireflyLite.Application.Settings
         private Label _deviceLoading;
 
         /// <summary>
-        /// 创建一个空的系统设置窗口。
+        /// 创建不带装配服务的系统设置窗口。
         /// </summary>
         public SettingsForm() : this(null) { }
 
@@ -57,7 +59,7 @@ namespace FireflyLite.Application.Settings
         /// <param name="writer">相机设置写入器。相机页接入前暂未使用，所以类型先用 object。</param>
         /// <param name="parameters">相机参数。相机页接入前暂未使用。</param>
         /// <param name="save">保存参数的回调。相机页接入前暂未使用。</param>
-        /// <param name="deviceAssembly">设备装配服务。为 null 时「设备配置」页保持空白。</param>
+        /// <param name="deviceAssembly">设备装配服务。为 null 时「设备配置」页显示未提供服务的提示。</param>
         public SettingsForm(object writer, System.Xml.Linq.XElement parameters,
             System.Action<System.Xml.Linq.XElement> save, IDeviceAssemblyService deviceAssembly)
         {
@@ -68,8 +70,11 @@ namespace FireflyLite.Application.Settings
             UseLayeredFrame = true;
 
             _deviceAssembly = deviceAssembly;
+            // 普通显示页不依赖装配服务；先挂载，避免空白页。
+            AttachOrdinaryPages();
             if (_deviceAssembly == null)
             {
+                _tabDevice.Controls.Add(CreateNotice("设备配置服务未提供", "当前窗口没有装配服务，未加载设备配置。"));
                 return;
             }
 
@@ -86,6 +91,46 @@ namespace FireflyLite.Application.Settings
             _pages.SelectedIndexChanged += OnPagesSelectedIndexChanged;
             Shown += OnSettingsShown;
         }
+
+        #region 普通设置页面
+
+        /// <summary>挂载正式设置窗口中的普通信息页及独立的只读文件查看区域。</summary>
+        private void AttachOrdinaryPages()
+        {
+            _tabCamera.Controls.Add(CreateNotice("相机页面尚未接入", "当前没有相机预览服务。此页不执行采集。"));
+            _tabCalibration.Controls.Add(CreateNotice("相机标定页面尚未接入", "未提供标定服务或结果；不显示模拟标定数据。"));
+
+            // 参考原 WPF 的左右分栏，只显示真实可用状态，不制造点云或 ROI 参数。
+            var roi = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+            roi.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            roi.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 340));
+            roi.Controls.Add(CreateNotice("点云显示尚未接入", "三维视口需要原生组件验收。"), 0, 0);
+            roi.Controls.Add(CreateNotice("ROI 区域", "当前没有可用的 ROI 编辑服务。"), 1, 0);
+            _tabRoi.Controls.Add(roi);
+
+            // 两个普通文本查看区域各自持有文件显示状态，不读取另一个页签。
+            var kinds = new PageTabControl { Name = "visionTextPages", Dock = DockStyle.Fill };
+            var page3d = new TabPage("3D");
+            var page2d = new TabPage("2D");
+            page3d.Controls.Add(new SettingsTextPreview { Name = "preview3d" });
+            page2d.Controls.Add(new SettingsTextPreview { Name = "preview2d" });
+            kinds.TabPages.Add(page3d);
+            kinds.TabPages.Add(page2d);
+            _tabOperator.Controls.Add(kinds);
+        }
+
+        /// <summary>创建现有公共空状态控件，显示未接入的真实状态。</summary>
+        /// <param name="heading">主提示。</param>
+        /// <param name="detail">辅助说明。</param>
+        /// <returns>由父页签负责释放的普通状态控件。</returns>
+        private static EmptyStateControl CreateNotice(string heading, string detail)
+        {
+            var notice = new EmptyStateControl { Dock = DockStyle.Fill };
+            notice.SetMessage(heading, detail);
+            return notice;
+        }
+
+        #endregion
 
         /// <summary>
         /// 壳子画出后再挂设备页，避免点按钮后整窗卡住空白。

@@ -99,7 +99,7 @@ namespace FireflyLite.Application.Settings
             this._pages.ItemSize = new System.Drawing.Size(120, 28);
             this._pages.Location = new System.Drawing.Point(0, 0);
             this._pages.Name = "_pages";
-            // 默认「设备配置」：前几个页签内容尚未接入，选 0 会首屏一片空白。
+            // 保留原有默认选择；普通页面在构造时显示明确状态。
             this._pages.SelectedIndex = 4;
             this._pages.Size = new System.Drawing.Size(1040, 710);
             this._pages.SizeMode = System.Windows.Forms.TabSizeMode.Fixed;
