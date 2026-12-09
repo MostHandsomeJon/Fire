@@ -17,10 +17,9 @@ namespace FireflyLite.OfflineVtkViewer
             bool smoke = args.Length == 1 && args[0] == "--startup-smoke";
             if (args.Length != 0 && !smoke) return 2;
             // 显式使用 WinForms Application，避免与 FireflyLite.Application 命名空间混淆。
-            if (smoke) WinFormsApplication.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            if (smoke) return RunStartupSmoke();
             WinFormsApplication.EnableVisualStyles();
             WinFormsApplication.SetCompatibleTextRenderingDefault(false);
-            if (smoke) return RunStartupSmoke();
             using (var viewer = new OfflineVtkViewerForm())
                 WinFormsApplication.Run(viewer);
             return 0;
@@ -34,6 +33,10 @@ namespace FireflyLite.OfflineVtkViewer
             string failure = null;
             try
             {
+                // 自动检查的 UI 初始化也纳入异常报告范围。
+                WinFormsApplication.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+                WinFormsApplication.EnableVisualStyles();
+                WinFormsApplication.SetCompatibleTextRenderingDefault(false);
                 var form = new OfflineVtkViewerForm();
                 using (form)
                 using (var timer = new Timer { Interval = 50 })

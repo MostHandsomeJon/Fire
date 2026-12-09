@@ -29,6 +29,11 @@ jobs:
           $exitCode = $LASTEXITCODE
           $output | Write-Host
           if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 19 -or $output -notcontains 'Offline VTK managed checks: 19 / 19') { throw 'Managed checks failed.' }
+      - name: Verify standalone startup watchdog with ordinary process fixtures
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./Firefly/FireflyLite.OfflineVtkViewer.Checks/Test-StartupWatchdog.ps1
       - name: Audit real project declarations against intentionally empty directory
         shell: powershell
         run: |
