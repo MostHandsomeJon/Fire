@@ -10,8 +10,8 @@ namespace FireflyLite.OfflineUvViewer
     {
         #region 字段与属性
 
-        /// <summary>当前控件私有的固定合成预览快照。</summary>
-        private readonly SyntheticUvPreview _preview = SyntheticUvPreview.CreateCube();
+        /// <summary>窗口共享的固定合成预览快照。</summary>
+        private readonly SyntheticUvPreview _preview;
 
         /// <summary>当前三角面边线显示状态。</summary>
         private bool _showMesh = true;
@@ -19,13 +19,18 @@ namespace FireflyLite.OfflineUvViewer
         /// <summary>当前区域编号显示状态。</summary>
         private bool _showLabels = true;
 
+        /// <summary>当前固定棋盘显示状态。</summary>
+        private bool _showChecker = true;
+
         #endregion
 
         #region 构造方法
 
         /// <summary>初始化双缓冲绘制及公共深色主题。</summary>
-        internal UvAtlasControl()
+        /// <param name="preview">窗口创建的固定合成快照。</param>
+        internal UvAtlasControl(SyntheticUvPreview preview)
         {
+            _preview = preview ?? throw new ArgumentNullException(nameof(preview));
             FireflyTheme.Apply(this);
             BackColor = FireflyTheme.ReferenceCanvasBack;
             AccessibleName = "固定合成 UV 图集";
@@ -40,11 +45,13 @@ namespace FireflyLite.OfflineUvViewer
         /// <summary>更新普通显示选项；选项未改变时避免重复请求绘制。</summary>
         /// <param name="mesh">是否显示三角面边线。</param>
         /// <param name="labels">是否显示区域编号。</param>
-        internal void SetDisplayOptions(bool mesh, bool labels)
+        /// <param name="checker">是否显示固定棋盘。</param>
+        internal void SetDisplayOptions(bool mesh, bool labels, bool checker)
         {
-            if (_showMesh == mesh && _showLabels == labels) return;
+            if (_showMesh == mesh && _showLabels == labels && _showChecker == checker) return;
             _showMesh = mesh;
             _showLabels = labels;
+            _showChecker = checker;
             Invalidate();
         }
 
@@ -56,7 +63,7 @@ namespace FireflyLite.OfflineUvViewer
         /// <param name="e">系统提供的绘制事件参数。</param>
         protected override void OnPaint(PaintEventArgs e)
         {
-            UvAtlasPainter.Draw(e.Graphics, ClientRectangle, _preview, _showMesh, _showLabels);
+            UvAtlasPainter.Draw(e.Graphics, ClientRectangle, _preview, _showMesh, _showLabels, _showChecker);
             base.OnPaint(e);
         }
 

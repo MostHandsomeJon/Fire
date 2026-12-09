@@ -8,7 +8,7 @@ namespace FireflyLite.OfflineUvViewer
     {
         #region 入口方法
 
-        /// <summary>无参数时打开演示窗口，指定 --self-test 时运行四项绘制检查。</summary>
+        /// <summary>无参数时打开演示窗口，指定 --self-test 时运行七项绘制检查。</summary>
         /// <param name="args">命令行参数。</param>
         /// <returns>正常退出或检查通过为 0；检查失败为 1；参数错误为 2。</returns>
         [STAThread]
@@ -16,9 +16,10 @@ namespace FireflyLite.OfflineUvViewer
         {
             if (args.Length == 1 && args[0] == "--self-test") return UvViewerChecks.Run();
             if (args.Length != 0) return 2;
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            using (var form = new OfflineUvViewerForm()) Application.Run(form);
+            // 显式限定 WinForms Application，避免与 FireflyLite.Application 命名空间冲突。
+            System.Windows.Forms.Application.EnableVisualStyles();
+            System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);
+            using (var form = new OfflineUvViewerForm()) System.Windows.Forms.Application.Run(form);
             return 0;
         }
 

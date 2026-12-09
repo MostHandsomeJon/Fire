@@ -45,9 +45,10 @@ namespace FireflyLite.OfflineUvViewer
         /// <param name="preview">内置合成模型预览快照。</param>
         /// <param name="showMesh">是否绘制三角面边线。</param>
         /// <param name="showLabels">是否显示区域编号。</param>
+        /// <param name="showChecker">是否显示与固定立方体共用的棋盘样式。</param>
         /// <exception cref="ArgumentNullException">绘图对象或示例为空。</exception>
         internal static void Draw(Graphics graphics, Rectangle bounds, SyntheticUvPreview preview,
-            bool showMesh, bool showLabels)
+            bool showMesh, bool showLabels, bool showChecker = false)
         {
             if (graphics == null) throw new ArgumentNullException(nameof(graphics));
             if (preview == null) throw new ArgumentNullException(nameof(preview));
@@ -89,6 +90,7 @@ namespace FireflyLite.OfflineUvViewer
                         PointF d = ToScreen(preview.CornerCoordinates[k + 5], area);
                         var polygon = new[] { a, b, c, d };
                         graphics.FillPolygon(fill, polygon);
+                        if (showChecker) FixedChartPainter.Draw(graphics, chart, a, b, d);
                         graphics.DrawPolygon(outline, polygon);
                         if (showMesh) graphics.DrawLine(outline, a, c);
                         if (showLabels)

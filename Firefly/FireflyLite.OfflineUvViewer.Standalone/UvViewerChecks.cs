@@ -5,12 +5,12 @@ using FireflyLite.Geometry.Preview;
 
 namespace FireflyLite.OfflineUvViewer
 {
-    /// <summary>使用 Windows GDI+ 位图验证真实二维绘图器，不创建 VTK 对象。</summary>
+    /// <summary>使用 Windows GDI+ 位图验证真实二维及固定立方体示意绘图器，不创建 VTK 对象。</summary>
     internal static class UvViewerChecks
     {
         #region 测试入口
 
-        /// <summary>执行固定四项显示检查。</summary>
+        /// <summary>执行固定七项显示检查。</summary>
         /// <returns>全部通过返回 0，任一失败返回 1。</returns>
         internal static int Run()
         {
@@ -20,7 +20,10 @@ namespace FireflyLite.OfflineUvViewer
                 Check("fixed chart pixels", ChartPixels);
                 Check("mesh option pixels", MeshOption);
                 Check("small canvas and graphics state", SmallCanvas);
-                Console.WriteLine("Offline UV viewer checks: 4 / 4");
+                Check("atlas checker colors", AtlasCheckerColors);
+                Check("complementary cube views", CubeViews);
+                Check("cube display options and clip", CubeOptions);
+                Console.WriteLine("Offline UV viewer checks: 7 / 7");
                 return 0;
             }
             catch (Exception ex)
@@ -109,7 +112,93 @@ namespace FireflyLite.OfflineUvViewer
 
         #endregion
 
+        #region 固定棋盘及立方体检查
+
+        /// <summary>二维图集实际像素与共享棋盘的深浅主题颜色一致。</summary>
+        private static void AtlasCheckerColors()
+        {
+            using (var bitmap = new Bitmap(400, 400))
+            using (var graphics = Graphics.FromImage(bitmap))
+            {
+                var bounds = new Rectangle(0, 0, 400, 400);
+                var preview = SyntheticUvPreview.CreateCube();
+                UvAtlasPainter.Draw(graphics, bounds, preview, false, false, true);
+                var area = UvAtlasPainter.GetViewport(bounds);
+                for (int chart = 0; chart < preview.ChartCount; chart++)
+                {
+                    var uv = preview.CornerCoordinates[chart * 6];
+                    int x = (int)(area.Left + (uv.U + .03625) * area.Width);
+                    int y = (int)(area.Bottom - (uv.V + .03625) * area.Height);
+                    int nextX = (int)(area.Left + (uv.U + .10875) * area.Width);
+                    Require(bitmap.GetPixel(x, y).ToArgb() == FixedChartPainter.GetColor(chart, false).ToArgb(),
+                        "light chart " + chart);
+                    Require(bitmap.GetPixel(nextX, y).ToArgb() == FixedChartPainter.GetColor(chart, true).ToArgb(),
+                        "dark chart " + chart);
+                }
+            }
+        }
+
+        /// <summary>两组固定视图实际包含互补区域颜色，背景保持一致。</summary>
+        private static void CubeViews()
+        {
+            using (var first = new Bitmap(400, 400))
+            using (var second = new Bitmap(400, 400))
+            using (var a = Graphics.FromImage(first))
+            using (var b = Graphics.FromImage(second))
+            {
+                var bounds = new Rectangle(0, 0, 400, 400);
+                var preview = SyntheticUvPreview.CreateCube();
+                CubePreviewPainter.Draw(a, bounds, preview, false, false, false, true);
+                CubePreviewPainter.Draw(b, bounds, preview, true, false, false, true);
+                // 以内部精确色像素验证区域出现；边界抗锯齿颜色不参与统计。
+                for (int chart = 0; chart < 6; chart++)
+                {
+                    bool front = chart == 1 || chart == 3 || chart == 4;
+                    Color color = FixedChartPainter.GetColor(chart, false);
+                    Require(CountColor(front ? first : second, color) > 100, "visible chart " + chart);
+                    Require(CountColor(front ? second : first, color) == 0, "hidden chart " + chart);
+                }
+                Require(first.GetPixel(0, 0).ToArgb() == FireflyTheme.ReferenceCanvasBack.ToArgb(),
+                    "cube background");
+            }
+        }
+
+        /// <summary>关闭棋盘使用普通填充，且立方体绘制恢复剪裁状态。</summary>
+        private static void CubeOptions()
+        {
+            using (var bitmap = new Bitmap(400, 400))
+            using (var graphics = Graphics.FromImage(bitmap))
+            {
+                graphics.Clear(Color.Magenta);
+                graphics.SetClip(new Rectangle(10, 10, 380, 380));
+                var before = graphics.ClipBounds;
+                CubePreviewPainter.Draw(graphics, new Rectangle(0, 0, 400, 400),
+                    SyntheticUvPreview.CreateCube(), false, false, false, false);
+                Require(graphics.ClipBounds == before, "cube clip restored");
+                Require(bitmap.GetPixel(0, 0).ToArgb() == Color.Magenta.ToArgb(), "outside untouched");
+                Require(CountColor(bitmap, FireflyTheme.SelectionBack) > 100, "plain fill");
+                Require(CountColor(bitmap, FixedChartPainter.GetColor(1, false)) == 0, "checker disabled");
+            }
+        }
+
+        #endregion
+
         #region 辅助方法
+
+        /// <summary>统计位图中与指定主题颜色精确一致的像素数。</summary>
+        /// <param name="bitmap">普通测试位图。</param>
+        /// <param name="color">目标颜色。</param>
+        /// <returns>颜色一致的像素数。</returns>
+        private static int CountColor(Bitmap bitmap, Color color)
+        {
+            int count = 0;
+            int target = color.ToArgb();
+            for (int y = 0; y < bitmap.Height; y++)
+                for (int x = 0; x < bitmap.Width; x++)
+                    if (bitmap.GetPixel(x, y).ToArgb() == target) count++;
+            return count;
+        }
+
 
         /// <summary>执行单组检查并输出通过标记。</summary>
         /// <param name="name">检查名称。</param>

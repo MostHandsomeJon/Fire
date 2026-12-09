@@ -1,49 +1,93 @@
+using System;
 using System.Drawing;
 using System.Windows.Forms;
 using FireflyLite.Application.UI.Theming;
+using FireflyLite.Geometry.Preview;
 
 namespace FireflyLite.OfflineUvViewer
 {
-    /// <summary>独立的固定 UV 图集浏览窗口，只包含普通二维显示及选项。</summary>
+    /// <summary>固定合成模型与二维图集的并排普通显示窗口。</summary>
     internal sealed class OfflineUvViewerForm : Form
     {
         #region 构造与布局
 
-        /// <summary>创建沿用萤火公共主题的二维图集演示窗口。</summary>
+        /// <summary>初始化两个预览区、共享模型及统一显示开关。</summary>
         internal OfflineUvViewerForm()
         {
-            Text = "FIREFLY · 固定 UV 图集预览";
-            ClientSize = new Size(760, 580);
-            MinimumSize = new Size(360, 300);
+            Text = "FIREFLY · 固定 UV 图集与立方体预览";
+            ClientSize = new Size(1000, 580);
+            MinimumSize = new Size(640, 360);
             FireflyTheme.Apply(this);
             BackColor = FireflyTheme.WindowBack;
 
-            // 1、工具区、画布及状态区独立排列，避免调整窗口时覆盖画布。
-            var canvas = new UvAtlasControl { Dock = DockStyle.Fill, Margin = new Padding(0) };
+            // 1、窗口创建唯一只读示例；两个控件共享它，不分别创建几何。
+            var preview = SyntheticUvPreview.CreateCube();
+            var atlas = new UvAtlasControl(preview) { Dock = DockStyle.Fill, Margin = new Padding(0) };
+            var cube = new CubePreviewControl(preview) { Dock = DockStyle.Fill, Margin = new Padding(0) };
             var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true,
                 Padding = new Padding(8, 4, 8, 4), WrapContents = true };
-            var mesh = new CheckBox { Text = "三角网格", AutoSize = true, Checked = true };
-            var labels = new CheckBox { Text = "区域编号", AutoSize = true, Checked = true };
-            FireflyTheme.Apply(mesh);
-            FireflyTheme.Apply(labels);
-            toolbar.Controls.Add(mesh);
-            toolbar.Controls.Add(labels);
-            var status = new Label { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(8),
-                Text = "固定合成立方体 | 6 个区域 | 归一化 UV | 仅二维显示",
-                ForeColor = FireflyTheme.MutedText };
+            var mesh = MakeOption("三角网格", true);
+            var labels = MakeOption("区域编号", true);
+            var checker = MakeOption("固定棋盘", true);
+            var opposite = MakeOption("另一固定视图", false);
+            toolbar.Controls.AddRange(new Control[] { mesh, labels, checker, opposite });
 
-            // 2、复选项只改变显示，不修改 Geometry 数据，也不调用原生组件。
-            mesh.CheckedChanged += (sender, args) => canvas.SetDisplayOptions(mesh.Checked, labels.Checked);
-            labels.CheckedChanged += (sender, args) => canvas.SetDisplayOptions(mesh.Checked, labels.Checked);
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            // 2、显示选项统一分发；视图切换仅改变立方体的固定屏幕示意。
+            EventHandler update = (sender, args) =>
+            {
+                atlas.SetDisplayOptions(mesh.Checked, labels.Checked, checker.Checked);
+                cube.SetDisplayOptions(opposite.Checked, mesh.Checked, labels.Checked, checker.Checked);
+            };
+            mesh.CheckedChanged += update;
+            labels.CheckedChanged += update;
+            checker.CheckedChanged += update;
+            opposite.CheckedChanged += update;
+
+            // 3、工具栏与状态栏跨列，两块普通画布并排显示。
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 4 };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.Controls.Add(toolbar, 0, 0);
-            layout.Controls.Add(canvas, 0, 1);
-            layout.Controls.Add(status, 0, 2);
+            layout.SetColumnSpan(toolbar, 2);
+            layout.Controls.Add(MakeLabel("固定立方体（GDI+ 轴测示意）"), 0, 1);
+            layout.Controls.Add(MakeLabel("二维 UV 图集"), 1, 1);
+            layout.Controls.Add(cube, 0, 2);
+            layout.Controls.Add(atlas, 1, 2);
+            var status = MakeLabel("固定合成模型 | 6 区域 | 同一棋盘样式 | 非 VTK 原生渲染");
+            layout.Controls.Add(status, 0, 3);
+            layout.SetColumnSpan(status, 2);
             Controls.Add(layout);
+        }
+
+        #endregion
+
+        #region 界面辅助
+
+        /// <summary>创建使用公共主题的显示复选项。</summary>
+        /// <param name="text">选项名称。</param>
+        /// <param name="initial">初始选中状态。</param>
+        /// <returns>独立复选框。</returns>
+        private static CheckBox MakeOption(string text, bool initial)
+        {
+            var option = new CheckBox { Text = text, AutoSize = true, Checked = initial };
+            FireflyTheme.Apply(option);
+            return option;
+        }
+
+        /// <summary>创建普通分区或状态文字。</summary>
+        /// <param name="text">显示文字。</param>
+        /// <returns>使用公共主题的标签。</returns>
+        private static Label MakeLabel(string text)
+        {
+            var label = new Label { Dock = DockStyle.Fill, AutoSize = true,
+                Padding = new Padding(8), Text = text };
+            FireflyTheme.Apply(label);
+            label.ForeColor = FireflyTheme.MutedText;
+            return label;
         }
 
         #endregion

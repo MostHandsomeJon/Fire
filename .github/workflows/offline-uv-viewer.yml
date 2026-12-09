@@ -22,10 +22,10 @@ jobs:
         run: |
           msbuild Firefly/FireflyLite.OfflineUvViewer.Standalone/FireflyLite.OfflineUvViewer.Standalone.csproj /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU /nologo
           if ($LASTEXITCODE -ne 0) { throw 'UV viewer build failed.' }
-      - name: Execute four bitmap rendering checks
+      - name: Execute seven bitmap rendering checks
         shell: powershell
         run: |
           $output = & ./Firefly/FireflyLite.OfflineUvViewer.Standalone/bin/Release/FireflyLite.OfflineUvViewer.exe --self-test
           $exitCode = $LASTEXITCODE
           $output | Write-Host
-          if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 4 -or $output -notcontains 'Offline UV viewer checks: 4 / 4') { throw 'UV viewer checks failed.' }
+          if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 7 -or $output -notcontains 'Offline UV viewer checks: 7 / 7') { throw 'UV viewer checks failed.' }
