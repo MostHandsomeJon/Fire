@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
+using FireflyLite.Geometry.Preview;
 using FireflyLite.Geometry;
 
 namespace FireflyLite.Geometry.Checks
 {
-    /// <summary>普通合成网格的独立拓扑诊断回归，不引用设备、UI 或原生 SDK。</summary>
+    /// <summary>普通合成网格的独立拓扑及纹理展示数据回归，不引用设备、UI 或原生 SDK。</summary>
     internal static class Program
     {
         #region 程序入口
@@ -20,7 +22,11 @@ namespace FireflyLite.Geometry.Checks
                 Run("non-manifold", NonManifold);
                 Run("repeated index", RepeatedIndex);
                 Run("duplicate coordinates and immutability", DuplicatePositions);
-                Console.WriteLine("Geometry topology checks: 7 / 7");
+                Run("uv coordinate bounds", UvBounds);
+                Run("synthetic cube topology", CubeTopology);
+                Run("synthetic chart continuity", ChartContinuity);
+                Run("synthetic preview isolation", PreviewIsolation);
+                Console.WriteLine("Geometry offline checks: 11 / 11");
                 return 0;
             }
             catch (Exception error)
@@ -111,6 +117,85 @@ namespace FireflyLite.Geometry.Checks
         }
         #endregion
 
+        #region 固定纹理展示检查
+
+        /// <summary>归一化纹理坐标接受边界，拒绝越界及非有限值。</summary>
+        private static void UvBounds()
+        {
+            var coordinate = new UvPreviewCoordinate(0, 1);
+            if (coordinate.U != 0 || coordinate.V != 1)
+                throw new InvalidOperationException("UV boundary changed.");
+            RejectUv(-0.01, 0);
+            RejectUv(0, 1.01);
+            RejectUv(double.NaN, 0);
+            RejectUv(0, double.PositiveInfinity);
+        }
+
+        /// <summary>立方体保留共享三维顶点，普通索引拓扑闭合且局部绕序一致。</summary>
+        private static void CubeTopology()
+        {
+            var preview = SyntheticUvPreview.CreateCube();
+            Equal(8, preview.Mesh.VertexCount, "cube vertices");
+            Equal(12, preview.Mesh.FaceCount, "cube triangles");
+            Equal(36, preview.CornerCoordinates.Count, "cube UV corners");
+            Equal(12, preview.FaceCharts.Count, "chart assignments");
+            Equal(6, preview.ChartCount, "chart count");
+            var topology = MeshTopologyAnalyzer.Analyze(preview.Mesh);
+            Equal(0, topology.BoundaryEdgeCount, "cube boundaries");
+            Equal(18, topology.TwoFaceEdgeCount, "cube shared edges");
+            Equal(0, topology.NonManifoldEdgeCount, "cube non-manifold edges");
+            Equal(0, topology.SameDirectionSharedEdgeCount, "cube winding");
+            Equal(1, topology.IndexFaceComponentCount, "cube components");
+        }
+
+        /// <summary>固定图集区域内对角线连续、区域间 UV 分离，原始三维顶点仍共享。</summary>
+        private static void ChartContinuity()
+        {
+            var preview = SyntheticUvPreview.CreateCube();
+            // 每个正方形由两个三角面组成；对角线两端在同一区域内具有完全相同的 UV。
+            for (int chart = 0; chart < preview.ChartCount; chart++)
+            {
+                int face = chart * 2;
+                int k = face * 3;
+                Equal(chart, preview.FaceCharts[face], "first triangle chart");
+                Equal(chart, preview.FaceCharts[face + 1], "second triangle chart");
+                if (!SameUv(preview.CornerCoordinates[k], preview.CornerCoordinates[k + 3]) ||
+                    !SameUv(preview.CornerCoordinates[k + 2], preview.CornerCoordinates[k + 4]))
+                    throw new InvalidOperationException("Shared diagonal UV differs.");
+
+                // 检查本区域边界与其他固定区域的包围盒没有交叠。
+                var min = preview.CornerCoordinates[k];
+                var max = preview.CornerCoordinates[k + 2];
+                if (min.U >= max.U || min.V >= max.V)
+                    throw new InvalidOperationException("Empty UV chart.");
+                for (int other = 0; other < chart; other++)
+                {
+                    var lo = preview.CornerCoordinates[other * 6];
+                    var hi = preview.CornerCoordinates[other * 6 + 2];
+                    if (min.U < hi.U && max.U > lo.U && min.V < hi.V && max.V > lo.V)
+                        throw new InvalidOperationException("Synthetic charts overlap.");
+                }
+            }
+            // 底面与前侧面的首角点都引用顶点 0，却位于不同的 UV 区域。
+            Equal(preview.Mesh.Faces[0].A, preview.Mesh.Faces[4].A, "shared 3D vertex");
+            if (SameUv(preview.CornerCoordinates[0], preview.CornerCoordinates[12]))
+                throw new InvalidOperationException("Chart seam lost.");
+        }
+
+        /// <summary>演示快照之间不共享可写状态，返回的面角点及区域表不可修改。</summary>
+        private static void PreviewIsolation()
+        {
+            var first = SyntheticUvPreview.CreateCube();
+            var second = SyntheticUvPreview.CreateCube();
+            if (first.Mesh.MeshId == second.Mesh.MeshId ||
+                !SameUv(first.CornerCoordinates[0], second.CornerCoordinates[0]))
+                throw new InvalidOperationException("Synthetic snapshot identity or repeatability failed.");
+            RejectWrite(() => ((IList<UvPreviewCoordinate>)first.CornerCoordinates)[0] = new UvPreviewCoordinate(0, 0));
+            RejectWrite(() => ((IList<int>)first.FaceCharts)[0] = 5);
+        }
+
+        #endregion
+
         #region 测试辅助
         /// <summary>使用固定的五个合成顶点执行普通索引诊断。</summary>
         /// <param name="faces">测试使用的三角面。</param>
@@ -128,6 +213,34 @@ namespace FireflyLite.Geometry.Checks
         {
             check();
             Console.WriteLine("PASS " + name);
+        }
+
+        /// <summary>检查两个示例角点的精确 UV 值是否一致。</summary>
+        /// <param name="a">第一个角点。</param>
+        /// <param name="b">第二个角点。</param>
+        /// <returns>两个分量均相同时为 true。</returns>
+        private static bool SameUv(UvPreviewCoordinate a, UvPreviewCoordinate b)
+        {
+            return a.U == b.U && a.V == b.V;
+        }
+
+        /// <summary>断言非法纹理坐标被拒绝。</summary>
+        /// <param name="u">待检查横坐标。</param>
+        /// <param name="v">待检查纵坐标。</param>
+        private static void RejectUv(double u, double v)
+        {
+            try { new UvPreviewCoordinate(u, v); }
+            catch (ArgumentOutOfRangeException) { return; }
+            throw new InvalidOperationException("Invalid UV accepted.");
+        }
+
+        /// <summary>断言对只读集合的写入被拒绝。</summary>
+        /// <param name="write">测试写入动作。</param>
+        private static void RejectWrite(Action write)
+        {
+            try { write(); }
+            catch (NotSupportedException) { return; }
+            throw new InvalidOperationException("Read-only preview was writable.");
         }
 
         /// <summary>比较预期与实际计数。</summary>
