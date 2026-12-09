@@ -154,7 +154,33 @@ try {
     $roiViewport = $roiLayout.Controls['roiViewport']
     $roiProperties = $roiLayout.Controls['roiPropertyScroll']
     Assert-Check ($roiViewport.Width -gt 0 -and $roiViewport.Height -gt 0 -and $roiProperties.AutoScroll -and $roiProperties.Width -gt 0) 'ROI layout not reachable.'
+    # 确认八个独立属性分组、三类步长和各自只读的显示状态。
+    $propertyStack = $roiProperties.Controls['propertyStack']
+    Assert-Check ($propertyStack.Controls.Count -eq 9) 'ROI property grouping differs.'
+    foreach ($name in @('dimensionsGroup','positionGroup','orientationGroup','stepsGroup','translationGroup','rotationGroup','positiveStretchGroup','negativeStretchGroup')) {
+        Assert-Check ($null -ne $propertyStack.Controls[$name]) "ROI group missing: $name"
+    }
+    $stepGroup = $propertyStack.Controls['stepsGroup']
+    foreach ($name in @('translationStepValue','rotationStepValue','stretchStepValue')) {
+        $value = $stepGroup.Controls[$name]
+        Assert-Check ($value -is [System.Windows.Forms.Label] -and $value.Text -ceq ([string][char]0x2014)) "ROI step display fabricated or missing: $name"
+    }
+    foreach ($name in @('translation','rotation','positiveStretch','negativeStretch')) {
+        $group = $propertyStack.Controls[$name + 'Group']
+        Assert-Check ($group.Controls.Count -eq 4) "ROI adjustment display differs: $name"
+        foreach ($child in $group.Controls) {
+            Assert-Check ($child -is [System.Windows.Forms.Label]) "Unexpected ROI operation control: $name"
+        }
+    }
     Save-Page $pages.TabPages[1] 'settings-roi-layout'
+    $priorSize = $settings.Size
+    $settings.Size = New-Object System.Drawing.Size(860, 600)
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check ($roiViewport.Width -gt 0 -and $roiViewport.Height -gt 0 -and $roiProperties.AutoScroll -and $roiProperties.Width -gt 0) 'Compact ROI layout lost a panel.'
+    Assert-Check ($propertyStack.Height -gt $roiProperties.ClientSize.Height) 'Compact ROI property scrolling unavailable.'
+    Save-Page $pages.TabPages[1] 'settings-roi-layout-compact'
+    $settings.Size = $priorSize
+    [System.Windows.Forms.Application]::DoEvents()
     $pages.SelectedIndex = 2
     $nested.SelectedIndex = 1
     [System.Windows.Forms.Application]::DoEvents()
