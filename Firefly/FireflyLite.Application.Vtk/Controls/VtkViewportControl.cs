@@ -86,6 +86,10 @@ namespace FireflyLite.Application.Vtk
         /// 初始化成功且未因资源清理异常失效的可用状态。
         /// </summary>
         private bool _rendererReady;
+        /// <summary>
+        /// 原生初始化是否已实际开始；失败后保留诊断，禁止复用部分初始化的资源。
+        /// </summary>
+        private bool _initializationAttempted;
 
         #endregion
 
@@ -356,14 +360,17 @@ namespace FireflyLite.Application.Vtk
             Dispose();
         }
 
-        /// <summary>初始化当前视口的原生渲染窗口，可在宿主显式需要时调用。</summary>
+        /// <summary>初始化当前视口的原生渲染窗口；每个实例仅允许一次实际初始化尝试。</summary>
         public void InitializeRenderer()
         {
-            if (_released || _renderer != null || !IsHandleCreated || DesignMode ||
+            if (_released || _initializationAttempted || !IsHandleCreated || DesignMode ||
                 LicenseManager.UsageMode == LicenseUsageMode.Designtime)
             {
                 return;
             }
+            // OnLoad 排队调用与宿主显式调用可能同时存在；实际初始化只执行一次。
+            // 尚未创建句柄或处于设计模式时不消耗初始化机会。
+            _initializationAttempted = true;
             try
             {
                 if (_view == null)
@@ -401,11 +408,22 @@ namespace FireflyLite.Application.Vtk
             }
             catch (Exception ex)
             {
+                // 初始化未完成时禁止后续渲染，保留已经创建的资源供 Dispose 统一清理。
                 _rendererReady = false;
+                _refreshTimer.Stop();
                 _diagnosticsTimer.Stop();
+                _refresh.Stop();
                 _status.Text = "初始化失败：" + ex.Message;
+                // 即使宿主隐藏工具栏，视口内也必须显示真实失败原因。
+                // 原生窗口隐藏而非提前销毁，避免部分初始化资源的重复释放。
+                if (_view != null)
+                {
+                    _view.Hide();
+                }
                 viewportPlaceholder.Text = _status.Text;
-                viewportPlaceholder.SendToBack();
+                viewportPlaceholder.AccessibleDescription = _status.Text;
+                viewportPlaceholder.Show();
+                viewportPlaceholder.BringToFront();
             }
             UpdateCommands();
         }
