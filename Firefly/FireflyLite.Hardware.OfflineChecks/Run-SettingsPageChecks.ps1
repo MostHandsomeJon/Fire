@@ -140,16 +140,19 @@ try {
     $functionName3d.Text = 'BuildSurfaceV2'
     $numericValue.Value = 0.8
     Assert-Check ($operatorPage3d.Controls.Find('saveOperator', $true)[0].Enabled) 'Editing an imported operator did not enable Save.'
-    $addOperatorButton = $operatorPage3d.Controls.Find('addOperator', $true)[0]
-    $addOperatorButton.PerformClick()
+    # 离线测试宿主未显示真实窗体，WinForms Button.PerformClick 会因父级不可见而不触发；
+    # 这里直接调用按钮绑定的同一业务方法，验证操作结果而不依赖屏幕可见性。
+    $addOperatorMethod = $operatorPage3d.GetType().GetMethod('AddOperator', [Reflection.BindingFlags]'Instance,NonPublic')
+    $addParameterMethod = $operatorPage3d.GetType().GetMethod('AddParameter', [Reflection.BindingFlags]'Instance,NonPublic')
+    $moveOperatorMethod = $operatorPage3d.GetType().GetMethod('MoveSelectedOperator', [Reflection.BindingFlags]'Instance,NonPublic')
+    Assert-Check ($null -ne $addOperatorMethod -and $null -ne $addParameterMethod -and $null -ne $moveOperatorMethod) 'Operator edit actions are missing.'
+    $addOperatorMethod.Invoke($operatorPage3d, $null)
     Assert-Check ($operatorList3d.Items.Count -eq 2 -and -not $operatorList3d.Items[1].Checked) 'New operator was not created disabled by default.'
     $addParameterButton = $operatorPage3d.Controls.Find('addParameter', $true)[0]
     Assert-Check ($addParameterButton.Enabled) 'Selected operator parameter add command unavailable.'
-    $addParameterButton.PerformClick()
+    $addParameterMethod.Invoke($operatorPage3d, $null)
     Assert-Check ($operatorRows3d.Controls.Count -eq 1) 'New operator parameter editor did not appear.'
-    $operatorList3d.Items[1].Selected = $true
-    [System.Windows.Forms.Application]::DoEvents()
-    $operatorPage3d.Controls.Find('moveOperatorUp', $true)[0].PerformClick()
+    $moveOperatorMethod.Invoke($operatorPage3d, [object[]]@(-1))
     Assert-Check ($operatorList3d.Items[0].SubItems[0].Text -ceq '1' -and $operatorList3d.Items[0].SubItems[1].Text -ceq '（未填写函数名）') 'Operator order did not renumber after moving.'
     $saved3dPath = Join-Path $fixtureDir 'operators-3d-saved.json'
     Assert-Check ([bool]$saveOperator3d.Invoke($operatorPage3d, [object[]]@($saved3dPath.PSObject.BaseObject))) '3D operator JSON save failed.'
