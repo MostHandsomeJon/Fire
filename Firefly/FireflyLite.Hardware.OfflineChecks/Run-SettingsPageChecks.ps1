@@ -154,7 +154,8 @@ try {
 
     # 普通合成图片独立浏览：验证成功显示、释放源文件、失败保留、清空释放。
     $imagePreview = $ordinary2d.Panel2.Controls['picture2d']
-    $imageMethod = $imagePreview.GetType().GetMethod('TryPreviewImage', [Reflection.BindingFlags]'Instance,NonPublic')
+    Assert-Check ($imagePreview.GetType().FullName -eq 'FireflyLite.Application.UI.Controls.StaticImagePreviewControl' -and $imagePreview.GetType().IsPublic) 'Public static image preview not mounted.'
+    $imageMethod = $imagePreview.GetType().GetMethod('TryPreviewImage', [Reflection.BindingFlags]'Instance,Public')
     Assert-Check ($null -ne $imageMethod) 'Image preview method missing.'
     $png = Join-Path $fixtureDir 'ordinary.png'
     $bitmap = New-Object System.Drawing.Bitmap(24, 16)
@@ -164,10 +165,18 @@ try {
     $picture = Get-Field $imagePreview '_picture'
     $oldImage = $picture.Image
     Assert-Check ($null -ne $oldImage -and $oldImage.Width -eq 24 -and $oldImage.Height -eq 16) 'Displayed image size differs.'
-    $fitMethod = $imagePreview.GetType().GetMethod('SetFit', [Reflection.BindingFlags]'Instance,NonPublic')
+    $fitMethod = $imagePreview.GetType().GetMethod('SetFit', [Reflection.BindingFlags]'Instance,Public')
     Assert-Check ($null -ne $fitMethod -and $picture.SizeMode -eq [System.Windows.Forms.PictureBoxSizeMode]::Zoom) 'Default fit mode differs.'
     [void]$fitMethod.Invoke($imagePreview, [object[]]@([bool]$false))
     Assert-Check ($picture.Dock -eq [System.Windows.Forms.DockStyle]::None -and $picture.SizeMode -eq [System.Windows.Forms.PictureBoxSizeMode]::Normal -and $picture.Width -eq 24 -and $picture.Height -eq 16 -and [object]::ReferenceEquals($oldImage, $picture.Image)) 'Thumbnail 1:1 mode changed source or size.'
+    $scaleMethod = $imagePreview.GetType().GetMethod('SetThumbnailScale', [Reflection.BindingFlags]'Instance,Public')
+    Assert-Check ($null -ne $scaleMethod) 'Public thumbnail scale method missing.'
+    [void]$scaleMethod.Invoke($imagePreview, [object[]]@([int]200))
+    Assert-Check ($picture.Width -eq 48 -and $picture.Height -eq 32 -and [object]::ReferenceEquals($oldImage, $picture.Image)) 'Display scaling changed bitmap identity or size.'
+    [void]$scaleMethod.Invoke($imagePreview, [object[]]@([int]25))
+    Assert-Check ($picture.Width -eq 6 -and $picture.Height -eq 4 -and -not (Get-Field $imagePreview '_zoomOut').Enabled) 'Minimum scale state differs.'
+    [void]$scaleMethod.Invoke($imagePreview, [object[]]@([int]400))
+    Assert-Check ($picture.Width -eq 96 -and $picture.Height -eq 64 -and -not (Get-Field $imagePreview '_zoomIn').Enabled) 'Maximum scale state differs.'
     [void]$fitMethod.Invoke($imagePreview, [object[]]@([bool]$true))
     Assert-Check ($picture.Dock -eq [System.Windows.Forms.DockStyle]::Fill -and $picture.SizeMode -eq [System.Windows.Forms.PictureBoxSizeMode]::Zoom) 'Fit mode not restored.'
     # 在真实 Settings 窗口内验证两栏宽度、可调整分隔条及缩小后的布局。
@@ -261,10 +270,10 @@ try {
     Assert-Check (-not (Test-Path -LiteralPath $png)) 'Image preview retained source file.'
     Assert-Check (-not [bool]$imageMethod.Invoke($imagePreview, [object[]]@($png.PSObject.BaseObject))) 'Missing image accepted.'
     Assert-Check ([object]::ReferenceEquals($oldImage, $picture.Image)) 'Failed preview replaced prior image.'
-    $clear = $imagePreview.GetType().GetMethod('ClearPicture', [Reflection.BindingFlags]'Instance,NonPublic')
+    $clear = $imagePreview.GetType().GetMethod('ClearPicture', [Reflection.BindingFlags]'Instance,Public')
     [void]$clear.Invoke($imagePreview, $null)
     Assert-Check ($null -eq $picture.Image -and $secondText.Text -ceq '{"title":"second"}') 'Clear image affected ordinary text.'
-    Assert-Check (-not (Get-Field $imagePreview '_actualButton').Enabled -and -not (Get-Field $imagePreview '_fitButton').Enabled) 'Empty image view retained active display buttons.'
+    Assert-Check (-not (Get-Field $imagePreview '_actualButton').Enabled -and -not (Get-Field $imagePreview '_fitButton').Enabled -and -not (Get-Field $imagePreview '_zoomOut').Enabled -and -not (Get-Field $imagePreview '_zoomIn').Enabled) 'Empty image view retained active display buttons.'
     'PASS SettingsOrdinaryTextPages' | Set-Content -LiteralPath (Join-Path $results 'ordinary-text-pages.log') -Encoding UTF8
 }
 finally {

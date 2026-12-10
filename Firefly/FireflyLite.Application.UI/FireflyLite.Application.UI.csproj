@@ -238,6 +238,9 @@
     <Compile Include="Controls\Drawing\Canvas\OfflineImageLibrary.cs" />
     <Compile Include="Controls\Drawing\Canvas\OfflineImageLibraryForm.cs" />
     <Compile Include="Controls\Drawing\Canvas\OfflineImageThumbnail.cs" />
+    <Compile Include="Controls\StaticImagePreviewControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
     <Compile Include="Controls\Drawing\Canvas\OfflineImageRaster.cs" />
     <Compile Include="Controls\Drawing\Canvas\ImageAssetImporter.cs" />
     <Compile Include="Controls\Drawing\Canvas\ImagePreviewService.cs" />

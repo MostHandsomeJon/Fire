@@ -216,7 +216,6 @@
     <Compile Include="SettingsTextPreview.cs" />
     <Compile Include="SettingsModelViewport.cs" />
     <Compile Include="Operators\Views\OperatorOverviewPage.cs" />
-    <Compile Include="SettingsPicturePreview.cs" />
     <Compile Include="SettingsForm.cs">
       <SubType>Form</SubType>
     </Compile>
