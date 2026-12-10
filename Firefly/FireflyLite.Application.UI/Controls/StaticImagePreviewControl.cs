@@ -2,29 +2,14 @@ using System;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
-using FireflyLite.Application.UI.ControlStyle;
-using FireflyLite.Application.UI.Theming;
 
 namespace FireflyLite.Application.UI.Controls
 {
     /// <summary>普通本地静态图片浏览控件；仅持有显示缩略图，不参与任何设备或图像处理流程。</summary>
     [System.ComponentModel.ToolboxItem(true)]
-    public sealed class StaticImagePreviewControl : UserControl
+    public sealed partial class StaticImagePreviewControl : UserControl
     {
         #region 字段
-
-        /// <summary>本控件独占的显示位图，由替换、清空或释放路径统一清理。</summary>
-        private readonly PictureBox _picture;
-
-        /// <summary>文件名称、原图像素尺寸及普通预览状态。</summary>
-        private readonly MutedLabel _status;
-
-        /// <summary>两个显示方式按钮，仅影响控件显示，不重新计算像素。</summary>
-        private readonly SecondaryButton _fitButton, _actualButton;
-
-        /// <summary>普通缩略图的缩放命令及倍率显示；不改变原始位图。</summary>
-        private readonly SecondaryButton _zoomOut, _zoomIn;
-        private readonly MutedLabel _scaleLabel;
 
         /// <summary>固定的显示倍率档位，仅针对已经生成的缩略图。</summary>
         private static readonly int[] DisplayScales = { 25, 50, 100, 200, 400 };
@@ -33,67 +18,24 @@ namespace FireflyLite.Application.UI.Controls
         private bool _fit = true;
         private int _scale = 100;
 
-        /// <summary>支持缩略图原尺寸显示的滚动宿主。</summary>
-        private readonly Panel _pictureHost;
-
         #endregion
 
         #region 构造与浏览
 
-        /// <summary>复用公共主题、按钮和现有图片资源读取组件。</summary>
+        /// <summary>初始化 Designer 声明的布局，绑定独立的普通图片浏览命令。</summary>
         public StaticImagePreviewControl()
         {
-            Dock = DockStyle.Fill;
-            BackColor = FireflyTheme.ContentBack;
-            Font = FireflyTheme.UiFont;
-            var layout = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3,
-                BackColor = FireflyTheme.ContentBack, Padding = new Padding(10)
-            };
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var tools = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
-            var open = new SecondaryButton { Text = "打开图片（浏览）", AutoSize = true };
-            open.AccessibleName = open.Text;
-            open.Click += OnOpen;
-            var clear = new SecondaryButton { Text = "清空图片", AutoSize = true };
-            clear.AccessibleName = clear.Text;
-            clear.Click += (sender, args) => ClearPicture();
-            tools.Controls.Add(open);
-            tools.Controls.Add(clear);
-            _fitButton = new SecondaryButton { Text = "适应窗口", AutoSize = true, Enabled = false };
-            _actualButton = new SecondaryButton { Text = "缩略图 1:1", AutoSize = true, Enabled = false };
-            _fitButton.AccessibleName = _fitButton.Text;
-            _actualButton.AccessibleName = _actualButton.Text;
+            InitializeComponent();
+            // 1、设计器只维护控件布局；浏览行为及事件绑定集中于主文件。
+            _openButton.Click += OnOpen;
+            _clearButton.Click += (sender, args) => ClearPicture();
             _fitButton.Click += (sender, args) => SetFit(true);
             _actualButton.Click += (sender, args) => SetFit(false);
-            tools.Controls.Add(_fitButton);
-            tools.Controls.Add(_actualButton);
-            // 缩放只改变屏幕显示尺寸，保持候选位图和原图身份不变。
-            _zoomOut = new SecondaryButton { Name = "zoomOut", Text = "缩小", AutoSize = true, Enabled = false };
-            _zoomIn = new SecondaryButton { Name = "zoomIn", Text = "放大", AutoSize = true, Enabled = false };
-            _scaleLabel = new MutedLabel { Text = "适应窗口", AutoSize = true, Margin = new Padding(4, 8, 4, 4) };
-            _zoomOut.AccessibleName = _zoomOut.Text + "缩略图";
-            _zoomIn.AccessibleName = _zoomIn.Text + "缩略图";
             _zoomOut.Click += (sender, args) => StepScale(-1);
             _zoomIn.Click += (sender, args) => StepScale(1);
-            tools.Controls.Add(_zoomOut);
-            tools.Controls.Add(_zoomIn);
-            tools.Controls.Add(_scaleLabel);
-            _picture = new PictureBox
-            {
-                Name = "ordinaryPicture", Dock = DockStyle.Fill, BackColor = FireflyTheme.ReferenceCanvasBack,
-                SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "本地图片缩略图"
-            };
-            _status = new MutedLabel { Dock = DockStyle.Fill, UseMnemonic = false, Text = "未打开本地图片。" };
-            layout.Controls.Add(tools, 0, 0);
-            _pictureHost = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = FireflyTheme.ReferenceCanvasBack };
-            _pictureHost.Controls.Add(_picture);
-            layout.Controls.Add(_pictureHost, 0, 1);
-            layout.Controls.Add(_status, 0, 2);
-            Controls.Add(layout);
+
+            // 2、初始状态和清空状态使用同一入口，保证工具栏显示一致。
+            SetFit(true);
         }
 
         /// <summary>选择本地普通静态图片；取消不改变当前显示。</summary>

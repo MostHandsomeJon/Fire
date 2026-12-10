@@ -155,6 +155,14 @@ try {
     # 普通合成图片独立浏览：验证成功显示、释放源文件、失败保留、清空释放。
     $imagePreview = $ordinary2d.Panel2.Controls['picture2d']
     Assert-Check ($imagePreview.GetType().FullName -eq 'FireflyLite.Application.UI.Controls.StaticImagePreviewControl' -and $imagePreview.GetType().IsPublic) 'Public static image preview not mounted.'
+    # 通过控件树检查 Designer 声明的三行布局和命令区域，不依赖真实图片或设备。
+    $imageLayout = $imagePreview.Controls['imagePreviewLayout']
+    Assert-Check ($null -ne $imageLayout -and $imageLayout.RowCount -eq 3) 'Public preview designer layout missing.'
+    $imageTools = $imageLayout.Controls['imagePreviewTools']
+    foreach ($name in @('openImage','clearImage','fitImage','actualImage','zoomOut','zoomIn','imagePreviewScale')) {
+        Assert-Check ($null -ne $imageTools.Controls[$name]) "Preview designer command missing: $name"
+    }
+    Assert-Check ($null -ne $imageLayout.Controls['imagePreviewHost'].Controls['ordinaryPicture'] -and $null -ne $imageLayout.Controls['imagePreviewStatus']) 'Preview designer display or status missing.'
     $imageMethod = $imagePreview.GetType().GetMethod('TryPreviewImage', [Reflection.BindingFlags]'Instance,Public')
     Assert-Check ($null -ne $imageMethod) 'Image preview method missing.'
     $png = Join-Path $fixtureDir 'ordinary.png'
