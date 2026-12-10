@@ -215,6 +215,7 @@
     </Compile>
     <Compile Include="SettingsTextPreview.cs" />
     <Compile Include="SettingsModelViewport.cs" />
+    <Compile Include="Operators\Services\OperatorJsonSchema.cs" />
     <Compile Include="Operators\Views\OperatorOverviewPage.cs" />
     <Compile Include="SettingsForm.cs">
       <SubType>Form</SubType>
