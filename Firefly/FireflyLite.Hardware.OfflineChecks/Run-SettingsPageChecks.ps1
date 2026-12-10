@@ -251,6 +251,7 @@ try {
     Assert-Check ($centerXInput.Value -eq 0 -and $rotationZInput.Value -eq 0 -and $lengthInput.Value -eq 0) 'ROI local reset failed.'
     $centerXInput.Value = -12.5
     $lengthInput.Value = 42.75
+    $roiStatus = Get-Field $roiPage 'roiStatus'
     $roiDraftPath = Join-Path $fixtureDir 'roi-draft.json'
     $saveDraft = $roiPage.GetType().GetMethod('SaveDraftToFile', [Reflection.BindingFlags]'Instance,NonPublic')
     $loadDraft = $roiPage.GetType().GetMethod('LoadDraftFromFile', [Reflection.BindingFlags]'Instance,NonPublic')
