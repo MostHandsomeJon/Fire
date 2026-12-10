@@ -94,6 +94,12 @@ try {
         Assert-Check ($null -ne $list -and $list -is [System.Windows.Forms.ListView] -and $list.CheckBoxes -and $null -ne $properties -and -not $apply.Enabled) 'Operator editor layout or operator-level enable differs.'
         $tabs.SelectedTab = $tabs.TabPages['operatorDocuments']
     }
+
+    # 先切回 3D 算子编辑页，并确保父级页面可见；WinForms PerformClick 对隐藏页按钮不会触发 Click。
+    $pages.SelectedTab = $pages.TabPages[2]
+    $nested.SelectedTab = $nested.TabPages[0]
+    $detail3d.SelectedTab = $detail3d.TabPages['operatorOverview']
+    [System.Windows.Forms.Application]::DoEvents()
     # 2D / 3D 算子 JSON 编辑：算子级使能、执行序号、DLL 函数名、动态参数、保存与维度隔离。
     $loadOperator3d = $operatorPage3d.GetType().GetMethod('TryLoadJsonFile', [Reflection.BindingFlags]'Instance,NonPublic')
     $saveOperator3d = $operatorPage3d.GetType().GetMethod('TrySaveJsonFile', [Reflection.BindingFlags]'Instance,NonPublic')
