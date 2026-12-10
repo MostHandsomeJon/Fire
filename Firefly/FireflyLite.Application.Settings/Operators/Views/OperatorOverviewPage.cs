@@ -413,7 +413,8 @@ namespace FireflyLite.Application.Settings.Operators.Views
                     ? string.Empty : (string)_selectedOperator["dllFunctionName"] ?? string.Empty;
                 _functionName.Enabled = _selectedOperator != null;
                 _addParameterButton.Enabled = _selectedOperator != null;
-                _parameterRows.Controls.Clear();
+                while (_parameterRows.Controls.Count > 0)
+                    _parameterRows.Controls[0].Dispose();
 
                 if (_selectedOperator == null)
                 {
