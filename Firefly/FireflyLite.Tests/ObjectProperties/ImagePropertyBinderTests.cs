@@ -450,6 +450,61 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>
+        /// 验证普通只读资源区域在模拟缩放后的布局及文字完整性。
+        /// 使用真实 WinForms 窗口，但不代表 Windows 实际显示器 DPI 或跨屏验收。
+        /// </summary>
+        [TestMethod]
+        public void Presentation_ReadOnlyResourceSurvivesSimulatedScaling()
+        {
+            // 1、每个比例使用独立窗口，避免连续缩放误差累积。
+            foreach (float factor in new[] { 1.0F, 1.25F, 1.5F, 2.0F })
+            {
+                using (var host = new Form())
+                using (var control = new ImagePropertiesControl())
+                {
+                    // 2、明确采用程序化缩放，不冒充实际系统 DPI。
+                    host.AutoScaleMode = AutoScaleMode.None;
+                    host.StartPosition = FormStartPosition.Manual;
+                    host.Location = new System.Drawing.Point(-5000, 0);
+                    host.ShowInTaskbar = false;
+                    host.ClientSize = new System.Drawing.Size(
+                        (int)(320 * factor), (int)(460 * factor));
+                    control.AutoScaleMode = AutoScaleMode.None;
+                    control.Scale(new System.Drawing.SizeF(factor, factor));
+                    control.Dock = DockStyle.Fill;
+                    host.Controls.Add(control);
+
+                    // 3、仅写入人工资源说明，不访问图片文件或触发处理。
+                    var resource = Field<TextBox>(control, "_resource");
+                    var caption = Field<Label>(control, "_resourceCaption");
+                    var layout = Field<TableLayoutPanel>(control, "_resourceLayout");
+                    var page = Field<TabPage>(control, "_resourceTab");
+                    var tip = Field<ToolTip>(control, "_feedbackTip");
+                    string sample = "人工资源说明：" + new string('名', 120) +
+                        Environment.NewLine + "内容版本：测试样本";
+                    resource.Text = sample;
+
+                    // 4、创建实际窗口句柄并检查资源区域布局，不执行任何业务操作。
+                    host.Show();
+                    host.PerformLayout();
+                    page.PerformLayout();
+                    layout.PerformLayout();
+                    string context = "模拟缩放：" + factor;
+                    Assert.IsTrue(resource.IsHandleCreated, context);
+                    Assert.IsTrue(resource.Width > 0 && resource.Height > 0, context);
+                    Assert.IsTrue(caption.Bottom <= resource.Top, context);
+                    Assert.AreSame(layout, resource.Parent, context);
+                    Assert.IsTrue(page.AutoScroll, context);
+                    Assert.IsTrue(resource.ReadOnly && resource.Multiline && resource.WordWrap, context);
+                    Assert.AreEqual(ScrollBars.Vertical, resource.ScrollBars, context);
+                    Assert.AreEqual(sample, resource.Text, context);
+                    Assert.AreEqual(sample, tip.GetToolTip(resource), context);
+                    Assert.AreEqual(sample, resource.AccessibleDescription, context);
+                }
+            }
+        }
+
         /// <summary>验证图片面板固定说明、完整状态反馈及独占提示的释放边界。</summary>
         [TestMethod]
         public void Presentation_DisplayFeedbackKeepsFullStatus()
