@@ -88,7 +88,7 @@ try {
     }
     $firstPreview = $detail3d.TabPages['operatorDocuments'].Controls['preview3d']
     $secondPreview = $detail2d.TabPages['operatorDocuments'].Controls['preview2d']
-    Assert-Check ($null -ne $ordinary3d.Panel2.Controls['view3dUnavailable']) '3D display state missing.'
+    Assert-Check ($null -ne $ordinary3d.Panel2.Controls['view3dUnavailable'] -and $null -eq $ordinary3d.Panel2.Controls['ordinaryVtk3d']) 'No-SDK 3D display state missing.'
     $method = $firstPreview.GetType().GetMethod('TryPreviewFile', [Reflection.BindingFlags]'Instance,NonPublic')
     Assert-Check ($null -ne $method) 'Text preview method missing.'
     $firstPath = Join-Path $fixtureDir 'first.json'
@@ -185,6 +185,8 @@ try {
         Assert-Check ($null -ne $button -and -not $button.Enabled) "Unconnected ROI operation is available or missing: $name"
     }
     $roiViewport = $roiLayout.Controls['roiViewport']
+    $viewportLayout = $roiViewport.Controls['viewportLayout']
+    Assert-Check ($null -ne $viewportLayout.Controls['viewportNotice'] -and $null -eq $viewportLayout.Controls['ordinaryVtkRoi']) 'No-SDK ROI viewport state missing.'
     $roiProperties = $roiLayout.Controls['roiPropertyScroll']
     Assert-Check ($roiViewport.Width -gt 0 -and $roiViewport.Height -gt 0 -and $roiProperties.AutoScroll -and $roiProperties.Width -gt 0) 'ROI layout not reachable.'
     # 确认八个独立属性分组、三类步长和各自只读的显示状态。

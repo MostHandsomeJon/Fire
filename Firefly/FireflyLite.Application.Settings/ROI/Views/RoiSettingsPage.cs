@@ -30,6 +30,7 @@ namespace FireflyLite.Application.Settings.ROI.Views
 
             // 2、只显示真实可用状态；不构造模拟点云、参数或成功结果。
             viewportNotice.SetMessage("三维视口尚未接入", "暂无点云；此页仅展示界面布局。");
+            InitializeModelViewport();
 
             // 3、仅初始化界面显示控制，不改变区域数据或任何设备状态。
             InitializeDisplayOptions();
@@ -38,6 +39,32 @@ namespace FireflyLite.Application.Settings.ROI.Views
         #endregion
 
         #region 普通显示逻辑
+
+        /// <summary>挂载独立离线浏览视口，保留未接入时的静态布局。</summary>
+        private void InitializeModelViewport()
+        {
+            // 1、浏览器独立持有本地显示模型，不读取区域或设备数据。
+            var view = SettingsModelViewport.Create("ordinaryVtkRoi");
+            if (view == null)
+            {
+                return;
+            }
+
+            // 2、只替换中间显示单元，右侧属性及禁用状态保持不变。
+            viewportLayout.SuspendLayout();
+            try
+            {
+                viewportLayout.Controls.Remove(viewportNotice);
+                viewportNotice.Dispose();
+                viewportLayout.Controls.Add(view, 0, 1);
+                viewportTitle.Text = "独立离线模型浏览";
+                modelInfo.Text = "普通模型浏览不参与区域处理。";
+            }
+            finally
+            {
+                viewportLayout.ResumeLayout(true);
+            }
+        }
 
         /// <summary>在属性区顶部加入两个独立的分组显示开关。</summary>
         private void InitializeDisplayOptions()

@@ -109,8 +109,13 @@ namespace FireflyLite.Application.Settings
             var kinds = new PageTabControl { Name = "visionTextPages", Dock = DockStyle.Fill };
             var page3d = new TabPage("3D");
             var page2d = new TabPage("2D");
-            var view3d = CreateNotice("三维显示尚未接入", "当前仅能浏览 JSON 资料；暂无实际视觉结果。");
-            view3d.Name = "view3dUnavailable";
+            // 独立的普通模型浏览不接收算子输入输出；无 SDK 时保留原来的明确提示。
+            Control view3d = SettingsModelViewport.Create("ordinaryVtk3d");
+            if (view3d == null)
+            {
+                view3d = CreateNotice("三维显示尚未接入", "当前仅能浏览 JSON 资料；暂无实际视觉结果。");
+                view3d.Name = "view3dUnavailable";
+            }
             var document3d = new SettingsTextPreview { Name = "preview3d" };
             var document2d = new SettingsTextPreview { Name = "preview2d" };
             page3d.Controls.Add(new OperatorOverviewPage("3D",

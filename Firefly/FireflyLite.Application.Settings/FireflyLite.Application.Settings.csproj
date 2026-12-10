@@ -50,6 +50,20 @@
     <PlatformTarget>x64</PlatformTarget>
     <LangVersion>7.3</LangVersion>
   </PropertyGroup>
+  <!-- 公共离线显示库是可选依赖，不影响没有原生 SDK 的常规构建。 -->
+  <PropertyGroup>
+    <EnableOfflineVtkPreview Condition="'$(EnableOfflineVtkPreview)' == '' And '$(Platform)' == 'x64' And '$(VtkSdkDir)' != ''">true</EnableOfflineVtkPreview>
+    <EnableOfflineVtkPreview Condition="'$(EnableOfflineVtkPreview)' == ''">false</EnableOfflineVtkPreview>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(EnableOfflineVtkPreview)' == 'true'">
+    <DefineConstants>$(DefineConstants);OFFLINE_VTK_PREVIEW</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EnableOfflineVtkPreview)' == 'true'">
+    <ProjectReference Include="..\FireflyLite.Application.Vtk\FireflyLite.Application.Vtk.csproj">
+      <Project>{A9E4B66F-27A8-4B26-BA3C-92E1E97C65A7}</Project>
+      <Name>FireflyLite.Application.Vtk</Name>
+    </ProjectReference>
+  </ItemGroup>
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Core" />
@@ -200,6 +214,7 @@
       <DependentUpon>RoiSettingsPage.cs</DependentUpon>
     </Compile>
     <Compile Include="SettingsTextPreview.cs" />
+    <Compile Include="SettingsModelViewport.cs" />
     <Compile Include="Operators\Views\OperatorOverviewPage.cs" />
     <Compile Include="SettingsPicturePreview.cs" />
     <Compile Include="SettingsForm.cs">
@@ -242,5 +257,9 @@
       <Name>FireflyLite.Application.UI</Name>
     </ProjectReference>
   </ItemGroup>
+  <Target Name="CheckOfflineVtkPreview" BeforeTargets="PrepareForBuild" Condition="'$(EnableOfflineVtkPreview)' == 'true'">
+    <Error Condition="'$(Platform)' != 'x64'" Text="普通 VTK 模型浏览仅支持 x64。" />
+    <Error Condition="'$(VtkSdkDir)' == '' Or !Exists('$(VtkSdkDir)\Kitware.VTK.dll') Or !Exists('$(VtkSdkDir)\Kitware.mummy.Runtime.dll')" Text="启用普通 VTK 模型浏览需要已授权的 ActiViz 5.8 x64 SDK。" />
+  </Target>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>
