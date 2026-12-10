@@ -505,6 +505,81 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证双图浏览布局断点在不同显示器 DPI 下保持相同逻辑宽度。</summary>
+        [TestMethod]
+        public void StaticImageComparison_UsesStableLogicalWidthAcrossDpi()
+        {
+            // 1、96 DPI 下以 720 逻辑像素作为左右并排断点。
+            Assert.IsFalse(InvokeSideBySideBreakpoint(719, 96));
+            Assert.IsTrue(InvokeSideBySideBreakpoint(720, 96));
+
+            // 2、120 DPI 下断点应按比例换算为 900 设备像素。
+            Assert.IsFalse(InvokeSideBySideBreakpoint(899, 120));
+            Assert.IsTrue(InvokeSideBySideBreakpoint(900, 120));
+
+            // 3、144 DPI 下断点应按比例换算为 1080 设备像素。
+            Assert.IsFalse(InvokeSideBySideBreakpoint(1079, 144));
+            Assert.IsTrue(InvokeSideBySideBreakpoint(1080, 144));
+
+            // 4、192 DPI 下断点应按比例换算为 1440 设备像素。
+            Assert.IsFalse(InvokeSideBySideBreakpoint(1439, 192));
+            Assert.IsTrue(InvokeSideBySideBreakpoint(1440, 192));
+
+            // 5、无效 DPI 回退到 96 DPI；无可用宽度时采用窄屏布局。
+            Assert.IsFalse(InvokeSideBySideBreakpoint(719, 0));
+            Assert.IsFalse(InvokeSideBySideBreakpoint(0, 144));
+        }
+
+        /// <summary>验证双图浏览在窗口缩窄和放宽时切换布局且不重建预览控件。</summary>
+        [TestMethod]
+        public void StaticImageComparison_ResizeSwitchesLayoutAndKeepsPreviewInstances()
+        {
+            using (var host = new Form())
+            using (var comparison = new StaticImageComparisonControl())
+            {
+                // 1、创建真实 WinForms 容器并记录两份预览控件身份。
+                host.StartPosition = FormStartPosition.Manual;
+                host.Location = new System.Drawing.Point(-5000, 0);
+                host.ShowInTaskbar = false;
+                host.ClientSize = new System.Drawing.Size(680, 480);
+                comparison.Dock = DockStyle.Fill;
+                host.Controls.Add(comparison);
+
+                var primary = comparison.PrimaryPreview;
+                var secondary = comparison.SecondaryPreview;
+                var compare = Field<CheckBox>(comparison, "_compare");
+                var views = Field<TableLayoutPanel>(comparison, "_views");
+
+                // 2、打开双图显示，窄窗口应采用上下布局。
+                host.Show();
+                compare.Checked = true;
+                host.PerformLayout();
+                comparison.PerformLayout();
+                views.PerformLayout();
+
+                var narrowPosition = views.GetCellPosition(secondary);
+                Assert.AreEqual(0, narrowPosition.Column);
+                Assert.AreEqual(1, narrowPosition.Row);
+                Assert.IsTrue(secondary.Visible);
+
+                // 3、扩大窗口后应切换为左右布局。
+                host.ClientSize = new System.Drawing.Size(1000, 480);
+                host.PerformLayout();
+                comparison.PerformLayout();
+                views.PerformLayout();
+
+                var widePosition = views.GetCellPosition(secondary);
+                Assert.AreEqual(1, widePosition.Column);
+                Assert.AreEqual(0, widePosition.Row);
+
+                // 4、关闭双图显示只隐藏第二份预览，不替换控件实例。
+                compare.Checked = false;
+                Assert.IsFalse(secondary.Visible);
+                Assert.AreSame(primary, comparison.PrimaryPreview);
+                Assert.AreSame(secondary, comparison.SecondaryPreview);
+            }
+        }
+
         /// <summary>验证图片面板固定说明、完整状态反馈及独占提示的释放边界。</summary>
         [TestMethod]
         public void Presentation_DisplayFeedbackKeepsFullStatus()
@@ -662,6 +737,22 @@ namespace FireflyLite.Tests.ObjectProperties
             Assert.IsTrue(control.TryBuild(item, out var copy, out var error), error);
             Assert.IsTrue(ImagePropertyData.Equivalent(item, copy));
             Assert.AreEqual(item.Id, copy.Id);
+        }
+
+        /// <summary>调用双图布局的逻辑宽度断点，模拟不同显示器 DPI。</summary>
+        private static bool InvokeSideBySideBreakpoint(int clientWidth, int deviceDpi)
+        {
+            // 1、通过反射调用生产代码中的纯布局判断，不修改控件或系统 DPI。
+            var method = typeof(StaticImageComparisonControl).GetMethod(
+                "ShouldUseSideBySide",
+                BindingFlags.Static | BindingFlags.NonPublic);
+
+            Assert.IsNotNull(method);
+
+            // 2、传入设备像素宽度及 DPI，返回真实布局判断结果。
+            return (bool)method.Invoke(
+                null,
+                new object[] { clientWidth, deviceDpi });
         }
 
         /// <summary>读取设计器字段以核对输入状态。</summary>

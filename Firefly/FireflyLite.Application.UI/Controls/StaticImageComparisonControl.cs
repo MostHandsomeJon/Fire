@@ -11,6 +11,16 @@ namespace FireflyLite.Application.UI.Controls
     [ToolboxItem(true)]
     public sealed partial class StaticImageComparisonControl : UserControl
     {
+        #region 布局常量
+
+        /// <summary>左右并排布局的最小逻辑宽度，单位为 96 DPI 逻辑像素。</summary>
+        private const int SideBySideMinimumLogicalWidth = 720;
+
+        /// <summary>WinForms 逻辑坐标的设计基准 DPI。</summary>
+        private const int LogicalDpi = 96;
+
+        #endregion
+
         #region 构造与显示属性
 
         /// <summary>初始化独立的两份浏览控件及显示布局切换事件。</summary>
@@ -19,6 +29,7 @@ namespace FireflyLite.Application.UI.Controls
             InitializeComponent();
             _compare.CheckedChanged += OnDisplayChanged;
             _views.SizeChanged += OnDisplayChanged;
+            _views.DpiChangedAfterParent += OnDisplayChanged;
             UpdateDisplayLayout();
         }
 
@@ -53,12 +64,13 @@ namespace FireflyLite.Application.UI.Controls
             UpdateDisplayLayout();
         }
 
-        /// <summary>按可用宽度排列两个视图；单图模式只隐藏第二视图。</summary>
+        /// <summary>根据当前监视器 DPI 换算逻辑宽度，再排列两个视图。</summary>
         private void UpdateDisplayLayout()
         {
             // 1、宽窗口采用左右布局；窄窗口改为上下布局，避免双栏命令严重拥挤。
             bool compare = ShowComparison;
-            bool sideBySide = compare && _views.ClientSize.Width >= 720;
+            bool sideBySide = compare &&
+                ShouldUseSideBySide(_views.ClientSize.Width, _views.DeviceDpi);
             _views.SuspendLayout();
             try
             {
@@ -75,6 +87,33 @@ namespace FireflyLite.Application.UI.Controls
             {
                 _views.ResumeLayout(true);
             }
+        }
+
+        /// <summary>
+        /// 判断当前窗口是否满足双图左右并排显示的逻辑宽度。
+        /// 先将设备像素换算为 96 DPI 逻辑像素，避免高 DPI 下断点随缩放比例漂移。
+        /// </summary>
+        /// <param name="clientWidth">当前浏览容器客户区宽度，单位为设备像素。</param>
+        /// <param name="deviceDpi">当前浏览容器所在显示器的 DPI。</param>
+        /// <returns>达到最小逻辑宽度时返回 true。</returns>
+        private static bool ShouldUseSideBySide(int clientWidth, int deviceDpi)
+        {
+            // 1、无可用宽度时必须采用窄屏布局。
+            if (clientWidth <= 0)
+            {
+                return false;
+            }
+
+            // 2、异常 DPI 值退回 WinForms 设计基准，避免除零或无效换算。
+            if (deviceDpi <= 0)
+            {
+                deviceDpi = LogicalDpi;
+            }
+
+            // 3、将设备像素换算为 96 DPI 逻辑像素后再比较布局断点。
+            double logicalWidth = clientWidth * (double)LogicalDpi / deviceDpi;
+
+            return logicalWidth >= SideBySideMinimumLogicalWidth;
         }
 
         #endregion
