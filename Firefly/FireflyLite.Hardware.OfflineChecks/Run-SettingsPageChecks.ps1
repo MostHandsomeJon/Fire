@@ -69,23 +69,112 @@ try {
     }
     $nested = $pages.TabPages[2].Controls['visionTextPages']
     Assert-Check ($nested.TabPages.Count -eq 2 -and $nested.TabPages[0].Text -ceq '3D' -and $nested.TabPages[1].Text -ceq '2D') 'Ordinary text tabs missing.'
-    $operator3d = $nested.TabPages[0].Controls['operatorPage3D'].Controls['operatorLayout']
-    $operator2d = $nested.TabPages[1].Controls['operatorPage2D'].Controls['operatorLayout']
+    $operatorPage3d = $nested.TabPages[0].Controls['operatorPage3D']
+    $operatorPage2d = $nested.TabPages[1].Controls['operatorPage2D']
+    $operator3d = $operatorPage3d.Controls['operatorLayout']
+    $operator2d = $operatorPage2d.Controls['operatorLayout']
     $ordinary3d = $operator3d.Controls['ordinary3d']
     $ordinary2d = $operator2d.Controls['ordinary2d']
     $detail3d = $ordinary3d.Panel1.Controls['operatorDetailTabs']
     $detail2d = $ordinary2d.Panel1.Controls['operatorDetailTabs']
     foreach ($layout in @($operator3d, $operator2d)) {
         $bar = $layout.Controls['operatorFileBar']
-        foreach ($name in @('saveOperator','saveOperatorAs')) {
-            Assert-Check ($null -ne $bar.Controls[$name] -and -not $bar.Controls[$name].Enabled) "Unavailable save state differs: $name"
+        Assert-Check ($null -ne $bar.Controls['importOperatorJson'] -and $bar.Controls['importOperatorJson'].Enabled) 'Operator JSON import unavailable.'
+        Assert-Check ($null -ne $bar.Controls['saveOperator'] -and -not $bar.Controls['saveOperator'].Enabled) 'Save should be disabled before a file is loaded or changed.'
+        Assert-Check ($null -ne $bar.Controls['saveOperatorAs'] -and $bar.Controls['saveOperatorAs'].Enabled) 'Save As should be available for a new local draft.'
+        foreach ($name in @('executeOperators','stepOperator')) {
+            Assert-Check ($null -ne $bar.Controls[$name] -and -not $bar.Controls[$name].Enabled) "Vision execution unexpectedly available: $name"
         }
     }
     foreach ($tabs in @($detail3d, $detail2d)) {
         $overview = $tabs.TabPages['operatorOverview'].Controls['operatorOverviewLayout']
-        Assert-Check ($null -ne $overview.Controls['operatorList'] -and $null -ne $overview.Controls['operatorProperties'] -and -not $overview.Controls['applyOperator'].Enabled) 'Operator overview layout differs.'
+        $list = $overview.Controls.Find('operatorList', $true)[0]
+        $properties = $overview.Controls.Find('operatorProperties', $true)[0]
+        $apply = $overview.Controls.Find('applyOperator', $true)[0]
+        Assert-Check ($null -ne $list -and $list -is [System.Windows.Forms.ListView] -and $list.CheckBoxes -and $null -ne $properties -and -not $apply.Enabled) 'Operator editor layout or operator-level enable differs.'
         $tabs.SelectedTab = $tabs.TabPages['operatorDocuments']
     }
+    # 2D / 3D 算子 JSON 编辑：算子级使能、执行序号、DLL 函数名、动态参数、保存与维度隔离。
+    $loadOperator3d = $operatorPage3d.GetType().GetMethod('TryLoadJsonFile', [Reflection.BindingFlags]'Instance,NonPublic')
+    $saveOperator3d = $operatorPage3d.GetType().GetMethod('TrySaveJsonFile', [Reflection.BindingFlags]'Instance,NonPublic')
+    $loadOperator2d = $operatorPage2d.GetType().GetMethod('TryLoadJsonFile', [Reflection.BindingFlags]'Instance,NonPublic')
+    Assert-Check ($null -ne $loadOperator3d -and $null -ne $saveOperator3d -and $null -ne $loadOperator2d) 'Operator JSON persistence API missing.'
+    $operator3dPath = Join-Path $fixtureDir 'operators-3d.json'
+    $json3d = @'
+{
+  "schemaVersion": 1,
+  "dimension": "3D",
+  "operators": [
+    {
+      "sequence": 1,
+      "dllFunctionName": "BuildSurface",
+      "enabled": true,
+      "parameters": [
+        { "key": "threshold", "name": "阈值", "type": "number", "value": 0.75, "unit": "mm", "minimum": 0, "maximum": 1 },
+        { "key": "useNormals", "name": "使用法线", "type": "boolean", "value": true }
+      ]
+    }
+  ]
+}
+'@
+    [IO.File]::WriteAllText($operator3dPath, $json3d, [Text.Encoding]::UTF8)
+    Assert-Check ([bool]$loadOperator3d.Invoke($operatorPage3d, [object[]]@($operator3dPath.PSObject.BaseObject))) '3D operator JSON import failed.'
+    $operatorList3d = $operatorPage3d.Controls.Find('operatorList', $true)[0]
+    $operatorRows3d = $operatorPage3d.Controls.Find('operatorParameterRows', $true)[0]
+    $functionName3d = $operatorPage3d.Controls.Find('operatorFunctionName', $true)[0]
+    Assert-Check ($operatorList3d.Items.Count -eq 1 -and $operatorList3d.Items[0].Checked -and $operatorRows3d.Controls.Count -eq 2 -and $functionName3d.Text -ceq 'BuildSurface') '3D operator list or dynamic properties failed.'
+    $numericValue = $operatorRows3d.Controls[0].Controls.Find('parameterValue', $true)[0]
+    $booleanValue = $operatorRows3d.Controls[1].Controls.Find('parameterBooleanValue', $true)[0]
+    Assert-Check ($numericValue -is [System.Windows.Forms.NumericUpDown] -and $numericValue.Value -eq 0.75 -and $booleanValue.Checked) 'Dynamic parameter type editors differ.'
+    $operatorList3d.Items[0].Checked = $false
+    $functionName3d.Text = 'BuildSurfaceV2'
+    $numericValue.Value = 0.8
+    Assert-Check ($operatorPage3d.Controls.Find('saveOperator', $true)[0].Enabled) 'Editing an imported operator did not enable Save.'
+    $addOperatorButton = $operatorPage3d.Controls.Find('addOperator', $true)[0]
+    $addOperatorButton.PerformClick()
+    Assert-Check ($operatorList3d.Items.Count -eq 2 -and -not $operatorList3d.Items[1].Checked) 'New operator was not created disabled by default.'
+    $addParameterButton = $operatorPage3d.Controls.Find('addParameter', $true)[0]
+    Assert-Check ($addParameterButton.Enabled) 'Selected operator parameter add command unavailable.'
+    $addParameterButton.PerformClick()
+    Assert-Check ($operatorRows3d.Controls.Count -eq 1) 'New operator parameter editor did not appear.'
+    $operatorList3d.Items[1].Selected = $true
+    [System.Windows.Forms.Application]::DoEvents()
+    $operatorPage3d.Controls.Find('moveOperatorUp', $true)[0].PerformClick()
+    Assert-Check ($operatorList3d.Items[0].SubItems[0].Text -ceq '1' -and $operatorList3d.Items[0].SubItems[1].Text -ceq '（未填写函数名）') 'Operator order did not renumber after moving.'
+    $saved3dPath = Join-Path $fixtureDir 'operators-3d-saved.json'
+    Assert-Check ([bool]$saveOperator3d.Invoke($operatorPage3d, [object[]]@($saved3dPath.PSObject.BaseObject))) '3D operator JSON save failed.'
+    $saved3d = [Newtonsoft.Json.Linq.JObject]::Parse([IO.File]::ReadAllText($saved3dPath))
+    $savedOperators = $saved3d['operators']
+    Assert-Check ($savedOperators.Count -eq 2 -and [int]$savedOperators[0]['sequence'] -eq 1 -and -not [bool]$savedOperators[0]['enabled']) 'Saved operator sequence or enable field differs.'
+    Assert-Check ($null -eq $savedOperators[0]['parameters'][0].Property('enabled') -and $savedOperators[1]['parameters'][0]['value'].Value[decimal]() -eq [decimal]0.8) 'Parameter enable leaked into JSON or numeric value was not saved.'
+    $wrongDimensionPath = Join-Path $fixtureDir 'operators-wrong-dimension.json'
+    [IO.File]::WriteAllText($wrongDimensionPath, '{"schemaVersion":1,"dimension":"2D","operators":[]}', [Text.Encoding]::UTF8)
+    Assert-Check (-not [bool]$loadOperator3d.Invoke($operatorPage3d, [object[]]@($wrongDimensionPath.PSObject.BaseObject)) -and $operatorList3d.Items.Count -eq 2) 'Wrong-dimension JSON replaced the 3D document.'
+    $badEnablePath = Join-Path $fixtureDir 'operators-bad-enable.json'
+    [IO.File]::WriteAllText($badEnablePath, '{"schemaVersion":1,"dimension":"3D","operators":[{"sequence":1,"dllFunctionName":"Bad","enabled":false,"parameters":[{"key":"p","name":"P","type":"boolean","value":true,"enabled":true}]}]}', [Text.Encoding]::UTF8)
+    Assert-Check (-not [bool]$loadOperator3d.Invoke($operatorPage3d, [object[]]@($badEnablePath.PSObject.BaseObject)) -and $operatorList3d.Items.Count -eq 2) 'Parameter-level enabled property was accepted.'
+
+    $operator2dPath = Join-Path $fixtureDir 'operators-2d.json'
+    $json2d = @'
+{
+  "schemaVersion": 1,
+  "dimension": "2D",
+  "operators": [
+    {
+      "sequence": 1,
+      "dllFunctionName": "GrayLevelNormalize",
+      "enabled": true,
+      "parameters": [
+        { "key": "threshold", "name": "灰度阈值", "type": "integer", "value": 128, "unit": "灰度级", "minimum": 0, "maximum": 255 }
+      ]
+    }
+  ]
+}
+'@
+    [IO.File]::WriteAllText($operator2dPath, $json2d, [Text.Encoding]::UTF8)
+    Assert-Check ([bool]$loadOperator2d.Invoke($operatorPage2d, [object[]]@($operator2dPath.PSObject.BaseObject))) '2D operator JSON import failed.'
+    $operatorList2d = $operatorPage2d.Controls.Find('operatorList', $true)[0]
+    Assert-Check ($operatorList2d.Items.Count -eq 1 -and $operatorList3d.Items.Count -eq 2 -and $operatorList2d.Items[0].SubItems[1].Text -ceq 'GrayLevelNormalize') '2D and 3D operator documents were not isolated.'
     $firstPreview = $detail3d.TabPages['operatorDocuments'].Controls['preview3d']
     $secondPreview = $detail2d.TabPages['operatorDocuments'].Controls['preview2d']
     Assert-Check ($null -ne $ordinary3d.Panel2.Controls['view3dUnavailable'] -and $null -eq $ordinary3d.Panel2.Controls['ordinaryVtk3d']) 'No-SDK 3D display state missing.'
