@@ -202,10 +202,14 @@ try {
     Assert-Check ($null -ne $roiPage) 'Formal ROI page missing.'
     $roiLayout = $roiPage.Controls['roiLayout']
     $roiToolbar = $roiLayout.Controls['roiToolbar']
-    Assert-Check ($roiToolbar.Controls.Count -eq 6) 'ROI toolbar item count differs.'
-    foreach ($name in @('captureButton','importButton','viewResetButton','roiResetButton','saveButton')) {
+    Assert-Check ($roiToolbar.Controls.Count -eq 7) 'ROI toolbar item count differs.'
+    foreach ($name in @('captureButton','importButton','viewResetButton')) {
         $button = $roiToolbar.Controls[$name]
-        Assert-Check ($null -ne $button -and -not $button.Enabled) "Unconnected ROI operation is available or missing: $name"
+        Assert-Check ($null -ne $button -and -not $button.Enabled) "Unconnected camera/model operation is available or missing: $name"
+    }
+    foreach ($name in @('roiResetButton','saveButton','importRoiConfigButton')) {
+        $button = $roiToolbar.Controls[$name]
+        Assert-Check ($null -ne $button -and $button.Enabled) "Local ROI draft command is missing or disabled: $name"
     }
     $roiViewport = $roiLayout.Controls['roiViewport']
     $viewportLayout = $roiViewport.Controls['viewportLayout']
@@ -221,16 +225,45 @@ try {
     $stepGroup = $propertyStack.Controls['stepsGroup']
     foreach ($name in @('translationStepValue','rotationStepValue','stretchStepValue')) {
         $value = $stepGroup.Controls[$name]
-        Assert-Check ($value -is [System.Windows.Forms.Label] -and $value.Text -ceq ([string][char]0x2014)) "ROI step display fabricated or missing: $name"
+        Assert-Check ($value -is [System.Windows.Forms.NumericUpDown] -and $value.Value -eq 1) "ROI editable step input missing or incorrect: $name"
     }
     foreach ($name in @('translation','rotation','positiveStretch','negativeStretch')) {
         $group = $propertyStack.Controls[$name + 'Group']
         Assert-Check ($group.Controls.Count -eq 4) "ROI adjustment display differs: $name"
         foreach ($child in $group.Controls) {
-            Assert-Check ($child -is [System.Windows.Forms.Label]) "Unexpected ROI operation control: $name"
+            Assert-Check ($child -is [System.Windows.Forms.Label] -or $child -is [System.Windows.Forms.FlowLayoutPanel]) "Unexpected ROI operation control: $name"
         }
     }
     Save-Page $pages.TabPages[1] 'settings-roi-layout'
+    # 本地 ROI 草稿交互：数值输入、轴向步进、重置、JSON 保存/导入及失败回滚。
+    $lengthInput = $propertyStack.Controls['dimensionsGroup'].Controls['lengthValue']
+    $centerXInput = $propertyStack.Controls['positionGroup'].Controls['centerXValue']
+    $rotationZInput = $propertyStack.Controls['orientationGroup'].Controls['rotationZValue']
+    $moveXCommands = $propertyStack.Controls['translationGroup'].Controls['moveXCommands']
+    $rotateZCommands = $propertyStack.Controls['rotationGroup'].Controls['rotateRZCommands']
+    $stretchXCommands = $propertyStack.Controls['positiveStretchGroup'].Controls['stretchXCommands']
+    Assert-Check ($lengthInput -is [System.Windows.Forms.NumericUpDown] -and $centerXInput -is [System.Windows.Forms.NumericUpDown] -and $rotationZInput -is [System.Windows.Forms.NumericUpDown]) 'ROI editable geometry inputs missing.'
+    $moveXCommands.Controls['moveXPlus'].PerformClick()
+    $rotateZCommands.Controls['rotateRZPlus'].PerformClick()
+    $stretchXCommands.Controls['stretchXPlus'].PerformClick()
+    Assert-Check ($centerXInput.Value -eq 1 -and $rotationZInput.Value -eq 1 -and $lengthInput.Value -eq 1) 'ROI local axis stepping failed.'
+    $roiPage.GetType().GetMethod('ResetRoiDraft', [Reflection.BindingFlags]'Instance,NonPublic').Invoke($roiPage, $null)
+    Assert-Check ($centerXInput.Value -eq 0 -and $rotationZInput.Value -eq 0 -and $lengthInput.Value -eq 0) 'ROI local reset failed.'
+    $centerXInput.Value = -12.5
+    $lengthInput.Value = 42.75
+    $roiDraftPath = Join-Path $fixtureDir 'roi-draft.json'
+    $saveDraft = $roiPage.GetType().GetMethod('SaveDraftToFile', [Reflection.BindingFlags]'Instance,NonPublic')
+    $loadDraft = $roiPage.GetType().GetMethod('LoadDraftFromFile', [Reflection.BindingFlags]'Instance,NonPublic')
+    Assert-Check ([bool]$saveDraft.Invoke($roiPage, [object[]]@($roiDraftPath)) -and (Test-Path -LiteralPath $roiDraftPath)) 'ROI draft JSON save failed.'
+    $centerXInput.Value = 99
+    $lengthInput.Value = 88
+    Assert-Check ([bool]$loadDraft.Invoke($roiPage, [object[]]@($roiDraftPath))) 'ROI draft JSON import failed.'
+    Assert-Check ($centerXInput.Value -eq -12.5 -and $lengthInput.Value -eq 42.75) 'ROI draft JSON values not restored.'
+    $badRoiDraft = Join-Path $fixtureDir 'roi-draft-invalid.json'
+    '{"schemaVersion":1,"mode":"AABB","size":{"length":-1}}' | Set-Content -LiteralPath $badRoiDraft -Encoding UTF8
+    Assert-Check (-not [bool]$loadDraft.Invoke($roiPage, [object[]]@($badRoiDraft))) 'Invalid ROI draft accepted.'
+    Assert-Check ($centerXInput.Value -eq -12.5 -and $lengthInput.Value -eq 42.75) 'Invalid ROI draft partially changed current values.'
+    Assert-Check ($roiStatus.Text.Contains('未应用到三维模型') -or $roiStatus.Text.Contains('原草稿保持不变')) 'ROI draft status overclaimed model application.'
     $displayOptions = $propertyStack.Controls['roiDisplayOptions']
     $showProperties = $displayOptions.Controls['showProperties']
     $showAdjustments = $displayOptions.Controls['showAdjustments']

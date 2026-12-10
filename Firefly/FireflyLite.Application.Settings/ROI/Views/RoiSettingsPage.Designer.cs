@@ -331,13 +331,13 @@ namespace FireflyLite.Application.Settings.ROI.Views
             this.viewResetButton.AutoSize = true;
             this.viewResetButton.Margin = new Padding(3);
             this.roiResetButton.Name = "roiResetButton";
-            this.roiResetButton.Text = "重置 ROI";
+            this.roiResetButton.Text = "重置草稿";
             this.roiResetButton.AccessibleName = "重置 ROI（未接入）";
             this.roiResetButton.Enabled = false;
             this.roiResetButton.AutoSize = true;
             this.roiResetButton.Margin = new Padding(3);
             this.saveButton.Name = "saveButton";
-            this.saveButton.Text = "保存 ROI";
+            this.saveButton.Text = "保存草稿";
             this.saveButton.AccessibleName = "保存 ROI（未接入）";
             this.saveButton.Enabled = false;
             this.saveButton.AutoSize = true;
@@ -881,7 +881,7 @@ namespace FireflyLite.Application.Settings.ROI.Views
             this.negativeStretchAxis2.Height = 30;
             this.negativeStretchAxis2.BackColor = FireflyTheme.ReferenceCanvasBack;
             this.roiStatus.Name = "roiStatus";
-            this.roiStatus.Text = "相机：未接入  |  点云数量：—  |  ROI：未加载  |  操作不可用";
+            this.roiStatus.Text = "相机未接入 · 点云未加载 · 本地 ROI 草稿可编辑";
             this.roiStatus.AutoSize = true;
             this.roiStatus.UseMnemonic = false;
             this.roiStatus.Dock = DockStyle.Fill;
