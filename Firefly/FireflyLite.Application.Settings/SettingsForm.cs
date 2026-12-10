@@ -123,7 +123,7 @@ namespace FireflyLite.Application.Settings
                 CreateVisionBrowseLayout("ordinary3d", document3d, view3d), document3d));
             page2d.Controls.Add(new OperatorOverviewPage("2D",
                 CreateVisionBrowseLayout("ordinary2d", document2d,
-                    new StaticImagePreviewControl { Name = "picture2d" }), document2d));
+                    new StaticImageComparisonControl { Name = "pictureComparison2d" }), document2d));
             kinds.TabPages.Add(page3d);
             kinds.TabPages.Add(page2d);
             _tabOperator.Controls.Add(kinds);

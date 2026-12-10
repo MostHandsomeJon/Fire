@@ -244,6 +244,12 @@
     <Compile Include="Controls\StaticImagePreviewControl.Designer.cs">
       <DependentUpon>StaticImagePreviewControl.cs</DependentUpon>
     </Compile>
+    <Compile Include="Controls\StaticImageComparisonControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\StaticImageComparisonControl.Designer.cs">
+      <DependentUpon>StaticImageComparisonControl.cs</DependentUpon>
+    </Compile>
     <Compile Include="Controls\Drawing\Canvas\OfflineImageRaster.cs" />
     <Compile Include="Controls\Drawing\Canvas\ImageAssetImporter.cs" />
     <Compile Include="Controls\Drawing\Canvas\ImagePreviewService.cs" />

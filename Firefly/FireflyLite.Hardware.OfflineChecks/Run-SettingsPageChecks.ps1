@@ -153,7 +153,11 @@ try {
     Assert-Check ((Get-Field $firstPreview '_copyRaw').Enabled -and -not (Get-Field $firstPreview '_copyNode').Enabled -and $firstFilePath.Text -ceq $large) 'Raw-only copy state or file identity differs.'
 
     # 普通合成图片独立浏览：验证成功显示、释放源文件、失败保留、清空释放。
-    $imagePreview = $ordinary2d.Panel2.Controls['picture2d']
+    $comparison = $ordinary2d.Panel2.Controls['pictureComparison2d']
+    Assert-Check ($null -ne $comparison -and -not $comparison.ShowComparison) 'Default comparison state differs.'
+    $imagePreview = $comparison.PrimaryPreview
+    $comparisonPreview = $comparison.SecondaryPreview
+    Assert-Check ($null -ne $comparisonPreview -and -not [object]::ReferenceEquals($imagePreview, $comparisonPreview)) 'Comparison instances not independent.'
     Assert-Check ($imagePreview.GetType().FullName -eq 'FireflyLite.Application.UI.Controls.StaticImagePreviewControl' -and $imagePreview.GetType().IsPublic) 'Public static image preview not mounted.'
     # 通过控件树检查 Designer 声明的三行布局和命令区域，不依赖真实图片或设备。
     $imageLayout = $imagePreview.Controls['imagePreviewLayout']
@@ -292,6 +296,30 @@ try {
     Assert-Check (-not $ordinary2d.Panel1Collapsed -and $ordinary2d.SplitterDistance -eq 340 -and $detail2d.SelectedTab.Name -eq 'operatorDocuments') '2D split restore lost browsing state.'
     Assert-Check ($ordinary2d.Panel1.Width -eq 340 -and $picture.Image -ne $null) 'Split resize changed image or left width.'
     Save-Page $nested.TabPages[1] 'settings-ordinary-2d'
+    # 第二份普通图片具有独立资源、显示倍率及清空行为；不生成或计算视觉结果。
+    $otherPng = Join-Path $fixtureDir 'ordinary-second.png'
+    $secondBitmap = New-Object System.Drawing.Bitmap(12, 8)
+    try { $secondBitmap.Save($otherPng, [System.Drawing.Imaging.ImageFormat]::Png) }
+    finally { $secondBitmap.Dispose() }
+    $comparison.ShowComparison = $true
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check ($comparisonPreview.Visible -and $comparisonPreview.Width -gt 0 -and $comparisonPreview.Height -gt 0) 'Comparison second view not visible.'
+    Assert-Check ([bool]$imageMethod.Invoke($comparisonPreview, [object[]]@($otherPng.PSObject.BaseObject))) 'Second ordinary image preview failed.'
+    $otherPicture = Get-Field $comparisonPreview '_picture'
+    $otherImage = $otherPicture.Image
+    Assert-Check ($otherImage.Width -eq 12 -and $otherImage.Height -eq 8 -and [object]::ReferenceEquals($oldImage, $picture.Image)) 'Comparison load crossed views.'
+    $comparisonPreview.SetThumbnailScale(200)
+    Assert-Check ($otherPicture.Width -eq 24 -and $otherPicture.Height -eq 16 -and $picture.SizeMode -eq [System.Windows.Forms.PictureBoxSizeMode]::Zoom) 'Comparison zoom crossed views.'
+    $comparison.ShowComparison = $false
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check (-not $comparisonPreview.Visible -and [object]::ReferenceEquals($otherImage, $otherPicture.Image)) 'Comparison hide discarded image.'
+    $comparison.ShowComparison = $true
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check ($comparisonPreview.Visible -and [object]::ReferenceEquals($otherImage, $otherPicture.Image)) 'Comparison restore lost image.'
+    $comparisonPreview.ClearPicture()
+    Assert-Check ($null -eq $otherPicture.Image -and [object]::ReferenceEquals($oldImage, $picture.Image)) 'Comparison clear affected first image.'
+    $comparison.ShowComparison = $false
+    [System.Windows.Forms.Application]::DoEvents()
     $settings.Size = New-Object System.Drawing.Size(860, 600)
     [System.Windows.Forms.Application]::DoEvents()
     Assert-Check ($ordinary2d.Panel1.Width -ge 200 -and $ordinary2d.Panel2.Width -ge 260 -and $picture.Width -gt 0) 'Compact layout lost a panel.'
