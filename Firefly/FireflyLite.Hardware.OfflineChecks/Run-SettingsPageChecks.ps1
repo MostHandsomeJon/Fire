@@ -146,7 +146,7 @@ try {
     $saved3d = [Newtonsoft.Json.Linq.JObject]::Parse([IO.File]::ReadAllText($saved3dPath))
     $savedOperators = $saved3d['operators']
     Assert-Check ($savedOperators.Count -eq 2 -and [int]$savedOperators[0]['sequence'] -eq 1 -and -not [bool]$savedOperators[0]['enabled']) 'Saved operator sequence or enable field differs.'
-    Assert-Check ($null -eq $savedOperators[0]['parameters'][0].Property('enabled') -and $savedOperators[1]['parameters'][0]['value'].Value[decimal]() -eq [decimal]0.8) 'Parameter enable leaked into JSON or numeric value was not saved.'
+    Assert-Check ($null -eq $savedOperators[0]['parameters'][0].Property('enabled') -and [decimal]$savedOperators[1]['parameters'][0]['value'] -eq [decimal]0.8) 'Parameter enable leaked into JSON or numeric value was not saved.'
     $wrongDimensionPath = Join-Path $fixtureDir 'operators-wrong-dimension.json'
     [IO.File]::WriteAllText($wrongDimensionPath, '{"schemaVersion":1,"dimension":"2D","operators":[]}', [Text.Encoding]::UTF8)
     Assert-Check (-not [bool]$loadOperator3d.Invoke($operatorPage3d, [object[]]@($wrongDimensionPath.PSObject.BaseObject)) -and $operatorList3d.Items.Count -eq 2) 'Wrong-dimension JSON replaced the 3D document.'
