@@ -9,7 +9,7 @@ namespace FireflyLite.Application.UI.Controls
     {
         #region 设计器字段
 
-        /// <summary>顶部浏览命令、中间显示区及底部状态的三行布局。</summary>
+        /// <summary>顶部浏览命令、中间显示区及底部图片身份、操作反馈的四行布局。</summary>
         private TableLayoutPanel _layout;
         /// <summary>可自动换行的普通浏览命令栏。</summary>
         private FlowLayoutPanel _tools;
@@ -28,6 +28,9 @@ namespace FireflyLite.Application.UI.Controls
         private SecondaryButton _zoomIn;
         /// <summary>当前倍率及普通浏览状态。</summary>
         private MutedLabel _scaleLabel;
+        /// <summary>当前图片身份；与错误和操作反馈分别显示。</summary>
+        private MutedLabel _imageSummary;
+        /// <summary>最近一次普通浏览操作反馈。</summary>
         private MutedLabel _status;
 
         #endregion
@@ -48,6 +51,7 @@ namespace FireflyLite.Application.UI.Controls
             this._zoomOut = new SecondaryButton();
             this._zoomIn = new SecondaryButton();
             this._scaleLabel = new MutedLabel();
+            this._imageSummary = new MutedLabel();
             this._status = new MutedLabel();
             ((System.ComponentModel.ISupportInitialize)this._picture).BeginInit();
             this.SuspendLayout();
@@ -55,16 +59,17 @@ namespace FireflyLite.Application.UI.Controls
             this._tools.SuspendLayout();
             this._pictureHost.SuspendLayout();
 
-            // 三行布局：命令栏、独立图片显示区、只读状态栏。
+            // 四行布局：命令栏、图片显示区、图片身份、操作反馈。
             this._layout.Name = "imagePreviewLayout";
             this._layout.Dock = DockStyle.Fill;
             this._layout.BackColor = FireflyTheme.ContentBack;
             this._layout.Padding = new Padding(10);
             this._layout.ColumnCount = 1;
             this._layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            this._layout.RowCount = 3;
+            this._layout.RowCount = 4;
             this._layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             this._layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            this._layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             this._layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             this._tools.Name = "imagePreviewTools";
@@ -130,14 +135,21 @@ namespace FireflyLite.Application.UI.Controls
             this._picture.AccessibleName = "本地图片缩略图";
             this._pictureHost.Controls.Add(this._picture);
 
+            this._imageSummary.Name = "imagePreviewSummary";
+            this._imageSummary.Dock = DockStyle.Fill;
+            this._imageSummary.UseMnemonic = false;
+            this._imageSummary.Text = "未打开本地图片。";
+            this._imageSummary.AccessibleName = "当前图片信息";
+
             this._status.Name = "imagePreviewStatus";
             this._status.Dock = DockStyle.Fill;
             this._status.UseMnemonic = false;
-            this._status.Text = "未打开本地图片。";
+            this._status.Text = "暂无操作。";
 
             this._layout.Controls.Add(this._tools, 0, 0);
             this._layout.Controls.Add(this._pictureHost, 0, 1);
-            this._layout.Controls.Add(this._status, 0, 2);
+            this._layout.Controls.Add(this._imageSummary, 0, 2);
+            this._layout.Controls.Add(this._status, 0, 3);
             this.Controls.Add(this._layout);
             this.Name = "StaticImagePreviewControl";
             this.Size = new Size(640, 420);

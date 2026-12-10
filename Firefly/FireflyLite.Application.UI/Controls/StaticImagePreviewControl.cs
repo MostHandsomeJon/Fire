@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
@@ -17,6 +18,20 @@ namespace FireflyLite.Application.UI.Controls
         /// <summary>当前显示模式和缩略图倍率，各实例独立。</summary>
         private bool _fit = true;
         private int _scale = 100;
+
+        #endregion
+
+        #region 只读显示状态
+
+        /// <summary>当前缩略图的文件名及原图尺寸说明；失败的打开操作不会改变此信息。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public string ImageSummary => _imageSummary.Text;
+
+        /// <summary>最近一次普通浏览操作的反馈，与当前图片身份独立。</summary>
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public string StatusText => _status.Text;
 
         #endregion
 
@@ -85,7 +100,10 @@ namespace FireflyLite.Application.UI.Controls
                 _picture.Image = candidate;
                 candidate = null;
                 previous?.Dispose();
-                _status.Text = caption;
+                // 4、分别提交图片身份与操作反馈；后续失败仅更新反馈。
+                _imageSummary.Text = caption;
+                _imageSummary.AccessibleDescription = caption;
+                _status.Text = "图片已打开。";
                 SetFit(true);
                 return true;
             }
@@ -104,7 +122,10 @@ namespace FireflyLite.Application.UI.Controls
             var previous = _picture.Image;
             _picture.Image = null;
             previous?.Dispose();
-            _status.Text = "未打开本地图片。";
+            // 清空只影响当前浏览实例，同时重置图片身份与操作反馈。
+            _imageSummary.Text = "未打开本地图片。";
+            _imageSummary.AccessibleDescription = _imageSummary.Text;
+            _status.Text = "暂无操作。";
             SetFit(true);
         }
 

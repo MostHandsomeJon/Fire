@@ -159,9 +159,9 @@ try {
     $comparisonPreview = $comparison.SecondaryPreview
     Assert-Check ($null -ne $comparisonPreview -and -not [object]::ReferenceEquals($imagePreview, $comparisonPreview)) 'Comparison instances not independent.'
     Assert-Check ($imagePreview.GetType().FullName -eq 'FireflyLite.Application.UI.Controls.StaticImagePreviewControl' -and $imagePreview.GetType().IsPublic) 'Public static image preview not mounted.'
-    # 通过控件树检查 Designer 声明的三行布局和命令区域，不依赖真实图片或设备。
+    # 通过控件树检查 Designer 声明的四行布局和命令区域，不依赖真实图片或设备。
     $imageLayout = $imagePreview.Controls['imagePreviewLayout']
-    Assert-Check ($null -ne $imageLayout -and $imageLayout.RowCount -eq 3) 'Public preview designer layout missing.'
+    Assert-Check ($null -ne $imageLayout -and $imageLayout.RowCount -eq 4) 'Public preview designer layout missing.'
     $imageTools = $imageLayout.Controls['imagePreviewTools']
     foreach ($name in @('openImage','clearImage','fitImage','actualImage','zoomOut','zoomIn','imagePreviewScale')) {
         Assert-Check ($null -ne $imageTools.Controls[$name]) "Preview designer command missing: $name"
@@ -176,6 +176,8 @@ try {
     Assert-Check ([bool]$imageMethod.Invoke($imagePreview, [object[]]@($png.PSObject.BaseObject))) 'Ordinary image preview failed.'
     $picture = Get-Field $imagePreview '_picture'
     $oldImage = $picture.Image
+    $firstImageSummary = $imagePreview.ImageSummary
+    Assert-Check ($firstImageSummary.Contains('ordinary.png') -and $firstImageSummary.Contains('24') -and $firstImageSummary.Contains('16')) 'Initial image identity missing.'
     Assert-Check ($null -ne $oldImage -and $oldImage.Width -eq 24 -and $oldImage.Height -eq 16) 'Displayed image size differs.'
     $fitMethod = $imagePreview.GetType().GetMethod('SetFit', [Reflection.BindingFlags]'Instance,Public')
     Assert-Check ($null -ne $fitMethod -and $picture.SizeMode -eq [System.Windows.Forms.PictureBoxSizeMode]::Zoom) 'Default fit mode differs.'
@@ -307,6 +309,7 @@ try {
     Assert-Check ([bool]$imageMethod.Invoke($comparisonPreview, [object[]]@($otherPng.PSObject.BaseObject))) 'Second ordinary image preview failed.'
     $otherPicture = Get-Field $comparisonPreview '_picture'
     $otherImage = $otherPicture.Image
+    Assert-Check ($comparisonPreview.ImageSummary.Contains('ordinary-second.png') -and $imagePreview.ImageSummary -ceq $firstImageSummary) 'Comparison identity crossed views.'
     Assert-Check ($otherImage.Width -eq 12 -and $otherImage.Height -eq 8 -and [object]::ReferenceEquals($oldImage, $picture.Image)) 'Comparison load crossed views.'
     $comparisonPreview.SetThumbnailScale(200)
     Assert-Check ($otherPicture.Width -eq 24 -and $otherPicture.Height -eq 16 -and $picture.SizeMode -eq [System.Windows.Forms.PictureBoxSizeMode]::Zoom) 'Comparison zoom crossed views.'
@@ -317,6 +320,7 @@ try {
     [System.Windows.Forms.Application]::DoEvents()
     Assert-Check ($comparisonPreview.Visible -and [object]::ReferenceEquals($otherImage, $otherPicture.Image)) 'Comparison restore lost image.'
     $comparisonPreview.ClearPicture()
+    Assert-Check ($imagePreview.ImageSummary -ceq $firstImageSummary -and -not $comparisonPreview.ImageSummary.Contains('ordinary-second.png')) 'Clearing second identity affected first image.'
     Assert-Check ($null -eq $otherPicture.Image -and [object]::ReferenceEquals($oldImage, $picture.Image)) 'Comparison clear affected first image.'
     $comparison.ShowComparison = $false
     [System.Windows.Forms.Application]::DoEvents()
@@ -328,6 +332,7 @@ try {
     Assert-Check (-not (Test-Path -LiteralPath $png)) 'Image preview retained source file.'
     Assert-Check (-not [bool]$imageMethod.Invoke($imagePreview, [object[]]@($png.PSObject.BaseObject))) 'Missing image accepted.'
     Assert-Check ([object]::ReferenceEquals($oldImage, $picture.Image)) 'Failed preview replaced prior image.'
+    Assert-Check ($imagePreview.ImageSummary -ceq $firstImageSummary -and $imagePreview.StatusText.Contains('失败')) 'Failed preview lost prior image identity or feedback.'
     $clear = $imagePreview.GetType().GetMethod('ClearPicture', [Reflection.BindingFlags]'Instance,Public')
     [void]$clear.Invoke($imagePreview, $null)
     Assert-Check ($null -eq $picture.Image -and $secondText.Text -ceq '{"title":"second"}') 'Clear image affected ordinary text.'
