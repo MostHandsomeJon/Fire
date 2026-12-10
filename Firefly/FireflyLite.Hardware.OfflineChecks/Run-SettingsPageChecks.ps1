@@ -257,7 +257,7 @@ try {
     Assert-Check ([bool]$saveDraft.Invoke($roiPage, [object[]]@($roiDraftPath.PSObject.BaseObject)) -and (Test-Path -LiteralPath $roiDraftPath)) 'ROI draft JSON save failed.'
     $centerXInput.Value = 99
     $lengthInput.Value = 88
-    Assert-Check ([bool]$loadDraft.Invoke($roiPage, [object[]]@($roiDraftPath))) 'ROI draft JSON import failed.'
+    Assert-Check ([bool]$loadDraft.Invoke($roiPage, [object[]]@($roiDraftPath.PSObject.BaseObject))) 'ROI draft JSON import failed.'
     Assert-Check ($centerXInput.Value -eq -12.5 -and $lengthInput.Value -eq 42.75) 'ROI draft JSON values not restored.'
     $badRoiDraft = Join-Path $fixtureDir 'roi-draft-invalid.json'
     '{"schemaVersion":1,"mode":"AABB","size":{"length":-1}}' | Set-Content -LiteralPath $badRoiDraft -Encoding UTF8
