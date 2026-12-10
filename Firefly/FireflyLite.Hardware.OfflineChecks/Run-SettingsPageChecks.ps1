@@ -125,7 +125,11 @@ try {
     Assert-Check ($operatorList3d.Items.Count -eq 1 -and $operatorList3d.Items[0].Checked -and $operatorRows3d.Controls.Count -eq 2 -and $functionName3d.Text -ceq 'BuildSurface') '3D operator list or dynamic properties failed.'
     $numericValue = $operatorRows3d.Controls[0].Controls.Find('parameterValue', $true)[0]
     $booleanValue = $operatorRows3d.Controls[1].Controls.Find('parameterBooleanValue', $true)[0]
-    Assert-Check ($numericValue -is [System.Windows.Forms.NumericUpDown] -and $numericValue.Value -eq 0.75 -and $booleanValue.Checked) 'Dynamic parameter type editors differ.'
+    $numericType = if ($null -eq $numericValue) { 'null' } else { $numericValue.GetType().FullName }
+    $booleanType = if ($null -eq $booleanValue) { 'null' } else { $booleanValue.GetType().FullName }
+    $numericActual = if ($null -eq $numericValue) { 'null' } else { [string]$numericValue.Value }
+    $booleanActual = if ($null -eq $booleanValue) { 'null' } else { [string]$booleanValue.Checked }
+    Assert-Check ($numericValue -is [System.Windows.Forms.NumericUpDown] -and [decimal]$numericValue.Value -eq [decimal]0.75 -and $booleanValue.Checked) "Dynamic parameter type editors differ: numeric=$numericType value=$numericActual boolean=$booleanType checked=$booleanActual."
     $operatorList3d.Items[0].Checked = $false
     $functionName3d.Text = 'BuildSurfaceV2'
     $numericValue.Value = 0.8
