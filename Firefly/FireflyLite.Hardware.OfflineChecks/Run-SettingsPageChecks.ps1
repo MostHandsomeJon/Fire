@@ -374,6 +374,12 @@ try {
     $lengthInput.Value = 88
     Assert-Check ([bool]$loadDraft.Invoke($roiPage, [object[]]@($roiDraftPath.PSObject.BaseObject))) 'ROI draft JSON import failed.'
     Assert-Check ($centerXInput.Value -eq -12.5 -and $lengthInput.Value -eq 42.75) 'ROI draft JSON values not restored.'
+    $wrongUnitsPath = Join-Path $fixtureDir 'roi-draft-wrong-units.json'
+    $wrongUnitsJson = [Newtonsoft.Json.Linq.JObject]::Parse([IO.File]::ReadAllText($roiDraftPath))
+    $wrongUnitsJson['units']['length'] = 'inch'
+    [IO.File]::WriteAllText($wrongUnitsPath, $wrongUnitsJson.ToString(), [Text.Encoding]::UTF8)
+    Assert-Check (-not [bool]$loadDraft.Invoke($roiPage, [object[]]@($wrongUnitsPath.PSObject.BaseObject))) 'ROI draft with unsupported units was accepted.'
+    Assert-Check ($centerXInput.Value -eq -12.5 -and $lengthInput.Value -eq 42.75) 'Wrong-unit ROI draft changed current values.'
     $badRoiDraft = Join-Path $fixtureDir 'roi-draft-invalid.json'
     '{"schemaVersion":1,"mode":"AABB","size":{"length":-1}}' | Set-Content -LiteralPath $badRoiDraft -Encoding UTF8
     Assert-Check (-not [bool]$loadDraft.Invoke($roiPage, [object[]]@($badRoiDraft.PSObject.BaseObject))) 'Invalid ROI draft accepted.'

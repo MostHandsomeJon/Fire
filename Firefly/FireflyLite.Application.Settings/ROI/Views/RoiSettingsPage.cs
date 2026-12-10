@@ -350,8 +350,17 @@ namespace FireflyLite.Application.Settings.ROI.Views
 
                 JObject root = JObject.Parse(File.ReadAllText(path, Encoding.UTF8));
                 if (root["schemaVersion"] == null || root["schemaVersion"].Type != JTokenType.Integer ||
-                    root["schemaVersion"].Value<int>() != 1 || (string)root["mode"] != "AABB")
+                    root["schemaVersion"].Value<int>() != 1 || root["mode"] == null ||
+                    root["mode"].Type != JTokenType.String || (string)root["mode"] != "AABB")
                     throw new InvalidDataException("不支持的 ROI 配置版本或模式。");
+
+                // 1、单位是几何数值解释的一部分；禁止把英寸、米等单位误当毫米导入。
+                JObject units = root["units"] as JObject;
+                if (units == null || units["length"] == null || units["length"].Type != JTokenType.String ||
+                    units["angle"] == null || units["angle"].Type != JTokenType.String ||
+                    !string.Equals((string)units["length"], "mm", StringComparison.Ordinal) ||
+                    !string.Equals((string)units["angle"], "deg", StringComparison.Ordinal))
+                    throw new InvalidDataException("ROI 配置单位必须明确为 mm 和 deg。");
 
                 JObject size = root["size"] as JObject;
                 JObject center = root["center"] as JObject;
