@@ -23,6 +23,8 @@ namespace FireflyLite.Application.Settings.ROI.Views
 
         /// <summary>视图复位按钮（未接入）。</summary>
         private SecondaryButton viewResetButton;
+        /// <summary>仅切换普通显示区宽度，不改变区域数据。</summary>
+        private CheckBox viewOnly;
 
         /// <summary>重置 ROI按钮（未接入）。</summary>
         private SecondaryButton roiResetButton;
@@ -225,6 +227,7 @@ namespace FireflyLite.Application.Settings.ROI.Views
             this.captureButton = new PrimaryButton();
             this.importButton = new SecondaryButton();
             this.viewResetButton = new SecondaryButton();
+            this.viewOnly = new CheckBox();
             this.roiResetButton = new SecondaryButton();
             this.saveButton = new SecondaryButton();
             this.roiViewport = new Panel();
@@ -884,11 +887,19 @@ namespace FireflyLite.Application.Settings.ROI.Views
             this.roiStatus.Dock = DockStyle.Fill;
             this.roiStatus.Margin = new Padding(0, 6, 0, 2);
             // 2、按容器层级挂载各个独立分组，右侧整体滚动。
+            this.viewOnly.Name = "viewOnly";
+            this.viewOnly.Text = "仅显示视口";
+            this.viewOnly.AccessibleName = "仅显示普通三维视口";
+            this.viewOnly.AutoSize = true;
+            this.viewOnly.Font = FireflyTheme.UiFont;
+            this.viewOnly.ForeColor = FireflyTheme.Text;
+            this.viewOnly.Margin = new Padding(8, 8, 4, 4);
             this.roiToolbar.Controls.Add(this.captureButton);
             this.roiToolbar.Controls.Add(this.importButton);
             this.roiToolbar.Controls.Add(this.viewResetButton);
             this.roiToolbar.Controls.Add(this.roiResetButton);
             this.roiToolbar.Controls.Add(this.saveButton);
+            this.roiToolbar.Controls.Add(this.viewOnly);
             this.roiLayout.Controls.Add(this.roiToolbar, 0, 0);
             this.roiLayout.SetColumnSpan(this.roiToolbar, 2);
             this.viewportLayout.Controls.Add(this.viewportTitle, 0, 0);

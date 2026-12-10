@@ -44,6 +44,14 @@ namespace FireflyLite.Application.Settings.Operators.Views
             header.Controls.Add(browse);
             header.Controls.Add(CreateUnavailableButton("saveOperator", "保存"));
             header.Controls.Add(CreateUnavailableButton("saveOperatorAs", "另存为"));
+            // 每个页面拥有自己的显示开关，2D 和 3D 不共享布局状态。
+            var viewOnly = new CheckBox
+            {
+                Name = "viewOnly", Text = "仅显示预览", AccessibleName = "仅显示普通预览",
+                AutoSize = true, Font = FireflyTheme.UiFont, ForeColor = FireflyTheme.Text,
+                Margin = new Padding(8, 8, 4, 4)
+            };
+            header.Controls.Add(viewOnly);
 
             // 2、列表与属性只是独立的空状态布局；资料页仍可使用原有浏览工具。
             // 不把任意 JSON 内容推断成可执行算子，也不显示伪造的算子或参数。
@@ -59,7 +67,14 @@ namespace FireflyLite.Application.Settings.Operators.Views
             tabs.TabPages.Add(overview);
             tabs.TabPages.Add(documents);
             split.Panel1.Controls.Add(tabs);
-            browse.Click += (sender, args) => tabs.SelectedTab = documents;
+            // 仅折叠左侧资料栏，不移除或重建已有控件。
+            viewOnly.CheckedChanged += (sender, args) => split.Panel1Collapsed = viewOnly.Checked;
+            browse.Click += (sender, args) =>
+            {
+                // 浏览资料时恢复分栏，避免切换到一个不可见的页签。
+                viewOnly.Checked = false;
+                tabs.SelectedTab = documents;
+            };
 
             // 3、页面状态不与资料浏览结果混淆，显示控件由各自的父容器释放。
             var status = new MutedLabel

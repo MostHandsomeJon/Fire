@@ -196,7 +196,7 @@ try {
     Assert-Check ($null -ne $roiPage) 'Formal ROI page missing.'
     $roiLayout = $roiPage.Controls['roiLayout']
     $roiToolbar = $roiLayout.Controls['roiToolbar']
-    Assert-Check ($roiToolbar.Controls.Count -eq 5) 'ROI toolbar item count differs.'
+    Assert-Check ($roiToolbar.Controls.Count -eq 6) 'ROI toolbar item count differs.'
     foreach ($name in @('captureButton','importButton','viewResetButton','roiResetButton','saveButton')) {
         $button = $roiToolbar.Controls[$name]
         Assert-Check ($null -ne $button -and -not $button.Enabled) "Unconnected ROI operation is available or missing: $name"
@@ -235,6 +235,16 @@ try {
     $showProperties.Checked = $false
     [System.Windows.Forms.Application]::DoEvents()
     Assert-Check (-not $propertyStack.Controls['dimensionsGroup'].Visible -and $roiViewport.Visible) 'ROI property display toggle hid viewport.'
+    # 独占显示与分组展开是不同状态，恢复分栏不能重建或改变已有控件。
+    $roiViewOnly = $roiToolbar.Controls['viewOnly']
+    $previousWidth = $roiViewport.Width
+    Assert-Check ($null -ne $roiViewOnly -and -not $roiViewOnly.Checked) 'ROI view-only default differs.'
+    $roiViewOnly.Checked = $true
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check (-not $roiProperties.Visible -and $roiViewport.Width -gt $previousWidth -and $roiLayout.ColumnStyles[1].Width -eq 0) 'ROI exclusive display layout differs.'
+    $roiViewOnly.Checked = $false
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check ($roiProperties.Visible -and $roiLayout.ColumnStyles[1].Width -eq 340 -and -not $showProperties.Checked -and -not $showAdjustments.Checked) 'ROI display restore lost group state.'
     $showProperties.Checked = $true
     $showAdjustments.Checked = $true
     [System.Windows.Forms.Application]::DoEvents()
@@ -256,7 +266,13 @@ try {
     Save-Page $nested.TabPages[0] 'settings-ordinary-3d'
     $detail3d.SelectedTab = $detail3d.TabPages['operatorOverview']
     [System.Windows.Forms.Application]::DoEvents()
+    $viewOnly3d = $operator3d.Controls['operatorFileBar'].Controls['viewOnly']
+    $viewOnly2d = $operator2d.Controls['operatorFileBar'].Controls['viewOnly']
+    $viewOnly3d.Checked = $true
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check ($ordinary3d.Panel1Collapsed -and -not $ordinary2d.Panel1Collapsed -and -not $viewOnly2d.Checked) '3D display-only state crossed tabs.'
     $operator3d.Controls['operatorFileBar'].Controls['browseDocuments'].PerformClick()
+    Assert-Check (-not $ordinary3d.Panel1Collapsed -and -not $viewOnly3d.Checked -and $ordinary3d.SplitterDistance -eq 320) 'Document navigation did not restore 3D split.'
     Assert-Check ($detail3d.SelectedTab.Name -eq 'operatorDocuments' -and $detail2d.SelectedTab.Name -eq 'operatorDocuments') 'Browse document navigation differs.'
     $clearText = $firstPreview.GetType().GetMethod('ClearPreview', [Reflection.BindingFlags]'Instance,NonPublic')
     [void]$clearText.Invoke($firstPreview, $null)
@@ -268,6 +284,12 @@ try {
     Assert-Check ($ordinary2d.Panel1.Width -ge 200 -and $ordinary2d.Panel2.Width -gt $ordinary2d.Panel1.Width -and -not $ordinary2d.IsSplitterFixed) 'Default two-column layout differs.'
     $ordinary2d.SplitterDistance = 340
     [System.Windows.Forms.Application]::DoEvents()
+    $viewOnly2d.Checked = $true
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check ($ordinary2d.Panel1Collapsed -and -not $ordinary3d.Panel1Collapsed -and [object]::ReferenceEquals($oldImage, $picture.Image)) '2D display-only state changed image or other tab.'
+    $viewOnly2d.Checked = $false
+    [System.Windows.Forms.Application]::DoEvents()
+    Assert-Check (-not $ordinary2d.Panel1Collapsed -and $ordinary2d.SplitterDistance -eq 340 -and $detail2d.SelectedTab.Name -eq 'operatorDocuments') '2D split restore lost browsing state.'
     Assert-Check ($ordinary2d.Panel1.Width -eq 340 -and $picture.Image -ne $null) 'Split resize changed image or left width.'
     Save-Page $nested.TabPages[1] 'settings-ordinary-2d'
     $settings.Size = New-Object System.Drawing.Size(860, 600)

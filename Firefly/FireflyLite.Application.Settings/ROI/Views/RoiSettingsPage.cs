@@ -34,6 +34,7 @@ namespace FireflyLite.Application.Settings.ROI.Views
 
             // 3、仅初始化界面显示控制，不改变区域数据或任何设备状态。
             InitializeDisplayOptions();
+            viewOnly.CheckedChanged += OnViewOnlyChanged;
         }
 
         #endregion
@@ -63,6 +64,27 @@ namespace FireflyLite.Application.Settings.ROI.Views
             finally
             {
                 viewportLayout.ResumeLayout(true);
+            }
+        }
+
+        /// <summary>切换普通视口独占布局，恢复时保留原来的属性分组和滚动宿主。</summary>
+        /// <param name="sender">工具栏显示开关。</param>
+        /// <param name="e">显示状态变化事件。</param>
+        private void OnViewOnlyChanged(object sender, EventArgs e)
+        {
+            roiLayout.SuspendLayout();
+            try
+            {
+                // 1、只修改界面列宽与可见性，不重新创建视口或清空任何显示资料。
+                bool expand = viewOnly.Checked;
+                roiPropertyScroll.Visible = !expand;
+                roiLayout.ColumnStyles[1].Width = expand ? 0F : 340F;
+                roiViewport.Margin = expand ? new Padding(0, 4, 0, 4) : new Padding(0, 4, 8, 4);
+                // 2、原有两个分组显示开关保持各自状态；不改变设备及区域命令的可用性。
+            }
+            finally
+            {
+                roiLayout.ResumeLayout(true);
             }
         }
 
