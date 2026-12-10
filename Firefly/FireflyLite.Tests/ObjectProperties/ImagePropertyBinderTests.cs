@@ -403,6 +403,53 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证资源说明准确标注声明信息，且切换或清空时不保留旧资源文字。</summary>
+        [TestMethod]
+        public void Presentation_ResourceMetadataIsReferenceOnly()
+        {
+            using (var control = new ImagePropertiesControl())
+            {
+                // 1、仅构造人工资源引用，不读取文件，不生成预览。
+                var firstAsset = new ImageAssetReference(
+                    Guid.NewGuid(), Guid.NewGuid(), "metadata-first.png", ImageAssetFormat.Png);
+                var secondAsset = new ImageAssetReference(
+                    Guid.NewGuid(), Guid.NewGuid(), "metadata-second.png", ImageAssetFormat.Png, 2.0);
+                var first = new ImageObject();
+                first.ReplaceAsset(firstAsset);
+                var second = new ImageObject();
+                second.ReplaceAsset(secondAsset);
+
+                var resource = Field<TextBox>(control, "_resource");
+                var tip = Field<ToolTip>(control, "_feedbackTip");
+
+                // 2、核对现有只读说明的身份、版本及未知宽高比。
+                control.LoadObject(first);
+                StringAssert.Contains(resource.Text, "文件名：" + firstAsset.FileName);
+                StringAssert.Contains(resource.Text, "声明格式：" + firstAsset.Format);
+                StringAssert.Contains(resource.Text, "资源 ID：" + firstAsset.ResourceId);
+                StringAssert.Contains(resource.Text, "内容版本：" + firstAsset.ContentVersion);
+                StringAssert.Contains(resource.Text, "原始宽高比（非显示尺寸）：未知");
+                StringAssert.Contains(resource.Text, "不代表文件已读取或预览成功");
+                Assert.AreEqual(resource.Text, tip.GetToolTip(resource));
+
+                // 3、切换人工资源引用，检查旧内容及旧提示均被替换。
+                control.LoadObject(second);
+                StringAssert.Contains(resource.Text, secondAsset.ResourceId.ToString());
+                StringAssert.Contains(resource.Text, secondAsset.ContentVersion.ToString());
+                Assert.IsFalse(resource.Text.Contains(firstAsset.ResourceId.ToString()));
+                Assert.IsFalse(resource.Text.Contains(firstAsset.ContentVersion.ToString()));
+                Assert.IsFalse(resource.Text.Contains("：未知"));
+                Assert.AreEqual(resource.Text, tip.GetToolTip(resource));
+
+                // 4、无资源对象不应保留上一次显示内容。
+                control.LoadObject(new ImageObject());
+                Assert.AreEqual("尚未选择资源", resource.Text);
+                Assert.AreEqual(resource.Text, tip.GetToolTip(resource));
+                Assert.AreEqual(resource.Text, resource.AccessibleDescription);
+                Assert.IsTrue(resource.ReadOnly);
+            }
+        }
+
         /// <summary>验证图片面板固定说明、完整状态反馈及独占提示的释放边界。</summary>
         [TestMethod]
         public void Presentation_DisplayFeedbackKeepsFullStatus()

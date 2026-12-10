@@ -263,13 +263,14 @@ namespace FireflyLite.Application.UI.Controls
         private void LoadDraft(ImageObject item)
         {
             _asset = item.Asset;
+            // 1、资源区只展示引用自身的元数据，不将声明格式或宽高比当作文件校验结果。
             _resource.Text = _asset == null ? "尚未选择资源" :
-                _asset.FileName + Environment.NewLine +
-                "格式：" + _asset.Format + " / " + (_asset.Kind == ImageSourceKind.Raster ? "像素" : "矢量") + Environment.NewLine +
+                "文件名：" + _asset.FileName + Environment.NewLine +
+                "声明格式：" + _asset.Format + " / " + (_asset.Kind == ImageSourceKind.Raster ? "像素" : "矢量") + Environment.NewLine +
                 "资源 ID：" + _asset.ResourceId + Environment.NewLine +
                 "内容版本：" + _asset.ContentVersion + Environment.NewLine +
-                "原始宽高比：" + (_asset.NativeAspectRatio.HasValue ? Format(_asset.NativeAspectRatio.Value) : "未知") +
-                Environment.NewLine + "资源引用；显示结果以画布反馈为准";
+                "原始宽高比（非显示尺寸）：" + (_asset.NativeAspectRatio.HasValue ? Format(_asset.NativeAspectRatio.Value) : "未知") +
+                Environment.NewLine + "仅为资源引用信息，不代表文件已读取或预览成功。";
             _opacity.Text = Format(item.Display.Opacity);
             var r = item.Raster ?? new RasterImageSettings();
             _mode.SelectedItem = r.Mode;
