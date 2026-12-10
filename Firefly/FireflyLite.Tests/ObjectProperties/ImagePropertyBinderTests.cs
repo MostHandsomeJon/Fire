@@ -383,7 +383,18 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.AreEqual(description, tip.GetToolTip(resource));
                 Assert.AreEqual(description, resource.AccessibleDescription);
 
-                // 3、清空说明，验证不会保留上一条提示。
+                // 3、模拟在长文本末尾阅读后更换说明，检查已创建句柄时的阅读位置。
+                Assert.AreNotEqual(IntPtr.Zero, resource.Handle);
+                resource.Select(description.Length, 0);
+                string replacement = "另一条人工资源说明" + Environment.NewLine + "仅供界面测试";
+                resource.Text = replacement;
+
+                Assert.AreEqual(0, resource.SelectionStart);
+                Assert.AreEqual(0, resource.SelectionLength);
+                Assert.AreEqual(replacement, tip.GetToolTip(resource));
+                Assert.AreEqual(replacement, resource.AccessibleDescription);
+
+                // 4、清空说明，验证不会保留上一条提示。
                 resource.Text = string.Empty;
 
                 Assert.AreEqual(string.Empty, tip.GetToolTip(resource));
@@ -474,6 +485,16 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.IsNotNull(firstTip);
                 Assert.IsNotNull(secondTip);
                 Assert.AreNotSame(firstTip, secondTip);
+
+                // 仅修改人工只读显示样本，验证两套资源提示互不覆盖。
+                var firstResource = Field<TextBox>(first, "_resource");
+                var secondResource = Field<TextBox>(second, "_resource");
+                firstResource.Text = "面板一资源说明（人工样本）";
+                secondResource.Text = "面板二资源说明（人工样本）";
+                Assert.AreEqual(firstResource.Text, firstTip.GetToolTip(firstResource));
+                Assert.AreEqual(secondResource.Text, secondTip.GetToolTip(secondResource));
+                Assert.AreNotEqual(firstResource.AccessibleDescription, secondResource.AccessibleDescription);
+
                 var tabs = Field<TabControl>(second, "_tabs");
                 var resourcePage = Field<TabPage>(second, "_resourceTab");
                 foreach (int width in new[] { 320, 460 })
@@ -501,6 +522,12 @@ namespace FireflyLite.Tests.ObjectProperties
                 Assert.IsFalse(second.IsDisposed);
                 Assert.IsFalse(secondRaster.IsDisposed);
                 Assert.IsFalse(secondVector.IsDisposed);
+
+                // 首个面板释放后，第二个面板的资源反馈仍然有效。
+                secondResource.Text = "面板二更新后的人工说明";
+                Assert.AreEqual(secondResource.Text, secondTip.GetToolTip(secondResource));
+                Assert.AreEqual(secondResource.Text, secondResource.AccessibleDescription);
+
                 var status = Field<Label>(second, "_status");
                 status.Text = "独立面板显示样本";
                 Assert.AreEqual(status.Text, secondTip.GetToolTip(status));

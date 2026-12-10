@@ -234,6 +234,14 @@ namespace FireflyLite.Application.UI.Controls
             string description = _resource.Text ?? string.Empty;
             _feedbackTip.SetToolTip(_resource, description);
             _resource.AccessibleDescription = description;
+
+            // 3、新的资源说明从首行开始阅读，避免继承上一条长文本的滚动位置。
+            //    不强制创建窗口句柄，不改变当前焦点或任何业务数据。
+            if (_resource.IsHandleCreated)
+            {
+                _resource.Select(0, 0);
+                _resource.ScrollToCaret();
+            }
         }
 
         /// <summary>解除动态显示监听并清除提示引用，实际组件释放由容器负责。</summary>
