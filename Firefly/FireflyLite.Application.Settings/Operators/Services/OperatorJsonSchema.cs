@@ -51,15 +51,31 @@ namespace FireflyLite.Application.Settings.Operators.Services
             if (string.IsNullOrWhiteSpace(path))
                 throw new ArgumentException("配置文件路径不能为空。", nameof(path));
 
-            // 1、先限制文件大小，再读取文本；不接受空文件或过大的输入。
-            var info = new FileInfo(path);
-            if (!info.Exists || info.Length <= 0 || info.Length > MaximumFileBytes)
-                throw new InvalidDataException("算子 JSON 文件不存在、为空或超过 256 KB。");
+            // 1、使用同一个已打开文件句柄检查大小并读取，避免路径检查与实际读取指向不同文件。
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                if (stream.Length <= 0 || stream.Length > MaximumFileBytes)
+                    throw new InvalidDataException("算子 JSON 文件为空或超过 256 KB。");
 
-            // 2、解析到临时对象，全部结构验证通过后才交给页面替换当前文档。
-            JObject root = JObject.Parse(File.ReadAllText(path, Encoding.UTF8));
-            Validate(root, expectedDimension);
-            return root;
+                // 2、限制 JSON 深度并拒绝重复属性名，避免 JObject 默认覆盖造成配置歧义。
+                using (var textReader = new StreamReader(stream, Encoding.UTF8, true, 4096, true))
+                using (var jsonReader = new JsonTextReader(textReader)
+                {
+                    MaxDepth = 32,
+                    DateParseHandling = DateParseHandling.None,
+                    SupportMultipleContent = false
+                })
+                {
+                    JObject root = JObject.Load(jsonReader, new JsonLoadSettings
+                    {
+                        DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error
+                    });
+
+                    // 3、全部结构验证通过后才交给页面替换当前文档。
+                    Validate(root, expectedDimension);
+                    return root;
+                }
+            }
         }
 
         /// <summary>验证维度、算子序号、DLL 函数名、算子级使能和动态参数。</summary>

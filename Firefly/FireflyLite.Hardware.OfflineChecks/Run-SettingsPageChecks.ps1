@@ -176,6 +176,9 @@ try {
     [IO.File]::WriteAllText($badEnablePath, '{"schemaVersion":1,"dimension":"3D","operators":[{"sequence":1,"dllFunctionName":"Bad","enabled":false,"parameters":[{"key":"p","name":"P","type":"boolean","value":true,"enabled":true}]}]}', [Text.Encoding]::UTF8)
     Assert-Check (-not [bool]$loadOperator3d.Invoke($operatorPage3d, [object[]]@($badEnablePath.PSObject.BaseObject)) -and $operatorList3d.Items.Count -eq 2) 'Parameter-level enabled property was accepted.'
 
+    $duplicatePropertyPath = Join-Path $fixtureDir 'operators-duplicate-property.json'
+    [IO.File]::WriteAllText($duplicatePropertyPath, '{"schemaVersion":1,"schemaVersion":1,"dimension":"3D","operators":[]}', [Text.Encoding]::UTF8)
+    Assert-Check (-not [bool]$loadOperator3d.Invoke($operatorPage3d, [object[]]@($duplicatePropertyPath.PSObject.BaseObject)) -and $operatorList3d.Items.Count -eq 2) 'Duplicate JSON properties were silently accepted.'
     $badChoicePath = Join-Path $fixtureDir 'operators-bad-choice.json'
     [IO.File]::WriteAllText($badChoicePath, '{"schemaVersion":1,"dimension":"3D","operators":[{"sequence":1,"dllFunctionName":"Bad","enabled":false,"parameters":[{"key":"mode","name":"模式","type":"choice","value":"missing","choices":[{"value":"basic","name":"基础"}]}]}]}', [Text.Encoding]::UTF8)
     Assert-Check (-not [bool]$loadOperator3d.Invoke($operatorPage3d, [object[]]@($badChoicePath.PSObject.BaseObject)) -and $operatorList3d.Items.Count -eq 2) 'Choice parameter accepted a value outside its declared options.'
