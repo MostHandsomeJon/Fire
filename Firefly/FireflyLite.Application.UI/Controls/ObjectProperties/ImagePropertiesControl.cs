@@ -199,6 +199,11 @@ namespace FireflyLite.Application.UI.Controls
             // 3、底部反馈随已有状态文字变化自动同步；不判断实际预览是否成功。
             _status.TextChanged += OnDisplayFeedbackChanged;
             OnDisplayFeedbackChanged(this, EventArgs.Empty);
+
+            // 4、资源说明变化时同步完整文字提示和辅助访问说明。
+            //    此处仅更新展示信息，不读取文件或改变对象草稿。
+            _resource.TextChanged += OnResourceDisplayChanged;
+            OnResourceDisplayChanged(this, EventArgs.Empty);
         }
 
         /// <summary>同步底部状态的完整显示原文，空状态清除上一条提示。</summary>
@@ -214,14 +219,35 @@ namespace FireflyLite.Application.UI.Controls
             _status.AccessibleDescription = _status.Text;
         }
 
-        /// <summary>解除动态状态监听并清除提示引用，实际组件释放由容器负责。</summary>
+        /// <summary>同步只读图片资源说明的完整显示内容。</summary>
+        /// <param name="sender">触发文本变化的控件。</param>
+        /// <param name="e">文本变化事件参数。</param>
+        private void OnResourceDisplayChanged(object sender, EventArgs e)
+        {
+            // 1、释放期间不再访问提示组件。
+            if (_feedbackTip == null || IsDisposed || Disposing)
+            {
+                return;
+            }
+
+            // 2、同步现有文本，不推断文件状态或修改对象数据。
+            string description = _resource.Text ?? string.Empty;
+            _feedbackTip.SetToolTip(_resource, description);
+            _resource.AccessibleDescription = description;
+        }
+
+        /// <summary>解除动态显示监听并清除提示引用，实际组件释放由容器负责。</summary>
         private void DetachDisplayFeedback()
         {
             // 1、未初始化或重复释放时直接结束。
-            if (_feedbackTip == null) return;
+            if (_feedbackTip == null)
+            {
+                return;
+            }
 
-            // 2、先解除事件，再清除引用，防止后续释放过程中出现提示回调。
+            // 2、先解除事件，再清除引用，防止释放期间出现提示回调。
             _status.TextChanged -= OnDisplayFeedbackChanged;
+            _resource.TextChanged -= OnResourceDisplayChanged;
             _feedbackTip = null;
         }
 

@@ -358,6 +358,40 @@ namespace FireflyLite.Tests.ObjectProperties
             }
         }
 
+        /// <summary>验证只读资源说明与完整文字提示同步，清空后不残留上一条说明。</summary>
+        [TestMethod]
+        public void Presentation_ResourceFeedbackKeepsFullText()
+        {
+            using (var control = new ImagePropertiesControl())
+            {
+                // 1、获取实际控件，检查初始只读状态。
+                var resource = Field<TextBox>(control, "_resource");
+                var tip = Field<ToolTip>(control, "_feedbackTip");
+
+                Assert.IsNotNull(tip);
+                Assert.IsTrue(resource.ReadOnly);
+                Assert.AreEqual(resource.Text, tip.GetToolTip(resource));
+                Assert.AreEqual(resource.Text, resource.AccessibleDescription);
+
+                // 2、写入人工显示样本，不访问图片文件或业务对象。
+                string description = new string('名', 120) + ".png" +
+                    Environment.NewLine + "格式：PNG（测试样本）";
+
+                resource.Text = description;
+
+                Assert.AreEqual(description, resource.Text);
+                Assert.AreEqual(description, tip.GetToolTip(resource));
+                Assert.AreEqual(description, resource.AccessibleDescription);
+
+                // 3、清空说明，验证不会保留上一条提示。
+                resource.Text = string.Empty;
+
+                Assert.AreEqual(string.Empty, tip.GetToolTip(resource));
+                Assert.AreEqual(string.Empty, resource.AccessibleDescription);
+                Assert.IsTrue(resource.ReadOnly);
+            }
+        }
+
         /// <summary>验证图片面板固定说明、完整状态反馈及独占提示的释放边界。</summary>
         [TestMethod]
         public void Presentation_DisplayFeedbackKeepsFullStatus()
