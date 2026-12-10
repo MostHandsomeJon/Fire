@@ -6,7 +6,7 @@ using FireflyLite.Application.Vtk;
 
 internal static class Program
 {
-    /// <summary>默认运行十九组固定检查；另提供只读的程序集身份审查入口。</summary>
+    /// <summary>默认运行二十一组固定检查；另提供只读的程序集身份审查入口。</summary>
     private static int Main(string[] args)
     {
         if (args.Length != 0)
@@ -18,7 +18,7 @@ internal static class Program
             }
             return AuditSdk(args[1], args[2]);
         }
-        var cases = new Action[] { Coalescing, ReentrantRequest, Failures, Percentiles, BoundedSamples, Stop, DiagnosticsDirty, CleanupOrder, CleanupExceptions, SdkDeclarations, SdkIdentityComparison, SdkFileInspection, ModelFilePolicyAccepted, ModelFilePolicyRejected, ViewPreferencesRange, ViewPreferencesFailure, ImageViewerDetachedCopy, ImageViewerRejectsInvalidFiles, ImageViewerInvalidPathAndCorruption };
+        var cases = new Action[] { Coalescing, ReentrantRequest, Failures, Percentiles, BoundedSamples, Stop, DiagnosticsDirty, CleanupOrder, CleanupExceptions, SdkDeclarations, SdkIdentityComparison, SdkFileInspection, ModelFilePolicyAccepted, ModelFilePolicyRejected, ViewPreferencesRange, ViewPreferencesFailure, ImageViewerDetachedCopy, ImageViewerRejectsInvalidFiles, ImageViewerInvalidPathAndCorruption, ModelSummaryCounts, ModelSummaryDetachedBounds };
         int passed = 0;
         foreach (var test in cases)
         {
@@ -276,6 +276,51 @@ internal static class Program
         Require(settings.SetPointSize(4, null) && settings.PointSize == 4, "no model");
         int applied = 0;
         Require(settings.SetPointSize(5, size => applied = size) && applied == 5 && settings.PointSize == 5, "recovery");
+    }
+
+    /// <summary>使用固定合成显示摘要，验证 STL 顶点记录数与唯一点数不能混用。</summary>
+    private static void ModelSummaryCounts()
+    {
+        // 四个唯一顶点组成两个三角面时，共有六条三角面顶点记录。
+        // 本检查只构造托管显示摘要，不创建、读取或处理实际三维模型。
+        var bounds = new double[] { 0, 1, 0, 1, 0, 0 };
+        var surface = new ModelDisplayInfo("sample.stl", 2, 4, 1.25, 2, 6, bounds);
+        Require(surface.FileName == "sample.stl" && surface.CellCount == 2 &&
+            surface.PointCount == 4 && surface.FaceCount == 2 &&
+            surface.StlVertexRecordCount == 6 && surface.LoadMilliseconds == 1.25,
+            "STL summary counts");
+
+        // 普通点集不具有 STL 专属顶点记录数；面数和原始单元数也分别记录。
+        var points = new ModelDisplayInfo("sample.ply", 4, 4, 0.5, 0, null, bounds);
+        Require(points.FileName == "sample.ply" && points.PointCount == 4 &&
+            points.CellCount == 4 && points.FaceCount == 0 &&
+            !points.StlVertexRecordCount.HasValue && points.LoadMilliseconds == 0.5,
+            "PLY summary counts");
+    }
+
+    /// <summary>验证普通显示摘要不持有传入数组，也不随其他摘要的创建改变。</summary>
+    private static void ModelSummaryDetachedBounds()
+    {
+        // 使用固定文化设置保证四位小数断言可复现，并在结束后恢复测试线程设置。
+        var previous = System.Threading.Thread.CurrentThread.CurrentCulture;
+        try
+        {
+            System.Threading.Thread.CurrentThread.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+            var bounds = new double[] { -1.5, 2, -3, 4.25, 0, 0 };
+            var first = new ModelDisplayInfo("first.stl", 2, 4, 1, 2, 6, bounds);
+            string expected = "X：-1.5000 ～ 2.0000\r\nY：-3.0000 ～ 4.2500\r\nZ：0.0000 ～ 0.0000";
+            Require(first.BoundsSummary == expected, "formatted display bounds");
+
+            // 修改原始数组并建立另一份摘要，已有显示文字必须保持独立。
+            bounds[0] = -9;
+            var second = new ModelDisplayInfo("second.ply", 4, 4, 1, 0, null, bounds);
+            Require(first.BoundsSummary == expected && second.BoundsSummary.StartsWith("X：-9.0000") &&
+                first.FileName != second.FileName, "detached summary");
+        }
+        finally
+        {
+            System.Threading.Thread.CurrentThread.CurrentCulture = previous;
+        }
     }
 
     /// <summary>真实普通静态图像解码后可独占打开及删除原文件，位图仍可读。</summary>

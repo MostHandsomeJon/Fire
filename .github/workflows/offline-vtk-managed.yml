@@ -94,7 +94,7 @@ jobs:
           $output = & ./Firefly/FireflyLite.OfflineVtkViewer.Checks/bin/x64/Release/FireflyLite.OfflineVtkViewer.Checks.exe
           $exitCode = $LASTEXITCODE
           $output | Write-Host
-          if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 19 -or $output -notcontains 'Offline VTK managed checks: 19 / 19') { throw 'Managed checks failed.' }
+          if ($exitCode -ne 0 -or @($output | Where-Object { $_ -match '^PASS ' }).Count -ne 21 -or $output -notcontains 'Offline VTK managed checks: 21 / 21') { throw 'Managed checks failed.' }
       - name: Verify standalone startup watchdog with ordinary process fixtures
         shell: powershell
         run: |

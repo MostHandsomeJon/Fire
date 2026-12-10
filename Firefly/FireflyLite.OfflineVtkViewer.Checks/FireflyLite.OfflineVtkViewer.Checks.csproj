@@ -18,6 +18,7 @@
     <Reference Include="System.Drawing"/>
     <Reference Include="System.Windows.Forms"/>
     <Compile Include="Program.cs"/>
+    <Compile Include="..\FireflyLite.Application.Vtk\Models\ModelDisplayInfo.cs"><Link>ModelDisplayInfo.cs</Link></Compile>
     <Compile Include="SdkMetadataAudit.cs"/>
     <Compile Include="..\FireflyLite.Application.UI\Theming\FireflyTheme.cs"><Link>FireflyTheme.cs</Link></Compile>
     <Compile Include="..\FireflyLite.OfflineVtkViewer.Standalone\OfflineImageViewer.cs"><Link>OfflineImageViewer.cs</Link></Compile>
