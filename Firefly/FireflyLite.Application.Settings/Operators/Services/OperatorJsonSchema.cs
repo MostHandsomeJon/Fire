@@ -157,9 +157,18 @@ namespace FireflyLite.Application.Settings.Operators.Services
                     if (value.Type != JTokenType.Boolean)
                         throw new InvalidDataException("boolean 参数的 value 必须是布尔值。");
                     break;
+                case "choice":
+                    if (value.Type != JTokenType.String)
+                        throw new InvalidDataException("choice 参数的 value 必须是稳定字符串值。");
+                    ValidateChoiceValue((string)value, parameter["choices"] as JArray);
+                    break;
                 default:
                     throw new InvalidDataException("不支持的参数类型：" + type);
             }
+
+            // 选择项属于算子定义元数据；非 Choice 参数不能携带 choices，避免产生歧义。
+            if (type != "choice" && parameter["choices"] != null)
+                throw new InvalidDataException("只有 choice 参数可以声明 choices。");
 
             JToken minimumToken = parameter["minimum"];
             JToken maximumToken = parameter["maximum"];
@@ -174,6 +183,36 @@ namespace FireflyLite.Application.Settings.Operators.Services
                 throw new InvalidDataException("参数 minimum 不能大于 maximum。");
             if (numeric && (number < minimum || number > maximum))
                 throw new InvalidDataException("参数 value 超出声明范围。");
+        }
+
+        /// <summary>验证 Choice 参数的选项结构、稳定值唯一性及当前值归属。</summary>
+        /// <param name="currentValue">当前参数值，使用选项稳定值而非显示名称。</param>
+        /// <param name="choices">算子定义提供的选项集合。</param>
+        private static void ValidateChoiceValue(string currentValue, JArray choices)
+        {
+            // 1、选择列表必须存在且有界，防止配置导入生成无意义的大量 UI 项。
+            if (choices == null || choices.Count == 0 || choices.Count > 128)
+                throw new InvalidDataException("choice 参数必须提供 1 至 128 个 choices。");
+
+            var values = new HashSet<string>(StringComparer.Ordinal);
+            bool foundCurrent = false;
+            foreach (JToken token in choices)
+            {
+                JObject choice = token as JObject;
+                if (choice == null)
+                    throw new InvalidDataException("choice 选项必须是 JSON 对象。");
+
+                string stableValue = ReadRequiredString(choice, "value", false);
+                ReadRequiredString(choice, "name", false);
+                if (!values.Add(stableValue))
+                    throw new InvalidDataException("choice 选项稳定值不能重复：" + stableValue);
+                if (string.Equals(stableValue, currentValue, StringComparison.Ordinal))
+                    foundCurrent = true;
+            }
+
+            // 2、当前值必须指向已声明的稳定值，不能把显示名称误存入工程。
+            if (!foundCurrent)
+                throw new InvalidDataException("choice 参数 value 不属于 choices 中的稳定值。");
         }
 
         /// <summary>读取必需的整数属性。</summary>

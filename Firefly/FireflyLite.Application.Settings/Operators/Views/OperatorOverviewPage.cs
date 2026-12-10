@@ -597,7 +597,7 @@ namespace FireflyLite.Application.Settings.Operators.Views
                 Name = "parameterType", Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList,
                 BackColor = FireflyTheme.PrimaryButton, ForeColor = FireflyTheme.Text
             };
-            typeBox.Items.AddRange(new object[] { "string", "integer", "number", "boolean" });
+            typeBox.Items.AddRange(new object[] { "string", "integer", "number", "boolean", "choice" });
             typeBox.SelectedItem = (string)parameter["type"];
             row.Controls.Add(keyBox, 0, 1);
             row.Controls.Add(nameBox, 1, 1);
@@ -637,8 +637,24 @@ namespace FireflyLite.Application.Settings.Operators.Views
             {
                 if (_refreshingFields || typeBox.SelectedItem == null) return;
                 string type = (string)typeBox.SelectedItem;
+
+                // 1、Choice 的可选值来自算法定义；本页面不凭空生成选项，也不把显示名称当作值。
+                JArray choices = parameter["choices"] as JArray;
+                if (type == "choice" && (choices == null || choices.Count == 0))
+                {
+                    _refreshingFields = true;
+                    typeBox.SelectedItem = (string)parameter["type"];
+                    _refreshingFields = false;
+                    _status.Text = "Choice 参数必须先由算子定义提供 choices 稳定选项，当前不能空建选项。";
+                    return;
+                }
+
+                // 2、切换类型时移除不再适用的选项元数据，并写入合法默认值。
+                if (type != "choice") parameter.Remove("choices");
                 parameter["type"] = type;
-                parameter["value"] = DefaultValue(type);
+                parameter["value"] = type == "choice"
+                    ? (JToken)new JValue((string)choices[0]["value"])
+                    : DefaultValue(type);
                 MarkDirty("参数类型已修改，参数值已重置为对应类型默认值。");
                 BindSelectedOperator();
             };
@@ -651,11 +667,43 @@ namespace FireflyLite.Application.Settings.Operators.Views
             return row;
         }
 
-        /// <summary>按 string / integer / number / boolean 类型创建真实的输入控件。</summary>
+        /// <summary>按 string / integer / number / boolean / choice 类型创建真实的输入控件。</summary>
         private Control CreateParameterValueEditor(JObject parameter)
         {
             string type = (string)parameter["type"];
             JToken value = parameter["value"];
+            if (type == "choice")
+            {
+                // 1、选择框显示本地化名称，但向配置写回稳定值，避免语言切换破坏工程。
+                var combo = new ComboBox
+                {
+                    Name = "parameterChoiceValue", Dock = DockStyle.Fill,
+                    DropDownStyle = ComboBoxStyle.DropDownList,
+                    BackColor = FireflyTheme.PrimaryButton,
+                    ForeColor = FireflyTheme.Text,
+                    DisplayMember = "Name"
+                };
+                JArray choices = parameter["choices"] as JArray;
+                foreach (JObject choice in choices)
+                    combo.Items.Add(new OperatorChoiceItem((string)choice["value"], (string)choice["name"]));
+                string current = value == null ? string.Empty : (string)value;
+                for (int i = 0; i < combo.Items.Count; i++)
+                {
+                    if (string.Equals(((OperatorChoiceItem)combo.Items[i]).Value, current, StringComparison.Ordinal))
+                    {
+                        combo.SelectedIndex = i;
+                        break;
+                    }
+                }
+                combo.SelectedIndexChanged += (sender, args) =>
+                {
+                    if (_refreshingFields || !(combo.SelectedItem is OperatorChoiceItem)) return;
+                    parameter["value"] = ((OperatorChoiceItem)combo.SelectedItem).Value;
+                    MarkDirty("选择参数值已修改。");
+                };
+                return combo;
+            }
+
             if (type == "boolean")
             {
                 var check = new CheckBox
@@ -710,6 +758,23 @@ namespace FireflyLite.Application.Settings.Operators.Views
                 MarkDirty("文本参数已修改。");
             };
             return text;
+        }
+
+        /// <summary>算子 Choice 选项的界面项；显示名称与工程稳定值分离。</summary>
+        private sealed class OperatorChoiceItem
+        {
+            /// <summary>写入工程及传给视觉适配器的稳定值。</summary>
+            public string Value { get; private set; }
+
+            /// <summary>当前语言下显示给用户的名称。</summary>
+            public string Name { get; private set; }
+
+            /// <summary>创建一项只读的显示值与稳定值映射。</summary>
+            public OperatorChoiceItem(string value, string name)
+            {
+                Value = value;
+                Name = name;
+            }
         }
 
         /// <summary>读取参数可选数值边界；缺失时使用界面允许的宽范围。</summary>

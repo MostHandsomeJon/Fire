@@ -117,7 +117,14 @@ try {
       "enabled": true,
       "parameters": [
         { "key": "threshold", "name": "阈值", "type": "number", "value": 0.75, "unit": "mm", "minimum": 0, "maximum": 1 },
-        { "key": "useNormals", "name": "使用法线", "type": "boolean", "value": true }
+        { "key": "useNormals", "name": "使用法线", "type": "boolean", "value": true },
+        {
+          "key": "mode", "name": "处理模式", "type": "choice", "value": "basic",
+          "choices": [
+            { "value": "basic", "name": "基础" },
+            { "value": "extended", "name": "扩展" }
+          ]
+        }
       ]
     }
   ]
@@ -128,14 +135,16 @@ try {
     $operatorList3d = $operatorPage3d.Controls.Find('operatorList', $true)[0]
     $operatorRows3d = $operatorPage3d.Controls.Find('operatorParameterRows', $true)[0]
     $functionName3d = $operatorPage3d.Controls.Find('operatorFunctionName', $true)[0]
-    Assert-Check ($operatorList3d.Items.Count -eq 1 -and $operatorList3d.Items[0].Checked -and $operatorRows3d.Controls.Count -eq 2 -and $functionName3d.Text -ceq 'BuildSurface') '3D operator list or dynamic properties failed.'
+    Assert-Check ($operatorList3d.Items.Count -eq 1 -and $operatorList3d.Items[0].Checked -and $operatorRows3d.Controls.Count -eq 3 -and $functionName3d.Text -ceq 'BuildSurface') '3D operator list or dynamic properties failed.'
     $numericValue = $operatorRows3d.Controls[0].Controls.Find('parameterNumericValue', $true)[0]
     $booleanValue = $operatorRows3d.Controls[1].Controls.Find('parameterBooleanValue', $true)[0]
     $numericType = if ($null -eq $numericValue) { 'null' } else { $numericValue.GetType().FullName }
     $booleanType = if ($null -eq $booleanValue) { 'null' } else { $booleanValue.GetType().FullName }
     $numericActual = if ($null -eq $numericValue) { 'null' } else { [string]$numericValue.Value }
     $booleanActual = if ($null -eq $booleanValue) { 'null' } else { [string]$booleanValue.Checked }
-    Assert-Check ($numericValue -is [System.Windows.Forms.NumericUpDown] -and [decimal]$numericValue.Value -eq [decimal]0.75 -and $booleanValue.Checked) "Dynamic parameter type editors differ: numeric=$numericType value=$numericActual boolean=$booleanType checked=$booleanActual."
+    $choiceValue = $operatorRows3d.Controls[2].Controls.Find('parameterChoiceValue', $true)[0]
+    Assert-Check ($numericValue -is [System.Windows.Forms.NumericUpDown] -and [decimal]$numericValue.Value -eq [decimal]0.75 -and $booleanValue.Checked -and $choiceValue -is [System.Windows.Forms.ComboBox] -and $choiceValue.Items.Count -eq 2) "Dynamic parameter type editors differ: numeric=$numericType value=$numericActual boolean=$booleanType checked=$booleanActual."
+    $choiceValue.SelectedIndex = 1
     $operatorList3d.Items[0].Checked = $false
     $functionName3d.Text = 'BuildSurfaceV2'
     $numericValue.Value = 0.8
@@ -159,7 +168,7 @@ try {
     $saved3d = [Newtonsoft.Json.Linq.JObject]::Parse([IO.File]::ReadAllText($saved3dPath))
     $savedOperators = $saved3d['operators']
     Assert-Check ($savedOperators.Count -eq 2 -and [int]$savedOperators[0]['sequence'] -eq 1 -and -not [bool]$savedOperators[0]['enabled']) 'Saved operator sequence or enable field differs.'
-    Assert-Check ($null -eq $savedOperators[0]['parameters'][0].Property('enabled') -and [decimal]$savedOperators[1]['parameters'][0]['value'] -eq [decimal]0.8) 'Parameter enable leaked into JSON or numeric value was not saved.'
+    Assert-Check ($null -eq $savedOperators[0]['parameters'][0].Property('enabled') -and [decimal]$savedOperators[1]['parameters'][0]['value'] -eq [decimal]0.8 -and [string]$savedOperators[1]['parameters'][2]['value'] -ceq 'extended') 'Parameter enable leaked into JSON or numeric / choice value was not saved.'
     $wrongDimensionPath = Join-Path $fixtureDir 'operators-wrong-dimension.json'
     [IO.File]::WriteAllText($wrongDimensionPath, '{"schemaVersion":1,"dimension":"2D","operators":[]}', [Text.Encoding]::UTF8)
     Assert-Check (-not [bool]$loadOperator3d.Invoke($operatorPage3d, [object[]]@($wrongDimensionPath.PSObject.BaseObject)) -and $operatorList3d.Items.Count -eq 2) 'Wrong-dimension JSON replaced the 3D document.'
@@ -167,6 +176,9 @@ try {
     [IO.File]::WriteAllText($badEnablePath, '{"schemaVersion":1,"dimension":"3D","operators":[{"sequence":1,"dllFunctionName":"Bad","enabled":false,"parameters":[{"key":"p","name":"P","type":"boolean","value":true,"enabled":true}]}]}', [Text.Encoding]::UTF8)
     Assert-Check (-not [bool]$loadOperator3d.Invoke($operatorPage3d, [object[]]@($badEnablePath.PSObject.BaseObject)) -and $operatorList3d.Items.Count -eq 2) 'Parameter-level enabled property was accepted.'
 
+    $badChoicePath = Join-Path $fixtureDir 'operators-bad-choice.json'
+    [IO.File]::WriteAllText($badChoicePath, '{"schemaVersion":1,"dimension":"3D","operators":[{"sequence":1,"dllFunctionName":"Bad","enabled":false,"parameters":[{"key":"mode","name":"模式","type":"choice","value":"missing","choices":[{"value":"basic","name":"基础"}]}]}]}', [Text.Encoding]::UTF8)
+    Assert-Check (-not [bool]$loadOperator3d.Invoke($operatorPage3d, [object[]]@($badChoicePath.PSObject.BaseObject)) -and $operatorList3d.Items.Count -eq 2) 'Choice parameter accepted a value outside its declared options.'
     $operator2dPath = Join-Path $fixtureDir 'operators-2d.json'
     $json2d = @'
 {
