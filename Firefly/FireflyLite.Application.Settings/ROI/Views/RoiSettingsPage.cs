@@ -7,7 +7,6 @@ using System.Windows.Forms;
 using FireflyLite.Application.UI.ControlStyle;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using FireflyLite.Application.UI.ControlStyle;
 using FireflyLite.Application.UI.Theming;
 
 namespace FireflyLite.Application.Settings.ROI.Views
