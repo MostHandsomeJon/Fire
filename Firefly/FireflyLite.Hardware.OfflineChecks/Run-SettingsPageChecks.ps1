@@ -123,7 +123,7 @@ try {
     $operatorRows3d = $operatorPage3d.Controls.Find('operatorParameterRows', $true)[0]
     $functionName3d = $operatorPage3d.Controls.Find('operatorFunctionName', $true)[0]
     Assert-Check ($operatorList3d.Items.Count -eq 1 -and $operatorList3d.Items[0].Checked -and $operatorRows3d.Controls.Count -eq 2 -and $functionName3d.Text -ceq 'BuildSurface') '3D operator list or dynamic properties failed.'
-    $numericValue = $operatorRows3d.Controls[0].Controls.Find('parameterValue', $true)[0]
+    $numericValue = $operatorRows3d.Controls[0].Controls.Find('parameterNumericValue', $true)[0]
     $booleanValue = $operatorRows3d.Controls[1].Controls.Find('parameterBooleanValue', $true)[0]
     $numericType = if ($null -eq $numericValue) { 'null' } else { $numericValue.GetType().FullName }
     $booleanType = if ($null -eq $booleanValue) { 'null' } else { $booleanValue.GetType().FullName }

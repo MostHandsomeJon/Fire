@@ -614,7 +614,6 @@ namespace FireflyLite.Application.Settings.Operators.Views
             row.Controls.Add(remove, 1, 2);
 
             Control valueEditor = CreateParameterValueEditor(parameter);
-            valueEditor.Name = "parameterValue";
             row.Controls.Add(valueEditor, 0, 3);
             row.SetColumnSpan(valueEditor, 2);
             var unitBox = CreateEditorTextBox("parameterUnit");
